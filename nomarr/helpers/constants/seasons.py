@@ -1,32 +1,108 @@
-"""Seasons whose songs are kept out of everyday mixes, their default dates and the words that point to them.
+"""Seasons Nomarr knows: their default dates, the words that point to them and where a mark can come from.
 
-Christmas first, other seasons (Halloween and so on) later; the Christmas window evidence there is "the day
-after Thanksgiving through Dec 26", replaced by measured listening (research/season-dates-*-2026-12-23.md,
-asked for by the maintainer 2026-12-23). The dates below are defaults the user changes in Settings
-(``seasonal_windows``). The word lists are evidence for suggestions only: a suggestion changes no mix until
-the user accepts it.
+The holidays are those of the seasonal channel Music Choice runs, with its 2026 dates (musicchoice.com, Sounds
+of the Seasons schedule); weather seasons, Christmas in July and the one-day Memorial Day (the same songs as
+the Fourth of July) are left out. Christmas keeps its measured end (see ``SEASONS``). The user changes the
+dates in Settings (``seasonal_windows``), and a toggle per holiday says whether its songs stay in the everyday
+pool. Words are evidence for suggestions only: a suggestion changes no mix until the user accepts it.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Literal, get_args
+
 SEASONAL_SONGS_DESCRIPTION = (
-    "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in."
+    "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; "
+    "'include' lets them in."
 )
 
-SEASON_CHRISTMAS = "christmas"
-SEASON_HALLOWEEN = "halloween"
+SeasonName = Literal[
+    "new_year", "valentines", "mardi_gras", "st_patricks", "fourth_of_july", "oktoberfest", "halloween", "christmas"
+]
 
-#: Every season Nomarr knows, in the order they are listed.
-SEASONS: tuple[str, ...] = (SEASON_CHRISTMAS, SEASON_HALLOWEEN)
 
-SEASON_LABELS: dict[str, str] = {SEASON_CHRISTMAS: "Christmas", SEASON_HALLOWEEN: "Halloween"}
+@dataclass(frozen=True, slots=True)
+class Season:
+    """What Nomarr knows about one season."""
 
-#: Default windows, as the ``seasonal_windows`` setting is written: ``season: MM-DD to MM-DD | season: ...``.
-#: Christmas: holiday streams nearly double the week ending Nov 3 and jump 70% day over day on Nov 1
-#: (Luminate, US 2022); they hold until Jan 2 and drop after New Year's Eve (Chartmetric, Spotify 2022-2024).
-#: Halloween: streams jump about 2x on Oct 1 (Spotify, US 2021 and 2024) and hand over to Christmas on Nov 1.
-#: An end before the start runs into the next year.
-DEFAULT_SEASON_WINDOWS = "christmas: 11-01 to 01-02 | halloween: 10-01 to 10-31"
+    label: str
+    #: Default dates as the ``seasonal_windows`` setting is written: ``MM-DD to MM-DD``, or days from Easter.
+    dates: str
+    #: Whole words or phrases of a genre tag that name the season.
+    genre_words: tuple[str, ...]
+    #: Whole words or phrases of a title or album that point to it. Kept narrow on purpose: "santa", "snowman",
+    #: "zombie" and "valentine" are also songs about other things.
+    text_phrases: tuple[str, ...]
+
+
+#: Every season, in the order of the year. Christmas: holiday streams nearly double the week ending Nov 3 and
+#: jump 70% day over day on Nov 1 (Luminate, US 2022); they hold until Jan 2 and drop after New Year's Eve
+#: (Chartmetric, Spotify 2022-2024). Halloween: streams jump about 2x on Oct 1 (Spotify, US 2021 and 2024) and
+#: hand over to Christmas on Nov 1. Mardi Gras is the day before Ash Wednesday, 47 days before Easter.
+SEASONS: dict[str, Season] = {
+    "new_year": Season(
+        "New Year's",
+        "12-30 to 01-01",
+        ("new year", "new years", "new year's"),
+        ("new year", "new years", "new year's", "auld lang syne"),
+    ),
+    "valentines": Season(
+        "Valentine's Day",
+        "02-02 to 02-15",
+        ("valentine", "valentines", "valentine's"),
+        ("valentine's day", "valentines day"),
+    ),
+    "mardi_gras": Season("Mardi Gras", "easter-48 to easter-47", ("mardi gras",), ("mardi gras",)),
+    "st_patricks": Season(
+        "St. Patrick's Day",
+        "03-01 to 03-21",
+        ("st. patrick's", "st patrick's", "st patricks", "saint patrick's"),
+        ("st. patrick's day", "st patrick's day", "st patricks day", "saint patrick's day"),
+    ),
+    "fourth_of_july": Season(
+        "Fourth of July",
+        "06-27 to 07-05",
+        ("fourth of july", "4th of july", "independence day", "patriotic"),
+        ("fourth of july", "4th of july", "independence day"),
+    ),
+    "oktoberfest": Season("Oktoberfest", "09-25 to 09-30", ("oktoberfest",), ("oktoberfest",)),
+    "halloween": Season(
+        "Halloween",
+        "10-01 to 10-31",
+        ("halloween",),
+        ("halloween", "trick or treat", "monster mash", "spooky scary", "haunted house"),
+    ),
+    # A genre "holiday" with no season word is read as Christmas, the season issue #241 names for it.
+    "christmas": Season(
+        "Christmas",
+        "11-01 to 01-02",
+        ("christmas", "xmas", "holiday", "noel", "yule", "yuletide", "weihnachten", "navidad"),
+        (
+            "christmas",
+            "xmas",
+            "jingle bell",
+            "jingle bells",
+            "silent night",
+            "sleigh ride",
+            "santa claus",
+            "winter wonderland",
+            "mistletoe",
+            "rudolph",
+            "tannenbaum",
+            "noel",
+            "bethlehem",
+            "o holy night",
+        ),
+    ),
+}
+
+if tuple(SEASONS) != get_args(SeasonName):
+    msg = "SEASONS and SeasonName must name the same seasons in the same order."
+    raise RuntimeError(msg)
+
+#: Seasons whose songs stay out of everyday mixes unless the user lets them in (``seasonal_kept_out``).
+DEFAULT_KEPT_OUT = "halloween | christmas"
 
 #: Status of a song's season mark.
 MARK_CONFIRMED = "confirmed"  # someone marked it, or accepted a suggestion: it affects mixes
@@ -35,49 +111,14 @@ MARK_REJECTED = "rejected"  # someone said no; never suggested again for the son
 
 #: Where a mark came from, most trusted first.
 SOURCE_USER = "user"
-SOURCE_TAG = "tag"  # a seasonal genre tag in the file
+SOURCE_TAG = "tag"  # a seasonal genre tag, and the title or album says the same
+SOURCE_LIST = "list"  # a well-known song or album of the season (components/seasonal/holiday_songs.json)
 SOURCE_TEXT = "text"  # a seasonal word in the title or album
-SOURCE_SOUND = "sound"  # sound-alike of songs already marked
-#: Sources a scan finds and finds again; a suggestion from anything else (a person) survives a scan.
-SCAN_SOURCES = (SOURCE_TAG, SOURCE_TEXT, SOURCE_SOUND)
+#: Only a seasonal genre tag. Weakest: taggers copy one genre list onto every song of an artist or box set. Of the
+#: songs reviewed by 2026-12-24, such a tag was right for 19 of 42, and for 175 of 175 when the title or album agreed.
+SOURCE_GENRE_ONLY = "genre"
 
-#: A genre tag counts as seasonal when it equals one of these (case and spacing ignored) or has one as a whole
-#: word. "holiday" with no season word is read as Christmas, the season the issue names for it.
-SEASON_GENRE_WORDS: dict[str, tuple[str, ...]] = {
-    SEASON_CHRISTMAS: ("christmas", "xmas", "holiday", "noel", "yule", "yuletide", "weihnachten", "navidad"),
-    SEASON_HALLOWEEN: ("halloween",),
-}
-
-#: Whole words or phrases in a title or album that point to a season. Kept narrow on purpose: "santa",
-#: "snowman", "zombie" and "witches" are also songs about other things.
-SEASON_TEXT_PHRASES: dict[str, tuple[str, ...]] = {
-    SEASON_CHRISTMAS: (
-        "christmas",
-        "xmas",
-        "jingle bell",
-        "jingle bells",
-        "silent night",
-        "sleigh ride",
-        "santa claus",
-        "winter wonderland",
-        "mistletoe",
-        "rudolph",
-        "tannenbaum",
-        "noel",
-        "bethlehem",
-        "o holy night",
-    ),
-    SEASON_HALLOWEEN: ("halloween", "trick or treat", "monster mash", "spooky scary", "haunted house"),
-}
-
-#: Songs marked for a season before sound similarity makes suggestions for it.
-SOUND_MIN_MARKED = 20
-
-#: Most marked songs whose vectors form a season's sound centre (the first by path, so a scan is repeatable).
-SOUND_SEED_MAX = 300
-
-#: Sound-alike suggestions made per season in one scan (the nearest to the marked songs' centre).
-SOUND_SUGGESTIONS_PER_SEASON = 100
+EvidenceSource = Literal["user", "tag", "list", "text", "genre"]
 
 #: Songs a review page lists at a time.
 SEASONAL_PAGE_SIZE = 50

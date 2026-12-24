@@ -144,6 +144,21 @@ class LidarrClient:
         """Download one release from an interactive search, as the web UI's "download anyway" does."""
         self._call("POST", "/release", body={"guid": guid, "indexerId": indexer_id})
 
+    def guesses(self, folder: str, artist_id: int) -> list[dict[str, Any]]:
+        """What Lidarr takes the unmatched files in *folder* for (its manual import; slow, changes nothing)."""
+        params = {
+            "folder": folder,
+            "artistId": artist_id,
+            "filterExistingFiles": "true",
+            "replaceExistingFiles": "false",
+        }
+        return list(self._call("GET", "/manualimport", params=params, timeout=LIDARR_SEARCH_TIMEOUT_S))
+
+    def confirm_guesses(self, files: list[dict[str, Any]]) -> None:
+        """Tell Lidarr which songs these files are; it takes that in when its other work allows."""
+        body = {"name": "ManualImport", "files": files, "importMode": "auto", "replaceExistingFiles": False}
+        self._call("POST", "/command", body=body)
+
     def rescan_folders(self, folders: list[str]) -> None:
         """Ask Lidarr to rescan folders: files gone are dropped, new files imported, nothing new added."""
         self._call(

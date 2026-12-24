@@ -1,35 +1,38 @@
 import { describe, expect, it } from "vitest";
 
-import { type MapPoints, mapCardState, pointsFetchDelay, withArrivalsLast } from "./mapData";
+import { type SpacePoints, mapCardState, matchPoints, pointsFetchDelay } from "./mapData";
 
-const points = (token: string, ...xy: number[]): MapPoints => ({
+/** Points on the diagonal of the cube: one number says where each is. */
+const points = (token: string, ...at: number[]): SpacePoints => ({
   token,
-  x: Float32Array.from(xy.filter((_, i) => i % 2 === 0)),
-  y: Float32Array.from(xy.filter((_, i) => i % 2 === 1)),
+  x: Float32Array.from(at),
+  y: Float32Array.from(at),
+  z: Float32Array.from(at),
 });
 
 // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
 describe("what arrived on the map", () => {
-  const before = points("7-3", 0.1, 0.1, 0.5, 0.5, 0.9, 0.9);
+  const before = points("7-3", 0.1, 0.5, 0.9);
+  const match = (now: SpacePoints) => {
+    const from = matchPoints(before, now);
+    return from && [...from];
+  };
 
-  it("puts an arrived song last wherever it sits in the list, though the token's revision went up", () => {
-    const grown = withArrivalsLast(before, points("8-4", 0.1, 0.1, 0.3, 0.7, 0.5, 0.5, 0.9, 0.9));
-    expect(grown?.arrived).toBe(1);
-    expect([...grown!.points.x].map((v) => v.toFixed(1))).toEqual(["0.1", "0.5", "0.9", "0.3"]);
-    expect(grown?.points.token).toBe("8-4");
+  it("finds an arrived song wherever it sits in the list, though the token's revision went up", () => {
+    expect(match(points("8-4", 0.1, 0.3, 0.5, 0.9))).toEqual([0, -1, 1, 2]);
   });
 
   it("counts a song that lands exactly on an old dot as arrived", () => {
-    expect(withArrivalsLast(before, points("8-4", 0.1, 0.1, 0.5, 0.5, 0.5, 0.5, 0.9, 0.9))?.arrived).toBe(1);
+    expect(match(points("8-4", 0.1, 0.5, 0.5, 0.9))).toEqual([0, 1, -1, 2]);
   });
 
   it("marks nothing as arrived when nothing changed or a song was removed", () => {
-    expect(withArrivalsLast(before, before)?.arrived).toBe(0);
-    expect(withArrivalsLast(before, points("8-2", 0.1, 0.1, 0.9, 0.9))?.arrived).toBe(0);
+    expect(match(before)).toEqual([0, 1, 2]);
+    expect(match(points("8-2", 0.1, 0.9))).toEqual([0, 2]);
   });
 
   it("knows a map that was drawn again, whatever its size", () => {
-    expect(withArrivalsLast(before, points("8-4", 0.2, 0.1, 0.6, 0.5, 0.8, 0.9, 0.3, 0.3))).toBeNull();
+    expect(match(points("8-4", 0.2, 0.6, 0.8, 0.3))).toBeNull();
   });
 });
 

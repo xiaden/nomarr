@@ -11,6 +11,7 @@ from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT
 from nomarr.components.navidrome.descriptor_match_comp import resolve_seed_descriptor_to_file
 from nomarr.components.navidrome.mood_seed_comp import DEFAULT_SEED_HALF_LIFE_DAYS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.season_windows_helper import kept_out_seasons
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.mood_mix import MoodMixUnavailableError as _NoTagLabelError
 from nomarr.workflows.mood_mix import find_mood_mix, find_mood_mix_from_history, find_strongest_mood_songs
@@ -49,6 +50,10 @@ class MoodMixFacade:
     def _artist_repeat_share(self) -> float:
         return self._setting("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP)
 
+    def _kept_out(self, seasonal_songs: Literal["exclude", "include"]) -> tuple[str, ...]:
+        setting = self._config_service.get("seasonal_kept_out") if self._config_service is not None else None
+        return kept_out_seasons(setting, seasonal_songs)
+
     def mix_for_history(
         self,
         history: list[dict[str, object]],
@@ -75,7 +80,7 @@ class MoodMixFacade:
                 now=now,
                 half_life_days=self._setting("mood_mix_half_life_days", DEFAULT_SEED_HALF_LIFE_DAYS),
                 artist_repeat_share=self._artist_repeat_share(),
-                seasonal_songs=seasonal_songs,
+                kept_out=self._kept_out(seasonal_songs),
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
@@ -124,7 +129,7 @@ class MoodMixFacade:
         index = self._index()
         try:
             return find_mood_mix(
-                seed, mood, count, index, self._db, self._artist_repeat_share(), seasonal_songs=seasonal_songs
+                seed, mood, count, index, self._db, self._artist_repeat_share(), kept_out=self._kept_out(seasonal_songs)
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
@@ -140,7 +145,9 @@ class MoodMixFacade:
 
         """
         try:
-            return find_strongest_mood_songs(mood, count, self._db, self._artist_repeat_share(), seasonal_songs)
+            return find_strongest_mood_songs(
+                mood, count, self._db, self._artist_repeat_share(), self._kept_out(seasonal_songs)
+            )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
 

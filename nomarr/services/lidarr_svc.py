@@ -12,6 +12,9 @@ Two background threads, both idle while the connection is off:
 The line is the ``lidarr_requests`` table, so it survives a restart. It stands still while
 Lidarr is full, away or unable to search, and goes on by itself.
 
+A file Lidarr has not matched to an album is matched first, when Lidarr's own guess for it is the
+same song (``lidarr_guess_comp``); it waits in the same way until Lidarr has taken that in.
+
 Settings are read when used, so turning the connection on or off, or changing its address,
 takes effect at the next pass without a restart.
 """
@@ -20,19 +23,27 @@ from __future__ import annotations
 
 import logging
 import threading
+import unicodedata
 from collections import defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.file_changed_comp import changed_on_disk
 from nomarr.components.lidarr.lidarr_artist_comp import ArtistFolder, exact_matches, new_artist, scan_pending
 from nomarr.components.lidarr.lidarr_client_comp import LidarrClient, LidarrError
+from nomarr.components.lidarr.lidarr_guess_comp import Guess, confirm_pending, keeps_edition, read_guess
 from nomarr.components.lidarr.lidarr_match_comp import FoundTrack, LidarrCatalog
 from nomarr.components.lidarr.lidarr_notice_comp import FlushResult, flush_notices
 from nomarr.components.lidarr.lidarr_paths_comp import parse_path_map
-from nomarr.components.lidarr.lidarr_release_comp import lossless_releases, owned_edition, pick_release
+from nomarr.components.lidarr.lidarr_release_comp import (
+    lossless_releases,
+    nothing_lossless_reason,
+    owned_edition,
+    pick_release,
+)
 from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_ARTIST_PAUSE_S,
+    LIDARR_BLIND_HOLD_S,
     LIDARR_CATALOG_KEEP_S,
     LIDARR_DROPPED_AFTER_S,
     LIDARR_HOLD_S,
@@ -47,6 +58,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_DROPPED,
     REQUEST_FAILED,
     REQUEST_GRABBED,
+    REQUEST_MATCHED,
     REQUEST_NEXT,
     REQUEST_NO_LOSSLESS,
     REQUEST_NOT_IN_LIDARR,
@@ -70,6 +82,10 @@ logger = logging.getLogger(__name__)
 
 class _HeldError(Exception):
     """The line cannot move now; the message says why. The songs stay in line."""
+
+    def __init__(self, reason: str, retry_s: float = LIDARR_HOLD_S) -> None:
+        super().__init__(reason)
+        self.retry_s = retry_s
 
 
 class LidarrService:
@@ -95,10 +111,12 @@ class LidarrService:
         # One folder report at a time (the thread or the Settings button); re-acquire has its own thread.
         self._notices_lock = threading.Lock()
         self._last_search: float | None = None  # when the last album search began
+        self._findable: int | None = None  # the last album a search found releases for
         self._last_recheck: float | None = None  # when songs waiting for a new artist were last looked at
         self._missing: dict[int, float] = {}  # albums sent to download but not in Lidarr's queue, and since when
         self._link: tuple[LidarrClient, LidarrSettings, LidarrCatalog, float] | None = None  # with when it was read
         self._stale = False  # Lidarr's artists or files may have changed since the catalog was read
+        self._confirmed: set[tuple[str, str]] = set()  # songs whose match was confirmed since something was last sent
         self._recorded: set[tuple[str, str]] = set()  # songs given an outcome in the current re-acquire pass
         self.last_error: str | None = None  # the last pass's failure, for Settings
         self.held: str | None = None  # why the line is standing still
@@ -192,7 +210,7 @@ class LidarrService:
             return 0
         self._db.lidarr.save_requests(
             [LidarrRequestRecord(s.library_uuid, s.normalized_path, None, REQUEST_NEXT, None) for s in songs],
-            keep=(REQUEST_GRABBED, REQUEST_QUEUED, REQUEST_SEARCHING, REQUEST_ARTIST_ADDED),
+            keep=(REQUEST_GRABBED, REQUEST_QUEUED, REQUEST_SEARCHING, REQUEST_ARTIST_ADDED, REQUEST_MATCHED),
         )
         self._line_changed()
         return len(songs)
@@ -206,6 +224,7 @@ class LidarrService:
 
     def _line_changed(self) -> None:
         self._stale = True  # someone may have changed Lidarr's library just before sending
+        self._confirmed.clear()  # sent again: worth another try
         self._wake.set()
 
     def _reacquire_loop(self) -> None:
@@ -240,7 +259,7 @@ class LidarrService:
         except _HeldError as exc:
             self._record(self._unrecorded(songs), None, turn.outcome, None)
             self.held = str(exc)
-            return LIDARR_HOLD_S
+            return exc.retry_s
         except Exception:
             logger.exception("[lidarr] Sending an album failed")
             self._record(self._unrecorded(songs), None, REQUEST_FAILED, "unexpected error")
@@ -322,13 +341,13 @@ class LidarrService:
             )
 
     def recheck_waiting(self) -> None:
-        """Put songs whose new artist Lidarr has finished scanning back in line; the rest keep waiting.
+        """Put songs back in line once Lidarr has scanned their new artist or taken in their match.
 
         Raises:
             _HeldError: Lidarr could not be asked.
 
         """
-        waiting = self._db.lidarr.list_requests((REQUEST_ARTIST_ADDED,))
+        waiting = self._db.lidarr.list_requests((REQUEST_ARTIST_ADDED, REQUEST_MATCHED))
         if not waiting:
             return
         client, _, catalog = self._connect()
@@ -341,8 +360,12 @@ class LidarrService:
         for record in waiting:
             root = self._library_root(record.library_uuid)
             song = LidarrSong(record.library_uuid, record.normalized_path, f"{root}/{record.normalized_path}")
-            folder = catalog.artist_folder(song.path, root)
-            if folder is None or not scan_pending(commands, folder.path):
+            if record.outcome == REQUEST_MATCHED:
+                pending = confirm_pending(commands)
+            else:
+                folder = catalog.artist_folder(song.path, root)
+                pending = folder is not None and scan_pending(commands, folder.path)
+            if not pending:
                 ready.append(song)
         if ready:
             self._record(ready, None, REQUEST_SCANNED, None)
@@ -424,7 +447,7 @@ class LidarrService:
                 self._pause_before_search()
                 if self._stop.is_set():
                     break
-                self._grab(client, found[album_id], album_songs)
+                self._grab(client, catalog, found[album_id], album_songs)
             if self._stop.is_set():
                 break
         return missing
@@ -432,16 +455,20 @@ class LidarrService:
     def _send_missing(
         self, client: LidarrClient, catalog: LidarrCatalog, songs: list[LidarrSong], *, add_artists: bool
     ) -> None:
-        """Say why Lidarr has no track file for each of *songs*, adding its artist first where that is allowed."""
+        """Do what Lidarr needs before it can search for *songs*, which it has no track file for, or say what is wrong.
+
+        A file of an artist it has is matched where its guess is right; a missing artist is added where that is allowed.
+        """
         commands = client.commands()
         to_add: dict[str, tuple[ArtistFolder, list[LidarrSong]]] = {}
+        unmatched: list[LidarrSong] = []
         for song in songs:
             root = self._library_root(song.library_uuid)
             artist_path = catalog.artist_path(song.path, root)
             if artist_path is not None and scan_pending(commands, artist_path):
                 self._record([song], None, REQUEST_ARTIST_ADDED, "the search starts once Lidarr has scanned its folder")
             elif artist_path is not None:
-                self._record([song], None, REQUEST_NOT_IN_LIDARR, "it has the artist, but not this file")
+                unmatched.append(song)
             elif not add_artists:
                 self._record([song], None, REQUEST_NOT_IN_LIDARR, "add the artist there, then try again")
             else:
@@ -450,6 +477,7 @@ class LidarrService:
                     self._record([song], None, REQUEST_NOT_IN_LIDARR, "its folder is not named after one artist")
                 else:
                     to_add.setdefault(folder.path, (folder, []))[1].append(song)
+        self._confirm_guesses(client, catalog, unmatched)
         for number, (folder, folder_songs) in enumerate(to_add.values()):
             if number:
                 self._sleep(LIDARR_ARTIST_PAUSE_S)
@@ -461,6 +489,63 @@ class LidarrService:
                 self.last_error = str(exc)
                 outcome, detail = REQUEST_FAILED, f"{folder.name} could not be added: {exc}"
             self._record(folder_songs, None, outcome, detail)
+
+    def _confirm_guesses(self, client: LidarrClient, catalog: LidarrCatalog, songs: list[LidarrSong]) -> None:
+        """Confirm Lidarr's guesses for files it has not matched, or record why that is not possible."""
+        by_folder: dict[tuple[int, str], dict[str, LidarrSong]] = defaultdict(dict)
+        for song in songs:
+            if (song.library_uuid, song.normalized_path) in self._confirmed:
+                self._record(
+                    [song], None, REQUEST_NOT_IN_LIDARR, "it was told which song this file is, but did not keep it"
+                )
+                continue
+            found = catalog.artist_file(song.path, self._library_root(song.library_uuid))
+            if found is None:
+                self._record([song], None, REQUEST_NOT_IN_LIDARR, "it has the artist, but not this file")
+                continue
+            artist_id, path = found
+            by_folder[artist_id, str(PurePosixPath(path).parent)][unicodedata.normalize("NFC", path)] = song
+        for (artist_id, folder), sent in by_folder.items():
+            if self._stop.is_set():
+                return
+            verdicts = {
+                unicodedata.normalize("NFC", str(item.get("path"))): read_guess(item, artist_id)
+                for item in client.guesses(folder, artist_id)
+            }
+            wanted = [v for path, v in verdicts.items() if path in sent and isinstance(v, Guess)]
+            others = [v for path, v in verdicts.items() if path not in sent and isinstance(v, Guess)]
+            chosen = self._one_edition_each(client, wanted, others)
+            if chosen:
+                client.confirm_guesses([g.file for g in chosen])
+                logger.info("[lidarr] Told Lidarr which songs %d of its unmatched files are", len(chosen))
+            taken = {g.path for g in chosen}
+            for path, song in sent.items():
+                verdict = verdicts.get(path, "it has the artist, but not this file")
+                if path in taken:
+                    self._confirmed.add((song.library_uuid, song.normalized_path))
+                    self._record([song], None, REQUEST_MATCHED, "the search starts once Lidarr has taken that in")
+                elif isinstance(verdict, Guess):
+                    self._record(
+                        [song], None, REQUEST_NOT_IN_LIDARR, "it has other files of this album, from another edition"
+                    )
+                else:
+                    self._record([song], None, REQUEST_NOT_IN_LIDARR, verdict)
+
+    def _one_edition_each(self, client: LidarrClient, wanted: list[Guess], others: list[Guess]) -> list[Guess]:
+        """The guesses that can be confirmed together: one edition per album, one file per song.
+
+        *others*, the files of the same folder nobody sent, are confirmed along with *wanted* where they
+        belong to the same album. Otherwise the download would leave them behind as second copies.
+        """
+        editions: dict[int, int] = {}
+        for guess in wanted:
+            if guess.album_id not in editions and keeps_edition(client.album(guess.album_id), guess.release_id):
+                editions[guess.album_id] = guess.release_id
+        chosen: dict[int, Guess] = {}
+        for guess in (*wanted, *others):
+            if editions.get(guess.album_id) == guess.release_id:
+                chosen.setdefault(guess.track_id, guess)
+        return list(chosen.values())
 
     def _add_artist(self, client: LidarrClient, catalog: LidarrCatalog, folder: ArtistFolder) -> tuple[str, str]:
         """Add the one artist *folder* is named after, unmonitored; returns the outcome and its reason."""
@@ -492,15 +577,52 @@ class LidarrService:
         if wait > 0:
             self._sleep(wait)
 
-    def _grab(self, client: LidarrClient, track: FoundTrack, songs: list[LidarrSong]) -> None:
+    def _search(self, client: LidarrClient, album_id: int) -> list[dict[str, Any]]:
+        self._last_search = self._clock()
+        releases = client.releases(album_id)
+        if releases:
+            self._findable = album_id
+        return releases
+
+    def _check_searches_work(self, client: LidarrClient, catalog: LidarrCatalog, album_id: int) -> None:
+        """After an empty search for *album_id*, make sure that Lidarr's searches find anything at all.
+
+        An indexer whose login has expired answers every search with nothing, and Lidarr reports no
+        error. So albums that should be found are searched too, until one is.
+
+        Raises:
+            _HeldError: Lidarr has paused its indexers, or none of those albums was found either.
+
+        """
+        if client.indexers_paused():
+            msg = "Lidarr has paused all its indexers after errors, so its searches find nothing"
+            raise _HeldError(msg)
+        known = [] if self._findable is None else [self._findable]
+        controls = [a for a in dict.fromkeys([*known, *catalog.control_albums()]) if a != album_id]
+        for control in controls:
+            self._pause_before_search()
+            if self._stop.is_set():
+                msg = "Nomarr is stopping"
+                raise _HeldError(msg)
+            try:
+                if self._search(client, control):
+                    return
+            except LidarrError as exc:
+                self.last_error = str(exc)
+        if controls:
+            msg = (
+                "Lidarr's searches find nothing, not even for albums that should be there; "
+                "check the indexers in Lidarr and their logins"
+            )
+            raise _HeldError(msg, LIDARR_BLIND_HOLD_S)
+
+    def _grab(self, client: LidarrClient, catalog: LidarrCatalog, track: FoundTrack, songs: list[LidarrSong]) -> None:
         album_id = track.album_id
         try:
             edition = owned_edition(client.album(album_id))
-            self._last_search = self._clock()
-            releases = client.releases(album_id)
-            if not releases and client.indexers_paused():
-                msg = "Lidarr has paused all its indexers after errors, so its searches find nothing"
-                raise _HeldError(msg)
+            releases = self._search(client, album_id)
+            if not releases:
+                self._check_searches_work(client, catalog, album_id)
             pick = pick_release(releases, track.artist_name, edition)
             lossless = len(lossless_releases(releases))
             if pick is None and lossless:
@@ -510,10 +632,7 @@ class LidarrService:
                 self._record(songs, album_id, REQUEST_OTHER_EDITION, reason)
                 return
             if pick is None:
-                reason = (
-                    f"{len(releases)} releases found, none lossless" if releases else "Lidarr's search found nothing"
-                )
-                self._record(songs, album_id, REQUEST_NO_LOSSLESS, reason)
+                self._record(songs, album_id, REQUEST_NO_LOSSLESS, nothing_lossless_reason(releases))
                 return
             client.grab(str(pick["guid"]), int(pick["indexerId"]))
         except LidarrError as exc:

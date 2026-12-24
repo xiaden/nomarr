@@ -24,7 +24,9 @@ from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
+
+    from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 
 logger = logging.getLogger(__name__)
 
@@ -83,10 +85,11 @@ def discover_library_folders(
     library_root: Path,
     scan_paths: list[Path],
     on_found: Callable[[int], None] | None = None,
+    recorded_folders: Mapping[str, LibraryFolder] | None = None,
 ) -> FolderDiscovery:
     """Walk the filesystem and discover all folders containing audio files.
 
-    Pure discovery — no cache comparison, no scan policy decisions. Each folder is
+    Discovery makes no scan policy decisions. Each folder is
     measured from the names ``os.walk`` already listed (one listing per directory,
     one stat per audio entry).
 
@@ -94,7 +97,8 @@ def discover_library_folders(
     be walked (``os.walk`` ``onerror``) or measured (``OSError`` from either
     ``_get_folder_mtime`` or ``_measure_audio_names``) is recorded in
     ``uninspected_rel_paths`` so callers never infer its absence, and so is a
-    directory that lists with no entry at all. Other discovery is unchanged.
+    directory that lists with no entry at all, unless ``recorded_folders`` proves
+    that it was emptied (see ``_was_emptied``).
 
     Args:
         library_root: Absolute path to library root
@@ -103,6 +107,8 @@ def discover_library_folders(
             ``DISCOVERY_PROGRESS_INTERVAL_MS``, with the number of audio files
             counted so far, so a long walk can show a growing count, and
             once more with the final count when the walk is done.
+        recorded_folders: Folder records of earlier scans by library-relative path.
+            Without them, no empty folder counts as emptied.
 
     Returns:
         :class:`FolderDiscovery` with :class:`FolderMetadata` for every folder
@@ -113,6 +119,7 @@ def discover_library_folders(
     folders: list[FolderMetadata] = []
     uninspected: set[str] = set()
     enumerated: dict[str, frozenset[str]] = {}
+    last_recorded = _last_recorded_ms(recorded_folders or {})
 
     def _record_uninspected(raw_path: str) -> None:
         """Record a failed path as uninspected; never raise from error handling."""
@@ -175,11 +182,9 @@ def discover_library_folders(
 
             folder_rel_path = _compute_folder_path(Path(dirpath), library_root)
             enumerated[folder_rel_path] = entries
-            if not entries:
-                # A listing with nothing in it is what an unmounted sub-mount, a share that
-                # came back empty and a flaky listing all look like, so it is not proof
-                # that the songs below it are gone. A real clean-out leaves other entries
-                # or removes the folder, which is still seen as vanished.
+            if not entries and not _was_emptied(dirpath, folder_mtime, last_recorded.get(folder_rel_path)):
+                # An unmounted sub-mount, a share that came back empty and a flaky listing
+                # all look like this, so it is not proof that the songs below it are gone.
                 uninspected.add(folder_rel_path)
 
             # A folder measured zero solely from isolated per-entry failures must
@@ -218,6 +223,33 @@ def measure_folder(folder_path: Path) -> tuple[int, int] | None:
 
 
 # Component-private helpers
+def _last_recorded_ms(recorded_folders: Mapping[str, LibraryFolder]) -> dict[str, int]:
+    """Return, per folder and per ancestor folder, the newest time recorded at or below it.
+
+    The library root is left out on purpose: an empty root never proves anything.
+    """
+    newest: dict[str, int] = {}
+    for path, folder in recorded_folders.items():
+        recorded = max(folder.mtime or 0, folder.last_scanned_at or 0)
+        if not recorded:
+            continue
+        current = path
+        while current:
+            newest[current] = max(newest.get(current, 0), recorded)
+            current = current.rpartition("/")[0]
+    return newest
+
+
+def _was_emptied(folder_path: str, folder_mtime: int, last_recorded: int | None) -> bool:
+    """True when an empty folder is proven to have had its entries removed.
+
+    Removing an entry updates the folder's modified time, so a folder that changed after
+    it was last recorded with songs was emptied. The bare directory under an unmounted
+    share keeps its old time, and a mount point is never proof.
+    """
+    return last_recorded is not None and folder_mtime > last_recorded and not os.path.ismount(folder_path)
+
+
 def _get_folder_mtime(folder_path: str) -> int:
     """Get folder modification time in milliseconds."""
     return int(os.stat(folder_path).st_mtime * 1000)

@@ -142,7 +142,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       {
         key: "seasonal_windows",
         label: "Season dates",
-        help: "When each season's mix is built. Write it as season: MM-DD to MM-DD | season: … The seasons are christmas and halloween; one you leave out keeps its default, and an end before the start runs into the next year (12-20 to 01-05). Songs you mark for a season stay out of every other mix all year.",
+        help: "When each season's mix is built. Leave it empty for the usual radio dates, or write season: MM-DD to MM-DD | season: … for the ones you want to change. The seasons are new_year, valentines, mardi_gras, st_patricks, fourth_of_july, oktoberfest, halloween and christmas. An end before the start runs into the next year (12-20 to 01-05), and easter-47 is the day 47 days before Easter. Whether a season's songs also play the rest of the year is set in Curate, under Seasonal.",
         kind: "text",
       },
       {
@@ -200,14 +200,6 @@ export const CLEAN_NOM_HOW: ReactNode = (
     Removes <code>nom:</code> tags Nomarr didn't produce itself — leftovers from older versions or other tools that were
     read back from your files. Nomarr's current mood tags stay. Affected songs are queued so their files are rewritten
     without the leftovers.
-  </>
-);
-
-export const VRAM_HOW: ReactNode = (
-  <>
-    Nomarr learns how much GPU memory each model needs: a model starts with a small amount and gets more until it runs.
-    Forgetting what it learned is worth doing after changing GPU or drivers. It learns the amounts again the next time
-    the models load.
   </>
 );
 
@@ -282,6 +274,23 @@ export const LICENSES: { title: string; body: ReactNode }[] = [
         its files; they are downloaded as they are and checked. The Essentia licence does not cover it. The credit list
         for the training songs is <code>CREDITS.csv</code> in the model folder (<code>models/vibe/</code>); the licences
         are in <code>NOTICE</code>.
+      </>
+    ),
+  },
+  {
+    title: "Holiday song list",
+    body: (
+      <>
+        The list of well-known holiday songs is built from{" "}
+        <a
+          className="text-accent hover:underline"
+          href="https://en.wikipedia.org/wiki/Category:Holiday_songs"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Wikipedia
+        </a>{" "}
+        (CC BY-SA 4.0), with radio staples added by hand. The list is under the same licence.
       </>
     ),
   },
@@ -468,7 +477,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     words: ["Add library"],
   },
   ...sharedControls("analysis", ["workers", "calibrate", "apply", "search"]),
-  ...sharedControls("analysis", ["vram", "thresholds"], ANALYSIS_FOLD),
+  ...sharedControls("analysis", ["thresholds"], ANALYSIS_FOLD),
   { id: "navidrome", section: "navidrome", ...NAVIDROME_COPY.connection },
   { id: "plugin", section: "navidrome", ...NAVIDROME_COPY.plugin },
   { id: "toml", section: "navidrome", ...NAVIDROME_COPY.toml },

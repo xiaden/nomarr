@@ -87,6 +87,38 @@ def test_an_opus_files_m4a_leftovers_are_removed_and_its_tags_kept(tmp_path: Pat
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+def test_musicbrainz_tags_with_mp4_names_get_their_vorbis_names_and_no_value_is_lost(tmp_path: Path) -> None:
+    path = tmp_path / "song.opus"
+    _ffmpeg("-f", "lavfi", "-i", _NOISE, "-c:a", "libopus", "-b:a", "64k", str(path))
+    opus = OggOpus(str(path))
+    tags: Any = opus.tags
+    tags["MusicBrainz Album Id"] = ["album-1"]
+    tags["musicbrainz artist id"] = ["artist-1", "artist-2"]
+    tags["MusicBrainz Album Type"] = ["album"]
+    tags["original year"] = ["2012"]
+    tags["ORIGINALYEAR"] = ["2012"]  # the same value under both names: one is enough
+    tags["original date"] = ["2012-10-09"]
+    tags["ORIGINALDATE"] = ["2013"]  # another value: both stay
+    opus.save()
+
+    result = clean_file(path)
+
+    assert result.saved
+    assert result.removed == ()
+    after: Any = OggOpus(str(path)).tags
+    kept = {key.lower(): after[key] for key in after.keys() if key.lower() != "encoder"}  # noqa: SIM118
+    assert kept == {
+        "musicbrainz_albumid": ["album-1"],
+        "musicbrainz_artistid": ["artist-1", "artist-2"],
+        "releasetype": ["album"],
+        "originalyear": ["2012"],
+        "original date": ["2012-10-09"],
+        "originaldate": ["2013"],
+    }
+    assert not clean_file(path).dirty  # nothing left to do, so a second run does not write
+
+
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
 def test_a_dry_run_reports_without_writing(tmp_path: Path) -> None:
     path = _opus_with_m4a_leftovers(tmp_path)
     before = path.read_bytes()

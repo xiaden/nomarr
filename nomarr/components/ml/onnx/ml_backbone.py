@@ -19,6 +19,7 @@ import numpy as np
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, extract_patches, get_params
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
 from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE, _run_in_batches
+from nomarr.helpers.constants.resource_limits import BACKBONE_GPU_MB
 from nomarr.helpers.exceptions import AudioTooShortError
 
 if TYPE_CHECKING:
@@ -92,6 +93,15 @@ class ONNXBackboneModel(BaseONNXModel):
         self.input_node = "melspectrogram"
         self.output_node = "embeddings"
         self.preprocess_params = get_params(self.backbone_name)
+
+    def _start_limit_mb(self) -> int:
+        return BACKBONE_GPU_MB.get(self.backbone_name, super()._start_limit_mb())
+
+    def _full_block(self) -> np.ndarray:
+        """A log-mel spectrogram that gives one full batch of patches."""
+        params = self.preprocess_params
+        frames = (_BACKBONE_BATCH_SIZE - 1) * params.patch_hop + params.patch_frames
+        return np.zeros((frames, params.n_mels), dtype=np.float32)
 
     def _run(self, waveform: np.ndarray) -> np.ndarray:
         """Run backbone inference on a mono float32 waveform ``[n_samples]``.

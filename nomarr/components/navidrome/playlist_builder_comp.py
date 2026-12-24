@@ -22,7 +22,7 @@ from nomarr.components.navidrome.artist_rerank_comp import artist_repeat_step, r
 from nomarr.components.navidrome.genre_family_comp import assign_families, parse_families
 from nomarr.components.playlist_import.metadata_normalizer_comp import normalize_artist, normalize_title
 from nomarr.helpers.constants.navidrome_limits import GENRE_MIN_SONGS, GENRE_PLAYLISTS_MAX
-from nomarr.helpers.constants.seasons import SEASON_LABELS
+from nomarr.helpers.constants.seasons import SEASONS
 from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.navidrome_dto import (
@@ -172,8 +172,8 @@ def _tokens(picks: Sequence[tuple[SongIdentity, str]]) -> list[str]:
 
 
 def _seasonal_filter(ctx: NavidromePersonalPlaylistContext) -> SeasonalFilter | None:
-    """Everyday mixes leave confirmed seasonal songs out unless the request lets them in."""
-    return SeasonalFilter("exclude") if ctx["seasonal_songs"] == "exclude" else None
+    """Everyday mixes leave out songs confirmed for a kept-out season (none when the request lets them in)."""
+    return SeasonalFilter.leaving_out(ctx["kept_out"])
 
 
 def _ann_search_cold(
@@ -507,9 +507,9 @@ def build_seasonal_playlist(
     like in every other mix. The mix is empty when the request names no known season.
     """
     season = ctx["season"]
-    if season not in SEASON_LABELS:
+    if season not in SEASONS:
         return []
-    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=3, seasonal=SeasonalFilter("only", season))
+    raw_results = _search_all_clusters(db, ctx, fetch_multiplier=3, seasonal=SeasonalFilter("only", (season,)))
     if raw_results is None:
         return []
     picks = [(match.song, token) for match, token in _match_tokens(db, raw_results)]
@@ -517,7 +517,7 @@ def build_seasonal_playlist(
     return [
         NavidromePersonalPlaylistEntry(
             playlist_type=f"seasonal_{season}",
-            playlist_name=f"Your {SEASON_LABELS[season]} Mix",
+            playlist_name=f"Your {SEASONS[season].label} Mix",
             file_ids=file_ids,
         ),
     ]

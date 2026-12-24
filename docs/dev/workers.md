@@ -348,7 +348,7 @@ Manages the worker pool lifecycle and implements `ComponentLifecycleHandler` for
 `choose_pool_size()` (`nomarr/components/ml/resources/ml_worker_pool_size_comp.py`) is the one rule. It gets the memory every running worker holds, the memory one worker needs, and what the machine has left:
 
 - **RAM a worker needs:** `WORKER_RAM_MB`, or more once a worker was measured to hold more.
-- **GPU memory a worker needs:** `WORKER_VRAM_MB` until a worker has settled, which means that its promises stayed the same for `POOL_STEADY_CHECKS` checks. From then on it is the highest settled total plus `CUDA_CONTEXT_MB`, and never less than the largest stored model limit or what a worker was measured to hold.
+- **GPU memory a worker needs:** `WORKER_VRAM_MB`, or more once a worker holds more or has settled higher. A worker has settled when its promises stayed the same for `POOL_STEADY_CHECKS` checks; its need is then their total plus `CUDA_CONTEXT_MB`. It is never counted lower than `WORKER_VRAM_MB`, because a worker with models on the CPU promises less than it needs.
 - A running worker that holds less than the need will still take the rest, so that is not free.
 - **Room:** RAM (the smaller of what the host and the container have left; the container's reclaimable file cache is free), GPU memory up to `GPU_MEMORY_SHARE` of the first GPU, and CPU cores (`CORES_PER_GPU_WORKER`, `CORES_PER_CPU_WORKER`). RAM keeps `RAM_RESERVE_MB` in reserve. The vibe backfill's memory counts as free, because it leaves when songs are waiting.
 - **At least one worker** runs, because models without room on the GPU run on the CPU. None starts while less than `MIN_RAM_TO_LOAD_MODELS_MB` is free; the pool then starts as soon as there is more.
@@ -367,18 +367,20 @@ Nomarr uses one GPU: the first one `nvidia-smi` lists, or the first one named in
 
 Before a model loads on the GPU, its process asks the coordinator (`ml_vram_coordinator_comp.py`) for a promise of the memory the model may take. It is granted while it fits under `GPU_MEMORY_SHARE` of the GPU, after what is used now by any program and what granted promises have not used yet. The check and the insert into `vram_promises` are one step (`db.app.promise_vram_if`), so two workers that load at once cannot both take the last room. A model that gets no promise runs on the CPU.
 
-### Limits that grow
+### Limits
 
-Each GPU session has a memory limit. A model without a stored limit starts at `MIN_GPU_RESERVATION_BYTES`. When it needs more, ONNX Runtime fails with an out-of-memory error for this session only, and `BaseONNXModel` then:
+Each GPU session has a memory limit. Songs reach the models in blocks of bounded size (32 patches, or 8 windows of 10 s for the vibe model), so what a model needs is what its largest block needs. Song length does not matter: an hour-long song takes no more than a four-minute one. The starting limits in `nomarr/helpers/constants/resource_limits.py` are those needs, measured on an RTX 2080 Ti.
 
-1. Reads the requested size from the error
-2. Raises the limit (`update_model_vram_from_oom()`) to the larger of 125% of the session's limit or the limit plus the requested bytes, and stores it. If another worker has stored a larger limit in the meantime, that one is used
-3. Loads the model again with the new limit, on the CPU if it no longer fits
-4. Repeats until the song is done
+Another GPU can need more, so `BaseONNXModel` corrects them:
 
-So the first songs after a fresh install log a few `[vram] ... needs more GPU memory` warnings. **This is expected.** The limits are stored per model and used again after a restart. They never shrink by themselves, and a session with a higher limit also holds more. Measured 2026-12-24 with the musicnn pipeline: 870 MB held at the stored limit of 1,643 MB, 490 MB at a limit learned from scratch (467 MB), at the same speed. **Settings → Analysis → Re-measure GPU memory** forgets them. Song length hardly matters: songs run in blocks of 32 patches, so an hour-long song holds no more than a four-minute one.
+1. **At load** the model runs one full block of silence, twice. The largest need is met first, and smaller blocks fit into what it left. If this runs out of the limit, the model needs more on this GPU: the limit goes up (`grown_limit()`: 25% more, or more if the error asked for more) and the load starts again.
+2. **During a song**, blocks of many sizes can leave unused pieces in the session's memory until a block no longer fits, although the limit is large enough. The model is loaded again with the **same** limit and the block is tried again. Only if the new session runs out too is the limit raised.
 
-A GPU that is full (`is_gpu_resource_error`) does not raise the limit: the promise is given back and the model runs on the CPU until there is room.
+A raised limit belongs to the worker process; the next one starts from the constants and learns it again while loading. The promise is renewed with every new limit, so the other workers and the pool size know about it.
+
+If you change the block size of a model or replace a model, measure its need again and update the constant.
+
+A GPU that is full (`is_gpu_resource_error`) does not raise the limit: the promise is given back and the model runs on the CPU until there is room. A fused graph never moves there: its separate models take over. The vibe model stays unloaded when it finds no room at load.
 
 ---
 
@@ -416,11 +418,11 @@ docker logs nomarr 2>&1 | grep "worker:tag:0"
 - Check restart count via the `worker_restart_policies` table
 - Inspect problematic files with `ffprobe`
 
-**`[vram] ... needs more GPU memory` warnings:**
+**`[gpu]` warnings:**
 
-- Expected on the first songs after an install or after model files change; see [Limits that grow](#limits-that-grow)
-- They stop within a few files, once the limits are large enough
-- A model that stays on the CPU has no room on the GPU: look for other programs in `nvidia-smi`
+- `needs more than N MB`: the model's starting limit is too small on this GPU, and it was raised; see [Limits](#limits). If it comes back with every worker start, the constant is too low
+- `ran out of its N MB for a block of shape … of <song>: loading it again, same limit`: harmless when it is rare. If it is often there, the limit has too little to spare
+- `No room for …: it moves to the CPU`: another program uses the GPU; look in `nvidia-smi`
 
 **Fewer workers than expected:**
 

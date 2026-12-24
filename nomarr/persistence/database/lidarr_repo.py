@@ -16,6 +16,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_NOTICE_MAX_DOUBLINGS,
     REQUEST_ARTIST_ADDED,
     REQUEST_IN_LINE,
+    REQUEST_MATCHED,
     REQUEST_NEXT,
     REQUEST_SEARCHING,
     REQUESTS_SENDABLE,
@@ -239,7 +240,9 @@ class LidarrRepository:
 
     def clear_line(self) -> int:
         """Forget every request still waiting, for its turn or for Lidarr to scan a new artist; returns how many."""
-        return self._change(delete(_REQUESTS).where(_REQUESTS.c.outcome.in_((*REQUESTS_WAITING, REQUEST_ARTIST_ADDED))))
+        return self._change(
+            delete(_REQUESTS).where(_REQUESTS.c.outcome.in_((*REQUESTS_WAITING, REQUEST_ARTIST_ADDED, REQUEST_MATCHED)))
+        )
 
     def _change(self, stmt: Any) -> int:
         with map_persistence_exceptions(self._session):

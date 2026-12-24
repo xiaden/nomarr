@@ -52,8 +52,9 @@ def test_a_build_stores_one_layout_and_a_point_for_every_song_in_the_cold_vector
     assert status["ready"] is True
     assert (status["songs"], status["built_count"], status["waiting"]) == (3, 3, 0)
     assert points.songs == cold.songs  # the order the two reads share
-    assert points.coordinates.shape == (3, 2)
-    assert 0.0 <= points.coordinates.min() <= points.coordinates.max() <= 1.0
+    for coordinates, dimensions in ((points.places.plane, 2), (points.places.space, 3)):
+        assert coordinates.shape == (3, dimensions)
+        assert 0.0 <= coordinates.min() <= coordinates.max() <= 1.0
     assert service.plan(BACKBONE) is None
 
 
@@ -112,7 +113,8 @@ def test_a_song_that_gains_a_vector_is_placed_without_moving_any_other_point(db,
     after_layout = db.ml.library_map.get_layout(BACKBONE)
     assert after_layout is not None
     assert after.songs == before.songs
-    np.testing.assert_allclose(after.coordinates, before.coordinates, atol=1e-5)
+    np.testing.assert_allclose(after.places.plane, before.places.plane, atol=1e-5)
+    np.testing.assert_allclose(after.places.space, before.places.space, atol=1e-5)
     assert (after_layout.placed_count, after_layout.revision) == (1, layout.revision + 1)
     assert db.ml.library_map.counts(BACKBONE).without_point == 0
 

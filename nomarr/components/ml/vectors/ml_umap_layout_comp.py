@@ -1,11 +1,12 @@
-"""UMAP for the library map: every song pulled towards its closest matches by sound, started from the PCA plane.
+"""UMAP for the library map: every song pulled towards its closest matches by sound, started from the widest PCA axes.
 
 The published method (McInnes, Healy, Melville 2018) on numpy and scipy. ``umap-learn`` is not used: it would add
 numba, llvmlite and scikit-learn and hold numpy back, and on this library the two drew the same map.
 
-1. The start is the plane of the two principal axes, so groups that differ most begin far apart.
+1. The start is the two widest principal axes (three for the map in space), so groups that differ most begin far apart.
 2. A weighted graph joins each song to its ``UMAP_NEIGHBOURS`` closest songs by cosine.
 3. For ``UMAP_EPOCHS`` rounds joined songs pull together and random pairs push apart, with a shrinking step.
+   This is done twice over the same graph: once flat, once in space.
 
 A new song takes the place of the fitted song it sounds most like. Averaging several matches was measured and kept
 fewer of a song's true neighbours, because the matches of one song can sit in different islands.
@@ -36,6 +37,7 @@ from nomarr.helpers.constants.library_map import (
     UMAP_START_SPAN,
     UMAP_STEPS_PER_EPOCH,
 )
+from nomarr.helpers.dataclasses.library_map_dataclass import MapPlaces
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,51 +47,60 @@ if TYPE_CHECKING:
 
 
 class UmapLayout:
-    """UMAP over the cosine neighbours of the vectors, started from their principal plane."""
+    """UMAP over the cosine neighbours of the vectors, started from their principal axes."""
 
     name = "umap"
 
     def fit(
         self, vectors: np.ndarray, *, progress: Progress | None = None, should_stop: ShouldStop | None = None
-    ) -> tuple[bytes, np.ndarray]:
+    ) -> tuple[bytes, MapPlaces]:
         count = vectors.shape[0]
         report = progress or (lambda _phase, _done, _total: None)
         mean, axes = _principal_axes(vectors, should_stop)
         reduced = _reduce(vectors, mean, axes)
-        # Half of the progress is finding the neighbours, half is drawing.
+        # A third of the progress is finding the neighbours, a third is each drawing.
         near, similarity = nearest_songs(
             vectors,
             UMAP_NEIGHBOURS,
-            progress=lambda done, _total: report("fitting", done, 2 * count),
+            progress=lambda done, _total: report("fitting", done, 3 * count),
             should_stop=should_stop,
         )
         distance = np.maximum(1.0 - similarity.astype(np.float32), 0.0)
-        raw = _draw(
-            near,
-            distance,
-            reduced[:, :2],
-            progress=lambda epoch: report("fitting", count + count * epoch // UMAP_EPOCHS, 2 * count),
-            should_stop=should_stop,
-        )
+        edges = _edges(near, distance)
+
+        def draw(axes_drawn: int, before: int) -> np.ndarray:
+            return _draw(
+                edges,
+                reduced[:, :axes_drawn],
+                progress=lambda epoch: report("fitting", before * count + count * epoch // UMAP_EPOCHS, 3 * count),
+                should_stop=should_stop,
+            )
+
+        raw = MapPlaces(plane=draw(2, before=1), space=draw(3, before=2))
         buffer = io.BytesIO()
-        np.savez(buffer, mean=mean, axes=axes, reduced=reduced.astype(np.float16), raw=raw)
+        np.savez(buffer, mean=mean, axes=axes, reduced=reduced.astype(np.float16), plane=raw.plane, space=raw.space)
         return buffer.getvalue(), raw
 
-    def project(self, basis: bytes, vectors: np.ndarray) -> np.ndarray:
+    def project(self, basis: bytes, vectors: np.ndarray) -> MapPlaces:
         """The place of each vector's closest fitted song, leaning a little the way the two differ.
 
         The lean keeps several new songs with one closest match from hiding behind each other.
         """
         with np.load(io.BytesIO(basis), allow_pickle=False) as data:
-            mean, axes, raw = data["mean"], data["axes"], data["raw"]
+            mean, axes, plane, space = data["mean"], data["axes"], data["plane"], data["space"]
             fitted = data["reduced"].astype(np.float32)
         fitted_length = (fitted * fitted).sum(axis=1)
-        out = np.empty((vectors.shape[0], 2), dtype=np.float32)
+        out = MapPlaces(
+            plane=np.empty((vectors.shape[0], 2), dtype=np.float32),
+            space=np.empty((vectors.shape[0], 3), dtype=np.float32),
+        )
         for start in range(0, vectors.shape[0], UMAP_PLACEMENT_BLOCK):
             rows = slice(start, start + UMAP_PLACEMENT_BLOCK)
             new = _reduce(vectors[rows], mean, axes)
             closest = np.argmin(fitted_length - 2.0 * (new @ fitted.T), axis=1)
-            out[rows] = raw[closest] + UMAP_PLACEMENT_LEAN * (new - fitted[closest])[:, :2]
+            lean = UMAP_PLACEMENT_LEAN * (new - fitted[closest])
+            out.plane[rows] = plane[closest] + lean[:, :2]
+            out.space[rows] = space[closest] + lean[:, :3]
         return out
 
 
@@ -169,26 +180,25 @@ def _edges(near: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
 
 def _draw(
-    near: np.ndarray,
-    distance: np.ndarray,
-    plane: np.ndarray,
+    edges: tuple[np.ndarray, np.ndarray, np.ndarray],
+    start: np.ndarray,
     *,
     progress: Callable[[int], None],
     should_stop: ShouldStop | None,
 ) -> np.ndarray:
-    """Move the songs from their places on *plane* until neighbours sit together: float32 [songs, 2]."""
+    """Move the songs from their places in *start* until neighbours sit together: float32, the shape of *start*."""
     rng = np.random.default_rng(UMAP_SEED)
-    count = len(near)
-    low = plane.min(axis=0)
-    span = plane.max(axis=0) - low
-    places: np.ndarray = (UMAP_START_SPAN * (plane - low) / np.where(span > 0, span, 1.0)).astype(np.float32)
+    count, dimensions = start.shape
+    low = start.min(axis=0)
+    span = start.max(axis=0) - low
+    places: np.ndarray = (UMAP_START_SPAN * (start - low) / np.where(span > 0, span, 1.0)).astype(np.float32)
     # Songs with the same vector would start on one spot, where nothing can push them apart.
     places += rng.normal(scale=UMAP_START_NOISE, size=places.shape).astype(np.float32)
-    left, right, strength = _edges(near, distance)
+    left, right, strength = edges
     offset = rng.random(len(strength), dtype=np.float32)
 
     def move(songs: np.ndarray, by: np.ndarray) -> None:
-        for axis in (0, 1):
+        for axis in range(dimensions):
             places[:, axis] += np.bincount(songs, by[:, axis], minlength=count).astype(np.float32)
 
     for epoch in range(UMAP_EPOCHS):

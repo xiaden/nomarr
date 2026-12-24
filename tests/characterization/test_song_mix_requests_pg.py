@@ -61,43 +61,55 @@ def _far_pair(library: SeededLibrary) -> tuple[int, int]:
 @pytest.mark.spec(_SPEC)
 def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_endpoint(library, db, mark) -> None:
     start, end = _far_pair(library)
-    plain = _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db))
+    plain = _indexes(
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
+    )
     middle = plain[7]
     mark(middle)
-    by_default = _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db))
-    included = _indexes(
-        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, seasonal_songs="include")
+    by_default = _indexes(
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
     )
+    included = _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=()))
     assert middle not in by_default
     assert len(by_default) == 15
     assert middle in included
     assert included == plain
     mark(start)  # a seasonal endpoint turns the exclusion off
-    assert middle in _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db))
+    assert middle in _indexes(
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
+    )
 
 
 @pytest.mark.spec(_SPEC)
 def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> None:
     start, end = _far_pair(library)
-    plain = _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db))
+    plain = _indexes(
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
+    )
     mark(plain[7], end)
-    assert plain[7] in _indexes(find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db))
+    assert plain[7] in _indexes(
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
+    )
 
 
 @pytest.mark.spec(_SPEC)
 def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(library, db, mark) -> None:
     a, b = 0, 400
-    plain = _indexes(find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db))
+    plain = _indexes(find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db, kept_out=("christmas",)))
     nearest = plain[0]
     mark(nearest)
-    assert nearest not in _indexes(find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db))
-    included = find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db, seasonal_songs="include")
+    assert nearest not in _indexes(
+        find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db, kept_out=("christmas",))
+    )
+    included = find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db, kept_out=())
     assert nearest in _indexes(included)
     # a seasonal song among the added ones turns the exclusion off
     mark(b)
-    with_seasonal_added = find_song_alchemy([(library.songs[a], 1.0), (library.songs[b], 1.0)], [], 30, _BACKBONE, db)
+    with_seasonal_added = find_song_alchemy(
+        [(library.songs[a], 1.0), (library.songs[b], 1.0)], [], 30, _BACKBONE, db, kept_out=("christmas",)
+    )
     include_all = find_song_alchemy(
-        [(library.songs[a], 1.0), (library.songs[b], 1.0)], [], 30, _BACKBONE, db, seasonal_songs="include"
+        [(library.songs[a], 1.0), (library.songs[b], 1.0)], [], 30, _BACKBONE, db, kept_out=()
     )
     assert _indexes(with_seasonal_added) == _indexes(include_all)
 
@@ -105,10 +117,16 @@ def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(
 @pytest.mark.spec(_SPEC)
 def test_a_seasonal_subtracted_song_does_not_turn_the_exclusion_off(library, db, mark) -> None:
     a, b = 0, 400
-    plain = _indexes(find_song_alchemy([(library.songs[a], 1.0)], [(library.songs[b], 1.0)], 30, _BACKBONE, db))
+    plain = _indexes(
+        find_song_alchemy(
+            [(library.songs[a], 1.0)], [(library.songs[b], 1.0)], 30, _BACKBONE, db, kept_out=("christmas",)
+        )
+    )
     mark(plain[0], b)
     assert plain[0] not in _indexes(
-        find_song_alchemy([(library.songs[a], 1.0)], [(library.songs[b], 1.0)], 30, _BACKBONE, db)
+        find_song_alchemy(
+            [(library.songs[a], 1.0)], [(library.songs[b], 1.0)], 30, _BACKBONE, db, kept_out=("christmas",)
+        )
     )
 
 
@@ -140,7 +158,7 @@ def test_a_request_runs_a_fixed_small_number_of_statements_whatever_the_length(l
     counts = {}
     for length in (10, 40):
         with _Statements(db._pg_engine) as statements:
-            find_song_path(library.songs[start], library.songs[end], length, _BACKBONE, db)
+            find_song_path(library.songs[start], library.songs[end], length, _BACKBONE, db, kept_out=("christmas",))
         counts[length] = len(statements.data_statements())
     assert counts[10] == counts[40]
     assert counts[40] <= 30  # 28 measured
@@ -157,7 +175,9 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
     the generated library is too small for cost to choose the index on its own)."""
     queries = library.vectors[:3]
     with _Statements(db._pg_engine) as statements:
-        db.ml.search_neighbours_batch(_BACKBONE, queries, limit=40, seasonal=SeasonalFilter("exclude"))
+        db.ml.search_neighbours_batch(
+            _BACKBONE, queries, limit=40, seasonal=SeasonalFilter("exclude", ("christmas", "halloween"))
+        )
     lateral = [s for s in statements.data_statements() if "LATERAL" in s[0]]
     assert len(lateral) == 1
     statement, parameters = lateral[0]
@@ -175,7 +195,7 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
 def test_a_path_that_lost_a_song_is_an_error_not_a_shorter_path(library, db, monkeypatch) -> None:
     start, end = _far_pair(library)
-    whole = find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db)
+    whole = find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
     real = find_song_path_wf.descriptors_for_locators
 
     def without(drop):
@@ -183,11 +203,11 @@ def test_a_path_that_lost_a_song_is_an_error_not_a_shorter_path(library, db, mon
 
     monkeypatch.setattr(find_song_path_wf, "descriptors_for_locators", without(library.songs[_indexes(whole)[7]]))
     with pytest.raises(SongPathError, match="no longer exist"):
-        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db)
+        find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
     for gone in (start, end):
         monkeypatch.setattr(find_song_path_wf, "descriptors_for_locators", without(library.songs[gone]))
         with pytest.raises(SongMixSeedError):
-            find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db)
+            find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
 
 
 @pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")

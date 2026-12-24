@@ -7,7 +7,6 @@ import {
   CalibrateControl,
   PrepareSearchControl,
   ThresholdsControl,
-  VramControl,
   WorkersControl,
 } from "@/areas/home/controls";
 import { NavidromeConnection } from "./settings/Navidrome";
@@ -21,7 +20,6 @@ import {
   SETTINGS_NOTHING_FOUND,
   SETTINGS_SEARCH_LABEL,
   SETTINGS_SEARCH_PLACEHOLDER,
-  VRAM_HOW,
   settingsFound,
   type SectionId,
 } from "@/copy/settings";
@@ -55,8 +53,6 @@ function AnalysisSection() {
         <ApplyControl />
         <PrepareSearchControl libraries={libraries.data ?? []} />
         <Advanced id={ANALYSIS_FOLD} title="More controls">
-          <VramControl />
-          <Explain id="settings.vram">{VRAM_HOW}</Explain>
           <ThresholdsControl />
         </Advanced>
       </Card>

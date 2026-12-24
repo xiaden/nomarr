@@ -25,7 +25,6 @@ For each library: whether Nomarr may write tags into its files, when it writes, 
 
 Under **More controls**:
 
-- **Re-measure GPU memory**: Nomarr learns how much GPU memory each model needs while it analyses songs. The amounts only go up, so they can end up higher than needed. **Re-measure** forgets them, and Nomarr learns them again the next time the models load. Do this when Nomarr takes more GPU memory than you expect, or after changing GPU or drivers.
 - **Cut-offs and score charts** opens [Research](research.md).
 
 **Calibration development** (Advanced) has **Use development calibration bundles**, for calibration research. It imports versioned `*-calibration-v*.json` bundles instead of the reference ones. Leave it off unless you are doing that research.
@@ -43,7 +42,7 @@ Under **More controls**:
 - **Genre mixes (max)**: cap on genre-focused mixes per run.
 - **Taste clusters (max)**: how many distinct corners of someone's taste are followed.
 - **Genre families**: which genre tags share a mix. Write it as `Family: keyword, keyword | Family: ...`. A tag joins the first family with a keyword that starts one of its words (Melodic Death Metal joins Metal), so put specific families before broad ones. Tags with no keyword join the family their songs usually also carry. Empty means one mix per tag.
-- **Season dates**: when each season's mix is built. Write it as `season: MM-DD to MM-DD | season: ...`. The seasons are christmas and halloween; one you leave out keeps its default. Songs you mark for a season stay out of every other mix all year.
+- **Season dates**: when each season's mix is built. Write it as `season: MM-DD to MM-DD | season: ...`. The seasons are new_year, valentines, mardi_gras, st_patricks, fourth_of_july, oktoberfest, halloween and christmas; one you leave out keeps its default, the dates radio uses, so the setting can stay empty. An end before the start runs into the next year (12-20 to 01-05), and `easter-47` is the day 47 days before Easter. Whether a season's songs also play the rest of the year is set in Curate, under **Seasonal**.
 - **Artist spread**: each song already in a mix from an artist pushes that artist's next song this share of the mix further back (0.18 is 9 places in a 50-song mix). Applies to every mix, Instant Mix and mood mixes. 0 turns it off.
 - **Mood mix memory (days)**: nightly mood mixes start from what someone played lately in that mood. A play this many days old counts half as much.
 
@@ -81,6 +80,7 @@ Under **More controls**:
   - **Analysis models**: the Essentia models by the Music Technology Group, Universitat Pompeu Fabra, licensed CC BY-NC-SA 4.0. They may not be used commercially. For a commercial licence, contact the MTG.
   - **Modified models**: on the GPU, Nomarr runs adapted versions of these models under the same licence. The full list of changes is in `models/README.md` and in each graph's `pipeline.json`.
   - **Text search model**: the model behind search by description.
+  - **Holiday song list**: built from Wikipedia (CC BY-SA 4.0), with radio staples added by hand. The list is under the same licence.
   - **Essentia library**: audio decoding uses Essentia (AGPL-3.0), built from a fork that fixes a memory leak in its audio loader. Every third-party licence is listed in `NOTICE`.
 
 ## Maintenance

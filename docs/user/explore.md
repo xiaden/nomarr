@@ -18,13 +18,13 @@ Every analysed song is a dot. Dots that sit close together sound alike. The thre
 
 **Download playlist** is the same for every list in Nomarr: a name and one button that saves an `.m3u` file on your device. Nothing is sent to Navidrome. When a playlist folder is set in Settings, a copy is also saved on the server. A file holds at most 200 songs; a longer list says so and sends the first 200.
 
-**Colour by** chooses what the colours show: **Genre family** (the same families genre mixes use; the list is in Settings) or one mood, where a song that carries the mood is brighter the stronger its tier (loose, regular, strict) and the others fade out. Tap a family under the map to show only its songs.
+**Colour by** chooses what the colours show. The map opens with **Strongest mood**: happy, party-like, aggressive, sad or relaxed, whichever stands out most in a song compared with the rest of your library. **Genre family** uses the same families genre mixes use (the list is in Settings). Pick one mood instead, and a song that carries it is brighter the stronger its tier (loose, regular, strict) while the others fade out. Tap a mood or a family under the map to single it out; every other dot fades back.
 
 **Distances are approximate.** A flat sheet cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart, and a crowded area may hide several sounds in one place. The layout uses only the sound; colours come from your tags and moods. A box or line picks songs by where their dots are, so it follows the map, not the sound of each song.
 
 The map is drawn from the stored embeddings of one sound model, with no models running, and kept in the database. The layout is UMAP: it looks at the closest songs of every song and keeps them together, starting from a plain projection of the whole library so that the large shapes stay in place. It draws itself when it is missing, places a song analysed later beside the song it sounds most like without moving the others, and is drawn again once about a tenth of the library has been added or removed. If the map was drawn again while you worked, a picked area or line is dropped and you pick it again. **Sound model and counts** (Advanced) chooses which sound model's map you see. How the map is laid out, and rebuilding it, are in [Settings](settings.md#indexes), under Indexes.
 
-On Home, the **Your library** card draws the same map. Songs that arrive while it is open show as brighter dots without moving the others, and the whole map is drawn again when its layout is rebuilt.
+On Home, the **Your library** card shows the same songs in space, turning slowly. It is laid out on its own, so its shape differs from the flat map's. Songs that arrive while it is open show as brighter dots without moving the others, and the whole map is drawn again when its layout is rebuilt.
 
 ## Find songs
 

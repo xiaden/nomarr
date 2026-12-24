@@ -7,12 +7,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    import numpy as np
-
     from nomarr.helpers.dataclasses.library_map_dataclass import (
         LayoutCounts,
         LayoutPoints,
         LayoutRecord,
+        MapPlaces,
         PendingVectors,
     )
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -50,23 +49,23 @@ class LibraryMapDb:
         return self._repo.pending_vectors(backbone, limit)
 
     def replace_layout(
-        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], coordinates: np.ndarray
+        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], places: MapPlaces
     ) -> LayoutRecord:
         """Store a freshly built layout and its points, replacing the old one in one transaction."""
-        return self._repo.replace_layout(record, basis, songs, coordinates)
+        return self._repo.replace_layout(record, basis, songs, places)
 
     def add_points(
         self,
         backbone: str,
         songs: Sequence[SongIdentity],
-        coordinates: np.ndarray,
+        places: MapPlaces,
         *,
         vector_count: int,
         vector_updated_ms: int,
     ) -> int:
         """Place songs on the existing layout without moving any point; returns how many were added."""
         return self._repo.add_points(
-            backbone, songs, coordinates, vector_count=vector_count, vector_updated_ms=vector_updated_ms
+            backbone, songs, places, vector_count=vector_count, vector_updated_ms=vector_updated_ms
         )
 
     def discard(self) -> None:

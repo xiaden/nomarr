@@ -202,6 +202,7 @@ def scan_library_quick_workflow(
             library_root,
             [library_root],
             on_found=lambda found: update_scan_progress(db, library, total=found),
+            recorded_folders=cached_folders,
         )
         all_folders = discovery.folders
         discovered_folder_paths = {f.rel_path for f in all_folders}

@@ -14,7 +14,6 @@ from nomarr.helpers.dataclasses.app_dataclasses import (
     ConfigOption,
     GpuResourceSnapshot,
     LockEntry,
-    ModelVramLimit,
     VramPromise,
     WorkerRestartPolicy,
 )
@@ -654,26 +653,6 @@ class AppDb:
     def clear_calibration_metadata(self) -> int:
         """Atomically clear calibration bookkeeping values; return how many were removed."""
         return self._app_repo.clear_calibration_metadata()
-
-    # ------------------------------------------------------------------
-    # Model VRAM limits
-    # ------------------------------------------------------------------
-
-    def get_model_vram_limit(self, model_path: str) -> int | None:
-        """Return a model's VRAM limit in bytes, or ``None`` when not measured."""
-        return self._app_repo.get_model_vram_limit(model_path)
-
-    def set_model_vram_limit(self, model_path: str, limit_bytes: int) -> None:
-        """Persist a model's VRAM limit in bytes."""
-        self._app_repo.set_model_vram_limit(model_path, limit_bytes)
-
-    def list_model_vram_limits(self) -> list[ModelVramLimit]:
-        """Return every stored per-model VRAM limit as a domain value."""
-        return self._app_repo.list_model_vram_limits()
-
-    def clear_model_vram_limits(self) -> int:
-        """Atomically clear all stored VRAM limits; return how many were removed."""
-        return self._app_repo.clear_model_vram_limits()
 
     # ------------------------------------------------------------------
     # GPU resource snapshots

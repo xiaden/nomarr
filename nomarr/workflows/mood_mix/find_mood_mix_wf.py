@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import random
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 
@@ -55,11 +55,11 @@ def find_mood_mix(
     index: MoodSubspaceIndex,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
 ) -> list[SimilarTrackResult]:
     """Up to *count* songs carrying *mood* whose medoid for it is closest to the seed's, best first.
 
-    ``seasonal_songs="exclude"`` leaves out songs confirmed as seasonal (they belong in their season's mix).
+    Songs confirmed for a season in *kept_out* are left out (they belong in their season's mix).
 
     Raises:
         ValueError: *mood* is not one of the six moods.
@@ -71,7 +71,7 @@ def find_mood_mix(
     if seed not in index.position:
         msg = "The seed has no mood subspace entry yet (analysed after the last index build)."
         raise MoodMixSeedError(msg)
-    return _rank_mix(seed, mood, count, index, db, _carriers(db, mood, seasonal_songs), artist_repeat_share)
+    return _rank_mix(seed, mood, count, index, db, _carriers(db, mood, kept_out), artist_repeat_share)
 
 
 def find_strongest_mood_songs(
@@ -79,13 +79,13 @@ def find_strongest_mood_songs(
     count: int,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
     rng: random.Random | None = None,
 ) -> list[TrackDescriptor]:
     """Up to *count* songs that have the most of *mood*: a random draw from its strict tier, then from the regular one.
 
     The tiers are all that is stored about how much of a mood a song has, so songs of one tier are equals here.
-    ``seasonal_songs`` as in :func:`find_mood_mix`. *rng* is for tests.
+    *kept_out* as in :func:`find_mood_mix`. *rng* is for tests.
 
     Raises:
         ValueError: *mood* is not one of the six moods.
@@ -93,7 +93,7 @@ def find_strongest_mood_songs(
 
     """
     _check_mood(mood)
-    carriers = _carriers(db, mood, seasonal_songs)
+    carriers = _carriers(db, mood, kept_out)
     strongest = carriers & (songs_with_mood(db, mood, strongest=True) or set())
     rng = rng or random.Random()  # a shuffle of songs, nothing secret
     ordered: list[SongIdentity] = []
@@ -133,20 +133,20 @@ def _check_mood(mood: str) -> None:
         raise ValueError(msg)
 
 
-def _carriers(db: Database, mood: str, seasonal_songs: Literal["exclude", "include"]) -> set[SongIdentity]:
-    """Songs carrying *mood*, less the confirmed seasonal ones unless they are asked for (the one place mood mixes decide it)."""
+def _carriers(db: Database, mood: str, kept_out: tuple[str, ...]) -> set[SongIdentity]:
+    """Songs carrying *mood*, less those confirmed for a season in *kept_out* (the one place mood mixes decide it)."""
     carriers = songs_with_mood(db, mood)
     if carriers is None:
         msg = f"No registered tag label for the {mood} head; cannot tell which songs carry the mood."
         raise MoodMixUnavailableError(msg)
-    if seasonal_songs == "exclude":
-        carriers = carriers - _seasonal_songs(db)
+    if kept_out:
+        carriers = carriers - _seasonal_songs(db, kept_out)
     return carriers
 
 
-def _seasonal_songs(db: Database) -> set[SongIdentity]:
-    """Every song confirmed as seasonal, of any season."""
-    return set(db.seasonal.list_confirmed())
+def _seasonal_songs(db: Database, seasons: tuple[str, ...]) -> set[SongIdentity]:
+    """Every song confirmed for one of *seasons*."""
+    return set(db.seasonal.list_confirmed(seasons))
 
 
 def _rank_mix(
@@ -219,7 +219,7 @@ def find_mood_mix_from_history(
     now: float,
     half_life_days: float = DEFAULT_SEED_HALF_LIFE_DAYS,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
 ) -> MoodMixFromHistory:
     """A mood mix seeded by the weighted medoid of the user's recent plays that carry *mood* (``mood_seed_comp``).
 
@@ -234,7 +234,7 @@ def find_mood_mix_from_history(
 
     """
     _check_mood(mood)
-    carriers = _carriers(db, mood, seasonal_songs)
+    carriers = _carriers(db, mood, kept_out)
     by_key = _indexed_carriers_by_key(db, carriers, index)
 
     plays: dict[SongIdentity, tuple[list[float], int]] = {}

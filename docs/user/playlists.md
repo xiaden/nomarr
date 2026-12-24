@@ -24,7 +24,7 @@ One screen makes every kind of mix. Choose where the mix **starts** and the list
 
 **The mood index.** A mix with a mood uses an index that Nomarr builds by itself. While it is not ready the screen says so and links to Settings, where every index is shown and can be rebuilt (**Settings - Indexes**). A mix with a mood takes at most 100 songs and takes neither a model nor the seasonal choice.
 
-**Advanced.** A weight per song in a blend (0.1 to 10, default 1; a higher weight pulls harder), the sound model, and **Seasonal songs**: songs you confirmed as seasonal in Curate stay out by default, unless the start song is itself seasonal (for a blend, unless a song you add is). Choose to include them to allow them every time.
+**Advanced.** A weight per song in a blend (0.1 to 10, default 1; a higher weight pulls harder), the sound model, and **Seasonal songs**: songs of the holidays you keep out of everyday mixes (in Curate) stay out by default, unless the start song is itself one (for a blend, unless a song you add is). Choose to include them to allow them every time.
 
 **How it works.** Every analysed song has a fingerprint of its sound. A path draws a straight line between two fingerprints, marks evenly spaced points on it, one per song, and takes the songs closest to each point, tidied so no step is much bigger than the others. A blend adds the songs to add, subtracts the songs to subtract, and lists the songs closest to the result. A song is used once and each artist's next song is pushed further down, as in every Nomarr mix.
 

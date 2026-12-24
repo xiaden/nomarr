@@ -1,21 +1,52 @@
-"""Evidence for a song's season comes from genre tags, then title or album words, then sound; all of it is a suggestion.
+"""Evidence for a song's season: a genre the title or album backs, a well-known song, words alone, a genre alone.
 
-The words are narrow on purpose: songs called "Santa Monica" or "Zombie" are not seasonal.
+The words are narrow on purpose: songs called "Santa Monica" or "Zombie" are not seasonal. A cover of a
+Christmas song is still a Christmas song.
 """
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from nomarr.components.seasonal.season_evidence_comp import sound_suggestions, tag_and_text_suggestions
-from nomarr.helpers.constants.seasons import SOUND_MIN_MARKED
+from nomarr.components.seasonal import holiday_songs_comp
+from nomarr.components.seasonal.season_evidence_comp import season_suggestions
+from nomarr.helpers.constants.seasons import SEASONS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 pytestmark = pytest.mark.spec(
     "20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr"
 )
+
+_LIST = {
+    "christmas": {
+        "songs": [
+            {"title": "Carol of the Bells"},
+            {"title": "River", "artist": "Joni Mitchell"},
+            {"title": "(Everybody's Waitin' for) The Man with the Bag"},
+        ],
+        "albums": [{"title": "My Gift", "artist": "Carrie Underwood"}],
+    },
+    "halloween": {"songs": [{"title": "Thriller", "artist": "Michael Jackson"}], "albums": []},
+    "valentines": {"songs": [{"title": "Speechless", "artist": "Dan + Shay"}], "albums": []},
+}
+
+
+@pytest.fixture(autouse=True)
+def _short_list(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+    path = tmp_path / "holiday_songs.json"
+    path.write_text(json.dumps(_LIST))
+    monkeypatch.setattr(holiday_songs_comp, "_LIST", path)
+    holiday_songs_comp._index.cache_clear()
+    yield
+    holiday_songs_comp._index.cache_clear()
+
 
 _LIBRARY = LibraryIdentity(library_uuid="00000000-0000-0000-0000-000000000001")
 
@@ -25,21 +56,77 @@ def _song(name: str) -> SongIdentity:
 
 
 def _found(**songs: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, str, str]]:
-    result = tag_and_text_suggestions({_song(name): values for name, values in songs.items()})
+    result = season_suggestions({_song(name): values for name, values in songs.items()})
     return {s.song.normalized_path: (s.season, s.source, s.reason) for s in result}
 
 
-def test_a_seasonal_genre_tag_is_the_strongest_evidence() -> None:
+def test_a_seasonal_genre_that_the_title_or_album_backs_is_the_strongest_evidence() -> None:
     found = _found(
-        a={"genre": ("Christmas Music",), "title": ("Plain Title",)},
-        b={"genre": ("Holiday",)},
-        c={"genre": ("Rock", "Halloween")},
-        d={"genre": ("Christmas",), "title": ("Halloween Night",)},
+        a={"genre": ("Pop", "Christmas Music"), "title": ("Last Christmas",)},
+        b={"genre": ("Holiday",), "title": ("Plain",), "album": ("A Very Backstreet Christmas",)},
+        c={"genre": ("Christmas",), "title": ("Halloween Night",)},
     )
-    assert found["a"] == ("christmas", "tag", 'genre "Christmas Music"')
-    assert found["b"][:2] == ("christmas", "tag")  # a bare "holiday" is read as Christmas
-    assert found["c"][:2] == ("halloween", "tag")
-    assert found["d"][:2] == ("christmas", "tag")  # the tag beats the title
+    assert found["a"] == ("christmas", "tag", 'genre "Christmas Music" and title "Last Christmas"')
+    assert found["b"] == ("christmas", "tag", 'genre "Holiday" and album "A Very Backstreet Christmas"')
+    assert found["c"] == ("halloween", "text", 'title "Halloween Night"')  # the title names the season, not the genre
+
+
+def test_a_seasonal_genre_alone_is_the_weakest_evidence_and_says_so() -> None:
+    """A country singer's every album can carry "Christmas Music"; so can a real Christmas album with a plain name."""
+    songs = {
+        _song("alone"): {"genre": ("Country", "Folk", "Christmas Music"), "title": ("Killin' Time",)},
+        _song("sole"): {"genre": ("Halloween",)},
+        _song("album"): {"album": ("Christmas Songs",)},
+    }
+    found = {s.song.normalized_path: s for s in season_suggestions(songs)}
+    assert (found["alone"].season, found["alone"].source) == ("christmas", "genre")
+    assert found["alone"].reason == 'only the genre "Christmas Music" (one of 3 genres); not in the title or album'
+    assert (found["sole"].season, found["sole"].source) == ("halloween", "genre")
+    assert "its only genre" in found["sole"].reason
+    scores = {name: s.score for name, s in found.items()}
+    assert scores["alone"] == scores["sole"] < scores["album"]
+
+
+def test_a_well_known_song_is_found_whoever_plays_it() -> None:
+    found = _found(
+        cover={"title": ("Carol Of The Bells (Live) [feat. A Choir]",), "artist": ("A Metal Band",)},
+        brackets={"title": ("(Everybody\u2019s Waitin\u2019 For) The Man With The Bag",), "artist": ("Kay Starr",)},
+    )
+    assert found["cover"] == ("christmas", "list", 'well-known Christmas song "Carol of the Bells"')
+    assert found["brackets"][:2] == ("christmas", "list")
+
+
+def test_a_title_other_songs_share_needs_its_artist_or_a_genre_of_the_season() -> None:
+    found = _found(
+        same={"title": ("Thriller - Single Version",), "artist": ("Michael Jackson",)},
+        other={"title": ("Thriller",), "artist": ("Fall Out Boy",)},
+        guest={"title": ("Speechless",), "artist": ("Dan + Shay, Tori Kelly",)},
+        tagged={"title": ("River",), "artist": ("Sam Smith",), "genre": ("Pop", "Christmas Music")},
+    )
+    assert found["same"][:2] == ("halloween", "list")
+    assert "other" not in found
+    assert found["guest"][:2] == ("valentines", "list")
+    assert found["tagged"] == (
+        "christmas",
+        "list",
+        'genre "Christmas Music" and the title of the well-known Christmas song "River"',
+    )
+
+
+def test_every_song_of_a_well_known_holiday_album_is_found() -> None:
+    found = _found(
+        a={"title": ("Let There Be Peace",), "album": ("My Gift (Special Edition)",), "artist": ("Carrie Underwood",)},
+        b={"title": ("Track",), "album": ("My Gift",), "artist": ("Someone Else",)},
+    )
+    assert found == {"a": ("christmas", "list", 'well-known Christmas album "My Gift"')}
+
+
+def test_the_shipped_list_has_songs_for_every_season() -> None:
+    shipped = json.loads((Path(holiday_songs_comp.__file__).parent / "holiday_songs.json").read_text())
+    assert shipped.keys() == SEASONS.keys()
+    for season, parts in shipped.items():
+        assert parts["songs"], season
+        assert all(song["title"] and song.get("artist", "x") for song in parts["songs"]), season
 
 
 def test_a_seasonal_word_in_the_title_or_album_is_a_suggestion_by_text() -> None:
@@ -65,33 +152,3 @@ def test_look_alikes_and_other_songs_are_left_alone(title: str) -> None:
 
 def test_songs_without_evidence_make_no_suggestion() -> None:
     assert _found(a={}, b={"genre": ("Rock",), "title": ("Hello",), "album": ("Hi",)}) == {}
-
-
-def _stub_db(vectors: dict[SongIdentity, list[float]], matches: list[SongIdentity]):
-    calls: list[int] = []
-
-    def get_song_vector(_backbone: str, song: SongIdentity):
-        return SimpleNamespace(vector=vectors[song]) if song in vectors else None
-
-    def search_similar_vectors(_backbone: str, centre, *, limit: int, **_kw):
-        calls.append(limit)
-        return tuple(SimpleNamespace(song=s, score=1.0 - i / 100) for i, s in enumerate(matches))
-
-    return SimpleNamespace(
-        ml=SimpleNamespace(get_song_vector=get_song_vector, search_similar_vectors=search_similar_vectors)
-    ), calls
-
-
-def test_sound_needs_enough_marked_songs_and_never_suggests_a_marked_one() -> None:
-    marked = [_song(f"m{i}") for i in range(SOUND_MIN_MARKED)]
-    vectors = {s: [1.0, 0.0] for s in marked}
-    candidates = [_song("x1"), marked[0], _song("x2")]
-    db, calls = _stub_db(vectors, candidates)
-    found = sound_suggestions(db, season="christmas", marked=marked, backbone_id="effnet")  # type: ignore[arg-type]
-    assert [s.song.normalized_path for s in found] == ["x1", "x2"]
-    assert all(s.source == "sound" and s.score is not None for s in found)
-    assert calls  # searched
-
-    few_db, few_calls = _stub_db(vectors, candidates)
-    assert sound_suggestions(few_db, season="christmas", marked=marked[:-1], backbone_id="effnet") == []  # type: ignore[arg-type]
-    assert few_calls == []

@@ -9,7 +9,7 @@ chosen songs into portable descriptors.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -38,11 +38,11 @@ def find_song_path(
     backbone_id: str,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
 ) -> list[SongMixResult]:
     """*length* songs from *start* to *end*, in order; each song's score is its cosine to the one before.
 
-    ``seasonal_songs="exclude"`` keeps songs confirmed as seasonal out of the path, unless *start* or *end* is
+    Songs confirmed for a season in *kept_out* stay out of the path, unless *start* or *end* is
     one (then the path may pass through seasonal songs).
 
     Raises:
@@ -78,8 +78,8 @@ def find_song_path(
     known: dict[SongIdentity, SongKeys] = dict(keys)
 
     seasonal = (
-        SeasonalFilter("exclude")
-        if seasonal_songs == "exclude" and not {start, end} & set(db.seasonal.list_confirmed())
+        SeasonalFilter("exclude", kept_out)
+        if kept_out and not {start, end} & set(db.seasonal.list_confirmed(kept_out))
         else None
     )
 

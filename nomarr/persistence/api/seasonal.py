@@ -11,7 +11,7 @@ from nomarr.helpers.dataclasses.season_dataclass import SeasonCount, SeasonMark
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from nomarr.helpers.dataclasses.season_dataclass import SeasonSuggestion
     from nomarr.persistence.database.library_repo import LibraryRepository
@@ -64,12 +64,12 @@ class SeasonalDb:
             SeasonCount(season, status, source, songs) for season, status, source, songs in self._repo.count_marks()
         ]
 
-    def list_confirmed(self, season: str | None = None) -> dict[SongIdentity, str]:
-        """Every confirmed song (of *season* when given) with its season."""
+    def list_confirmed(self, seasons: Collection[str] | None = None) -> dict[SongIdentity, str]:
+        """Every confirmed song (of *seasons* when given) with its season."""
         libraries = self._identities()
         return {
             SongIdentity(library=libraries[library_id], normalized_path=path): row_season
-            for library_id, path, row_season in self._repo.list_confirmed(season)
+            for library_id, path, row_season in self._repo.list_confirmed(seasons)
             if library_id in libraries
         }
 

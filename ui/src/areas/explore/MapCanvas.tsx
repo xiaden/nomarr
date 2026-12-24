@@ -6,9 +6,11 @@ import { token } from "@/lib/cn";
 import { useThemeVersion } from "@/lib/theme";
 import { IconButton } from "@/ui/Button";
 
-import { FAMILY_COLOURS, PointGrid, TIER_ALPHA, type View, fitView, panBy, toMap, zoomAt } from "./libraryMap";
-import { drawOverlay, drawPoints, sizeCanvas } from "./mapDraw";
+import { PointGrid, type View, fitView, panBy, toMap, zoomAt } from "./libraryMap";
+import { type DotStyle, dotLooks, drawOrder } from "./mapDots";
+import { drawOverlay, sizeCanvas } from "./mapDraw";
 import { type Box, type Position, boxOf } from "./mapPick";
+import { usePainter } from "./usePainter";
 
 /** Zoom per wheel delta unit: exp(-delta * rate). */
 const WHEEL_ZOOM_RATE = 0.0015;
@@ -32,8 +34,7 @@ export interface MapLine {
 export function MapCanvas({
   x,
   y,
-  colourOf,
-  dimmed,
+  dots,
   selected,
   mode,
   area,
@@ -45,9 +46,8 @@ export function MapCanvas({
 }: {
   x: Float32Array;
   y: Float32Array;
-  /** Colour index per point (into the family palette), or 100 + tier for a mood. */
-  colourOf: Uint8Array;
-  dimmed: Uint8Array;
+  /** How the points look; ones that stand back cannot be picked. */
+  dots: Omit<DotStyle, "light" | "zoom">;
   selected: number | null;
   mode: MapMode;
   area: Box | null;
@@ -59,7 +59,15 @@ export function MapCanvas({
 }) {
   const theme = useThemeVersion();
   const host = useRef<HTMLDivElement>(null);
-  const points = useRef<HTMLCanvasElement>(null);
+  const points = useRef<HTMLCanvasElement | null>(null);
+  const [painter, attach] = usePainter();
+  const holdPoints = useCallback(
+    (element: HTMLCanvasElement | null) => {
+      points.current = element;
+      return attach(element);
+    },
+    [attach],
+  );
   const overlay = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
   const base = useMemo(() => fitView(size.width, size.height), [size]);
@@ -108,26 +116,12 @@ export function MapCanvas({
     return () => observer.disconnect();
   }, []);
 
-  // One redraw per change: never a running loop.
-  useEffect(() => {
-    const element = points.current;
-    const context = element && sizeCanvas(element, size.width, size.height);
-    if (!context) return;
-    drawPoints(context, {
-      x,
-      y,
-      view,
-      base,
-      width: size.width,
-      height: size.height,
-      colourOf,
-      dimmed,
-      palette: FAMILY_COLOURS,
-      accent: token("accent"),
-      fallback: token("muted"),
-      tierAlpha: TIER_ALPHA,
-    });
-  }, [x, y, colourOf, dimmed, view, size, base, theme]);
+  // One redraw per change: never a running loop. Panning paints what is loaded; only a new zoom or colour loads again.
+  const order = useMemo(() => drawOrder(x.length), [x]);
+  const zoomed = view.scale / base.scale;
+  const looks = useMemo(() => dotLooks({ ...dots, light: theme === "light", zoom: zoomed }), [dots, theme, zoomed]);
+  useEffect(() => painter?.load({ x, y }, looks, order), [painter, x, y, looks, order]);
+  useEffect(() => painter?.flat(view, size.width, size.height), [painter, x, y, looks, order, view, size]);
 
   const shownArea = useMemo(
     () => draft?.area ?? (anchor && mode === "area" && cursor ? boxOf(anchor, cursor) : area),
@@ -162,7 +156,7 @@ export function MapCanvas({
 
   const lookup = (sx: number, sy: number) => {
     const [mx, my] = toMap(view, size.width, size.height, sx, sy);
-    const found = grid.nearest(mx, my, HOVER_RADIUS_PX / view.scale, (i) => dimmed[i] === 1);
+    const found = grid.nearest(mx, my, HOVER_RADIUS_PX / view.scale, (i) => dots.faded?.[i] === 1);
     return found >= 0 ? found : null;
   };
 
@@ -225,7 +219,7 @@ export function MapCanvas({
   return (
     <div ref={host} className="relative">
       <canvas
-        ref={points}
+        ref={holdPoints}
         // A map is not a picture: it takes keys. The help text says which.
         role="application"
         aria-roledescription="map"

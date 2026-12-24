@@ -46,6 +46,7 @@ def _opus(path: Path, *, leftovers: bool) -> None:
     if leftovers:
         tags["major_brand"] = ["mp42"]
         tags["iTunSMPB"] = [" 00000000 00000640"]
+        tags["MusicBrainz Album Id"] = ["album-1"]
     opus.save()
 
 
@@ -119,6 +120,7 @@ def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(libra
 
     assert (result.files, result.cleaned, result.failed, result.skipped, result.busy) == (2, 1, 0, 0, 0)
     assert result.removed == {"major_brand": 1, "itunsmpb": 1}
+    assert result.renamed == 1
     tags: Any = OggOpus(str(library_root / "Band/dirty.opus")).tags
     assert {key.lower() for key, _ in tags} & {"major_brand", "itunsmpb"} == set()
     assert tags["title"] == ["dirty"]

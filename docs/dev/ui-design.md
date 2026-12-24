@@ -26,7 +26,7 @@ There is no Pipeline area: Home is the pipeline, and `/pipeline` is gone.
 
 Every control exists once as a component and is imported wherever it shows.
 Home's step panels and Settings use the same write mode, auto-write, watch,
-scan, workers, GPU memory, calibrate, apply and prepare-search controls;
+scan, workers, calibrate, apply and prepare-search controls;
 `ui/src/copy/pipeline.tsx` (`CONTROLS`) holds their wording for both, and
 Settings search reads the same copy. A control carries `data-control="<id>"`,
 so search and links (`?section=indexes`, `?focus=<id>`) can scroll to it.

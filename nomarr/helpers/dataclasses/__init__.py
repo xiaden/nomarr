@@ -2,7 +2,6 @@ from nomarr.helpers.dataclasses.app_dataclasses import (
     ConfigOption,
     GpuResourceSnapshot,
     LockEntry,
-    ModelVramLimit,
     VramPromise,
 )
 from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
@@ -30,7 +29,6 @@ __all__ = [
     "GpuResourceSnapshot",
     "LockEntry",
     "ModelOutput",
-    "ModelVramLimit",
     "OutputStream",
     "OutputStreamWrite",
     "RegisteredModel",

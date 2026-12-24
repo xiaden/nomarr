@@ -102,7 +102,17 @@ def test_a_request_is_replaced_by_its_latest_outcome_and_an_album_is_found_by_ou
 
 
 def _outcomes(db) -> dict[str, str]:
-    everything = ("next", "scanned", "in_line", "searching", "grabbed", "failed", "no_lossless", "artist_added")
+    everything = (
+        "next",
+        "scanned",
+        "in_line",
+        "searching",
+        "grabbed",
+        "failed",
+        "no_lossless",
+        "artist_added",
+        "matched",
+    )
     return {r.normalized_path: r.outcome for r in db.lidarr.list_requests(everything)}
 
 
@@ -174,6 +184,7 @@ def test_the_line_gives_one_folder_at_a_time_hand_sent_first_and_survives_a_rest
     assert db.lidarr.next_in_line().outcome == "next"
 
     put("artist_added", "E/Five/1.opus")
-    assert db.lidarr.clear_line() == 7
+    put("matched", "F/Six/1.opus")
+    assert db.lidarr.clear_line() == 8
     assert db.lidarr.next_in_line() is None
     assert _outcomes(db) == {"D/Four/1.opus": "grabbed"}

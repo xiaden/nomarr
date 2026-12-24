@@ -80,11 +80,12 @@ class TagCleanResult:
     """Outcome of one clean-format-tags job."""
 
     files: int = 0
-    cleaned: int = 0  # files that had other containers' fields removed
+    cleaned: int = 0  # files that had other containers' fields removed or tags renamed
     skipped: int = 0  # changed on disk since the last scan, or missing
     failed: int = 0
     busy: int = 0  # claimed by another worker; picked up by the next run
     removed: dict[str, int] = field(default_factory=dict)  # lower-cased tag name -> files it was removed from
+    renamed: int = 0  # files whose MusicBrainz tags had another container's names
     failures: list[ConversionFailure] = field(default_factory=list)
     cancelled: bool = False
 

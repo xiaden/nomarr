@@ -13,8 +13,8 @@ from .audio.ml_audio_comp import (
 from .calibration.ml_calibration_comp import apply_minmax_calibration
 from .onnx.ml_discovery_comp import compute_model_suite_hash
 from .resources.ml_vram_oom_helper_comp import (
+    grown_limit,
     parse_oom_requested_bytes,
-    update_model_vram_from_oom,
 )
 
 __all__ = [
@@ -22,8 +22,8 @@ __all__ = [
     "AudioLoadShutdownError",
     "apply_minmax_calibration",
     "compute_model_suite_hash",
+    "grown_limit",
     "load_audio_mono",
     "parse_oom_requested_bytes",
     "set_stop_event",
-    "update_model_vram_from_oom",
 ]

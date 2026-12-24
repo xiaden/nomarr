@@ -16,6 +16,7 @@ import numpy as np
 
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
 from nomarr.components.ml.onnx.ml_session_comp import _run_in_batches
+from nomarr.helpers.constants.resource_limits import HEAD_GPU_MB
 
 if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_base import DevicePlacement
@@ -136,6 +137,9 @@ class ONNXHeadModel(BaseONNXModel):
     def is_regression(self) -> bool:
         """Delegates to meta.is_regression_head for compatibility with inference pipeline."""
         return self.meta.is_regression_head
+
+    def _start_limit_mb(self) -> int:
+        return HEAD_GPU_MB
 
     def load(self, device: DevicePlacement) -> None:
         """Load the ONNX session and resolve tensor metadata.

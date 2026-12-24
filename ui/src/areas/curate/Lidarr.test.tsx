@@ -123,7 +123,7 @@ describe("Curate Re-acquire and the optional Lidarr connection", () => {
     };
     mount();
     await screen.findByText(/Lidarr is downloading: Abba - Arrival \[FLAC\]/);
-    expect(screen.getByText(/No lossless release found: 4 releases/)).toBeTruthy();
+    expect(screen.getByText(/No lossless release to download: 4 releases/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send to Lidarr: Dancing Queen" })).toBeNull();
     expect(screen.getByRole("button", { name: "Send to Lidarr: Money" }).textContent).toContain("Try again");
   });

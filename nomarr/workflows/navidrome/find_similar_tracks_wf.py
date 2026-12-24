@@ -7,7 +7,7 @@ Navidrome ID mapping.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from nomarr.components.ml.vectors.ml_vector_retrieve_comp import (
     search_similar_cold_track_vectors,
@@ -57,7 +57,7 @@ def find_similar_tracks(
     backbone_id: str,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
 ) -> list[SimilarTrackResult]:
     """Find tracks similar to a portable seed descriptor.
 
@@ -75,7 +75,7 @@ def find_similar_tracks(
         backbone_id: Vector backbone identifier (e.g., "effnet").
         db: Database instance passed through to components.
         artist_repeat_share: Artist re-ranking push-back as a share of ``count``.
-        seasonal_songs: ``exclude`` leaves songs confirmed as seasonal out of the result, unless the seed is
+        kept_out: Seasons whose confirmed songs stay out of the result, unless the seed is
             itself one (asking for more of a Christmas song means Christmas songs).
 
     Returns:
@@ -120,8 +120,8 @@ def find_similar_tracks(
     # full after dropping the seed, duplicate library copies and capped artists.
     fetch_limit = 6 * count + 1
     seasonal = (
-        SeasonalFilter("exclude")
-        if seasonal_songs == "exclude" and seed_identity not in db.seasonal.list_confirmed()
+        SeasonalFilter("exclude", kept_out)
+        if kept_out and seed_identity not in db.seasonal.list_confirmed(kept_out)
         else None
     )
     raw_matches = search_similar_cold_track_vectors(

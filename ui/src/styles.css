@@ -76,6 +76,12 @@
   --accent-ink: #1a140d;
   --calm: #7cc0ae;
   --alert: #ee7f64;
+  /* The map's moods. Chosen by search so that every pair stays apart for colour-blind eyes, in both themes. */
+  --mood-happy: #fdc859;
+  --mood-party-like: #fc82f3;
+  --mood-aggressive: #d7371d;
+  --mood-sad: #455ee1;
+  --mood-relaxed: #32a88e;
   --scrim: rgb(8 6 5 / 0.55);
   --elev-panel: -24px 0 48px -16px rgb(0 0 0 / 0.55); /* the one soft shadow: song panel and dialogs */
   --elev-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6); /* popovers and toasts */
@@ -98,6 +104,11 @@
   --accent-ink: #fffdf9;
   --calm: #2b705f;
   --alert: #a63f27;
+  --mood-happy: #a47726;
+  --mood-party-like: #b12083;
+  --mood-aggressive: #5f1117;
+  --mood-sad: #4a61b9;
+  --mood-relaxed: #15632f;
   --scrim: rgb(42 35 28 / 0.35);
   --elev-panel: -24px 0 48px -20px rgb(60 40 20 / 0.28);
   --elev-pop: 0 12px 32px -10px rgb(60 40 20 / 0.3);

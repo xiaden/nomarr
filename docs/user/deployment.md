@@ -439,7 +439,7 @@ Keep the music library on fast storage; slow network mounts bottleneck scanning.
 
 ### Analysis Workers
 
-Nomarr chooses the number of analysis workers itself. It runs as many as the free GPU memory, RAM and CPU cores have room for, adds one when there is room for more, and stops one when another program needs the memory. One GPU worker is counted with about 3 GB of GPU memory, 2 GB of RAM and two CPU cores. After some minutes of analysis Nomarr knows how much GPU memory a worker really takes and counts with that instead.
+Nomarr chooses the number of analysis workers itself. It runs as many as the free GPU memory, RAM and CPU cores have room for, adds one when there is room for more, and stops one when another program needs the memory. One GPU worker is counted with about 1.5 GB of GPU memory, 2 GB of RAM and two CPU cores. If a worker turns out to need more, Nomarr counts with that instead.
 
 To leave more of the machine to other programs, set a number under **Home → Analyse → Songs analysed at once** (also in Settings → Analysis): Nomarr then runs at most that many. Choose **Automatic** to go back. A container memory limit (`mem_limit`) is respected.
 

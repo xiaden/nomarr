@@ -132,32 +132,6 @@ async def ml_mark_model_configured(
         ) from e
 
 
-class VramProbeResponse(BaseModel):
-    """Response for forgetting the models' GPU memory limits."""
-
-    status: str
-
-
-@router.post("/vram-probe", dependencies=[Depends(verify_session)])
-async def ml_trigger_vram_probe(
-    ml_service: Annotated[MLFacade, Depends(get_ml_service)],
-) -> VramProbeResponse:
-    """Forget how much GPU memory each model needs.
-
-    The limits are learned again, from small ones that grow, the next time the
-    analysis workers load their models.
-    """
-    try:
-        await asyncio.to_thread(ml_service.clear_vram_measurements)
-        return VramProbeResponse(status="cleared")
-    except Exception as e:
-        logger.exception("[ml_if] Failed to clear VRAM measurements")
-        raise HTTPException(
-            status_code=500,
-            detail=sanitize_exception_message(e, "Failed to clear GPU memory limits"),
-        ) from e
-
-
 @router.get("/work-status", dependencies=[Depends(verify_session)])
 async def web_work_status(
     library_service: Annotated[LibraryFacade, Depends(get_library_service)],

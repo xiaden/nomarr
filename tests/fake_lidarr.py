@@ -3,7 +3,7 @@
 Answers in the shapes of Lidarr 3.1's v1 API (read from a running instance's read-only GETs and
 from the reacquire script): ``/system/status``, ``/rootfolder``, ``/artist``, ``/trackfile``,
 ``/album/{id}``, ``/queue``, ``/health``, ``/release`` (interactive search, and the grab), ``/artist/lookup``, adding an
-artist, and ``/command``.
+artist, ``/manualimport``, and ``/command``.
 It requires the right ``X-Api-Key`` and records every request.
 """
 
@@ -44,6 +44,7 @@ class FakeLidarr:
         self.track_files: dict[int, list[dict[str, Any]]] = {}  # artist id -> track files
         self.albums: dict[int, dict[str, Any]] = {}
         self.releases: dict[int, list[dict[str, Any]]] = {}  # album id -> interactive search results
+        self.guesses: dict[str, list[dict[str, Any]]] = {}  # folder -> manual-import items
         self.queue: list[dict[str, Any]] = []
         self.health: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str, Any, str | None]] = []  # method, path, body, api key sent
@@ -65,9 +66,15 @@ class FakeLidarr:
         self._server.shutdown()
         self._server.server_close()
 
-    def add_artist(self, artist_id: int, name: str, folder: str) -> None:
+    def add_artist(self, artist_id: int, name: str, folder: str, files: int = 0) -> None:
         self.artists.append(
-            {"id": artist_id, "artistName": name, "path": f"/data/media/music/Music/{folder}", "monitored": False}
+            {
+                "id": artist_id,
+                "artistName": name,
+                "path": f"/data/media/music/Music/{folder}",
+                "monitored": False,
+                "statistics": {"trackFileCount": files},
+            }
         )
 
     def add_track_file(self, artist_id: int, album_id: int, path: str) -> None:
@@ -88,6 +95,27 @@ class FakeLidarr:
 
     def queue_scan(self, folder: str, status: str = "queued") -> None:
         self.command_queue = [{"name": "RescanFolders", "status": status, "body": {"folders": [folder]}}]
+
+    def guess(self, folder: str, file: str, album_id: int, track: dict[str, Any], **extra: Any) -> None:
+        """Lidarr takes *file* (its title and length in *extra*) for *track* of *album_id*."""
+        folder = f"/data/media/music/Music/{folder}"
+        item = {
+            "path": f"{folder}/{file}",
+            "artist": {"id": 1},
+            "album": self.albums[album_id],
+            "albumReleaseId": album_id * 10,
+            "tracks": [{"duration": 180_000, "hasFile": False, **track}],
+            "quality": {"quality": {"id": 19, "name": "OGG Vorbis Q5"}, "revision": {"version": 1}},
+            "audioTags": {"title": track["title"], "duration": "00:03:00.0047500", **extra},
+            "rejections": [{"reason": "Album match is not close enough: 66.8% vs 80%", "type": "permanent"}],
+        }
+        self.guesses.setdefault(folder, []).append(item)
+
+    def take_in(self, artist_id: int = 1) -> None:
+        """Finish the queued manual import: its files become track files."""
+        for file in self.command_queue[0]["body"]["files"]:
+            self.add_track_file(artist_id, file["albumId"], file["path"])
+        self.command_queue[0]["status"] = "completed"
 
     def commands(self) -> list[dict[str, Any]]:
         return [c[2] for c in self.calls if c[0] == "POST" and c[1] == "/api/v1/command"]
@@ -159,6 +187,9 @@ class FakeLidarr:
             return 201, self.artists[-1]
         if method == "GET" and route == "/command":
             return 200, self.command_queue
+        if method == "GET" and route == "/manualimport":
+            assert query["replaceExistingFiles"] == "false"  # true would make Lidarr drop the files it has
+            return 200, self.guesses.get(query["folder"], [])
         if method == "GET" and route == "/trackfile":
             return 200, self.track_files.get(int(query["artistId"]), [])
         if method == "GET" and route.startswith("/album/"):
@@ -175,6 +206,8 @@ class FakeLidarr:
         if method == "POST" and route == "/command":
             if self.fail_commands:
                 return 500, {"message": "boom"}
+            if body["name"] == "ManualImport":
+                self.command_queue = [{"name": "ManualImport", "status": "queued", "body": body}]
             return 201, {"id": len(self.commands()), "name": body["name"], "status": "queued"}
         return 404, {"message": "NotFound"}
 

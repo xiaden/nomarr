@@ -10,8 +10,14 @@ import numpy as np
 import pytest
 
 from nomarr.facades.library_map import LibraryMapFacade, MapNotReadyError, MapRevisionError, token_of
-from nomarr.helpers.constants.library_map import COLOUR_CHECK_SECONDS, LIBRARY_MAP_DETAILS_MAX, OTHER_FAMILY
-from nomarr.helpers.dataclasses.library_map_dataclass import MapSnapshot
+from nomarr.helpers.constants.library_map import (
+    COLOUR_CHECK_SECONDS,
+    LIBRARY_MAP_DETAILS_MAX,
+    MAP_MOODS,
+    NO_MOOD_CODE,
+    OTHER_FAMILY,
+)
+from nomarr.helpers.dataclasses.library_map_dataclass import MapPlaces, MapSnapshot
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 from nomarr.helpers.song_locator_codec import decode_song_locator
@@ -37,7 +43,11 @@ def _facade(*, snapshot: MapSnapshot | None, genres=None, moods=None, tags=None)
 
 
 def _snapshot(revision: int = 3) -> MapSnapshot:
-    return MapSnapshot(revision=revision, songs=SONGS, coordinates=np.linspace(0, 1, 8, dtype=np.float32).reshape(4, 2))
+    places = MapPlaces(
+        plane=np.linspace(0, 1, 8, dtype=np.float32).reshape(4, 2),
+        space=np.linspace(0, 1, 12, dtype=np.float32).reshape(4, 3),
+    )
+    return MapSnapshot(revision=revision, songs=SONGS, places=places)
 
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
@@ -78,6 +88,31 @@ def test_a_mood_colours_each_song_by_the_strongest_tier_it_carries() -> None:
     assert facade.moods() == [("Happy", 3), ("Calm", 1)]  # most common first
     with pytest.raises(ValueError, match="No song carries"):
         facade.mood_colours("Furious")
+
+
+@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.unit
+def test_a_song_s_strongest_mood_is_the_one_it_ranks_highest_in_not_the_highest_score() -> None:
+    happy, sad = (f"nom:{label}_musicnn_{model}" for label, model in MAP_MOODS if label in {"Happy", "Sad"})
+    facade = _facade(
+        snapshot=_snapshot(),
+        moods={
+            # Happy scores run high for every song: song b's 0.90 is the lowest of them, its Sad 0.20 the highest.
+            SONGS[0]: {happy: ("0.99",), sad: ("0.01",)},
+            SONGS[1]: {happy: ("0.90",), sad: ("0.20",)},
+            SONGS[2]: {happy: ("0.95",), sad: ("0.10",)},
+        },  # SONGS[3] was never scored
+    )
+
+    token, colours = facade.strongest_mood_colours()
+
+    assert token == token_of(_snapshot())
+    names = [colours.moods[code] if code != NO_MOOD_CODE else None for code in colours.codes]
+    assert (names[0], names[1], names[3]) == ("Happy", "Sad", None)
+    assert dict(zip(colours.moods, colours.counts, strict=True))["Aggressive"] == 0
+    assert sum(colours.counts) == 3
+    assert colours.strength[2] < colours.strength[0]  # song c is in the middle of both
+    assert colours.strength[3] == 0
 
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
@@ -162,6 +197,8 @@ def test_points_carry_one_coordinate_pair_per_song_under_a_token() -> None:
 
     assert points.token == "7-4"
     assert len(points.x) == len(points.y) == 4
+    space = facade.space()
+    assert (space.token, space.places.shape) == ("7-4", (4, 3))  # the same songs in the same order
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")

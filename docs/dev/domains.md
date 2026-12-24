@@ -296,14 +296,15 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 - Only `confirmed` marks affect generated lists; `suggested` and `rejected` never do
 - A scan replaces earlier suggestions but never overwrites a `confirmed` or `rejected` mark
-- Evidence ranks `user` > `tag` > `text` > `sound`; suggestions only fill songs with no mark
-- Exclusion of seasonal songs is applied in one place per route: `SeasonalFilter` in the vector search, the mood-mix carrier set, and the taste-profile plays
+- Evidence ranks `user` > `tag` > `list` > `text` > `genre`; suggestions only fill songs with no mark
+- Only songs of the seasons in `seasonal_kept_out` leave everyday mixes. That is applied in one place per route: `SeasonalFilter` in the vector search, the mood-mix carrier set, and the taste-profile plays
 
 **Key components:**
 
-- `season_evidence_comp.py` — Suggestions from genre tags, title/album words and sound similarity to confirmed songs
+- `season_evidence_comp.py` — Suggestions from genre tags, the list of well-known songs and title/album words
+- `holiday_songs_comp.py` — Matches a song against `holiday_songs.json`, which `scripts/tools/build_holiday_songs.py` builds from Wikipedia and `holiday_staples.txt`
 
-Season dates live in the `seasonal_windows` setting (`helpers/season_windows_helper.py`); words and limits in `helpers/constants/seasons.py`.
+Season dates live in the `seasonal_windows` setting and the kept-out seasons in `seasonal_kept_out` (both read by `helpers/season_windows_helper.py`); the seasons, their default dates and words in `helpers/constants/seasons.py`.
 
 ---
 
@@ -419,6 +420,7 @@ Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `c
 - `lidarr_client_comp.py` — Lidarr v1 HTTP client; the key goes only in a header
 - `lidarr_paths_comp.py` / `lidarr_match_comp.py` — Nomarr path to Lidarr artist, album and track file
 - `lidarr_artist_comp.py` — which missing artist to add for a song (its top folder, one exact name), and whether Lidarr still has to scan the folder
+- `lidarr_guess_comp.py` — whether Lidarr's own guess for an unmatched file is the same song (title and length), so it can be confirmed
 - `lidarr_release_comp.py` — which interactive-search release to grab (lossless, overridable rejections only, and as long as the edition on disk)
 - `lidarr_notice_comp.py` — `note_converted_file` (the hook a conversion calls; queues a folder, never raises, no-op while off) and `flush_notices` (RescanFolders commands, retried with backoff)
 

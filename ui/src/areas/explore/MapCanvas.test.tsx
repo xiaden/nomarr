@@ -15,8 +15,7 @@ function mount(mode: MapMode, handlers: { onArea?: (b: unknown) => void; onLine?
     <MapCanvas
       x={Float32Array.from([0.2, 0.8])}
       y={Float32Array.from([0.2, 0.8])}
-      colourOf={new Uint8Array(2)}
-      dimmed={new Uint8Array(2)}
+      dots={{ codes: new Uint8Array(2), palette: ["#000000"], other: "#000000" }}
       selected={null}
       mode={mode}
       area={null}

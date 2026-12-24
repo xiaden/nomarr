@@ -43,12 +43,19 @@ LIDARR_MP3_BITRATES = (("MP3-128", 128_000), ("MP3-320", 320_000))
 #: 44 albums: the right edition was within 19 s, and the nearest wrong release 42 s off.
 LIDARR_LENGTH_TOLERANCE_S = 20
 
+#: Seconds a file may run longer or shorter than the song Lidarr takes it for. Measured 2026-12-24 on 63 folders:
+#: 116 right guesses were within 2.2 s; the wrong ones of another title were mostly further off.
+LIDARR_SONG_LENGTH_TOLERANCE_S = 5
+
 #: Rejections a deliberate grab overrides (the profile does not allow upgrades while files exist);
 #: any other rejection rules a release out.
 LIDARR_OVERRIDABLE_REJECTIONS = (
     "Existing files and the Quality profile does not allow upgrades",
     "Existing files on disk",
 )
+
+#: Rejections that mean the release is not the album that was asked for.
+LIDARR_OTHER_ALBUM_REJECTIONS = ("Unable to parse albums from release name", "Unknown Artist", "Wrong album")
 
 #: Top folders that hold many artists' songs, so their name is no artist to add (casefolded).
 LIDARR_SHARED_FOLDERS = frozenset(
@@ -75,6 +82,13 @@ LIDARR_MAX_DOWNLOADS = 40
 #: Seconds before the line tries again when Lidarr is full, away, or unable to search.
 LIDARR_HOLD_S = 60
 
+#: Seconds before the line tries again when Lidarr's searches find nothing at all: someone has to repair an
+#: indexer or its login, and every try costs several searches.
+LIDARR_BLIND_HOLD_S = 900
+
+#: Artists whose biggest album is searched to tell "nothing for this album" from "searches find nothing".
+LIDARR_CONTROL_ARTISTS = 3
+
 #: Seconds Lidarr's list of artists is reused while the line is worked off (thousands of artists make it slow to read).
 LIDARR_CATALOG_KEEP_S = 900
 
@@ -93,6 +107,7 @@ REQUEST_NO_LOSSLESS = "no_lossless"
 REQUEST_OTHER_EDITION = "other_edition"  # lossless releases, but none as long as the edition on disk
 REQUEST_NOT_IN_LIDARR = "not_in_lidarr"
 REQUEST_ARTIST_ADDED = "artist_added"  # waiting for Lidarr to scan the new artist's folder
+REQUEST_MATCHED = "matched"  # Lidarr was told its guess for the file is right; waiting for it to take that in
 REQUEST_CHANGED = "changed"  # the file is no longer the one Nomarr scanned: probably replaced already
 REQUEST_FAILED = "failed"
 

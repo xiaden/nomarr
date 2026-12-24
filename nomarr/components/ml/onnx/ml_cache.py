@@ -36,7 +36,6 @@ from nomarr.components.ml.onnx.ml_discovery_comp import (
 )
 from nomarr.components.ml.onnx.ml_pipeline import ONNXPipelineModel
 from nomarr.components.ml.onnx.ml_pipeline_manifest import load_pipeline_manifest
-from nomarr.components.ml.resources.ml_vram_oom_helper_comp import starting_vram_limit
 from nomarr.components.ml.text_search.ml_vibe_audio_comp import VibeAudioModel
 from nomarr.components.ml.text_search.ml_vibe_text_comp import find_vibe_model
 
@@ -200,24 +199,21 @@ class ONNXModelCache:
                     logger.info("[cache] VRAM coordinator rejected GPU for %s — loaded on CPU instead", m._path)
         logger.warning("[cache] %s fell back to separate models", backbone)
 
-    def gpu_return_need_mb(self, db: Database) -> float | None:
+    def gpu_return_need_mb(self) -> float | None:
         """GPU memory it would take, beside what this cache holds now, to load every model where it belongs.
 
         None when no model had to leave the GPU for lack of room. A fused graph that was given up comes back
         in place of its separate models, so what those hold on the GPU is taken off.
         """
 
-        def limit(model: BaseONNXModel) -> int:
-            return starting_vram_limit(db.app.get_model_vram_limit(model._path))
-
         need: list[int] = []
         replaced: list[BaseONNXModel] = []
         for backbone, pipeline in self._spilled_pipelines.items():
             separate = [self.backbones[backbone], *self.heads.get(backbone, [])]
             replaced += separate
-            need.append(limit(pipeline) - sum(limit(m) for m in separate if m.device == "gpu"))
+            need.append(pipeline.gpu_limit_bytes - sum(m.gpu_limit_bytes for m in separate if m.device == "gpu"))
         others = [*self._all_models(), *([self.vibe] if self.vibe is not None else [])]
-        need += [limit(m) for m in others if m.spilled and m not in replaced]
+        need += [m.gpu_limit_bytes for m in others if m.spilled and m not in replaced]
         return sum(need) / (1024 * 1024) if need else None
 
     # ------------------------------------------------------------------

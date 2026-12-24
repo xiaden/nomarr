@@ -227,12 +227,6 @@ export const CONTROLS = {
     help: "Automatic uses as many as your GPU memory, RAM and CPU have room for. A number is the most it may run; a lower one uses less of your graphics card.",
     words: ["Automatic", "Graphics card", "GPU", "Workers"],
   },
-  vram: {
-    title: "Re-measure GPU memory",
-    help: "Nomarr learns how much GPU memory each model needs. That amount only goes up, so it can end up higher than needed. Re-measure forgets it, and Nomarr learns it again the next time the models load. Use it when Nomarr takes more GPU memory than you expect, or after changing GPU or drivers.",
-    words: ["Re-measure", "Graphics card"],
-    expert: true,
-  },
   calibrate: {
     title: "Measure again",
     help: "Looks at every score in your library and puts them on one scale, so a song's moods are judged against your own music.",
@@ -268,11 +262,6 @@ export const WATCH_HELP = {
   poll: "Checks every few minutes. Works on network drives.",
   event: "Reacts at once. Local disks only.",
   off: "You scan by hand.",
-} as const;
-
-export const VRAM_STATUS = {
-  done: "Cleared. Measured again the next time the models load.",
-  idle: "Measured automatically while songs are analysed.",
 } as const;
 
 export const WRITE_NOW_NOTHING = "Nothing is waiting to be written.";

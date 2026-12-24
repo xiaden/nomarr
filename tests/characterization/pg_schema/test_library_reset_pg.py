@@ -309,6 +309,10 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
             origin_x=0.0,
             origin_y=0.0,
             scale=1.0,
+            space_origin_x=0.0,
+            space_origin_y=0.0,
+            space_origin_z=0.0,
+            space_scale=1.0,
             built_count=2,
             placed_count=2,
             vector_count=2,
@@ -318,7 +322,11 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
         )
     )
     for song_id in (song_a, song_b):
-        session.execute(insert(LibraryMapPoint).values(song_id=song_id, backbone_id="backbone-a", x=0.5, y=0.5))
+        session.execute(
+            insert(LibraryMapPoint).values(
+                song_id=song_id, backbone_id="backbone-a", x=0.5, y=0.5, space_x=0.5, space_y=0.5, space_z=0.5
+            )
+        )
     session.execute(
         insert(SongDuplicateDismissal).values(
             song_a_id=min(song_a, song_b), song_b_id=max(song_a, song_b), created_at=1000

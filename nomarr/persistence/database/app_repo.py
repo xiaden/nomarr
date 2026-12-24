@@ -18,7 +18,6 @@ from nomarr.helpers.constants.file_states import STATE_ERRORED, STATE_PROCESSED
 from nomarr.helpers.dataclasses.app_dataclasses import (
     ConfigOption,
     GpuResourceSnapshot,
-    ModelVramLimit,
 )
 from nomarr.helpers.dataclasses.app_dataclasses import (
     VramPromise as DomainVramPromise,
@@ -522,35 +521,6 @@ class AppRepository:
     def clear_calibration_metadata(self) -> int:
         """Atomically clear calibration bookkeeping values; return how many were removed."""
         keys = [k for k in CALIBRATION_META_KEYS if self._get_meta(k) is not None]
-        self._delete_meta_keys_atomic(keys)
-        return len(keys)
-
-    def get_model_vram_limit(self, model_path: str) -> int | None:
-        """Return a model's VRAM limit in bytes, or ``None`` when not measured."""
-        row = self._get_meta(f"ml_model_vram:{model_path}")
-        if row is None:
-            return None
-        return int(cast("str", row["value"]))
-
-    def set_model_vram_limit(self, model_path: str, limit_bytes: int) -> None:
-        """Persist a model's VRAM limit in bytes (stored as a string)."""
-        self._upsert_meta(f"ml_model_vram:{model_path}", {"value": str(limit_bytes)})
-
-    def list_model_vram_limits(self) -> list[ModelVramLimit]:
-        """Return every stored per-model VRAM limit as a domain value."""
-        prefix = "ml_model_vram:"
-        results: list[ModelVramLimit] = []
-        for key in self._list_meta_keys_by_prefix(prefix):
-            row = self._get_meta(key)
-            if row is not None:
-                results.append(
-                    ModelVramLimit(model_path=key[len(prefix) :], limit_bytes=int(cast("str", row["value"])))
-                )
-        return results
-
-    def clear_model_vram_limits(self) -> int:
-        """Atomically clear all stored VRAM limits; return how many were removed."""
-        keys = self._list_meta_keys_by_prefix("ml_model_vram:")
         self._delete_meta_keys_atomic(keys)
         return len(keys)
 

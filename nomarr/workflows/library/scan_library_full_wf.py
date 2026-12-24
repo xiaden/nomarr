@@ -165,13 +165,14 @@ def scan_library_full_workflow(
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library)
         file_count = db.library.count_songs_for_library(library)
-        get_cached_folders(db, library)
+        cached_folders = get_cached_folders(db, library)
 
         # Step 3 — Discover folders on disk and track uninspected scope
         discovery = discover_library_folders(
             library_root,
             [library_root],
             on_found=lambda found: update_scan_progress(db, library, total=found),
+            recorded_folders=cached_folders,
         )
         all_folders = discovery.folders
         discovered_folder_paths = {f.rel_path for f in all_folders}

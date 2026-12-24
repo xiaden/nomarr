@@ -13,6 +13,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import ARRAY, BigInteger, Float, Integer, case, cast, delete, exists, func, literal, select, update
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import TAG_READ_SONG_BATCH
@@ -831,25 +832,37 @@ class SongTagRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
-    def list_values_by_song(self, names: Collection[str], *, namespace: str) -> list[tuple[str, str, str, str]]:
-        """``(library uuid, normalized path, tag name, value)`` for every song's *names* tags in *namespace*."""
+    def list_values_by_song(
+        self, names: Collection[str], *, namespace: str
+    ) -> tuple[dict[int, tuple[str, str]], dict[int, tuple[str, str]], list[int], list[int]]:
+        """Every assignment of the tags *names* in *namespace*, with the songs and tags it refers to.
+
+        Returns ``(songs, tags, song_ids, tag_ids)``: ``{song id: (library uuid, normalized path)}``,
+        ``{tag id: (name, value)}``, and two parallel id lists with one entry per assignment, a song's
+        values in the order they were stored, which is the file's order. A mood tag has several hundred
+        thousand assignments, so song paths are read once per song, not once per assignment.
+        """
         if not names:
-            return []
+            return {}, {}, [], []
         with map_persistence_exceptions(self._session):
             tags = self._tags_named(names, namespace=namespace)
             if not tags:
-                return []
-            stmt = (
-                select(Library.__table__.c.library_uuid, _S.c.normalized_path, _ST.c.tag_id)
-                .select_from(
-                    _ST.join(_S, _S.c.id == _ST.c.song_id).join(
-                        Library.__table__, Library.__table__.c.id == _S.c.library_id
-                    )
-                )
-                .where(_ST.c.tag_id == func.any(cast(list(tags), ARRAY(Integer))))
-                .order_by(_ST.c.id)  # a song's values in the order they were stored, which is the file's order
+                return {}, {}, [], []
+            assigned = _ST.c.tag_id == func.any(cast(list(tags), ARRAY(Integer)))
+            song_ids, tag_ids = self._session.execute(
+                select(
+                    func.array_agg(aggregate_order_by(_ST.c.song_id, _ST.c.id)),
+                    func.array_agg(aggregate_order_by(_ST.c.tag_id, _ST.c.id)),
+                ).where(assigned)
+            ).one()
+            if not song_ids:
+                return {}, tags, [], []
+            songs = self._session.execute(
+                select(_S.c.id, Library.__table__.c.library_uuid, _S.c.normalized_path)
+                .join(Library.__table__, Library.__table__.c.id == _S.c.library_id)
+                .where(_S.c.id == func.any(cast(list(set(song_ids)), ARRAY(Integer))))
             )
-            return [(str(r[0]), str(r[1]), *tags[r[2]]) for r in self._session.execute(stmt)]
+            return {int(r[0]): (str(r[1]), str(r[2])) for r in songs}, tags, list(song_ids), list(tag_ids)
 
     def _tags_named(self, names: Collection[str], *, namespace: str) -> dict[int, tuple[str, str]]:
         """``{tag id: (name, value)}`` of the tags named *names* in *namespace*.
@@ -944,7 +957,7 @@ class SongTagRepository:
             ]
 
     def values_by_song_signature(self, names: Collection[str], *, namespace: str) -> tuple[int, int]:
-        """``(row count, hash sum)`` over the rows ``list_values_by_song`` returns, without reading them.
+        """``(row count, hash sum)`` over the assignments ``list_values_by_song`` reads, without fetching them.
 
         Changes whenever a song gains, loses or swaps one of those values, a
         value is renamed in place, or a song's path changes.

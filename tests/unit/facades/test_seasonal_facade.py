@@ -8,6 +8,7 @@ state and days until it starts (an unreadable setting falls back to the defaults
 from __future__ import annotations
 
 import datetime as dt
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,13 +17,22 @@ from nomarr.facades.seasonal import SeasonalFacade
 from nomarr.helpers.dataclasses.season_dataclass import SeasonCount
 from nomarr.helpers.season_windows_helper import parse_season_windows
 
+if TYPE_CHECKING:
+    from nomarr.helpers.dto.seasonal_dto import SeasonInfo
 
-def _facade(setting: str, counts: list[SeasonCount] | None = None) -> SeasonalFacade:
+
+def _facade(dates: str = "", counts: list[SeasonCount] | None = None, kept_out: str | None = None) -> SeasonalFacade:
+    settings: dict[str, str | None] = {"seasonal_windows": dates, "seasonal_kept_out": kept_out}
     config = MagicMock()
-    config.get.return_value = setting
+    config.get.side_effect = settings.get
+    config.set.side_effect = settings.__setitem__
     db = MagicMock()
     db.seasonal.count_marks.return_value = counts or []
     return SeasonalFacade(db, config)
+
+
+def _by_name(facade: SeasonalFacade, today: dt.date) -> dict[str, SeasonInfo]:
+    return {s["season"]: s for s in facade.seasons(today=today)}
 
 
 @pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
@@ -32,7 +42,8 @@ def test_seasons_report_dates_in_season_state_and_confirmed_songs() -> None:
         "christmas: 11-24 to 12-26 | halloween: 10-01 to 10-31",
         [SeasonCount("christmas", "confirmed", "tag", 12), SeasonCount("christmas", "suggested", "tag", 90)],
     )
-    christmas, halloween = facade.seasons(today=dt.date(2026, 12, 1))
+    seasons = _by_name(facade, dt.date(2026, 12, 1))
+    christmas, halloween = seasons["christmas"], seasons["halloween"]
     assert (christmas["season"], christmas["in_season"], christmas["songs"]) == ("christmas", True, 12)
     assert (christmas["start"], christmas["end"]) == ("11-24", "12-26")
     assert halloween["in_season"] is False
@@ -42,8 +53,20 @@ def test_seasons_report_dates_in_season_state_and_confirmed_songs() -> None:
 @pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
 @pytest.mark.unit
 def test_an_unreadable_setting_falls_back_to_the_default_dates() -> None:
-    christmas, _ = _facade("not a window").seasons(today=dt.date(2026, 12, 25))
-    assert christmas["in_season"] is True
+    assert _by_name(_facade("not a window"), dt.date(2026, 12, 25))["christmas"]["in_season"] is True
+
+
+@pytest.mark.spec("20261224-080632-each-season-has-a-switch-in-curate-that-says-whether-its-confirmed-songs")
+@pytest.mark.unit
+def test_each_season_has_its_own_switch_for_the_everyday_pool() -> None:
+    facade = _facade()
+    today = dt.date(2026, 12, 1)
+    assert [name for name, s in _by_name(facade, today).items() if s["kept_out"]] == ["halloween", "christmas"]
+    facade.keep_out("halloween", False)
+    facade.keep_out("new_year", True)
+    assert [name for name, s in _by_name(facade, today).items() if s["kept_out"]] == ["new_year", "christmas"]
+    with pytest.raises(ValueError, match="nonesuch"):
+        facade.keep_out("nonesuch", True)
 
 
 @pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")

@@ -87,6 +87,7 @@ def test_seasons_lists_dates_and_in_season_state(client: TestClient, services: d
             "in_season": True,
             "days_until_start": 0,
             "songs": 442,
+            "kept_out": True,
         }
     ]
     response = client.get("/api/v1/navidrome/seasons")
@@ -95,3 +96,4 @@ def test_seasons_lists_dates_and_in_season_state(client: TestClient, services: d
     assert christmas["season"] == "christmas"
     assert christmas["in_season"] is True
     assert christmas["start"] == "11-24"
+    assert christmas["kept_out"] is True

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 from nomarr.helpers.constants.genre_families import DEFAULT_GENRE_FAMILIES
-from nomarr.helpers.constants.seasons import DEFAULT_SEASON_WINDOWS
+from nomarr.helpers.constants.seasons import DEFAULT_KEPT_OUT, SEASONS
 
 # Per-codec bitrate bars for flagging a lossy source as worth re-acquiring
 # (roughly where each codec matches Opus 160k); "other" covers the rest.
@@ -77,7 +77,8 @@ class DynamicConfig:
     pp_artist_repeat_step: float = 0.18
     mood_mix_half_life_days: float = 7.0
     pp_genre_families: str = DEFAULT_GENRE_FAMILIES
-    seasonal_windows: str = DEFAULT_SEASON_WINDOWS
+    seasonal_windows: str = ""  # empty = every season's default dates
+    seasonal_kept_out: str = DEFAULT_KEPT_OUT
 
     # Format conversion (Curate → Formats)
     format_target: str = "opus"
@@ -228,8 +229,16 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "label": "Season Dates",
         "description": (
             "When each season's mix is built. 'season: MM-DD to MM-DD | season: ...'; the seasons are "
-            "christmas and halloween, a season left out keeps its default, and an end before the start "
-            "runs into the next year."
+            f"{', '.join(SEASONS)}. A season left out keeps its default, an end before the start runs into the "
+            "next year, and easter-47 is the day 47 days before Easter."
+        ),
+        "ui_type": "text",
+    },
+    "seasonal_kept_out": {
+        "label": "Seasons kept out of everyday mixes",
+        "description": (
+            "Seasons whose confirmed songs play only in their own mix, as 'season | season'. Empty lets every song "
+            "play all year."
         ),
         "ui_type": "text",
     },

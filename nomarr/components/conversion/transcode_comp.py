@@ -11,7 +11,8 @@ from the source are scrubbed from it: the database holds the song's current
 ones, and the converter writes those into the temp file next. So are the old container's own
 fields that ``-map_metadata`` copies as if they were tags (``major_brand``,
 ``iTunSMPB``…): they describe the source file's container and encoding, and
-are wrong for the new one.
+are wrong for the new one. In Opus and FLAC files, MusicBrainz tags get the names
+Vorbis comments use, because other programs do not look for the MP4 or ID3 ones.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 
 from nomarr.components.conversion.audio_probe_comp import ProbeError, probe_audio
-from nomarr.components.conversion.container_tags_comp import is_container_tag
+from nomarr.components.conversion.container_tags_comp import is_container_tag, rename_foreign_names
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -207,6 +208,7 @@ def _is_dropped(key: str, values: Iterable[object] = ()) -> bool:
 def _scrub_vorbis(tags: Any) -> None:
     for key in [k for k in list(tags.keys()) if _is_dropped(k, tags[k])]:
         del tags[key]
+    rename_foreign_names(tags)
 
 
 def _replaygain_to_r128(tags: Any) -> None:

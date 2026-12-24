@@ -15,6 +15,7 @@ class SeasonInfo(TypedDict):
     in_season: bool
     days_until_start: int  # 0 while in season
     songs: int
+    kept_out: bool  # its confirmed songs stay out of everyday mixes
 
 
 class SourceCount(TypedDict):
@@ -61,7 +62,6 @@ class SeasonalScanResult(TypedDict):
 
     songs_read: int
     suggested: list[SeasonOverview]
-    sound_note: str  # why sound similarity made no suggestions, or ""
 
 
 class DecisionCounts(TypedDict):

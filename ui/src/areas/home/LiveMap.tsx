@@ -12,33 +12,45 @@ import { Card } from "@/ui/Card";
 import { IndexState } from "@/ui/IndexState";
 import { Status } from "@/ui/Status";
 
-import { fitView } from "@/areas/explore/libraryMap";
+import { MapLegend } from "@/areas/explore/MapLegend";
+import { dotLooks, drawOrder, moodColour } from "@/areas/explore/mapDots";
 import {
   LIVE_POINTS_MIN_GAP_MS,
   LIVE_STATUS_BUSY_MS,
   LIVE_STATUS_IDLE_MS,
   MIN_SONGS_FOR_MAP,
-  type MapPoints,
-  fetchMapPoints,
+  NO_MOOD,
+  type SpacePoints,
+  type StrongestMoods,
+  fetchMapSpace,
+  fetchWholeMap,
   mapCardState,
+  matchPoints,
   pointsFetchDelay,
-  withArrivalsLast,
 } from "@/areas/explore/mapData";
-import { drawPoints, sizeCanvas } from "@/areas/explore/mapDraw";
 
-/** What is on screen, and what was there when the card opened or the map was last drawn whole. */
+import { TurningMap } from "./TurningMap";
+
+/** The map read whole, points and colours: when the card opened, and again when it was drawn again. */
+interface WholeMap {
+  points: SpacePoints;
+  moods: StrongestMoods;
+}
+
+/** What is on screen: the points now, and for each which point of `whole` it is, or -1 when it arrived since. */
 interface Shown {
-  points: MapPoints;
-  /** How many of them, the last ones, arrived while the card was open: they are drawn bright. */
-  arrived: number;
-  before: MapPoints;
+  points: SpacePoints;
+  from: Int32Array | null;
+  whole: WholeMap;
 }
 
 /**
- * Home's map card: the real library map, drawn once per change on one canvas (no element per song). Songs that arrive
- * while it is open appear as bright dots without moving the others; when the layout is rebuilt it is drawn whole again.
+ * Home's map card: the library in space, turning slowly, each song in the colour of its strongest mood. Songs that
+ * arrive while it is open appear as bright dots without moving the others; when the layout is rebuilt it is drawn whole
+ * again.
  * It asks the light status call how things stand and reads the points only when the count or the layout changed, at
- * most every 10 seconds, and never while the page is hidden. Nothing on it moves by itself.
+ * most every 10 seconds, and never while the page is hidden. Colours are read with the whole map only: they are
+ * the costly read, and a song that just arrived is bright anyway.
  */
 export function LiveMap() {
   const theme = useThemeVersion();
@@ -53,6 +65,7 @@ export function LiveMap() {
   const version = state === "ready" ? `${status.data?.built_at_ms}-${status.data?.songs}` : null;
 
   const [shown, setShown] = useState<Shown | null>(null);
+  const whole = useRef<WholeMap | null>(null);
   const lastRead = useRef<number | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   useEffect(() => {
@@ -61,14 +74,19 @@ export function LiveMap() {
     const read = async () => {
       lastRead.current = Date.now();
       try {
-        const next = await fetchMapPoints();
+        const held = whole.current;
+        const points = held && (await fetchMapSpace());
+        const from = held && points && matchPoints(held.points, points);
+        let next: Shown;
+        if (held && points && from) next = { points, from, whole: held };
+        else {
+          const read = await fetchWholeMap();
+          next = { points: read.points, from: null, whole: read };
+        }
         if (cancelled) return;
+        whole.current = next.whole;
         setReadError(null);
-        setShown((current) => {
-          // A first read or a map drawn again starts a new "before"; added songs keep the old one.
-          const grown = current && withArrivalsLast(current.before, next);
-          return grown ? { ...grown, before: current.before } : { points: next, arrived: 0, before: next };
-        });
+        setShown(next);
       } catch (error) {
         if (!cancelled) setReadError(error instanceof Error ? error.message : "Could not read the map.");
       }
@@ -91,7 +109,6 @@ export function LiveMap() {
   // The box that sizes the canvas exists only once there is a map, so measuring starts then.
   const hasHost = state === "ready";
   const host = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 320, height: 280 });
   useEffect(() => {
     const element = host.current;
@@ -108,28 +125,31 @@ export function LiveMap() {
     return () => observer.disconnect();
   }, [hasHost]);
 
-  const base = useMemo(() => fitView(size.width, size.height), [size]);
-  const fresh = shown?.arrived ?? 0;
-  // One draw per change: the points, a new size or a new theme.
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element && shown && sizeCanvas(element, size.width, size.height);
-    if (!context || !shown) return;
-    drawPoints(context, {
-      x: shown.points.x,
-      y: shown.points.y,
-      view: base,
-      base,
-      width: size.width,
-      height: size.height,
-      palette: [token("accent")],
-      accent: token("accent"),
-      fallback: token("muted"),
-      tierAlpha: [],
-      highlightFrom: fresh > 0 ? shown.points.x.length - fresh : undefined,
-      highlight: token("text"),
-    });
-  }, [shown, size, base, fresh, theme]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const { looks, order, fresh } = useMemo(() => {
+    const { codes, strength, moods } = shown?.whole.moods ?? {
+      codes: new Uint8Array(0),
+      strength: new Uint8Array(0),
+      moods: [],
+    };
+    const from = shown?.from ?? Int32Array.from(codes, (_, i) => i);
+    const arrived = Uint8Array.from(from, (i) => (i < 0 ? 1 : 0));
+    const codeNow = Uint8Array.from(from, (i) => (i < 0 ? NO_MOOD : codes[i]!));
+    return {
+      looks: dotLooks({
+        codes: codeNow,
+        strength: Uint8Array.from(from, (i) => (i < 0 ? 0 : strength[i]!)),
+        palette: moods.map((mood) => moodColour(mood.name)),
+        other: token("muted"),
+        faded: picked === null ? undefined : codeNow.map((code) => (code === picked ? 0 : 1)),
+        fresh: arrived,
+        freshColour: token("text"),
+        light: theme === "light",
+      }),
+      order: drawOrder(from.length, arrived),
+      fresh: arrived.reduce((n, one) => n + one, 0),
+    };
+  }, [shown, picked, theme]);
 
   const build = status.data?.build;
   const count = shown?.points.x.length ?? status.data?.songs ?? 0;
@@ -172,13 +192,28 @@ export function LiveMap() {
         <div ref={host}>
           {readError && <Status kind="error">{readError}</Status>}
           {shown ? (
-            <canvas
-              ref={canvas}
-              role="img"
-              aria-label={`Map of ${formatCount(count)} songs. Songs that sound alike are close together.`}
-              style={{ width: size.width, height: size.height }}
-              className="w-full rounded-lg bg-raised"
-            />
+            <>
+              <TurningMap
+                places={shown.points}
+                looks={looks}
+                order={order}
+                width={size.width}
+                height={size.height}
+                label={`Map of ${formatCount(count)} songs. Songs that sound alike are close together.`}
+              />
+              <div className="mt-2">
+                <MapLegend
+                  label="Strongest mood"
+                  entries={shown.whole.moods.moods.map((mood, code) => ({
+                    ...mood,
+                    code,
+                    colour: moodColour(mood.name),
+                  }))}
+                  picked={picked}
+                  onPick={setPicked}
+                />
+              </div>
+            </>
           ) : (
             !readError && <Status kind="loading">Loading the map…</Status>
           )}

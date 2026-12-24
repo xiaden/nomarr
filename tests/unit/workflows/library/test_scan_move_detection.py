@@ -53,6 +53,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_SCANNED,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
@@ -1771,6 +1772,7 @@ def _real_scan_witness(
     existing: dict[str, dict[str, StateTaggedSong]],
     stat_errors: dict[str, OSError] | None = None,
     db_folder_paths: set[str] | None = None,
+    cached_folders: dict[str, LibraryFolder] | None = None,
 ) -> Iterator[SimpleNamespace]:
     """Drive the REAL discovery + scanner + absence witness for one scan workflow.
 
@@ -1811,7 +1813,7 @@ def _real_scan_witness(
         stack.enter_context(patch.object(module, "resolve_library_for_scan", return_value=library))
         stack.enter_context(patch.object(module, "validate_library_root"))
         stack.enter_context(patch.object(module, "get_folder_rel_paths", return_value=db_folder_paths or set()))
-        stack.enter_context(patch.object(module, "get_cached_folders", return_value={}))
+        stack.enter_context(patch.object(module, "get_cached_folders", return_value=cached_folders or {}))
         stack.enter_context(
             patch.object(
                 module,
@@ -2004,3 +2006,31 @@ class TestRealComponentAbsenceCorroboration:
 
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
+
+    @pytest.mark.spec("20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone")
+    @pytest.mark.parametrize(("seconds_after_record", "removed"), [(60, True), (-60, False)])
+    def test_songs_of_an_empty_folder_go_only_when_it_changed_after_its_last_record(
+        self, workflow: tuple[Any, Any], tmp_path: Path, seconds_after_record: int, removed: bool
+    ) -> None:
+        module, run = workflow
+        recorded_s = 1_700_000_000
+        root = tmp_path / "music"
+        (root / "kept").mkdir(parents=True)
+        (root / "kept" / "song.mp3").write_bytes(b"audio")
+        empty = root / "Artist" / "Album (2014)"
+        empty.mkdir(parents=True)
+        os.utime(empty, (recorded_s + seconds_after_record,) * 2)
+        rel = "Artist/Album (2014)"
+        gone = _song(str(empty / "1.mp3"), f"{rel}/1.mp3", None)
+
+        with _real_scan_witness(
+            module,
+            root=root,
+            existing={rel: {gone.path: _carrier(gone)}},
+            db_folder_paths={rel},
+            cached_folders={rel: LibraryFolder(path=rel, mtime=recorded_s * 1000, file_count=1)},
+        ) as ctx:
+            result = run(ctx.db, _LIBRARY)
+
+        assert (gone.path in _removed_paths(ctx.mocks.remove_deleted)) is removed
+        assert result["files_removed"] == int(removed)

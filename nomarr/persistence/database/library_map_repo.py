@@ -1,6 +1,6 @@
 """LibraryMapRepo: the library map's stored layouts (``library_map_layouts``) and points (``library_map_points``).
 
-A layout is derived data: the cold embeddings of one backbone laid out on a plane. Songs are named by
+A layout is derived data: the cold embeddings of one backbone laid out on a plane and in space. Songs are named by
 ``SongIdentity`` at the boundary; storage ids stay in here. Points are listed in the order of
 ``VectorRepo.list_cold_vectors`` (library UUID, then path), so the two line up.
 """
@@ -15,7 +15,13 @@ from sqlalchemy import Table, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.library_map import POINT_WRITE_BATCH
-from nomarr.helpers.dataclasses.library_map_dataclass import LayoutCounts, LayoutPoints, LayoutRecord, PendingVectors
+from nomarr.helpers.dataclasses.library_map_dataclass import (
+    LayoutCounts,
+    LayoutPoints,
+    LayoutRecord,
+    MapPlaces,
+    PendingVectors,
+)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library import Library
@@ -32,6 +38,9 @@ if TYPE_CHECKING:
 _LAYOUT = cast("Table", LibraryMapLayout.__table__)
 _LAYOUT_WITHOUT_BASIS = [column for column in _LAYOUT.c if column.name != "basis"]
 _POINT = cast("Table", LibraryMapPoint.__table__)
+#: A point's coordinates: the flat map's two, then the 3-D map's three.
+_PLACE_NAMES = ("x", "y", "space_x", "space_y", "space_z")
+_PLACE = [_POINT.c[name] for name in _PLACE_NAMES]
 _EMBEDDING = cast("Table", Embedding.__table__)
 _SONG = cast("Table", Song.__table__)
 _LIBRARY = cast("Table", Library.__table__)
@@ -46,6 +55,8 @@ def _record(row: object) -> LayoutRecord:
         origin_x=float(m["origin_x"]),
         origin_y=float(m["origin_y"]),
         scale=float(m["scale"]),
+        space_origin=(float(m["space_origin_x"]), float(m["space_origin_y"]), float(m["space_origin_z"])),
+        space_scale=float(m["space_scale"]),
         built_count=int(m["built_count"]),
         placed_count=int(m["placed_count"]),
         vector_count=int(m["vector_count"]),
@@ -53,6 +64,12 @@ def _record(row: object) -> LayoutRecord:
         built_at_ms=int(m["built_at_ms"]),
         revision=int(m["revision"]),
     )
+
+
+def _places(rows: Sequence[Sequence[float]]) -> MapPlaces:
+    """Rows of ``_PLACE_NAMES`` values as the two coordinate arrays."""
+    values = np.asarray(rows, dtype=np.float32).reshape(len(rows), len(_PLACE_NAMES))
+    return MapPlaces(plane=values[:, :2], space=values[:, 2:])
 
 
 def _cold(backbone: str) -> tuple[ColumnElement[bool], ...]:
@@ -113,9 +130,9 @@ class LibraryMapRepo:
                 select(_LAYOUT.c.revision).where(_LAYOUT.c.backbone_id == backbone)
             ).scalar_one_or_none()
             if revision is None:
-                return LayoutPoints(songs=(), coordinates=np.zeros((0, 2), dtype=np.float32), revision=0)
+                return LayoutPoints(songs=(), places=_places([]), revision=0)
             stmt = (
-                select(_LIBRARY.c.library_uuid, _SONG.c.normalized_path, _POINT.c.x, _POINT.c.y)
+                select(_LIBRARY.c.library_uuid, _SONG.c.normalized_path, *_PLACE)
                 .select_from(
                     _POINT.join(_SONG, _POINT.c.song_id == _SONG.c.id).join(
                         _LIBRARY, _SONG.c.library_id == _LIBRARY.c.id
@@ -126,15 +143,12 @@ class LibraryMapRepo:
             )
             libraries: dict[str, LibraryIdentity] = {}
             songs: list[SongIdentity] = []
-            xs: list[float] = []
-            ys: list[float] = []
-            for library_uuid, path, x, y in self._session.execute(stmt):
+            rows: list[Sequence[float]] = []
+            for library_uuid, path, *place in self._session.execute(stmt):
                 library = libraries.setdefault(library_uuid, LibraryIdentity(library_uuid=library_uuid))
                 songs.append(SongIdentity(library=library, normalized_path=path))
-                xs.append(x)
-                ys.append(y)
-            coordinates = np.column_stack([np.asarray(xs, dtype=np.float32), np.asarray(ys, dtype=np.float32)])
-            return LayoutPoints(songs=tuple(songs), coordinates=coordinates, revision=int(revision))
+                rows.append(place)
+            return LayoutPoints(songs=tuple(songs), places=_places(rows), revision=int(revision))
 
     def pending_vectors(self, backbone: str, limit: int) -> PendingVectors:
         """Up to *limit* cold vectors of *backbone* that have no point, with their songs (float32)."""
@@ -163,9 +177,9 @@ class LibraryMapRepo:
     # ── writes ──────────────────────────────────────────────────
 
     def replace_layout(
-        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], coordinates: np.ndarray
+        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], places: MapPlaces
     ) -> LayoutRecord:
-        """Store *record*, its *basis* and the points *coordinates* (unit square, one row per song) as *backbone*'s whole layout.
+        """Store *record*, its *basis* and the points *places* (one row per song) as *backbone*'s whole layout.
 
         The old layout and its points go in the same transaction, so a reader sees the old map or the new one.
         The stored revision is one above the old one. Songs that no longer exist are skipped.
@@ -186,6 +200,10 @@ class LibraryMapRepo:
                         origin_x=record.origin_x,
                         origin_y=record.origin_y,
                         scale=record.scale,
+                        space_origin_x=record.space_origin[0],
+                        space_origin_y=record.space_origin[1],
+                        space_origin_z=record.space_origin[2],
+                        space_scale=record.space_scale,
                         built_count=record.built_count,
                         placed_count=0,
                         vector_count=record.vector_count,
@@ -194,7 +212,7 @@ class LibraryMapRepo:
                         revision=revision,
                     )
                 )
-                self._insert_points(record.backbone, songs, coordinates)
+                self._insert_points(record.backbone, songs, places)
             self._session.commit()
             return replace(record, placed_count=0, revision=revision)
 
@@ -202,7 +220,7 @@ class LibraryMapRepo:
         self,
         backbone: str,
         songs: Sequence[SongIdentity],
-        coordinates: np.ndarray,
+        places: MapPlaces,
         *,
         vector_count: int,
         vector_updated_ms: int,
@@ -214,7 +232,7 @@ class LibraryMapRepo:
         """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
-                added = self._insert_points(backbone, songs, coordinates)
+                added = self._insert_points(backbone, songs, places)
                 self._session.execute(
                     update(_LAYOUT)
                     .where(_LAYOUT.c.backbone_id == backbone)
@@ -235,8 +253,9 @@ class LibraryMapRepo:
                 self._session.execute(delete(_LAYOUT))
             self._session.commit()
 
-    def _insert_points(self, backbone: str, songs: Sequence[SongIdentity], coordinates: np.ndarray) -> int:
+    def _insert_points(self, backbone: str, songs: Sequence[SongIdentity], places: MapPlaces) -> int:
         """Insert points for *songs* (skipping ones with no song row); returns how many were inserted."""
+        columns = np.column_stack([places.plane, places.space]).astype(float)
         by_uuid: dict[str, list[int]] = {}
         for position, song in enumerate(songs):
             by_uuid.setdefault(song.library.library_uuid, []).append(position)
@@ -259,8 +278,7 @@ class LibraryMapRepo:
                     {
                         "song_id": ids[songs[i].normalized_path],
                         "backbone_id": backbone,
-                        "x": float(coordinates[i, 0]),
-                        "y": float(coordinates[i, 1]),
+                        **dict(zip(_PLACE_NAMES, columns[i].tolist(), strict=True)),
                     }
                     for i in chunk
                     if songs[i].normalized_path in ids

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import Table, bindparam, func, select, update
 
-from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, MARK_SUGGESTED, SCAN_SOURCES, SOURCE_USER
+from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, MARK_SUGGESTED, SOURCE_USER
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_tag import SongTag
@@ -18,7 +18,7 @@ from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
@@ -113,13 +113,13 @@ class SeasonalRepository:
         with map_persistence_exceptions(self._session):
             return [(str(r[0]), str(r[1]), str(r[2] or ""), int(r[3])) for r in self._session.execute(stmt)]
 
-    def list_confirmed(self, season: str | None = None) -> list[tuple[int, str, str]]:
-        """``(library_id, normalized_path, season)`` of every confirmed song (of *season* when given)."""
+    def list_confirmed(self, seasons: Collection[str] | None = None) -> list[tuple[int, str, str]]:
+        """``(library_id, normalized_path, season)`` of every confirmed song (of *seasons* when given)."""
         stmt = select(_T.c.library_id, _T.c.normalized_path, _T.c.season).where(
             _T.c.season_status == MARK_CONFIRMED, _T.c.season.is_not(None)
         )
-        if season is not None:
-            stmt = stmt.where(_T.c.season == season)
+        if seasons is not None:
+            stmt = stmt.where(_T.c.season.in_(seasons))
         with map_persistence_exceptions(self._session):
             return [(int(r[0]), str(r[1]), str(r[2])) for r in self._session.execute(stmt)]
 
@@ -264,7 +264,7 @@ class SeasonalRepository:
             with self._session.begin_nested():
                 self._session.execute(
                     update(_T)
-                    .where(_T.c.season_status == MARK_SUGGESTED, _T.c.season_source.in_(list(SCAN_SOURCES)))
+                    .where(_T.c.season_status == MARK_SUGGESTED, _T.c.season_source != SOURCE_USER)
                     .values(
                         season=None,
                         season_status=None,

@@ -16,6 +16,7 @@ import { formatCount } from "@/lib/format";
 import { type MapStatus, useMapBuild, useMapStatus } from "@/lib/indexes";
 import { type Song } from "@/lib/songs";
 import { token } from "@/lib/cn";
+import { useThemeVersion } from "@/lib/theme";
 import { Card } from "@/ui/Card";
 import { Label, Select } from "@/ui/Field";
 import { IndexState } from "@/ui/IndexState";
@@ -23,14 +24,19 @@ import { Advanced, Explain } from "@/ui/Layers";
 import { Segmented } from "@/ui/Segmented";
 import { Status } from "@/ui/Status";
 
-import { FAMILY_COLOURS, PointGrid, TIER_ALPHA, decodeBytes } from "./libraryMap";
+import { FAMILY_COLOURS, PointGrid, decodeBytes } from "./libraryMap";
 import { MapCanvas, type MapLine, type MapMode } from "./MapCanvas";
+import { MapLegend } from "./MapLegend";
+import { type DotStyle, moodColour } from "./mapDots";
 import { MapHelp, AreaResult, LineResult, PickedResult } from "./MapResults";
-import { type MapSong, fetchMapPoints } from "./mapData";
+import { type MapSong, fetchMapPoints, fetchStrongestMoods } from "./mapData";
 import type { Box, Position } from "./mapPick";
 import { SongPanel } from "./SongPanel";
 
+const STRONGEST = "strongest";
 const GENRE = "genre";
+/** Mood tiers (1 loose, 2 regular, 3 strict) as the strength their dots are drawn with. */
+const TIER_STRENGTH = [0, 0, 128, 255] as const;
 /** Two places this close are the same dot: under half of the 16-bit step the server sends. */
 const SAME_PLACE = 0.000007;
 type Layout = MapStatus["built_at_ms"];
@@ -92,20 +98,29 @@ const MODE_LABELS = { look: "Look", area: "Area", line: "Line" } as const;
 
 function MapView({ status, backbone }: { status: MapStatus; backbone: string | undefined }) {
   const queryClient = useQueryClient();
+  const theme = useThemeVersion();
   const points = useQuery({
     queryKey: ["library-map", "points", status.backbone, status.built_at_ms, status.songs],
     queryFn: () => fetchMapPoints(backbone),
     staleTime: Infinity,
   });
-  const [colourBy, setColourBy] = useState<string>(GENRE);
+  const [colourBy, setColourBy] = useState<string>(STRONGEST);
+  const byOneMood = colourBy !== GENRE && colourBy !== STRONGEST;
   const moods = useQuery({
     queryKey: ["library-map", "moods", status.backbone, status.built_at_ms],
     queryFn: async () => unwrap(await api.GET("/api/web/library-map/moods", { params: { query: { backbone } } })).moods,
     staleTime: 60_000,
   });
+  const strongest = useQuery({
+    queryKey: ["library-map", "strongest-mood", status.backbone, points.data?.token],
+    enabled: colourBy === STRONGEST && Boolean(points.data),
+    queryFn: () => fetchStrongestMoods(backbone),
+    staleTime: 60_000,
+  });
+  // Read whatever the colours show: a picked song and a box both name the genre family.
   const genre = useQuery({
     queryKey: ["library-map", "genre", status.backbone, points.data?.token],
-    enabled: colourBy === GENRE && Boolean(points.data),
+    enabled: Boolean(points.data),
     queryFn: async () => {
       const data = unwrap(await api.GET("/api/web/library-map/colours/genre", { params: { query: { backbone } } }));
       return { token: data.token, families: data.families, codes: decodeBytes(data.codes) };
@@ -114,7 +129,7 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
   });
   const mood = useQuery({
     queryKey: ["library-map", "mood", colourBy, status.backbone, points.data?.token],
-    enabled: colourBy !== GENRE && Boolean(points.data),
+    enabled: byOneMood && Boolean(points.data),
     queryFn: async () => {
       const data = unwrap(
         await api.GET("/api/web/library-map/colours/mood", { params: { query: { mood: colourBy, backbone } } }),
@@ -129,32 +144,41 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
   // points, so they are not drawn, and the points are read again to catch up.
   const drawn = points.data?.token;
   const genreData = genre.data && genre.data.token === drawn ? genre.data : undefined;
+  const strongestData = strongest.data && strongest.data.token === drawn ? strongest.data : undefined;
   const moodData = mood.data && mood.data.token === drawn ? mood.data : undefined;
   const behind =
     drawn !== undefined &&
-    ((genre.data !== undefined && genre.data.token !== drawn) ||
+    ((strongest.data !== undefined && strongest.data.token !== drawn) ||
+      (genre.data !== undefined && genre.data.token !== drawn) ||
       (mood.data !== undefined && mood.data.token !== drawn));
   useEffect(() => {
     if (behind) void queryClient.invalidateQueries({ queryKey: ["library-map", "points"] });
   }, [behind, queryClient]);
 
   const count = points.data?.x.length ?? 0;
-  const none = useMemo(() => new Uint8Array(count), [count]);
-  const colours = useMemo(() => {
-    if (colourBy === GENRE) return genreData?.codes ?? none;
-    // Mood tiers become 100+tier so the canvas draws them in the accent colour at the tier's strength.
-    return moodData ? Uint8Array.from(moodData.tiers, (tier) => 100 + tier) : none;
-  }, [colourBy, genreData, moodData, none]);
-  const dimmed = useMemo(() => {
-    const out = new Uint8Array(count);
-    if (colourBy === GENRE) {
-      if (isolated !== null && genreData)
-        for (let i = 0; i < count; i++) out[i] = genreData.codes[i] === isolated ? 0 : 1;
-    } else if (moodData) {
-      for (let i = 0; i < count; i++) out[i] = moodData.tiers[i] === 0 ? 1 : 0;
-    }
-    return out;
-  }, [colourBy, isolated, genreData, moodData, count]);
+  const dots = useMemo((): Omit<DotStyle, "light" | "zoom"> => {
+    const other = token("muted");
+    const shown = colourBy === STRONGEST ? strongestData : colourBy === GENRE ? genreData : undefined;
+    if (shown)
+      return {
+        codes: shown.codes,
+        strength: "strength" in shown ? shown.strength : undefined,
+        palette: "moods" in shown ? shown.moods.map((item) => moodColour(item.name)) : FAMILY_COLOURS,
+        other,
+        faded: isolated === null ? undefined : shown.codes.map((code) => (code === isolated ? 0 : 1)),
+      };
+    if (byOneMood && moodData)
+      return {
+        codes: new Uint8Array(count),
+        strength: moodData.tiers.map((tier) => TIER_STRENGTH[tier] ?? 0),
+        palette: [token("accent")],
+        other,
+        faded: moodData.tiers.map((tier) => (tier === 0 ? 1 : 0)),
+      };
+    return { codes: new Uint8Array(count), palette: [other], other }; // the colours are still on their way
+    // `theme` is not read here, but the colours above come from it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colourBy, byOneMood, isolated, strongestData, genreData, moodData, count, theme]);
   const grid = useMemo(() => (points.data ? new PointGrid(points.data.x, points.data.y) : null), [points.data]);
 
   // Any change renumbers the points, so an index belongs to one token. A place on the map stays right until the map is
@@ -218,7 +242,13 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
   if (!points.data || !grid || !mapToken) return <Status kind="loading">Loading the map…</Status>;
   const hovered = songs.get(hover?.index ?? null);
   const pickedSong = songs.get(picked);
-  const legend = colourBy === GENRE ? genre.data?.families : undefined;
+  const legend = (
+    colourBy === STRONGEST
+      ? strongest.data?.moods.map((item, code) => ({ ...item, code, colour: moodColour(item.name) }))
+      : colourBy === GENRE
+        ? genre.data?.families.map((item, code) => ({ ...item, code, colour: FAMILY_COLOURS[code] ?? token("muted") }))
+        : undefined
+  )?.filter((entry) => entry.count > 0);
   const familyOf = (index: number | null) =>
     index !== null && genreData ? genreData.families[genreData.codes[index]!]?.name : undefined;
   const areaFamily = (() => {
@@ -255,6 +285,7 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
                 setIsolated(null);
               }}
             >
+              <option value={STRONGEST}>Strongest mood</option>
               <option value={GENRE}>Genre family</option>
               {moods.data?.map((item) => (
                 <option key={item.name} value={item.name}>
@@ -265,15 +296,14 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
           </Label>
           <span className="text-sm text-muted">
             {formatCount(count)} songs
-            {colourBy !== GENRE && mood.data ? ` · ${formatCount(mood.data.carriers)} carry this mood` : ""}
+            {byOneMood && mood.data ? ` · ${formatCount(mood.data.carriers)} carry this mood` : ""}
           </span>
         </div>
         <div className="relative">
           <MapCanvas
             x={points.data.x}
             y={points.data.y}
-            colourOf={colours}
-            dimmed={dimmed}
+            dots={dots}
             selected={picked}
             mode={mode}
             area={area}
@@ -301,35 +331,19 @@ function MapView({ status, backbone }: { status: MapStatus; backbone: string | u
           )}
         </div>
         {legend && (
-          // One row to swipe on a phone, so what was picked stays right under the map.
-          <ul className="flex gap-1.5 max-sm:overflow-x-auto max-sm:pb-1 sm:flex-wrap" aria-label="Genre families">
-            {legend
-              .map((family, code) => ({ family, code }))
-              .filter(({ family }) => family.count > 0)
-              .map(({ family, code }) => (
-                <li key={family.name} className="shrink-0">
-                  <button
-                    type="button"
-                    aria-pressed={isolated === code}
-                    onClick={() => setIsolated(isolated === code ? null : code)}
-                    className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-raised px-2.5 text-xs text-muted transition-colors duration-fast hover:text-text aria-pressed:text-text aria-pressed:outline aria-pressed:outline-1 aria-pressed:outline-edge pointer-coarse:min-h-11"
-                  >
-                    <span
-                      className="size-2.5 rounded-full"
-                      style={{ background: FAMILY_COLOURS[code] ?? token("muted") }}
-                    />
-                    {family.name} · {formatCount(family.count)}
-                  </button>
-                </li>
-              ))}
-          </ul>
+          <MapLegend
+            label={colourBy === GENRE ? "Genre families" : "Strongest mood"}
+            entries={legend}
+            picked={isolated}
+            onPick={setIsolated}
+          />
         )}
-        {colourBy !== GENRE && (
+        {byOneMood && (
           <p className="flex items-center gap-2 text-xs text-muted">
             Brighter dot, stronger mood:
             {["loose", "regular", "strict"].map((tier, i) => (
               <span key={tier} className="inline-flex items-center gap-1">
-                <span className="size-2.5 rounded-full bg-accent" style={{ opacity: TIER_ALPHA[i + 1] }} />
+                <span className="size-2.5 rounded-full bg-accent" style={{ opacity: [0.4, 0.7, 1][i] }} />
                 {tier}
               </span>
             ))}

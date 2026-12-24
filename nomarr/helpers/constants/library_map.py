@@ -1,4 +1,4 @@
-"""Bounds and policy of the library map (Explore): the 2-D layout of the whole library by sound.
+"""Bounds and policy of the library map (Explore): the layouts of the whole library by sound, flat and in 3-D.
 
 """
 
@@ -16,6 +16,27 @@ MIN_SONGS_FOR_MAP = 3
 #: few outliers do not squash everyone else into the middle. Measured on 46,500 songs: 0.05% per tail pulls 87
 #: songs to the edge, and the rest spreads over 17.6 units instead of being drawn on a map 23 units wide.
 EDGE_CLIP_SHARE = 0.0005
+
+#: The map in space is a ball of ``SPACE_BALL_RADIUS`` (a quarter of the unit cube) round the middle, holding
+#: this share of the songs; its centre is the middle of the songs without this share at each end of each axis.
+SPACE_BALL_RADIUS = 0.25
+SPACE_BALL_SHARE = 0.985
+SPACE_CENTRE_CLIP = 0.01
+
+#: The moods a song's strongest one is chosen from: the label and the model whose score tag is read. A song's
+#: strongest mood is the one where it ranks highest in the library, so that a mood whose scores run high does
+#: not take every song. Measured on 46,668 songs: 8,900 to 10,100 each, and 67% of the songs closest by sound
+#: share it.
+MAP_MOODS = (
+    ("Happy", "mood_happy-msd-musicnn-1"),
+    ("Party-like", "mood_party-msd-musicnn-1"),
+    ("Aggressive", "mood_aggressive-msd-musicnn-1"),
+    ("Sad", "mood_sad-msd-musicnn-1"),
+    ("Relaxed", "mood_relaxed-msd-musicnn-1"),
+)
+
+#: The code of a song with no score for any of ``MAP_MOODS``.
+NO_MOOD_CODE = 255
 
 #: Largest share of the layout's songs that may be placed by projection, plus removed, since the
 #: build before a full rebuild starts (10%): placement keeps new songs near their sound-alikes but

@@ -30,7 +30,7 @@ from nomarr.helpers.constants.worker_limits import TAGGER_WORKER_COUNT_MAX, TAGG
 from nomarr.helpers.database_url_helper import database_url
 from nomarr.helpers.dto.config_dto import ConfigResult, GetInternalInfoResult, WebConfigResult
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
-from nomarr.helpers.season_windows_helper import parse_season_windows
+from nomarr.helpers.season_windows_helper import parse_kept_out, parse_season_windows
 from nomarr.helpers.secret_box import (
     SealedValueError,
     load_or_create_secret_key,
@@ -160,6 +160,8 @@ class ConfigService:
         value = self._coerce_value(key, value)
         if key == "seasonal_windows":
             parse_season_windows(str(value))  # raises ValueError with the reason
+        if key == "seasonal_kept_out":
+            parse_kept_out(str(value))
 
         with self._write_lock:
             self._write_to_db(key, self._stored_form(key, str(value) if value is not None else ""))
