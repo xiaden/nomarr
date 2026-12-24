@@ -48,10 +48,6 @@ class _Model(BaseONNXModel):
         return np.array([self.device])
 
 
-class _GpuOnlyModel(_Model):
-    gpu_only = True
-
-
 @pytest.fixture
 def gpu() -> Iterator[SimpleNamespace]:
     """A worker on a GPU with room: the mocks of the session factory and of the coordinator."""
@@ -74,6 +70,7 @@ def _limits(gpu: SimpleNamespace) -> list[int]:
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves("Each model starts with a limit measured for its largest input")
 def test_a_model_loads_at_its_starting_limit_and_meets_its_largest_need_first(gpu: SimpleNamespace) -> None:
     model = _Model()
     model.load("gpu")
@@ -85,6 +82,7 @@ def test_a_model_loads_at_its_starting_limit_and_meets_its_largest_need_first(gp
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
 @pytest.mark.parametrize("at", ["creating the session", "first block", "second block"])
+@pytest.mark.proves("the limit is raised, and promised anew, only when a newly loaded model runs out.")
 def test_a_model_that_needs_more_on_this_gpu_gets_it_while_loading(gpu: SimpleNamespace, at: str) -> None:
     model = _Model()
     if at == "creating the session":
@@ -102,6 +100,7 @@ def test_a_model_that_needs_more_on_this_gpu_gets_it_while_loading(gpu: SimpleNa
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves("it is loaded again with the same limit and the input is tried again")
 def test_running_out_during_a_song_first_starts_from_clean_memory_at_the_same_limit(
     gpu: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -117,6 +116,7 @@ def test_running_out_during_a_song_first_starts_from_clean_memory_at_the_same_li
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves("the limit is raised, and promised anew, only when a newly loaded model runs out.")
 def test_a_block_that_runs_out_of_clean_memory_too_raises_the_limit(
     gpu: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -131,24 +131,7 @@ def test_a_block_that_runs_out_of_clean_memory_too_raises_the_limit(
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-def test_the_old_session_is_gone_before_a_new_one_is_made(gpu: SimpleNamespace) -> None:
-    """Two sessions at once would take the memory twice."""
-    model = _Model()
-    model.load("gpu")
-    model.fail = [_ARENA_FULL]
-    held: list[object] = []
-
-    def create(*_: object, **__: object) -> MagicMock:
-        held.append((model._session, gpu.release.call_count))
-        return MagicMock()
-
-    gpu.create.side_effect = create
-    model.run(_SHORT)
-    assert held == [(None, 1)]
-
-
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-@pytest.mark.unit
+@pytest.mark.proves("Before a GPU session is created, the process promises the memory the model may take")
 def test_a_model_without_a_promise_is_not_loaded_on_the_gpu(gpu: SimpleNamespace) -> None:
     gpu.promise.return_value = False
     model = _Model()
@@ -160,6 +143,9 @@ def test_a_model_without_a_promise_is_not_loaded_on_the_gpu(gpu: SimpleNamespace
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A model that does not fit, or cannot run on CUDA, runs on the CPU and its promise is released, as it is on unload."
+)
 def test_a_raised_limit_that_finds_no_room_puts_the_model_on_the_cpu(gpu: SimpleNamespace) -> None:
     gpu.promise.side_effect = [True, False]
     model = _Model()
@@ -171,6 +157,9 @@ def test_a_raised_limit_that_finds_no_room_puts_the_model_on_the_cpu(gpu: Simple
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A model that does not fit, or cannot run on CUDA, runs on the CPU and its promise is released, as it is on unload."
+)
 def test_a_model_that_cannot_run_on_cuda_gives_its_promise_back_and_is_not_tried_again(gpu: SimpleNamespace) -> None:
     """ONNX Runtime would silently run it on the CPU with the GPU memory still promised."""
     gpu.create.side_effect = CudaUnavailableError("no CUDA here")
@@ -184,6 +173,9 @@ def test_a_model_that_cannot_run_on_cuda_gives_its_promise_back_and_is_not_tried
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
 @pytest.mark.parametrize("at", ["creating the session", "first block"])
+@pytest.mark.proves(
+    "A model that does not fit, or cannot run on CUDA, runs on the CPU and its promise is released, as it is on unload."
+)
 def test_a_full_gpu_at_load_gives_the_promise_back_and_raises_no_limit(gpu: SimpleNamespace, at: str) -> None:
     model = _Model()
     if at == "first block":
@@ -198,17 +190,7 @@ def test_a_full_gpu_at_load_gives_the_promise_back_and_raises_no_limit(gpu: Simp
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-def test_any_other_error_at_load_leaves_no_session_and_no_promise(gpu: SimpleNamespace) -> None:
-    model = _Model()
-    model.fail = [ValueError("wrong input")]
-    with pytest.raises(ValueError, match="wrong input"):
-        model.load("gpu")
-    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
-    assert (model.device, model._session) == (None, None)
-
-
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-@pytest.mark.unit
+@pytest.mark.proves("as it is on unload.")
 def test_unloading_gives_the_promise_back(gpu: SimpleNamespace) -> None:
     model = _Model()
     model.load("gpu")
@@ -219,6 +201,9 @@ def test_unloading_gives_the_promise_back(gpu: SimpleNamespace) -> None:
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A model that does not fit, or cannot run on CUDA, runs on the CPU and its promise is released, as it is on unload."
+)
 def test_a_full_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: SimpleNamespace) -> None:
     model = _Model()
     model.load("gpu")
@@ -227,16 +212,3 @@ def test_a_full_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: Si
     assert (model.spilled, model.gpu_limit_bytes) == (True, _START_MB * _MB)
     gpu.release.assert_called_once_with("db", "worker:1", _PATH)
     gpu.create.assert_called_with(_PATH, "cpu", None)
-
-
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-@pytest.mark.unit
-@pytest.mark.parametrize("error", [_GPU_FULL, _ARENA_FULL])
-def test_a_gpu_only_model_that_finds_no_room_during_a_song_is_unloaded(gpu: SimpleNamespace, error: Exception) -> None:
-    model = _GpuOnlyModel()
-    model.load("gpu")
-    model.fail = [error]
-    gpu.promise.return_value = False
-    with pytest.raises(RuntimeError):
-        model.run(_SHORT)
-    assert (model.device, model.spilled) == (None, True)

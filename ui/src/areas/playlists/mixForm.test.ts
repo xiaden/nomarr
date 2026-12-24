@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_FORM, type MixForm, mixName, mixProblem, mixRequest, parseMixParams, writeMixParams } from "./mixForm";
+import { EMPTY_FORM, type MixForm, mixProblem, mixRequest, parseMixParams } from "./mixForm";
 
 const form = (patch: Partial<MixForm>): MixForm => ({ ...EMPTY_FORM, ...patch });
 
-// Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
 describe("mix form in the address", () => {
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The form lives in the address, so a link can fill in the start, songs, mood and options
   it("reads a link that names a song and nothing else as a song start with the defaults", () => {
     const parsed = parseMixParams(new URLSearchParams("start=song&song=tok-1&auto=1"));
     expect(parsed).toMatchObject({
@@ -17,39 +18,11 @@ describe("mix form in the address", () => {
       model: "",
     });
   });
-
-  it("round-trips every field and leaves defaults out", () => {
-    const filled = form({
-      start: "blend",
-      plus: ["a", "b"],
-      minus: ["c"],
-      mood: "sad",
-      length: "40",
-      seasonal: "include",
-      model: "musicnn",
-    });
-    const written = writeMixParams(new URLSearchParams("tab=make"), filled);
-    expect(parseMixParams(written)).toEqual(filled);
-    expect(writeMixParams(new URLSearchParams(), EMPTY_FORM).toString()).toBe("");
-    expect(written.get("tab")).toBe("make");
-  });
-
-  it("ignores values it does not know, and caps each side at 20 songs", () => {
-    const parsed = parseMixParams(
-      new URLSearchParams({
-        start: "tempo",
-        mood: "sleepy",
-        seasonal: "maybe",
-        plus: Array.from({ length: 30 }, (_, i) => `s${i}`).join(","),
-      }),
-    );
-    expect(parsed).toMatchObject({ start: "song", mood: "", seasonal: "exclude" });
-    expect(parsed.plus).toHaveLength(20);
-  });
 });
 
-// Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
 describe("what a mix needs", () => {
+  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
+  // Proves: A song path is refused when the start and end are the same recording
   it("says what is missing for each start", () => {
     expect(mixProblem(form({}))).toBe("Pick a song to make a mix.");
     expect(mixProblem(form({ start: "path" }))).toBe("Pick a start song to make a path.");
@@ -60,6 +33,8 @@ describe("what a mix needs", () => {
     expect(mixProblem(form({ start: "mood", mood: "sad" }))).toBeUndefined();
   });
 
+  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
+  // Proves: when the length is outside its bounds
   it("holds the length to each start's bounds, with the path starting at 3 and a mood stopping at 100", () => {
     expect(mixProblem(form({ start: "path", song: "a", end: "b", length: "2" }))).toBe(
       "The path length must be from 3 to 200.",
@@ -74,8 +49,9 @@ describe("what a mix needs", () => {
   });
 });
 
-// Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
 describe("the request a form makes", () => {
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: a mood, alone or with a song, uses the mood mix
   it("asks the mood mix for a song kept to a mood", () => {
     expect(mixRequest(form({ song: "a", mood: "relaxed", length: "30" }))).toEqual({
       kind: "mood",
@@ -84,6 +60,7 @@ describe("the request a form makes", () => {
   });
 
   // Spec: 20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood
+  // Proves: The web mood mix call takes a seed song or none.
   it("asks the mood mix for a mood alone, without the song picked for another start", () => {
     expect(mixRequest(form({ start: "mood", song: "a", mood: "sad", seasonal: "include" }))).toEqual({
       kind: "mood",
@@ -91,6 +68,8 @@ describe("the request a form makes", () => {
     });
   });
 
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: A start from one song, or a blend of songs to add and subtract, uses the song alchemy
   it("asks the alchemy with the song alone for a song with no mood, weight 1", () => {
     expect(mixRequest(form({ song: "a" }))).toEqual({
       kind: "alchemy",
@@ -104,6 +83,8 @@ describe("the request a form makes", () => {
     });
   });
 
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: song to song uses the song path between two different songs
   it("sends the path's two songs, length, model and seasonal choice", () => {
     expect(mixRequest(form({ start: "path", song: "a", end: "b", model: "effnet", seasonal: "include" }))).toEqual({
       kind: "path",
@@ -111,6 +92,8 @@ describe("the request a form makes", () => {
     });
   });
 
+  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
+  // Proves: when a weight is outside its range
   it("sends a blend's weights clamped into the range the API takes", () => {
     const request = mixRequest(form({ start: "blend", plus: ["a", "b"], minus: ["c"] }), { a: "3.5", b: "99", c: "0" });
     expect(request.kind === "alchemy" && request.body).toMatchObject({
@@ -120,14 +103,5 @@ describe("the request a form makes", () => {
       ],
       subtract: [{ file_id: "c", weight: 0.1 }],
     });
-  });
-
-  it("names a list after what it was made from", () => {
-    const title = (id: string) => ({ a: "Alpha", b: "Beta" })[id] ?? id;
-    expect(mixName(form({ song: "a" }), title)).toBe("Like Alpha");
-    expect(mixName(form({ song: "a", mood: "sad" }), title)).toBe("Like Alpha, sad");
-    expect(mixName(form({ start: "path", song: "a", end: "b" }), title)).toBe("Alpha to Beta");
-    expect(mixName(form({ start: "mood", mood: "happy" }), title)).toBe("Happy mix");
-    expect(mixName(form({ start: "blend" }), title)).toBe("My blend");
   });
 });

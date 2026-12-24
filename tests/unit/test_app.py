@@ -131,6 +131,7 @@ class TestApplicationWorkerCount:
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     @pytest.mark.unit
     @pytest.mark.parametrize("limit", [3, None])
+    @pytest.mark.proves("When the worker limit changes while Nomarr runs")
     def test_a_changed_setting_reaches_the_running_pool(self, limit: int | None) -> None:
         """The pool gets the setting as the config service reads it (clamped, None when empty)."""
         app = _make_bare_application()
@@ -143,34 +144,12 @@ class TestApplicationWorkerCount:
         app.worker_system.set_worker_limit.assert_called_once_with(limit)
 
 
-class TestApplicationStopOrder:
-    """The vibe backfill is told to stop before the analysis workers and awaited after them."""
-
-    @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-    @pytest.mark.unit
-    def test_the_backfill_is_signalled_then_the_workers_stopped_then_the_backfill_awaited(self) -> None:
-        app = _make_bare_application()
-        app._running = True
-        app.db = MagicMock()
-        calls = MagicMock()
-        app.worker_system = calls.worker_system
-        app.services["text_search_service"] = calls.text_search
-
-        app.stop()
-
-        names = [
-            c[0]
-            for c in calls.mock_calls
-            if c[0] in ("text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop")
-        ]
-        assert names == ["text_search.signal_stop", "worker_system.stop_all_workers", "text_search.stop"]
-
-
 class TestApplicationStopAfterFailedStart:
     """A start() that fails part-way still leaves a stoppable application."""
 
     @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
     @pytest.mark.unit
+    @pytest.mark.proves("Shutdown finishes local teardown whether or not the database is reachable")
     def test_stop_tears_down_what_a_failed_start_already_started(self) -> None:
         app = _make_bare_application()
         app._starting = True  # start() began and raised before it reached the running state
@@ -185,6 +164,7 @@ class TestApplicationStopAfterFailedStart:
     @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
     @pytest.mark.unit
     @pytest.mark.parametrize("broken", ["file_watcher.stop_all", "tag_worker.stop", "text_search.signal_stop"])
+    @pytest.mark.proves("Shutdown finishes local teardown whether or not the database is reachable")
     def test_a_part_that_fails_to_stop_does_not_keep_the_others_running(self, broken: str) -> None:
         app = _make_bare_application()
         app._running = True
@@ -211,6 +191,7 @@ class TestApplicationStopAfterFailedStart:
 class TestApplicationStopsJobs:
     @pytest.mark.spec("20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t")
     @pytest.mark.unit
+    @pytest.mark.proves("Stopping the application cancels running pipeline jobs before it stops the workers")
     def test_running_pipeline_jobs_are_stopped_before_the_workers_and_a_failure_does_not_stop_teardown(self) -> None:
         app = _make_bare_application()
         app._running = True

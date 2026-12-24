@@ -261,6 +261,7 @@ class TestRestartWorkerHelper:
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     @patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
+    @pytest.mark.proves("A removed worker is not restarted and its pending restart is cancelled.")
     def test_a_worker_that_left_the_pool_is_not_restarted(self, mock_create_worker, worker_service):
         """Its restart timer had already fired when it was scaled down."""
         worker_service._restart_worker("worker:tag:1")
@@ -464,6 +465,9 @@ class TestAddRemoveWorkers:
 
     @pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
     @patch("nomarr.services.worker_system_svc.main.release_worker_promises")
+    @pytest.mark.proves(
+        "a worker still alive after kill stays in the pool with its claims, VRAM promises and health registration intact"
+    )
     def test_stop_all_workers_keeps_worker_tracked_if_kill_fails(self, mock_release_promises, worker_service):
         """Spec: on stop-all, a worker still alive after kill stays in the pool with its promises and registration."""
         mock_workers = [MagicMock() for _ in range(2)]
@@ -535,6 +539,7 @@ def test_a_restart_that_fails_is_handled_as_another_death(worker_service):
     "nomarr.services.worker_system_svc.worker_death_ops.release_claims_for_worker",
     side_effect=RuntimeError("database unavailable"),
 )
+@pytest.mark.proves("restart schedules a timer with the backoff")
 def test_a_database_outage_during_a_death_still_schedules_the_restart(
     _mock_release_claims, _mock_release_promises, worker_service, mock_db
 ):

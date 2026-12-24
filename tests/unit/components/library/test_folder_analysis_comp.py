@@ -312,6 +312,9 @@ class TestDiscoverLibraryFoldersParallel:
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.spec("20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa")
+@pytest.mark.proves(
+    "Folder discovery reports the running count of audio files it has measured to its caller at most once per DISCOVERY_PROGRESS_INTERVAL_MS, on the calling thread."
+)
 def test_discovery_reports_a_growing_found_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _make_library(tmp_path)
     for index in range(4):
@@ -335,6 +338,7 @@ def test_discovery_reports_a_growing_found_count(tmp_path: Path, monkeypatch: py
 # Other programs keep temp copies in /music/.ignore; a quick scan must not turn them into songs.
 @pytest.mark.unit
 @pytest.mark.spec("20261222-072230-scans-never-walk-the-tag-writer-s-temp-folder-at-the-library-root")
+@pytest.mark.proves("Folder discovery skips .ignore directly under the library root as a whole")
 def test_discovery_skips_the_writer_temp_folder_but_not_other_dot_folders(tmp_path: Path) -> None:
     root = _make_library(tmp_path)
     for rel in (".ignore", ".Uzu/My Gamecube Broke. (2019)", "Album/.ignore"):
@@ -348,6 +352,7 @@ def test_discovery_skips_the_writer_temp_folder_but_not_other_dot_folders(tmp_pa
 
 
 @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.proves("Only a scan that proves a file absent removes its library record")
 def test_folder_that_lists_nothing_is_not_proof_its_songs_are_gone(tmp_path: Path) -> None:
     """An unmounted sub-mount or an emptied share folder lists empty; its songs must stay."""
     from nomarr.components.library.scan_absence_comp import authorize_absent
@@ -375,6 +380,7 @@ def test_folder_that_lists_nothing_is_not_proof_its_songs_are_gone(tmp_path: Pat
 
 
 @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.proves("Only a scan that proves a file absent removes its library record")
 def test_root_holding_only_the_work_folder_is_not_proof_everything_is_gone(tmp_path: Path) -> None:
     """A mount that came back empty except for Nomarr's own work folder must not wipe the library."""
     root = _make_library(tmp_path)
@@ -387,6 +393,9 @@ def test_root_holding_only_the_work_folder_is_not_proof_everything_is_gone(tmp_p
 
 @pytest.mark.unit
 @pytest.mark.spec("20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone")
+@pytest.mark.proves(
+    "A scan that finds no entry in a folder, or finds only Nomarr's own work folder at the library root, leaves the folder's songs recorded, unless the folder's modified time is newer than anything Nomarr recorded at or below it."
+)
 def test_a_folder_that_lists_empty_is_uninspected_not_gone(tmp_path: Path) -> None:
     root = _make_library(tmp_path)
     (root / "album").mkdir()
@@ -419,6 +428,7 @@ def _empty_folder(root: Path, rel_path: str, mtime_ms: int) -> None:
         pytest.param(RECORDED_MS - 60_000, {"Artist/Album"}, id="bare-directory-under-an-unmounted-share"),
     ],
 )
+@pytest.mark.proves("unless the folder's modified time is newer than anything Nomarr recorded at or below it")
 def test_an_empty_folder_was_emptied_only_when_it_changed_after_its_last_record(
     tmp_path: Path, folder_mtime: int, uninspected: set[str]
 ) -> None:
@@ -433,6 +443,7 @@ def test_an_empty_folder_was_emptied_only_when_it_changed_after_its_last_record(
 
 @pytest.mark.unit
 @pytest.mark.spec(EMPTIED_SPEC)
+@pytest.mark.proves("unless the folder's modified time is newer than anything Nomarr recorded at or below it")
 def test_an_artist_folder_whose_albums_were_all_removed_was_emptied(tmp_path: Path) -> None:
     root = _make_library(tmp_path)
     _empty_folder(root, "Moved", RECORDED_MS + 60_000)
@@ -449,6 +460,7 @@ def test_an_artist_folder_whose_albums_were_all_removed_was_emptied(tmp_path: Pa
 
 @pytest.mark.unit
 @pytest.mark.spec(EMPTIED_SPEC)
+@pytest.mark.proves("A mount point and the library root never count as emptied.")
 def test_an_empty_mount_point_and_an_empty_root_never_count_as_emptied(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

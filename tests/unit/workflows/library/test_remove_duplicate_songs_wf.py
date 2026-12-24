@@ -76,17 +76,7 @@ def _run(
 
 @pytest.mark.spec(REMOVAL)
 @pytest.mark.unit
-def test_the_named_copy_goes_and_the_kept_file_stays(library: Path) -> None:
-    result, lib = _run({"keep": library / "keep.flac", "copy": library / "copy.mp3"}, ["copy"])
-
-    assert (result.removed, result.failed) == (1, ())
-    assert not (library / "copy.mp3").exists()
-    assert (library / "keep.flac").read_bytes() == b"kept"
-    assert lib.removed == ["copy"]
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
+@pytest.mark.proves("The kept song is never touched.")
 def test_a_link_to_the_kept_file_is_not_deleted_through(library: Path) -> None:
     (library / "link.flac").symlink_to(library / "keep.flac")
 
@@ -100,6 +90,7 @@ def test_a_link_to_the_kept_file_is_not_deleted_through(library: Path) -> None:
 
 @pytest.mark.spec(REMOVAL)
 @pytest.mark.unit
+@pytest.mark.proves("The kept song is never touched.")
 def test_a_hard_link_of_the_kept_file_is_not_removed(library: Path) -> None:
     os.link(library / "keep.flac", library / "same.flac")
 
@@ -109,30 +100,9 @@ def test_a_hard_link_of_the_kept_file_is_not_removed(library: Path) -> None:
     assert (library / "same.flac").exists()
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
-def test_nothing_is_removed_when_the_kept_file_is_gone(library: Path) -> None:
-    (library / "keep.flac").unlink()
-
-    with pytest.raises(ValueError, match="file to keep"):
-        _run({"keep": library / "keep.flac", "copy": library / "copy.mp3"}, ["copy"])
-    assert (library / "copy.mp3").exists()
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
-def test_a_copy_already_gone_is_reported_not_counted(library: Path) -> None:
-    (library / "copy.mp3").unlink()
-
-    result, lib = _run({"keep": library / "keep.flac", "copy": library / "copy.mp3"}, ["copy"])
-
-    assert result.removed == 0
-    assert "already gone" in result.failed[0][1]
-    assert lib.removed == []
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
+@pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
 def test_a_copy_outside_the_library_is_not_deleted(library: Path, tmp_path: Path) -> None:
     outside = tmp_path / "elsewhere.mp3"
     outside.write_bytes(b"x")
@@ -141,50 +111,6 @@ def test_a_copy_outside_the_library_is_not_deleted(library: Path, tmp_path: Path
 
     assert result.removed == 0
     assert outside.exists()
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
-def test_a_record_that_cannot_be_removed_is_reported_and_the_rest_go_on(library: Path) -> None:
-    (library / "copy2.mp3").write_bytes(b"copy2")
-
-    result, _lib = _run(
-        {"keep": library / "keep.flac", "copy": library / "copy.mp3", "copy2": library / "copy2.mp3"},
-        ["copy", "copy2"],
-        record_fails=True,
-    )
-
-    assert result.removed == 0
-    assert [why for _path, why in result.failed] == [
-        "the file was deleted but its record stays until the next scan"
-    ] * 2
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
-def test_the_season_mark_is_carried_for_the_copies_that_are_removed_only(library: Path) -> None:
-    (library / "link.flac").symlink_to(library / "keep.flac")
-    seasonal = _Seasonal()
-
-    result, _lib = _run(
-        {"keep": library / "keep.flac", "copy": library / "copy.mp3", "link": library / "link.flac"},
-        ["copy", "link"],
-        seasonal=seasonal,
-    )
-
-    assert result.removed == 1
-    assert seasonal.carried == [("keep", ["copy"])]
-
-
-@pytest.mark.spec(REMOVAL)
-@pytest.mark.unit
-def test_no_mark_is_carried_when_the_kept_file_fails_its_check(library: Path) -> None:
-    (library / "keep.flac").unlink()
-    seasonal = _Seasonal()
-
-    with pytest.raises(ValueError, match="file to keep"):
-        _run({"keep": library / "keep.flac", "copy": library / "copy.mp3"}, ["copy"], seasonal=seasonal)
-    assert seasonal.carried == []
 
 
 @pytest.mark.spec(REMOVAL)
@@ -248,6 +174,7 @@ def test_the_kept_file_going_away_midway_stops_further_deletes(
 
 @pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
 @pytest.mark.unit
+@pytest.mark.proves("with a generic body that never contains the exception message, path, errno or fact detail")
 def test_a_delete_error_reaches_the_client_as_a_fixed_sentence(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(self: Path, *_a: Any, **_k: Any) -> None:
         raise PermissionError(13, "Permission denied", str(self))

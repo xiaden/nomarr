@@ -23,6 +23,9 @@ pytestmark = [
 ]
 
 
+@pytest.mark.proves(
+    "Tag-write temp copies, backup links (under bak/<library-relative path>), hardlink probes and conversion temps are created in the library's work folder .ignore/nomarr"
+)
 def test_temp_files_and_backups_are_made_in_the_work_folder(tmp_path: Path) -> None:
     song = tmp_path / "Artist" / "Album" / "1 - Song.m4a"
     song.parent.mkdir(parents=True)
@@ -36,6 +39,9 @@ def test_temp_files_and_backups_are_made_in_the_work_folder(tmp_path: Path) -> N
     assert backup.name.startswith("1 - Song.m4a.") and backup.name.endswith(".nomarr-bak")
 
 
+@pytest.mark.proves(
+    "Nomarr deletes everything in each library's work folder except a backup whose original file is missing"
+)
 def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) -> None:
     kept_song = tmp_path / "A" / "kept.m4a"
     kept_song.parent.mkdir()
@@ -61,12 +67,8 @@ def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) 
     assert kept_song.read_bytes() == b"x"
 
 
-def test_a_missing_work_folder_is_nothing_to_clear(tmp_path: Path) -> None:
-    assert clear_work_dir(tmp_path).removed == 0
-    assert list(tmp_path.iterdir()) == []  # clearing a library that was never written to creates nothing
-
-
 @pytest.mark.parametrize("hardlinks", [True, False], ids=["hardlink", "fallback"])
+@pytest.mark.proves("are created in the library's work folder .ignore/nomarr")
 def test_a_tag_write_leaves_nothing_in_the_song_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hardlinks: bool
 ) -> None:

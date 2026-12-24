@@ -7,8 +7,9 @@ import { searchSettings } from "./settingsSearch";
 
 const ids = (query: string) => searchSettings(SETTINGS_ENTRIES, query).map((hit) => hit.entry.id);
 
-// Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
 describe("settings search", () => {
+  // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: Search finds a control by its section, title, help text, button text
   it("finds a control by its title, its help and its button text", () => {
     expect(ids("full rescan")).toContain("rescan");
     expect(ids("reads every file")).toContain("rescan");
@@ -17,6 +18,7 @@ describe("settings search", () => {
   });
 
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: Search finds a control by its section
   it("finds every control of a section by the section's name", () => {
     const libraries = SETTINGS_ENTRIES.filter((entry) => entry.section === "libraries").map((entry) => entry.id);
     expect(libraries.length).toBeGreaterThan(5);
@@ -24,6 +26,7 @@ describe("settings search", () => {
   });
 
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: the everyday words listed for it (graphics card for the number of songs analysed at once, calibrate for both calibration controls)
   it("finds a control by the word a person would type for it", () => {
     expect(ids("calibrate")).toEqual(expect.arrayContaining(["calibrate", "apply"]));
     expect(ids("graphics card")).toContain("workers");
@@ -31,6 +34,7 @@ describe("settings search", () => {
   });
 
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: every word must match, in any order, and an empty search finds nothing
   it("needs every word, in any order, and finds nothing for an empty search", () => {
     expect(ids("rescan full")).toContain("rescan");
     expect(ids("full banana")).toEqual([]);
@@ -38,6 +42,7 @@ describe("settings search", () => {
   });
 
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: Every control the pipeline steps show on Home is also in Settings, except those that act on one moment (writing now, and choosing who wins for changed files).
   it("has every shared control that Settings shows, from the same words Home shows", () => {
     const homeOnly = new Set(["writeNow", "authority"]);
     for (const id of Object.keys(CONTROLS)) {
@@ -49,6 +54,7 @@ describe("settings search", () => {
   });
 
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: The ids of the Navidrome and Indexes sections do not change, because other areas link to them.
   it("keeps the section ids other areas link to", () => {
     expect(SECTIONS.map((section) => section.id)).toEqual(
       expect.arrayContaining(["libraries", "indexes", "navidrome"]),

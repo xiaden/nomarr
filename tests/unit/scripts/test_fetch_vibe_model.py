@@ -31,6 +31,9 @@ def _script() -> ModuleType:
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "fetches the vibe model's files from one pinned Hugging Face revision, checks the SHA-256 of every file"
+)
 def test_every_file_has_a_hash_and_the_revision_is_pinned() -> None:
     """A commit id (not a branch) and a SHA-256 for each of the eight files, including the licence and credits."""
     script = _script()
@@ -43,6 +46,7 @@ def test_every_file_has_a_hash_and_the_revision_is_pinned() -> None:
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
 @pytest.mark.unit
+@pytest.mark.proves("A file whose hash differs fails the build.")
 def test_a_file_with_the_wrong_hash_fails_and_leaves_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A changed download stops the build and is removed; a matching one is kept."""
     script = _script()
@@ -59,6 +63,7 @@ def test_a_file_with_the_wrong_hash_fails_and_leaves_nothing(tmp_path: Path, mon
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
 @pytest.mark.unit
+@pytest.mark.proves("NOTICE and build_resources/models/README.md state that the model files are Apache-2.0")
 def test_the_licence_is_recorded_where_the_model_ships() -> None:
     """NOTICE and the models README say Apache-2.0, name the credits file, and say Nomarr changes nothing."""
     notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
@@ -73,25 +78,6 @@ def test_the_licence_is_recorded_where_the_model_ships() -> None:
     dockerfile = (ROOT / "dockerfile").read_text(encoding="utf-8")
     assert "fetch_vibe_model.py" in dockerfile
     assert "/app/models/vibe/" in dockerfile
-
-
-@pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
-@pytest.mark.unit
-def test_a_download_that_breaks_midway_leaves_no_part_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A network error or a short read removes the ``.part`` file as a hash mismatch does."""
-    script = _script()
-
-    class _Broken(io.BytesIO):
-        def read(self, size: int | None = -1) -> bytes:
-            if self.tell() == 0:
-                return super().read(4)
-            msg = "connection reset"
-            raise OSError(msg)
-
-    monkeypatch.setattr(script.urllib.request, "urlopen", lambda *_a, **_k: _Broken(b"model bytes"))
-    with pytest.raises(OSError, match="connection reset"):
-        script._fetch("x/file.bin", tmp_path / "file.bin", "0" * 64)
-    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")

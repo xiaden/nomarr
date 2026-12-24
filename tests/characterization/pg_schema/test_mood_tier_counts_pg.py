@@ -49,6 +49,7 @@ def three_songs(db):
 
 
 @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+@pytest.mark.proves("counts songs (not assignments) per mood in each tier (strict, regular, loose)")
 def test_each_tier_counts_its_own_songs(db, three_songs) -> None:
     items = {item.mood: item for item in compute_mood_tier_counts(get_mood_value_counts(db))}
 

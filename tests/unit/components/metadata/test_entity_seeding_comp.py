@@ -72,15 +72,6 @@ class TestExtractEntityTagMapping:
         assert mapping["genre"] == ["Ambient", "Drone"]
         assert mapping["year"] == [1994]
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_album_artist_is_stored_as_default_tag(self) -> None:
-        """Proves: ALBUMARTIST (read as album_artist) is carried into the stored tags."""
-        mapping = extract_entity_tag_mapping({"artist": "A", "album_artist": "Various Artists"})
-
-        assert mapping["album_artist"] == ["Various Artists"]
-
 
 @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
 @pytest.mark.unit

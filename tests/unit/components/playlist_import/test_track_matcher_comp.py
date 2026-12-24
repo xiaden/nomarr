@@ -135,6 +135,7 @@ class TestRecordingIdMatch:
         )
         return [mk("other.flac", "Title Match", None, isrc="US1"), mk("rec.flac", "Different Title", self.REC.upper())]
 
+    @pytest.mark.proves("tries, in order: the track's MusicBrainz recording ID against each library song's")
     def test_recording_id_wins_over_isrc_and_title(self) -> None:
         track = PlaylistTrackInput(title="Title Match", artist="A", isrc="US1", recording_id=self.REC)
         result = match_track(track, self._tracks())
@@ -143,16 +144,18 @@ class TestRecordingIdMatch:
         assert result.matched_file is not None
         assert result.matched_file.path.endswith("rec.flac")
 
+    @pytest.mark.proves(
+        "A track without a recording ID, or whose ID no song carries, falls through to the existing rules unchanged."
+    )
     def test_unknown_recording_id_falls_through_to_isrc(self) -> None:
         track = PlaylistTrackInput(
             title="x", artist="y", isrc="US1", recording_id="c0ffee00-1111-4222-8333-444455556666"
         )
         assert match_track(track, self._tracks()).status == "exact_isrc"
 
+    @pytest.mark.proves(
+        "A track without a recording ID, or whose ID no song carries, falls through to the existing rules unchanged."
+    )
     def test_no_recording_id_changes_nothing(self) -> None:
         track = PlaylistTrackInput(title="Title Match", artist="A")
         assert match_track(track, self._tracks()).status == "exact_metadata"
-
-    def test_a_song_without_a_recording_id_never_matches_by_it(self) -> None:
-        track = PlaylistTrackInput(title="zzz", artist="qqq", recording_id=self.REC)
-        assert match_track(track, [self._tracks()[0]]).status == "not_found"

@@ -21,6 +21,9 @@ class TestCleanupOrphanedTagsWorkflow:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.parametrize("deleted", [3, 0])
     @patch(f"{PATCH_BASE}.cleanup_orphaned_tags")
+    @pytest.mark.proves(
+        "Every count an operation can produce is reported, zeros included, so a caller can tell nothing happened from not being told."
+    )
     def test_reports_the_tags_removed_zeros_included(self, mock_cleanup, deleted: int) -> None:
         mock_cleanup.return_value = TagCleanupResult(deleted=deleted, orphaned=deleted)
 

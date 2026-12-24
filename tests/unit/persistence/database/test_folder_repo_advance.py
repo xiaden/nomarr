@@ -39,6 +39,7 @@ def _mtime(session, library_id: int) -> int:
     ).scalar_one()
 
 
+@pytest.mark.proves("only when the cache still holds the before mtime and file count")
 def test_compare_and_set_moves_only_an_unchanged_row(pg_session) -> None:
     library_id = _library_with_folder(pg_session)
     repo = FolderRepository(pg_session)

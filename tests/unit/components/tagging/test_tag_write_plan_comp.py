@@ -20,6 +20,9 @@ def _nom(name: str, value: str) -> SongTagAssignment:
 
 @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "named for what it means (a head's label, a mood tier, the ISRC), not for the model build that produced it"
+)
 def test_versioned_head_score_is_named_for_its_label_and_other_tags_keep_their_names() -> None:
     tags = nom_tags(
         [_nom(_HAPPY, "0.83"), _nom("nom:mood-strict", "happy"), _nom("nom_version", "1.0")],
@@ -35,14 +38,16 @@ def test_versioned_head_score_is_named_for_its_label_and_other_tags_keep_their_n
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
 @pytest.mark.unit
+@pytest.mark.proves("When two registered heads share a label, both get nom:{label}_{backbone}.")
 def test_heads_sharing_a_label_are_written_under_label_and_backbone() -> None:
     tags = nom_tags([_nom(_HAPPY, "0.8"), _nom(_HAPPY_EFFNET, "0.6")], FileTagNames(["happy"]))
     assert tags is not None
     assert {tag.name: tag.values for tag in tags} == {"nom:happy_musicnn": ("0.8",), "nom:happy_effnet": ("0.6",)}
 
 
-@pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+@pytest.mark.spec("20261222-034800-a-tag-is-nomarr-s-by-its-nom-namespace-in-every-file-format")
 @pytest.mark.unit
+@pytest.mark.proves("The nom namespace marks a tag as Nomarr's")
 def test_only_the_nom_namespace_is_written_and_none_when_it_has_no_tags() -> None:
     other = SongTagAssignment(name="genre", value="rock", namespace="default")
     assert nom_tags([other], FileTagNames()) is None

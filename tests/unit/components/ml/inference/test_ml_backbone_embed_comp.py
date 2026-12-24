@@ -65,6 +65,7 @@ class TestComputeBackboneEmbeddings:
 
     @pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
     @pytest.mark.parametrize("backbones", [["effnet"], ["effnet", "musicnn"]])
+    @pytest.mark.proves("all heads are reported skipped with the reason and no tags are produced")
     def test_audio_too_short_is_not_an_error(self, backbones: list[str]) -> None:
         """One backbone runs in line, two run in the pool; both tell a short song from a failed model."""
         cache = MagicMock()

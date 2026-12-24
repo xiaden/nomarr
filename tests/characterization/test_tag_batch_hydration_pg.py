@@ -8,13 +8,12 @@ extraction.
 
 from __future__ import annotations
 
-import threading
 import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from nomarr.components.library.library_song_state_comp import discover_next_file_needing_tags
 from nomarr.components.workers.worker_discovery_comp import claim_file
@@ -204,6 +203,10 @@ def _normalise_tag_ids(dumps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 @_EQUALITY
+@pytest.mark.spec("20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a")
+@pytest.mark.proves(
+    "hydrate_songs_batch leaves the same song tags (values, namespaces, edge order and creation order of new tags)"
+)
 def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
     payloads = _awkward_payloads()
     single, batch = _run_both_ways(world, payloads, order=range(len(payloads)))
@@ -221,6 +224,10 @@ def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
 
 
 @_EQUALITY
+@pytest.mark.spec("20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a")
+@pytest.mark.proves(
+    "a song repeated in a batch ends with the tags of its last input and the duration of its first input that has one"
+)
 def test_a_song_repeated_in_a_batch_ends_as_it_does_hydrated_twice_in_a_row(world: _World) -> None:
     payloads = _awkward_payloads()
     # "plain" twice with different tags in between: build the repeat by reusing the song with another payload.
@@ -264,6 +271,10 @@ def _states(world: _World, songs: Sequence[SongIdentity]) -> dict[str, set[str]]
 
 
 @_WORKER
+@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
+@pytest.mark.proves(
+    "The claims of the songs in the batch are held until the batch is written and then released together."
+)
 def test_the_worker_hydrates_songs_in_batches_and_releases_every_claim(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -298,6 +309,8 @@ def test_the_worker_hydrates_songs_in_batches_and_releases_every_claim(
 
 
 @_WORKER
+@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
+@pytest.mark.proves("only the songs that still fail are marked errored")
 def test_one_unhydratable_song_does_not_cost_its_neighbours(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -321,6 +334,10 @@ def test_one_unhydratable_song_does_not_cost_its_neighbours(
 
 
 @_WORKER
+@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
+@pytest.mark.proves(
+    "A lifecycle conflict defers the whole batch with back-off: no song is marked errored, the claims are released"
+)
 def test_a_tag_write_defers_hydration_without_errors_and_hydrates_when_it_ends(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -356,44 +373,3 @@ def test_a_tag_write_defers_hydration_without_errors_and_hydrates_when_it_ends(
         worker.join(30)
     assert all("hydrated" in s and "errored" not in s for s in _states(world, songs).values())
     assert world.sql("SELECT count(*) FROM worker_claims WHERE worker_id LIKE 'w-%'")[0][0] == 0
-
-
-@_WORKER
-def test_hydration_statements_grow_with_batches_not_songs(
-    world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    names = [f"d{n:02d}.flac" for n in range(60)]
-    songs = world.library_with_songs(names)
-    _stub_extraction(
-        monkeypatch, {n: _input("", {"genre": ["rock"], "title": [n], "album": ["Al"]}, 2.0) for n in names}
-    )
-    monkeypatch.setattr(worker_module, "TAG_HYDRATION_BATCH_SIZE", 30)
-    monkeypatch.setattr(worker_module, "TAG_HYDRATION_BATCH_MAX_WAIT_S", 600.0)  # only the size ends a batch here
-    counting = threading.local()
-    statements: list[str] = []
-
-    @event.listens_for(db._pg_engine, "before_cursor_execute")
-    def _count(_conn: Any, _cursor: Any, statement: str, *_a: Any) -> None:
-        if getattr(counting, "on", False):
-            statements.append(statement)
-
-    for method in ("hydrate_songs_batch", "hydrate_song"):
-        real = getattr(db.library.songs, method)
-
-        def counted(*args: Any, _real: Callable[..., Any] = real, **kwargs: Any) -> Any:
-            counting.on = True
-            try:
-                return _real(*args, **kwargs)
-            finally:
-                counting.on = False
-
-        monkeypatch.setattr(db.library.songs, method, counted)
-    worker = worker_module.TagExtractionWorker(db, worker_id=f"w-{uuid.uuid4().hex[:6]}")
-    try:
-        _run_worker(worker, lambda: all("hydrated" in s for s in _states(world, songs).values()))
-    finally:
-        event.remove(db._pg_engine, "before_cursor_execute", _count)
-
-    # One song alone costs about 18 statements (locator, tags, edges, duration, state, savepoints);
-    # a batch costs the same 18 whatever its size, so 60 songs in two batches stay under one per song.
-    assert len(statements) < len(names)

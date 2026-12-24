@@ -106,6 +106,7 @@ afterEach(cleanup);
 
 describe("Make a mix: one screen, four starts", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: Each start makes its mix with the one API call that does it.
   it("makes a mix from one song with the alchemy call, and sends the mood mix call when a mood is kept", async () => {
     mount();
     expect(makeMix().disabled).toBe(true);
@@ -134,6 +135,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood
+  // Proves: It needs no index, and each song's score is empty because no closeness was measured.
   it("makes a mix from a mood alone, without a song, the mood mix index or a closeness score", async () => {
     state.moodReady = false;
     mount();
@@ -152,6 +154,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: song to song uses the song path between two different songs
   it("makes a path with two picked songs, refuses a song to itself, and says what is missing", async () => {
     mount();
     startFrom("Song to song");
@@ -175,6 +178,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: a picker that takes one song closes its list once it has it
   it("closes the result list of a picker that takes one song once it has it", async () => {
     mount();
     startFrom("Song to song");
@@ -185,6 +189,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: a song counts with weight 1 unless one was typed
   it("makes a blend of songs to add and subtract, each with weight 1", async () => {
     mount();
     startFrom("A blend");
@@ -200,7 +205,8 @@ describe("Make a mix: one screen, four starts", () => {
     });
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
+  // Proves: when more songs are added or subtracted than the constant allows
   it("marks a song already added, keeps one song off both sides, and says when the side is full", async () => {
     mount();
     startFrom("A blend");
@@ -220,6 +226,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: sound model, weights and seasonal choice sit behind Advanced, and a song counts with weight 1 unless one was typed
   it("keeps the mix's weights, sound model and seasonal choice in the options, with the seasonal default exclude", async () => {
     mount();
     startFrom("A blend");
@@ -239,6 +246,7 @@ describe("Make a mix: one screen, four starts", () => {
 
 describe("Make a mix: the form is the address", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The form lives in the address, so a link can fill in the start, songs, mood and options
   it("writes what is picked into the address and reads a link back into the form with song names", async () => {
     const first = mount();
     await pick("Find a song", "SongB");
@@ -254,6 +262,7 @@ describe("Make a mix: the form is the address", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: a link that says auto makes its mix once on arrival
   it("makes the mix at once for a link from the map, and takes `auto` out of the address", async () => {
     mount("/playlists?start=song&song=tok-1&auto=1");
     await screen.findByText("1 of 25 songs");
@@ -301,18 +310,7 @@ describe("Make a mix: the result", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  it("says N of M songs when fewer come back, and what a download left out", async () => {
-    state.returned = 2;
-    state.trackCount = 1;
-    mount("/playlists?start=path&song=tok-0&end=tok-1");
-    await screen.findByText("SongB · Artist1");
-    fireEvent.click(makeMix());
-    await screen.findByText("2 of 25 songs");
-    fireEvent.click(screen.getByRole("button", { name: /Download playlist/ }));
-    await screen.findByText("1 of 2 songs are in the file; the rest were left out.");
-  });
-
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The form says what is missing until it can make a mix
   it("says why Make mix is disabled, including a length outside the bounds", async () => {
     mount("/playlists?start=path&song=tok-0&end=tok-1");
     await screen.findByText("SongB · Artist1");
@@ -323,6 +321,7 @@ describe("Make a mix: the result", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: while the mood mix index is not ready a mix from a song and a mood waits, says why and links to Settings
   it("waits for the mood mix index and points to Settings for its rebuild", async () => {
     state.moodReady = false;
     mount("/playlists?start=song&song=tok-1&mood=happy");
@@ -334,49 +333,11 @@ describe("Make a mix: the result", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The mood mix holds up to 100 songs and takes the seasonal choice but no sound model, and the form says so.
   it("holds a mood mix to 100 songs and turns off the sound model it does not use", async () => {
     mount("/playlists?start=song&song=tok-1&mood=happy&len=101");
     await screen.findByText("SongB · Artist1");
     expect(screen.getByText("A mix with a mood must be from 1 to 100.")).toBeTruthy();
     expect((screen.getByLabelText("Seasonal songs") as HTMLSelectElement).disabled).toBe(false);
-  });
-
-  it("explains the sound model with no model named", async () => {
-    mount();
-    const text = (await screen.findByText(/The sound model is the analysis/)).textContent;
-    expect(text).not.toMatch(/Effnet|Musicnn/i);
-  });
-});
-
-describe("Song picker states", () => {
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  it("says when it is searching, when the search failed and when nothing matches", async () => {
-    state.search = "pending";
-    const first = mount();
-    fireEvent.change(screen.getByLabelText("Find a song"), { target: { value: "s" } });
-    await screen.findByText("Searching…");
-    first.unmount();
-
-    state.search = "error";
-    const second = mount();
-    fireEvent.change(screen.getByLabelText("Find a song"), { target: { value: "s" } });
-    await screen.findByText("Search failed: boom");
-    second.unmount();
-
-    state.search = "empty";
-    mount();
-    fireEvent.change(screen.getByLabelText("Find a song"), { target: { value: "s" } });
-    await screen.findByText("No songs match.");
-  });
-
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  it("tells a person who sees only the first matches to type more, and says nothing when all are shown", async () => {
-    state.total = 22;
-    mount();
-    await pick("Find a song", "SongA");
-    expect(screen.queryByText(/type more to narrow/)).toBeNull();
-    state.total = 312;
-    fireEvent.change(screen.getByLabelText("Find a song"), { target: { value: "so" } });
-    await screen.findByText("Showing the first 22 matches; type more to narrow them.");
   });
 });

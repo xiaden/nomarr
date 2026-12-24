@@ -55,6 +55,7 @@ const show = () =>
 
 describe("Seasonal", () => {
   // Spec: 20261224-080632-each-season-has-a-switch-in-curate-that-says-whether-its-confirmed-songs
+  // Proves: Curate > Seasonal shows a checkbox 'Keep out of everyday mixes' on every season, saved at once through PUT /api/web/seasonal/seasons/{season}; changing one season leaves the others as they are.
   it("shows a switch per season and saves only the one that changed", async () => {
     show();
     const switches = (await screen.findAllByLabelText(/^Keep .* out of everyday mixes$/)) as HTMLInputElement[];

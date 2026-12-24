@@ -47,6 +47,9 @@ class TestFetchOutputStreams:
         ]
 
     @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
+    @pytest.mark.proves(
+        "Each stored output stream is identified as a (head, label) pair by looking up its output id in the model's output index map and the head's label list"
+    )
     def test_builds_lookup_from_head_infos_with_labels(self) -> None:
         mock_db = MagicMock()
         head_infos = [

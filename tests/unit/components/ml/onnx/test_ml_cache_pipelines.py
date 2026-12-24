@@ -86,6 +86,9 @@ def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
 @pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
 @pytest.mark.unit
 @pytest.mark.parametrize("error", [VramFitError("no room"), RuntimeError("bad graph")])
+@pytest.mark.proves(
+    "is dropped from the pipeline cache and that same song is processed through the separate backbone and head models"
+)
 def test_a_graph_the_gpu_cannot_take_is_replaced_by_the_separate_models(error: Exception) -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
@@ -100,6 +103,7 @@ def test_a_graph_the_gpu_cannot_take_is_replaced_by_the_separate_models(error: E
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
 @pytest.mark.unit
 @pytest.mark.parametrize("requested", [None, 1 << 30])
+@pytest.mark.proves("The CPU never uses fused graphs.")
 def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu(requested: int | None) -> None:
     graph = ONNXPipelineModel(_manifest(("happy",))[0])
     graph._session, graph._device = MagicMock(), "gpu"
@@ -118,6 +122,7 @@ def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu
 
 @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
 @pytest.mark.unit
+@pytest.mark.proves("whether the GPU has room for the models it had to load on the CPU")
 def test_a_graph_that_was_given_up_needs_only_what_its_separate_models_do_not_hold() -> None:
     """Loading anew frees the separate models first; counting them as taken would keep the graph off the GPU."""
 

@@ -148,6 +148,7 @@ class TestLibraryRemoval:
         )
 
     @pytest.mark.spec("20261223-194624-removing-a-library-deletes-its-songs-in-batches-before-the-library-itsel")
+    @pytest.mark.proves("An interrupted removal can be requested again and continues with the songs that are left.")
     def test_songs_go_in_batches_and_an_interrupted_removal_resumes(self, pg_session, monkeypatch) -> None:
         monkeypatch.setattr("nomarr.persistence.database.library_repo.SONG_DELETE_BATCH", 2)
         repo = LibraryRepository(pg_session)

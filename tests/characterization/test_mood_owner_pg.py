@@ -95,15 +95,6 @@ _MARKER_TABLE = "song_mood_calibration_markers"
 # ---------------------------------------------------------------------------
 
 
-def _share_tags(session: Session, song_id: int) -> set[tuple[str, str]]:
-    stmt = (
-        select(Tag.name, Tag.value)
-        .join(SongTag, SongTag.tag_id == Tag.id)
-        .where(SongTag.song_id == song_id, Tag.namespace == "nom", Tag.name.like("nom:share-%"))
-    )
-    return {(str(row[0]), str(row[1])) for row in session.execute(stmt).all()}
-
-
 def _mood_tags(session: Session, song_id: int) -> set[tuple[str, str]]:
     stmt = (
         select(Tag.name, Tag.value)
@@ -632,6 +623,7 @@ class TestMoodReplacementOutcomes:
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
+    @pytest.mark.proves("sized so one batch stays inside the database load limits")
     def test_a_replacement_removing_thousands_of_tags_succeeds(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -650,33 +642,10 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    def test_the_next_publication_removes_retired_share_tags(
-        self, db: Database, inference_session: Session, mood_world: dict
-    ) -> None:
-        """the nom:share-* tags are dropped from 1.0. Songs that carry them lose them at their next mood
-        publication; other tags stay.
-        """
-        song_id = mood_world["song_ids"][0]
-        identity = mood_world["identities"][0]
-        db.library.replace_song_tags(
-            identity,
-            [
-                SongTagAssignment(name="nom:genre", value="rock", namespace="nom", confidence=0.9, source="ml"),
-                SongTagAssignment(name="nom:share-happy", value="38", namespace="nom", confidence=1.0, source="ml"),
-            ],
-        )
-        assert _share_tags(inference_session, song_id) == {("nom:share-happy", "38")}
-
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
-        result = db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("happy",)), marker)
-
-        assert result.status == "UPDATED"
-        assert _share_tags(inference_session, song_id) == set()
-        assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
-        assert ("nom:genre", "rock") in _non_mood_tags(inference_session, song_id)
-
     @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
+    @pytest.mark.proves(
+        "deletes and inserts only the tags that differ and reports UNCHANGED when the published state is the stored state"
+    )
     def test_head_scores_replace_every_stale_score_and_leave_foreign_nom_tags(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -805,6 +774,9 @@ class TestMoodBatchAllOrNone:
     """
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
+    @pytest.mark.proves(
+        "Songs whose locator no longer resolves are skipped and listed in the result's missing_songs; the rest of the batch is published."
+    )
     def test_a_batch_publishes_the_songs_it_finds_and_reports_the_missing_ones(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -1137,6 +1109,9 @@ class TestMoodDriverDuplicateConstraint:
     """
 
     @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
+    @pytest.mark.proves(
+        "A conflict that clears on retry, such as a duplicate edge committed by another writer, completes normally."
+    )
     def test_a_duplicate_edge_conflict_is_retried_and_the_write_completes(
         self,
         pg_engine,
@@ -1246,6 +1221,7 @@ class TestMoodDriverCommitPhaseFaults:
     @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
     @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
     @pytest.mark.parametrize("sqlstate", ["40001", "40003"])
+    @pytest.mark.proves("When every attempt fails, the result is INFRA_FAILURE and nothing from the batch is stored.")
     def test_a_commit_that_keeps_failing_is_retried_to_the_bound_and_writes_nothing(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict, sqlstate: str
     ) -> None:

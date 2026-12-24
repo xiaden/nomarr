@@ -36,6 +36,9 @@ class TestListLibrariesInPipelineState:
     """The state comparison runs in SQL, with defaults for absent state."""
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves(
+        "A library with no stored pipeline rows reads as the defaults (not scanned, not ML processed, not calibrated, not written)."
+    )
     def test_matches_stored_state_and_applies_default_for_absent_state(self, pg_session) -> None:
         """Stored value matches by equality; a missing row or a row without "state" counts as the default."""
         libs = LibraryRepository(pg_session)
@@ -57,6 +60,7 @@ class TestListLibrariesInPipelineState:
         assert not {stored_default, no_row, no_state_key} & in_other
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("File processing status is represented by explicit, independently transitionable state axes")
     def test_other_axis_rows_do_not_affect_the_queried_axis(self, pg_session) -> None:
         """A row stored under a different state key leaves the queried axis at its default."""
         libs = LibraryRepository(pg_session)

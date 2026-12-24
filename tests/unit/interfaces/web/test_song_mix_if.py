@@ -68,6 +68,7 @@ ALCHEMY = {"add": [{"file_id": TOKEN, "weight": 2}], "subtract": [{"file_id": TO
 
 @pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
 @pytest.mark.unit
+@pytest.mark.proves("POST /api/web/song-mix/path and POST /api/web/song-mix/alchemy require a session")
 def test_every_route_needs_a_session(service: MagicMock) -> None:
     with TestClient(_app(service, authenticated=False)) as anonymous:
         assert anonymous.post("/api/web/song-mix/path", json=PATH).status_code in (401, 403)
@@ -77,6 +78,7 @@ def test_every_route_needs_a_session(service: MagicMock) -> None:
 
 @pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
 @pytest.mark.unit
+@pytest.mark.proves("answer the ordered songs (locator token, title, artist, album, and a score")
 def test_a_path_and_a_mix_answer_the_songs_in_order(client: TestClient, service: MagicMock) -> None:
     service.path.return_value = [RESULT, {**RESULT, "score": 0.9}]
     service.alchemy.return_value = [RESULT]
@@ -92,6 +94,7 @@ def test_a_path_and_a_mix_answer_the_songs_in_order(client: TestClient, service:
 
 @pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
 @pytest.mark.unit
+@pytest.mark.proves("GET /api/web/song-mix/backbones lists the backbones that have a searchable index and the default.")
 def test_the_backbones_are_listed_with_the_default(client: TestClient, service: MagicMock) -> None:
     service.backbones.return_value = [SearchableBackbone(backbone_id="effnet", songs=46500)]
     body = client.get("/api/web/song-mix/backbones").json()
@@ -100,6 +103,7 @@ def test_the_backbones_are_listed_with_the_default(client: TestClient, service: 
 
 @pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
 @pytest.mark.unit
+@pytest.mark.proves("A refused request answers 400, an unknown song 404 and a missing vector index 503.")
 def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock) -> None:
     service.path.side_effect = ValueError("same song")
     assert client.post("/api/web/song-mix/path", json=PATH).status_code == 400
@@ -111,6 +115,7 @@ def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock)
 
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
 @pytest.mark.unit
+@pytest.mark.proves("when a weight is outside its range")
 def test_out_of_range_input_is_rejected_before_the_facade(client: TestClient, service: MagicMock) -> None:
     for length in (2, 201):
         assert client.post("/api/web/song-mix/path", json={**PATH, "length": length}).status_code == 422

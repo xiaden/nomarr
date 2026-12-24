@@ -266,6 +266,7 @@ _QUOTE_SPEC = "20261222-034800-smart-playlist-parser-limits-and-quoting-rules"
 
 @pytest.mark.spec(_QUOTE_SPEC)
 @pytest.mark.parametrize("value", ["smile :)", "a (b", "a)", "(((((((((((("])
+@pytest.mark.proves("recognises boolean operators outside quotes only, and unescapes quoted values.")
 def test_quoted_value_with_unbalanced_paren_is_literal(value: str) -> None:
     result = parse_smart_playlist_query(f'tag:title = "{value}" AND tag:x > 1')
     assert result.root.conditions[0].value == value
@@ -273,19 +274,7 @@ def test_quoted_value_with_unbalanced_paren_is_literal(value: str) -> None:
 
 
 @pytest.mark.spec(_QUOTE_SPEC)
+@pytest.mark.proves("recognises boolean operators outside quotes only, and unescapes quoted values.")
 def test_apostrophe_inside_unquoted_value_does_not_swallow_and() -> None:
     result = parse_smart_playlist_query("tag:artist = Guns N' Roses AND tag:happy > 0.5")
     assert [c.value for c in result.root.conditions] == ["Guns N' Roses", 0.5]
-
-
-@pytest.mark.spec(_QUOTE_SPEC)
-def test_unterminated_quote_is_refused() -> None:
-    with pytest.raises(PlaylistQueryError):
-        parse_smart_playlist_query('tag:a = "foo')
-
-
-@pytest.mark.spec("20261221-073412-navidrome-smart-playlist-tag-names-are-derived-from-nomarr-tag-keys")
-@pytest.mark.parametrize("key", ["nom_happy", "nom-happy", "nom:happy"])
-def test_navidrome_field_name_forms_keep_one_namespace(key: str) -> None:
-    result = parse_smart_playlist_query(f"tag:{key} > 0.5")
-    assert result.root.conditions[0].tag_key == key

@@ -266,6 +266,9 @@ class TestFindSimilarTracksSeasonalSongs:
 
     @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    )
     def test_everyday_seed_excludes_seasonal_songs(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 
@@ -275,6 +278,9 @@ class TestFindSimilarTracksSeasonalSongs:
 
     @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    )
     def test_seasonal_seed_and_include_flag_lift_the_exclusion(self, monkeypatch: pytest.MonkeyPatch) -> None:
         assert self._run(monkeypatch, confirmed={_SEED_SONG}, kept_out=("christmas",)) is None
         assert self._run(monkeypatch, confirmed=set(), kept_out=()) is None

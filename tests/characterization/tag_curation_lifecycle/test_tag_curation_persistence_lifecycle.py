@@ -643,6 +643,7 @@ def test_handles_survive_pagination_boundaries_and_fresh_session(curation_db_url
 
 
 @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+@pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone.")
 def test_add_remove_and_update_report_what_they_changed(curation_db: Database) -> None:
     """Add, remove and a per-song edit count songs, tags and the skips, against real storage."""
     _lib, identities, _paths = _seed(curation_db)

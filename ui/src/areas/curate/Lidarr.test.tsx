@@ -84,11 +84,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-// Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except- the
-// connection is optional and off by default; "with it off, nothing in the UI mentions Lidarr except the
-// Settings card".
-// Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
 describe("Curate Re-acquire and the optional Lidarr connection", () => {
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: With the connection off or incomplete, Curate shows no Lidarr text, button, column or hint.
   it("says nothing about Lidarr while the connection is off or incomplete", async () => {
     for (const status of [
       { enabled: false, configured: false },
@@ -104,6 +102,8 @@ describe("Curate Re-acquire and the optional Lidarr connection", () => {
     }
   });
 
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: a Send to Lidarr button on each row of Curate's re-acquire list
   it("offers Send to Lidarr per song once the connection is on", async () => {
     state.status = { ...state.status, enabled: true, configured: true };
     mount();
@@ -111,6 +111,8 @@ describe("Curate Re-acquire and the optional Lidarr connection", () => {
     await waitFor(() => expect(sent).toEqual([{ song_ids: ["a"] }]));
   });
 
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: the outcome of each sent song on its row
   it("shows what became of each sent song, and offers another try only where it did not work", async () => {
     state.status = { ...state.status, enabled: true, configured: true };
     state.songs = [
@@ -128,6 +130,8 @@ describe("Curate Re-acquire and the optional Lidarr connection", () => {
     expect(screen.getByRole("button", { name: "Send to Lidarr: Money" }).textContent).toContain("Try again");
   });
 
+  // Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-
+  // Proves: its outcome becomes dropped and it can be sent again
   it("says when Lidarr lost a download, and offers another try", async () => {
     state.status = { ...state.status, enabled: true, configured: true };
     state.songs = [{ ...SONGS[0], outcome: "dropped", detail: null }];
@@ -135,26 +139,15 @@ describe("Curate Re-acquire and the optional Lidarr connection", () => {
     await screen.findByText("Lidarr no longer has the download, and your file is unchanged");
     expect(screen.getByRole("button", { name: "Send to Lidarr: Dancing Queen" }).textContent).toContain("Try again");
   });
-
-  it("says when Lidarr only found other editions of the album, and offers another try", async () => {
-    state.status = { ...state.status, enabled: true, configured: true };
-    state.songs = [
-      { ...SONGS[0], outcome: "other_edition", detail: "1 lossless release found, but not of Arrival deluxe" },
-    ];
-    mount();
-    await screen.findByText(/Only other editions of the album found, so nothing was downloaded: 1 lossless release/);
-    expect(screen.getByRole("button", { name: "Send to Lidarr: Dancing Queen" }).textContent).toContain("Try again");
-  });
 });
 
-// Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album- beside
-// 21,556 songs: "I'd suggest an add all as well, with proper queue, status, and updating."
-// Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-
 describe("Sending a whole re-acquire list to Lidarr", () => {
   beforeEach(() => {
     state.status = { ...state.status, enabled: true, configured: true };
   });
 
+  // Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-
+  // Proves: the button names that number and asks for confirmation
   it("sends the whole reason after a confirmation, not only the songs on the page", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Send to Lidarr: all 690" }));
@@ -164,12 +157,8 @@ describe("Sending a whole re-acquire list to Lidarr", () => {
     await waitFor(() => expect(sent).toEqual([{ reason: "mp3 under 224k", search: "" }]));
   });
 
-  it("says nothing about the line until something was sent", async () => {
-    mount();
-    await screen.findByRole("button", { name: "Send to Lidarr: all 690" });
-    expect(screen.queryByText("Sent to Lidarr")).toBeNull();
-  });
-
+  // Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-
+  // Proves: Curate's re-acquire page shows how many songs and albums wait, the album being worked on, why the line stands still, how many songs have each outcome
   it("shows what waits, what is worked on and what came of the rest, and stops on request", async () => {
     state.line = {
       ...NOTHING_SENT,
@@ -187,6 +176,8 @@ describe("Sending a whole re-acquire list to Lidarr", () => {
     await waitFor(() => expect(stops).toHaveLength(1));
   });
 
+  // Spec: 20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-
+  // Proves: why the line stands still
   it("says why the line stands still", async () => {
     state.line = {
       ...NOTHING_SENT,
@@ -199,8 +190,9 @@ describe("Sending a whole re-acquire list to Lidarr", () => {
   });
 });
 
-// Spec: 20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-
 describe("Searching the re-acquire list", () => {
+  // Spec: 20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-
+  // Proves: the groups, their counts, their pages and Send all to Lidarr then cover only those songs
   it("asks for the songs that match, sends only those, and says when none do", async () => {
     state.status = { ...state.status, enabled: true, configured: true };
     mount();

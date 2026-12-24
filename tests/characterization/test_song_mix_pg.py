@@ -43,6 +43,9 @@ def _far_pair(seeded: SeededLibrary) -> tuple[int, int]:
 
 
 @pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
+@pytest.mark.proves(
+    "the start song is first and the end song last, no song and no library copy of one (same normalized title and artist) appears twice"
+)
 def test_a_path_runs_from_start_to_end_listing_each_recording_once(small, db) -> None:
     start, end = _far_pair(small)
     songs = find_song_path(small.songs[start], small.songs[end], 25, "mixsmall", db)
@@ -58,6 +61,7 @@ def test_a_path_runs_from_start_to_end_listing_each_recording_once(small, db) ->
 
 
 @pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
+@pytest.mark.proves("each artist's repeat is pushed back by the shared artist re-ranking step")
 def test_a_path_spreads_each_artist(small, db) -> None:
     start, end = _far_pair(small)
     songs = find_song_path(small.songs[start], small.songs[end], 50, "mixsmall", db)
@@ -65,6 +69,9 @@ def test_a_path_spreads_each_artist(small, db) -> None:
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
+@pytest.mark.proves(
+    "A song path is refused when the start and end are the same recording, when the length is outside its bounds"
+)
 def test_a_path_is_refused_for_the_same_song_a_bad_length_and_a_missing_vector(small, db) -> None:
     a, b = small.songs[0], small.songs[1]
     with pytest.raises(ValueError, match="same song"):
@@ -79,6 +86,7 @@ def test_a_path_is_refused_for_the_same_song_a_bad_length_and_a_missing_vector(s
 
 
 @pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves("leaving out every input song and its library copies, listing each recording once")
 def test_alchemy_leaves_out_its_inputs_and_copies_and_lists_each_recording_once(small, db) -> None:
     added = [(small.songs[0], 1.0), (small.songs[1], 1.0)]
     songs = find_song_alchemy(added, [], 40, "mixsmall", db)
@@ -91,6 +99,9 @@ def test_alchemy_leaves_out_its_inputs_and_copies_and_lists_each_recording_once(
 
 
 @pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves(
+    "A song added with a higher weight pulls the result toward it more than one with a lower weight, and a subtracted song moves the result away from itself."
+)
 def test_alchemy_moves_toward_added_songs_and_away_from_subtracted_ones(small, db) -> None:
     a, b = 0, int(np.argmin(small.vectors[: 1500 - _COPIES] @ small.vectors[0]))
     c = int(np.argsort(small.vectors[: 1500 - _COPIES] @ small.vectors[0])[len(small.vectors) // 2])
@@ -108,6 +119,7 @@ def test_alchemy_moves_toward_added_songs_and_away_from_subtracted_ones(small, d
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
+@pytest.mark.proves("when a weight is outside its range")
 def test_alchemy_is_refused_without_an_added_song_with_bad_input_or_when_inputs_cancel(small, db) -> None:
     a = small.songs[0]
     with pytest.raises(ValueError, match="at least one"):
@@ -134,6 +146,7 @@ def scale(run_alembic_migrations, db):
 
 
 @pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
+@pytest.mark.proves("each complete in under one second of server time")
 def test_a_path_and_an_alchemy_mix_on_46000_songs_answer_in_under_a_second(scale, db, capsys) -> None:
     rng = np.random.default_rng(3)
     paths: list[float] = []

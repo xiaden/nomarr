@@ -20,7 +20,6 @@ from nomarr.helpers.constants.db_batches import TAG_READ_SONG_BATCH
 from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     MoodBatchResult,
-    is_nomarr_generated_tag,
     is_nomarr_owned_tag,
 )
 from nomarr.helpers.dto.repo_dto import NumericSongTagMatchRow, SongRow
@@ -414,11 +413,11 @@ class SongTagRepository:
                 .join(_T, _T.c.id == _ST.c.tag_id)
                 .where(_ST.c.song_id.in_(scope_song_ids), _T.c.namespace == "nom")
             ).all()
-            # What the owner replaces: mood tiers, retired shares and head scores (one rule,
-            # ``is_nomarr_generated_tag``); every other ``nom:`` tag is left alone.
+            # What the owner replaces: mood tiers and head scores (one rule,
+            # ``is_nomarr_owned_tag``); every other ``nom:`` tag is left alone.
             existing_by_song: dict[int, dict[tuple[str, str, str], int]] = {sid: {} for sid in scope_song_ids}
             for row in existing:
-                if is_nomarr_generated_tag(row[1]):
+                if is_nomarr_owned_tag(row[1]):
                     existing_by_song[int(row[0])][("nom", row[1], row[2])] = int(row[3])
 
             # Obsolete assignments go by their own row id: a (song_id, tag_id) tuple IN

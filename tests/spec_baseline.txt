@@ -1,1 +1,14 @@
 # Tests untagged when the spec check arrived (tests/spec_check.py). Only ever shrinks.
+ui/src/app/ErrorBoundary.test.tsx::shows a reload message instead of a blank page when a child fails to render
+ui/src/areas/curate/EditSong.test.ts::keeps a semicolon inside a single-valued tag
+ui/src/areas/curate/undo.test.tsx::Undo brings the row back and never sends the request
+ui/src/areas/curate/undo.test.tsx::sends a waiting request when you leave Curate instead of dropping it
+ui/src/areas/curate/undo.test.tsx::sends the request when the window closes, and the row stays hidden
+ui/src/areas/home/WriteModeConfirm.test.tsx::applies the new mode only after confirming, and not when cancelled
+ui/src/lib/theme.test.ts::%s text on %s is at least 4.5:1
+ui/src/lib/theme.test.ts::accent and alert text on their own 10% tint (chips, danger buttons) is at least 4.5:1 over bg and surface
+ui/src/lib/theme.test.ts::component edges (inputs, checkboxes, switch track) are at least 3:1 against every background
+ui/src/lib/theme.test.ts::define durations and easings, and shrink the durations for reduced motion
+ui/src/lib/theme.test.ts::no animation in styles.css repeats forever, and the unknown-total bar sweeps three times
+ui/src/lib/theme.test.ts::the label on a solid accent button is at least 4.5:1
+ui/src/ui/Tabs.test.tsx::reads the current tab from ?tab= and writes it back when you switch

@@ -33,6 +33,7 @@ def _pipeline(bts: object) -> LibraryPipelineService:
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
+@pytest.mark.proves("Every background job stops when asked; a job that cannot be stopped is a bug.")
 def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
     """See the record this names."""
     bts = MagicMock()
@@ -47,6 +48,7 @@ def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
+@pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
 def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not_calibrated() -> None:
     """See the record this names."""
     pipeline = _pipeline(MagicMock())
@@ -67,6 +69,7 @@ def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
+@pytest.mark.proves("the job's completion hook does not run")
 def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -> None:
     """See the record this names."""
     pipeline = _pipeline(MagicMock())
@@ -85,6 +88,9 @@ def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+)
 def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Path) -> None:
     """See the record this names."""
     from nomarr.services.section_index_svc import SectionIndexService

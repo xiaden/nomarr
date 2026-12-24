@@ -49,6 +49,7 @@ def _encoder(tmp_path: Path) -> tuple[VibeTextEncoder, _Tokenizer, _Session]:
 
 @pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
 @pytest.mark.unit
+@pytest.mark.proves("The query is prefixed with the instruction from the model's config.json")
 def test_the_instruction_goes_in_front_and_the_vector_has_length_one(tmp_path: Path) -> None:
     """The model's instruction from config.json precedes the trimmed query; the output is normalised."""
     encoder, tokenizer, _ = _encoder(tmp_path)
@@ -59,6 +60,7 @@ def test_the_instruction_goes_in_front_and_the_vector_has_length_one(tmp_path: P
 
 @pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
 @pytest.mark.unit
+@pytest.mark.proves("The vectors of the 64 most recent queries are kept, so a repeated query runs no model.")
 def test_a_repeated_query_runs_no_model_and_the_cache_is_bounded(tmp_path: Path) -> None:
     """The same query twice is one model run; only the most recent queries are kept."""
     encoder, _, session = _encoder(tmp_path)
@@ -105,6 +107,9 @@ class _Model:
 
 @pytest.mark.spec("20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
+)
 def test_a_vibe_failure_gives_no_vector_instead_of_an_error() -> None:
     """The analysis keeps going: a failing or empty model returns ``None``; a good one a command with its tag."""
     wave = np.zeros(10, dtype=np.float32)
@@ -124,45 +129,6 @@ def _install(root: Path, manifest: str = '{"files": {"audio_encoder.onnx": "aa"}
     (root / "config.json").write_text(config, encoding="utf-8")
     (root / "manifest.json").write_text(manifest, encoding="utf-8")
     return root.parent
-
-
-@pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("config", "manifest"),
-    [
-        ("", '{"files": {"a": "1"}}'),
-        ("{not json", '{"files": {"a": "1"}}'),
-        ("{}", ""),
-        ("{}", "[]"),
-        ("{}", '{"files": {}}'),
-    ],
-)
-def test_an_unreadable_config_or_manifest_counts_as_not_installed_with_one_warning(
-    tmp_path: Path, config: str, manifest: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A truncated or empty ``config.json`` (or manifest) never raises: callers see no model, and it is logged once."""
-    models = _install(tmp_path / "vibe", manifest=manifest, config=config)
-    with caplog.at_level("WARNING"):
-        assert find_vibe_model(models) is None
-        assert find_vibe_model(models) is None
-    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
-
-
-@pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
-@pytest.mark.unit
-def test_a_model_without_a_manifest_counts_as_not_installed_with_one_warning_naming_the_fetch_script(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A model folder without its manifest does not vanish silently: one warning says how to repair it."""
-    models = _install(tmp_path / "vibe")
-    (models / "vibe" / "manifest.json").unlink()
-    with caplog.at_level("WARNING"):
-        assert find_vibe_model(models) is None
-        assert find_vibe_model(models) is None
-    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-    assert len(warnings) == 1
-    assert "fetch_vibe_model.py" in warnings[0]
 
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")

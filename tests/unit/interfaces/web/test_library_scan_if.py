@@ -414,6 +414,7 @@ class TestLibraryWriteMode:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.parametrize("marked", [5, 0])
+    @pytest.mark.proves("Every count an operation can produce is reported, zeros included")
     def test_update_write_mode_reports_the_songs_it_marked_for_rewrite(
         self,
         client: TestClient,

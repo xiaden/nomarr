@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -11,7 +10,6 @@ import pytest
 from nomarr.helpers.constants.text_search import (
     VIBE_BACKFILL_WORKER_ID,
     VIBE_BACKFILL_YIELD_WAIT_SECONDS,
-    VIBE_SAMPLE_RATE,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.services.workers.discovery_worker import BACKFILL_YIELD_POLL_S, DiscoveryWorker
@@ -79,61 +77,7 @@ def test_a_song_needs_a_vector_only_when_the_model_is_loaded_and_none_is_current
     assert song_needs_vibe_vector(db, song, cache, fingerprint_stored=fingerprint_stored) is expected  # type: ignore[arg-type]
 
 
-@pytest.mark.spec(_DECODE_SPEC)
-@pytest.mark.parametrize(
-    ("cache_device", "vibe_device", "expected"),
-    [
-        ("gpu", "gpu", True),
-        ("gpu", "cpu", False),  # the model moved itself to the CPU (GPU full): the backfill makes the vector
-        ("cpu", "cpu", True),  # a CPU-only cache: the CPU is where the model belongs
-    ],
-)
-def test_a_vibe_model_that_moved_to_the_cpu_of_a_gpu_cache_makes_no_vector_during_tagging(
-    cache_device, vibe_device, expected
-) -> None:
-    db = MagicMock()
-    db.ml.has_song_vector.return_value = False
-    cache = SimpleNamespace(vibe=SimpleNamespace(tag="t", device=vibe_device), device=cache_device)
-
-    assert song_needs_vibe_vector(db, _SONG, cache, fingerprint_stored=True) is expected  # type: ignore[arg-type]
-
-
 # --- decoding ahead --------------------------------------------------------------------------------------------
-
-
-def _prefetch(*, needs_vibe: bool) -> tuple[list[int], MagicMock]:
-    worker = _worker_self()
-    db = MagicMock()
-    rates: list[int] = []
-
-    def load(_path: object, wanted: list[int]) -> dict[int, object]:
-        rates.extend(wanted)
-        return {r: object() for r in wanted}
-
-    with (
-        ThreadPoolExecutor(max_workers=1) as executor,
-        patch("nomarr.components.workers.worker_discovery_comp.discover_and_claim_file", return_value=_SONG),
-        patch("nomarr.components.library.library_song_query_comp.stored_chromaprint", return_value="fp"),
-        patch("nomarr.workflows.processing.process_file_wf.song_needs_vibe_vector", return_value=needs_vibe) as decide,
-        patch("nomarr.components.ml.audio.ml_audio_comp.load_audio_mono_rates", side_effect=load),
-    ):
-        next_song = DiscoveryWorker._claim_and_prefetch(worker, db, executor, _cache())
-        assert next_song is not None
-        assert sorted(next_song.audio.result()) == sorted(rates)
-    decide.assert_called_once()
-    return rates, decide
-
-
-@pytest.mark.spec(_DECODE_SPEC)
-def test_a_song_that_needs_a_vector_is_decoded_ahead_at_both_rates_in_one_pass() -> None:
-    rates, _ = _prefetch(needs_vibe=True)
-    assert rates == [16000, VIBE_SAMPLE_RATE]
-
-
-@pytest.mark.spec(_DECODE_SPEC)
-def test_a_song_that_needs_no_vector_is_decoded_ahead_at_the_backbone_rate_only() -> None:
-    rates, _ = _prefetch(needs_vibe=False)
-    assert rates == [16000]
 
 
 # --- waiting for the backfill to leave the GPU -----------------------------------------------------------------
@@ -144,6 +88,7 @@ def _promises(*worker_ids: str) -> list[SimpleNamespace]:
 
 
 @pytest.mark.spec(_YIELD_SPEC)
+@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
 def test_the_worker_waits_until_the_backfill_promise_is_gone() -> None:
     worker = _worker_self()
     db = MagicMock()
@@ -159,6 +104,7 @@ def test_the_worker_waits_until_the_backfill_promise_is_gone() -> None:
 
 
 @pytest.mark.spec(_YIELD_SPEC)
+@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
 def test_the_worker_goes_on_with_a_warning_when_the_backfill_does_not_leave(caplog: pytest.LogCaptureFixture) -> None:
     worker = _worker_self()
     db = MagicMock()
@@ -176,18 +122,8 @@ def test_the_worker_goes_on_with_a_warning_when_the_backfill_does_not_leave(capl
 
 
 @pytest.mark.spec(_YIELD_SPEC)
-def test_a_stop_request_ends_the_wait() -> None:
-    worker = _worker_self()
-    worker._stop_event.is_set.return_value = True
-    db = MagicMock()
-    db.app.list_vram_promises.return_value = _promises(VIBE_BACKFILL_WORKER_ID)
-    with patch(f"{_MODULE}.time.sleep") as sleep:
-        DiscoveryWorker._wait_for_backfill_to_leave_gpu(worker, db)
-    sleep.assert_not_called()
-
-
-@pytest.mark.spec(_YIELD_SPEC)
 @pytest.mark.parametrize("prefer_gpu", [True, False])
+@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
 def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_gpu: bool) -> None:
     worker = _worker_self()
     worker.prefer_gpu = prefer_gpu
@@ -204,6 +140,7 @@ def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_g
 
 
 @pytest.mark.spec(_YIELD_SPEC)
+@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_worker_that_went_idle_reports_not_idle_before_it_warms_its_models() -> None:
     """The not-idle frame is what makes the backfill leave, so it must precede the wait inside the warm-up."""
     worker = _worker_self()

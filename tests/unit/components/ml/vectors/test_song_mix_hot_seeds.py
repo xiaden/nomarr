@@ -58,6 +58,7 @@ def test_an_alchemy_seed_with_only_a_hot_vector_is_accepted() -> None:
 
 @pytest.mark.spec(_SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("when either song has no stored vector for the backbone")
 def test_a_seed_with_no_vector_at_all_keeps_the_analyse_it_first_error() -> None:
     db = MagicMock()
     db.ml.get_song_vector.return_value = None

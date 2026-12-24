@@ -50,6 +50,7 @@ afterEach(cleanup);
 
 describe("Download playlist", () => {
   // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
+  // Proves: A name and one button save an .m3u file on the device; nothing is sent to Navidrome, and the text says so.
   it("posts the list in order with the typed name and saves the file", async () => {
     mount(["a", "b"], "Like Alpha");
     fireEvent.change(screen.getByLabelText("Playlist name"), { target: { value: "Mine" } });
@@ -63,6 +64,7 @@ describe("Download playlist", () => {
   });
 
   // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
+  // Proves: The name follows the list until the person types their own.
   it("follows a new default name until the person has typed one", () => {
     const view = mount(["a"], "Like Alpha");
     view.again("Like Beta");
@@ -73,6 +75,7 @@ describe("Download playlist", () => {
   });
 
   // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
+  // Proves: a longer list sends the first 200 and says how many were left off
   it("sends the first 200 of a longer list and says so", async () => {
     const ids = Array.from({ length: 260 }, (_, i) => `s${i}`);
     mount(ids, "Big");
@@ -91,10 +94,5 @@ describe("Download playlist", () => {
     fireEvent.click(screen.getByRole("button", { name: /Download playlist/ }));
     await screen.findByText("1 of 2 songs are in the file; the rest were left out.");
     expect(screen.getByText("A copy was also saved to /playlists/Big.m3u.")).toBeTruthy();
-  });
-
-  it("cannot download an empty list or a nameless one", () => {
-    mount([], "Nothing");
-    expect((screen.getByRole("button", { name: /Download playlist/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -66,6 +66,7 @@ def test_a_drain_moves_its_rows_in_chunks_each_its_own_statement(db, seed_data) 
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.proves("runs on its own autocommit connection with statement_timeout = 0")
 def test_an_index_rebuild_runs_with_the_statement_timeout_off(db, seed_data) -> None:
     """Building the effnet index of a large library takes longer than the 30 s statement timeout.
 
@@ -101,6 +102,7 @@ def test_an_index_rebuild_runs_with_the_statement_timeout_off(db, seed_data) -> 
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.proves("runs on its own autocommit connection")
 def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, seed_data) -> None:
     """The build's own settings must not reach the later requests that reuse its connection."""
     repo = db._vector_repo
@@ -127,6 +129,7 @@ def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, se
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.proves("the rebuild drops such copies before it starts and again if it fails")
 def test_a_rebuild_drops_the_invalid_copy_an_interrupted_rebuild_left(db, seed_data) -> None:
     """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large
     library).

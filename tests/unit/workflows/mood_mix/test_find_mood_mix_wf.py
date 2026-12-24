@@ -213,6 +213,7 @@ def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str,
 
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.unit
+@pytest.mark.proves("Mood mixes subtract those songs from the carrier set (and from history seeds).")
 def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "a": 0.1, "carol": 0.2, "b": 0.3})
     library["carriers"] = {_song(n) for n in ("a", "carol", "b")}
@@ -227,6 +228,9 @@ def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dic
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "a random draw from its strict tier first, then from the regular tier when the strict one does not fill the mix"
+)
 def test_without_a_seed_the_strongest_tier_comes_first_and_the_rest_only_fills_up(library: dict[str, object]) -> None:
     library["carriers"] = {_song(n) for n in "abcdef"}
     library["strongest"] = {_song(n) for n in "ab"}
@@ -239,6 +243,7 @@ def test_without_a_seed_the_strongest_tier_comes_first_and_the_rest_only_fills_u
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
 @pytest.mark.unit
+@pytest.mark.proves("so making the mix again gives other songs")
 def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]) -> None:
     library["carriers"] = library["strongest"] = {_song(str(n)) for n in range(200)}
 
@@ -250,6 +255,9 @@ def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Library copies of one song appear once, artists are spread by the shared artist-repeat rule, and confirmed seasonal songs are left out unless the request includes them."
+)
 def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_for(library: dict[str, object]) -> None:
     library["titles"] = {"x1": ("Other", "Someone"), "x2": ("Other (Remastered)", "Someone")}
     library["carriers"] = library["strongest"] = {_song(n) for n in ("x1", "x2", "carol")}
@@ -265,6 +273,7 @@ def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_fo
 
 @pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
 @pytest.mark.unit
+@pytest.mark.proves("A mood mix for an unknown mood is refused")
 def test_without_a_seed_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="Unknown mood"):
         find_strongest_mood_songs("gloomy", 5, db=None)  # type: ignore[arg-type]

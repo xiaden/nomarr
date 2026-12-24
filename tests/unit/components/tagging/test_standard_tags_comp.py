@@ -100,11 +100,13 @@ class TestStandardTagChanges:
         assert standard_tag_changes(read, read) == {}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("repeated values are not changes.")
     def test_repeats_are_not_changes(self) -> None:
         # Spec: repeated values are not changes.
         assert standard_tag_changes({"genre": ["Rock", "Pop"]}, {"genre": ["Rock", "Pop", "Rock"]}) == {}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("Multi-valued fields compare in order, so a reorder made in Curate reaches the file")
     def test_reorder_rewrites_the_field_in_database_order(self) -> None:
         # Spec: multi-valued fields compare in order, so a reorder made in Curate reaches the file.
         assert standard_tag_changes({"genre": ["Pop", "Rock"]}, {"genre": ["Rock", "Pop"]}) == {
@@ -116,6 +118,9 @@ class TestStandardTagChanges:
         assert changes == {"artists": ["B", "A"], "artist": ["B"]}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves(
+        "edits made in Curate to genre, artist, artists, album and title go back into the file's native fields."
+    )
     def test_removed_genre_rewrites_genre_in_database_order(self) -> None:
         # Spec: Curate's Remove reaches the file.
         changes = standard_tag_changes({"genre": ["Pop", "Folk"]}, {"genre": ["Rock", "Pop", "Folk"]})
@@ -186,6 +191,7 @@ class TestCuratedEditsReachTheFile:
         assert "genre" not in _read(path)
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("A rewritten multi-valued field takes the database's order.")
     def test_reordered_genres_read_back_in_database_order(self, tmp_path: Path, make) -> None:
         # Spec: a reorder made in Curate reaches the file and reads back in the database's order.
         path = make(tmp_path)

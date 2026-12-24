@@ -19,6 +19,7 @@ def _with(db, state: str) -> set[str]:
 
 
 @pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
+@pytest.mark.proves("so it is scanned from the start")
 def test_replacement_row_is_scanned_and_still_owes_hydration(db, seed_data) -> None:
     old = seed_data["song_identities"][0]
     new = db.library.replace_song_for_reimport(

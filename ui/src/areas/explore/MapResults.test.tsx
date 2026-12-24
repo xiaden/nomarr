@@ -65,6 +65,7 @@ afterEach(cleanup);
 
 describe("Area on the map", () => {
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: The page says how many songs the box holds and how many the playlist takes, up to 200, and names only those; titles are asked for in batches of at most 200.
   it("says how many songs the area holds, names 25 of them, and takes up to 200 when asked", async () => {
     mount(
       <AreaResult
@@ -91,6 +92,7 @@ describe("Area on the map", () => {
   });
 
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: An empty box asks for a bigger one.
   it("says when no song is in the box", () => {
     mount(
       <AreaResult
@@ -108,6 +110,7 @@ describe("Area on the map", () => {
   });
 
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: When the map was drawn again since its points were read, the list is not shown and the points are read again.
   it("asks for the map to be read again when the server says it changed", async () => {
     stale = true;
     let staleCalls = 0;
@@ -129,6 +132,7 @@ describe("Area on the map", () => {
 
 describe("Line on the map", () => {
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: The playlist has the order shown.
   it("names the songs along the line and downloads them in the same order", async () => {
     mount(
       <LineResult

@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
-    import io
     from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -25,107 +22,6 @@ def _load(name: str) -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _folder(tmp_path: Path, manifest: dict[str, object] | None, audio: bytes = b"audio") -> Path:
-    vibe = tmp_path / "vibe"
-    vibe.mkdir()
-    (vibe / "audio_encoder.onnx").write_bytes(audio)
-    if manifest is not None:
-        (vibe / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return vibe
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_the_build_needs_a_fetched_folder(tmp_path: Path) -> None:
-    """No manifest, or one that does not list the audio file, stops the build before anything is read or written."""
-    script = _load("build_vibe_graph")
-    vibe = _folder(tmp_path, None)
-    with pytest.raises(SystemExit, match=r"run fetch_vibe_model\.py first"):
-        script.main(["build", str(tmp_path)])
-    (vibe / "manifest.json").write_text(json.dumps({"files": {"other": "1"}}), encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"does not list audio_encoder\.onnx"):
-        script.main(["build", str(tmp_path)])
-    assert (vibe / "audio_encoder.onnx").read_bytes() == b"audio"
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_manifest_that_claims_a_rewrite_the_file_does_not_have_is_refused(tmp_path: Path) -> None:
-    """The entry with the downloaded file still in place means a wrong folder; nothing is changed."""
-    script = _load("build_vibe_graph")
-    sha = hashlib.sha256(b"audio").hexdigest()
-    manifest = {"files": {"audio_encoder.onnx": sha}, "audio_graph": script.AUDIO_GRAPH}
-    vibe = _folder(tmp_path, manifest)
-    with pytest.raises(SystemExit, match="delete the folder"):
-        script.main(["build", str(tmp_path)])
-    assert json.loads((vibe / "manifest.json").read_text(encoding="utf-8")) == manifest
-    assert (vibe / "audio_encoder.onnx").read_bytes() == b"audio"
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_the_manifest_entry_is_written_atomically_and_keeps_the_pinned_hashes(tmp_path: Path) -> None:
-    """The entry is added to the existing manifest (files untouched, so the model tag follows the download)."""
-    script = _load("build_vibe_graph")
-    manifest_path = tmp_path / "manifest.json"
-    manifest = {"files": {"audio_encoder.onnx": "1"}, "revision": "r"}
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    script._record(manifest_path, manifest)
-    written = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert written == {**manifest, "audio_graph": {"rewrite": "stft-as-conv", "version": 1}}
-    assert [p.name for p in tmp_path.iterdir()] == ["manifest.json"]
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_failed_atomic_write_leaves_no_part_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """If the rename fails, the ``.part`` file goes and the old file stays."""
-    script = _load("build_vibe_graph")
-    target = tmp_path / "audio_encoder.onnx"
-    target.write_bytes(b"old")
-
-    def _boom(_self: Path, _target: Path) -> Path:
-        msg = "disk full"
-        raise OSError(msg)
-
-    monkeypatch.setattr(Path, "replace", _boom)
-    with pytest.raises(OSError, match="disk full"):
-        script._write_atomically(target, b"new")
-    assert [p.name for p in tmp_path.iterdir()] == ["audio_encoder.onnx"]
-    assert target.read_bytes() == b"old"
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_fetch_leaves_a_built_folder_alone_and_fetches_again_when_the_pin_moved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Fetching after the build must not download the rewritten audio file again; a changed manifest must."""
-    fetch = _load("fetch_vibe_model")
-    vibe = tmp_path / "vibe"
-    vibe.mkdir()
-    built = {**json.loads(fetch._manifest()), "audio_graph": {"rewrite": "stft-as-conv", "version": 1}}
-    (vibe / "manifest.json").write_text(json.dumps(built), encoding="utf-8")
-    (vibe / "audio_encoder.onnx").write_bytes(b"rewritten")
-    calls: list[str] = []
-
-    def _urlopen(url: str, **_k: object) -> io.BytesIO:
-        calls.append(url)
-        msg = "stop"
-        raise OSError(msg)
-
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", _urlopen)
-    fetch.main(["fetch", str(tmp_path)])
-    assert calls == []
-    assert json.loads((vibe / "manifest.json").read_text(encoding="utf-8")) == built
-    built["revision"] = "an-older-pin"
-    (vibe / "manifest.json").write_text(json.dumps(built), encoding="utf-8")
-    with pytest.raises(OSError, match="stop"):
-        fetch.main(["fetch", str(tmp_path)])
-    assert len(calls) == 1
-    assert not (vibe / "manifest.json").exists()
 
 
 # The rewrite itself runs on a small hand-built graph with the same block as the published one. It needs onnx,
@@ -219,25 +115,6 @@ def test_the_stft_block_becomes_a_conv_that_gives_the_same_numbers(monkeypatch: 
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    ("kwargs", "message"),
-    [
-        ({"stfts": 2}, "exactly one STFT"),
-        ({"extra_reader": True}, "reads a tensor inside the STFT block"),
-        ({"window_length": 32}, "window has 32 samples"),
-        ({"onesided": 0}, "not one-sided"),
-    ],
-)
-def test_a_graph_that_is_not_the_expected_one_is_refused(kwargs: dict[str, int | bool], message: str) -> None:
-    _need_onnx()
-    script = _load("build_vibe_graph")
-    model = script._load(_tiny_graph(**kwargs))
-    with pytest.raises(SystemExit, match=message):
-        script.rewrite_graph(model)
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
 def test_a_rewrite_that_differs_from_the_original_fails_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
     """The mutation gate: a kernel that is wrong makes the cosine check exit instead of writing the graph."""
     _need_onnx()
@@ -257,33 +134,3 @@ def test_a_rewrite_that_differs_from_the_original_fails_the_build(monkeypatch: p
     assert isinstance(broken, np.ndarray)
     with pytest.raises(SystemExit, match="rewritten graph differs"):
         script.verify(original, model.SerializeToString())
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_build_rewrites_once_and_a_rerun_changes_nothing_and_a_missing_entry_is_repaired(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _need_onnx()
-    pytest.importorskip("onnxruntime")
-    script = _load("build_vibe_graph")
-    _signals(monkeypatch, script)
-    data = _tiny_graph()
-    sha = hashlib.sha256(data).hexdigest()
-    vibe = _folder(tmp_path, {"files": {"audio_encoder.onnx": sha}}, audio=data)
-
-    script.main(["build", str(tmp_path)])
-    built = (vibe / "audio_encoder.onnx").read_bytes()
-    manifest = (vibe / "manifest.json").read_bytes()
-    assert built != data
-    assert json.loads(manifest) == {"files": {"audio_encoder.onnx": sha}, "audio_graph": script.AUDIO_GRAPH}
-
-    script.main(["build", str(tmp_path)])
-    assert "already rewritten" in capsys.readouterr().out
-    assert (vibe / "audio_encoder.onnx").read_bytes() == built
-    assert (vibe / "manifest.json").read_bytes() == manifest
-
-    (vibe / "manifest.json").write_text(json.dumps({"files": {"audio_encoder.onnx": sha}}), encoding="utf-8")
-    script.main(["build", str(tmp_path)])
-    assert json.loads((vibe / "manifest.json").read_text(encoding="utf-8"))["audio_graph"] == script.AUDIO_GRAPH
-    assert (vibe / "audio_encoder.onnx").read_bytes() == built

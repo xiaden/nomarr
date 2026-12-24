@@ -25,6 +25,7 @@ def _install_vibe(models: Path) -> None:
 
 @pytest.mark.spec("20261223-060106-installing-the-vibe-model-does-not-change-the-model-suite-hash")
 @pytest.mark.unit
+@pytest.mark.proves("The files under the vibe model folder are left out")
 def test_installing_the_vibe_model_leaves_the_suite_hash_alone(tmp_path: Path) -> None:
     """Songs analysed before text search existed are not marked as needing a new analysis."""
     head = tmp_path / "effnet" / "heads" / "mood"
@@ -38,6 +39,7 @@ def test_installing_the_vibe_model_leaves_the_suite_hash_alone(tmp_path: Path) -
 
 @pytest.mark.spec("20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac")
 @pytest.mark.unit
+@pytest.mark.proves("Idle promotion and vector statistics include the vibe backbone when its model is installed")
 def test_the_vibe_backbone_is_listed_for_promotion_only_when_installed(tmp_path: Path) -> None:
     """Idle promotion drains hot ``vibe`` vectors to the cold, indexed tier when the model is installed."""
     assert discover_vector_backbones(str(tmp_path)) == []

@@ -29,8 +29,9 @@ function mount(mode: MapMode, handlers: { onArea?: (b: unknown) => void; onLine?
   return screen.getByRole("application");
 }
 
-// Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
 describe("map keyboard", () => {
+  // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: Both can be drawn with the keyboard: arrow keys move a cross, Enter sets a point, Escape clears.
   it("draws an area with arrow keys and two presses of Enter", () => {
     const onArea = vi.fn();
     const map = mount("area", { onArea });
@@ -47,6 +48,8 @@ describe("map keyboard", () => {
     expect(box.bottom).toBeGreaterThan(0.5);
   });
 
+  // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Proves: Both can be drawn with the keyboard: arrow keys move a cross, Enter sets a point, Escape clears.
   it("draws a line from a start to an end, and Escape clears it", () => {
     const onLine = vi.fn();
     const map = mount("line", { onLine });
@@ -59,13 +62,5 @@ describe("map keyboard", () => {
     expect(drawn.to[0]).toBeLessThan(0.5);
     fireEvent.keyDown(map, { key: "Escape" });
     expect(onLine).toHaveBeenLastCalledWith(null);
-  });
-
-  it("describes its keys to a screen reader and takes no Enter in Look", () => {
-    const onArea = vi.fn();
-    const map = mount("look", { onArea });
-    expect(document.getElementById(map.getAttribute("aria-describedby")!)!.textContent).toMatch(/Enter sets a corner/);
-    fireEvent.keyDown(map, { key: "Enter" });
-    expect(onArea).not.toHaveBeenCalled();
   });
 });

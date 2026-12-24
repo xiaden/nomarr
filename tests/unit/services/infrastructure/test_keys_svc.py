@@ -83,6 +83,9 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
 @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves(
+    "and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself."
+)
 def test_a_session_token_is_stored_only_as_its_digest() -> None:
     """The token signs in; what the database holds does not."""
     saved: list[AuthSession] = []
@@ -104,6 +107,9 @@ def test_a_session_token_is_stored_only_as_its_digest() -> None:
 @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves(
+    "and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself."
+)
 def test_the_api_key_is_stored_only_as_its_digest() -> None:
     """The made key verifies; the stored digest does not, and nothing stored is the key."""
     stored: dict[str, str] = {}
@@ -126,6 +132,7 @@ def test_the_api_key_is_stored_only_as_its_digest() -> None:
 
 @pytest.mark.spec("20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite")
 @pytest.mark.unit
+@pytest.mark.proves("A hash or MAC that protects a secret is SHA-384 or longer.")
 def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
     """CNSA 2.0: a hash or MAC that protects a secret is SHA-384 or longer."""
     import hashlib
@@ -139,6 +146,7 @@ def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
 
 
 @pytest.mark.spec("20261223-194624-a-password-is-at-most-72-bytes-and-a-longer-one-is-refused-with-a-messag")
+@pytest.mark.proves("A password is at most 72 bytes, and a longer one is refused with a message that says so")
 def test_a_password_bcrypt_cannot_hold_is_refused_with_a_clear_error() -> None:
     """72 bytes is the most bcrypt accepts: that signs in, one more byte is refused up front."""
     longest = "a" * 72

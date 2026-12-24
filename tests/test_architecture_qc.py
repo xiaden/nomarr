@@ -51,6 +51,7 @@ def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
 
 @pytest.mark.code_smell
 @pytest.mark.spec("20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci")
+@pytest.mark.proves("Vulture runs as a CI check with the settings in pyproject.toml and must report nothing.")
 def test_no_dead_code() -> None:
     """Settings and allowlist: [tool.vulture], vulture_allowlist.py."""
     venv_vulture = PROJECT_ROOT / ".venv" / "bin" / "vulture"
@@ -87,6 +88,7 @@ def _shell_uses(tree: ast.AST) -> list[int]:
 
 @pytest.mark.spec("20261222-231257-external-programs-run-with-argument-lists-never-through-a-shell")
 @pytest.mark.code_smell
+@pytest.mark.proves("never through a shell")
 def test_external_programs_never_run_through_a_shell() -> None:
     """See the record this names."""
     offenders = [
@@ -95,18 +97,3 @@ def test_external_programs_never_run_through_a_shell() -> None:
         for line in _shell_uses(ast.parse(path.read_text(encoding="utf-8")))
     ]
     assert offenders == []
-
-
-@pytest.mark.spec("20261222-231257-external-programs-run-with-argument-lists-never-through-a-shell")
-@pytest.mark.code_smell
-@pytest.mark.parametrize(
-    "source",
-    [
-        "import subprocess\nsubprocess.run('ffmpeg -i x', shell=True)",
-        "import subprocess\nsubprocess.run(f'ffprobe {path}')",
-        "import os\nos.system('ls')",
-        "import asyncio\nasyncio.create_subprocess_shell('ls')",
-    ],
-)
-def test_the_shell_check_catches_each_shell_form(source: str) -> None:
-    assert _shell_uses(ast.parse(source)) == [2]

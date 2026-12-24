@@ -331,6 +331,7 @@ class TestTypedAggregateSessionNeutrality:
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.proves("a failed save leaves the earlier results unchanged")
     def test_database_failure_after_the_vector_was_written_rolls_back_every_table(
         self, db: Any, inference_session: Any, seed_data: dict
     ) -> None:

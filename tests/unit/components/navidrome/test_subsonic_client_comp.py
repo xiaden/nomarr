@@ -209,6 +209,7 @@ class TestSubsonicErrorHandling:
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
 @pytest.mark.unit
+@pytest.mark.proves("a redirect is followed only to a host the source allows.")
 def test_redirect_from_navidrome_is_refused_not_followed() -> None:
     """Spec: Subsonic calls go to the configured URL plus /rest/{endpoint}; a redirect does not move them."""
     client = SubsonicClient("http://navidrome.lan:4533", "u", "p")

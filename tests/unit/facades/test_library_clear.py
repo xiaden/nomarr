@@ -36,6 +36,7 @@ def _order(calls: MagicMock) -> list[str]:
 
 @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
 @pytest.mark.unit
+@pytest.mark.proves("Afterwards the watchers and the workers that were running start again")
 def test_a_clear_stops_all_library_work_before_clearing_and_starts_it_again_after() -> None:
     """See the record this names."""
     facade, calls = _facade()
@@ -58,6 +59,7 @@ def test_a_clear_stops_all_library_work_before_clearing_and_starts_it_again_afte
 
 @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
 @pytest.mark.unit
+@pytest.mark.proves("If any of that work does not stop in time the clear is refused")
 def test_work_that_does_not_stop_refuses_the_clear_and_everything_starts_again() -> None:
     """See the record this names."""
     facade, calls = _facade()
@@ -74,6 +76,7 @@ def test_work_that_does_not_stop_refuses_the_clear_and_everything_starts_again()
 
 @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
 @pytest.mark.unit
+@pytest.mark.proves("the workers that were running start again")
 def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
     """See the record this names."""
     facade, calls = _facade()
@@ -87,6 +90,7 @@ def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
 
 @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
 @pytest.mark.unit
+@pytest.mark.proves("It needs a configured library root")
 def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> None:
     """See the record this names."""
     facade, calls = _facade(library_root=None)
@@ -102,6 +106,9 @@ def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> No
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+)
 def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
     """See the record this names."""
     facade, calls = _facade()
@@ -123,6 +130,9 @@ def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+)
 def test_removing_a_library_stops_the_same_work_and_discards_what_was_built_from_its_songs() -> None:
     """See the record this names."""
     facade, calls = _facade()

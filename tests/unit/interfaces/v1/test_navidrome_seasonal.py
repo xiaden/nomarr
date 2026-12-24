@@ -50,6 +50,7 @@ def client(services: dict[str, MagicMock]) -> Iterator[TestClient]:
 
 @pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
 @pytest.mark.unit
+@pytest.mark.proves("a season on any other type, or a seasonal type without a season, is a 422")
 def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
     assert client.post(GENERATE, json={"user_id": "u", "playlist_type": "seasonal", "plays": []}).status_code == 422
     assert (
@@ -62,6 +63,7 @@ def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
 
 @pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
 @pytest.mark.unit
+@pytest.mark.proves("accept seasonal_songs 'exclude' (default: leaves out songs of the kept-out seasons) or 'include'")
 def test_generate_forwards_the_season_and_defaults_to_excluding_seasonal_songs(
     client: TestClient, services: dict[str, MagicMock]
 ) -> None:
@@ -77,6 +79,9 @@ def test_generate_forwards_the_season_and_defaults_to_excluding_seasonal_songs(
 
 @pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "GET /v1/navidrome/seasons lists each season with start, end, in_season, days_until_start, songs and kept_out."
+)
 def test_seasons_lists_dates_and_in_season_state(client: TestClient, services: dict[str, MagicMock]) -> None:
     services["seasonal"].seasons.return_value = [
         {

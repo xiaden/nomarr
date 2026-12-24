@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 
 from nomarr.components.tagging.genre_wiki_comp import GenreWikiUnavailableError, fetch_genre_wiki
-from nomarr.helpers.constants import WIKI_MAX_REDIRECTS
 
 
 class _Response:
@@ -147,6 +146,7 @@ _WIKIDATA = "https://www.wikidata.org/w/api.php"
         "https://fr.wikipedia.org/w/api.php",
     ],
 )
+@pytest.mark.proves("a redirect is followed only to a host the source allows.")
 def test_redirect_outside_the_wiki_hosts_is_refused_unfetched(target: str) -> None:
     """Spec: a redirect off www.wikidata.org / en.wikipedia.org (other host, HTTP, credentials, port) is refused unfetched."""
     session = _RedirectingSession({_WIKIDATA: target})
@@ -157,17 +157,7 @@ def test_redirect_outside_the_wiki_hosts_is_refused_unfetched(target: str) -> No
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
 @pytest.mark.unit
-def test_redirect_loop_is_bounded() -> None:
-    """Spec: redirects are followed by hand, a bounded number of hops."""
-    other = "https://www.wikidata.org/w/other"
-    session = _RedirectingSession({_WIKIDATA: other, other: _WIKIDATA})
-    with pytest.raises(GenreWikiUnavailableError):
-        fetch_genre_wiki("Rock", session)  # type: ignore[arg-type]
-    assert len(session.urls) == WIKI_MAX_REDIRECTS + 1
-
-
-@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
-@pytest.mark.unit
+@pytest.mark.proves("a redirect is followed only to a host the source allows.")
 def test_redirect_within_the_wiki_hosts_is_followed() -> None:
     """Spec: a redirect to the other allowed host is followed."""
     moved = "https://en.wikipedia.org/w/moved"

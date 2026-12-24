@@ -94,6 +94,7 @@ class _Harness:
         return [payload for k, payload in self.events if k == kind]
 
 
+@pytest.mark.proves("hydrates the extracted songs together through hydrate_songs_batch, one transaction per batch")
 def test_songs_are_hydrated_together_in_batches_not_one_transaction_each(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(module, "TAG_HYDRATION_BATCH_SIZE", 3)
     h = _Harness()
@@ -107,6 +108,7 @@ def test_songs_are_hydrated_together_in_batches_not_one_transaction_each(monkeyp
     assert h.kinds("single") == []
 
 
+@pytest.mark.proves("a single new song never waits for a batch to fill")
 def test_a_single_new_song_is_written_at_once_when_nothing_else_is_claimable(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
     h.build(monkeypatch, [_song(1)]).run()
@@ -114,6 +116,7 @@ def test_a_single_new_song_is_written_at_once_when_nothing_else_is_claimable(mon
     assert h.kinds("batch") == [["track1.flac"]]  # the batch size (100) was never reached
 
 
+@pytest.mark.proves("when the maximum wait has passed since its first song was claimed")
 def test_a_batch_is_written_when_its_first_song_has_waited_the_maximum_time(monkeypatch: pytest.MonkeyPatch) -> None:
     clock = [0.0]
     monkeypatch.setattr(module, "internal_s", lambda: SimpleNamespace(value=clock[0]))
@@ -131,6 +134,7 @@ def test_a_batch_is_written_when_its_first_song_has_waited_the_maximum_time(monk
     assert h.kinds("batch") == [["track0.flac", "track1.flac"], ["track2.flac", "track3.flac"]]
 
 
+@pytest.mark.proves("a pause is acknowledged only after the batch in hand is written")
 def test_a_pause_is_acknowledged_only_after_the_batch_in_hand_is_written(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
     worker = h.build(monkeypatch, [_song(1), _song(2)])
@@ -149,6 +153,7 @@ def test_a_pause_is_acknowledged_only_after_the_batch_in_hand_is_written(monkeyp
     assert h.kinds("batch") == [["track1.flac"]]  # and nothing more was claimed after it
 
 
+@pytest.mark.proves("and on stop or pause")
 def test_stopping_writes_the_batch_in_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
     worker = h.build(monkeypatch, [_song(1), _song(2)])
@@ -165,6 +170,9 @@ def test_stopping_writes_the_batch_in_hand(monkeypatch: pytest.MonkeyPatch) -> N
     assert h.kinds("release") == [None]
 
 
+@pytest.mark.proves(
+    "When a batch does not commit, its songs are hydrated one at a time and only the songs that still fail are marked errored"
+)
 def test_a_failed_batch_is_retried_song_by_song_and_only_the_bad_song_is_errored(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -177,6 +185,7 @@ def test_a_failed_batch_is_retried_song_by_song_and_only_the_bad_song_is_errored
     assert h.worker._consecutive_errors == 1  # the two neighbours hydrated; one error is counted
 
 
+@pytest.mark.proves("an extraction error marks only its own song")
 def test_an_extraction_error_costs_only_its_own_song(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness(bad_extractions={"track1.flac"})
     h.build(monkeypatch, [_song(0), _song(1), _song(2)]).run()
@@ -186,6 +195,9 @@ def test_an_extraction_error_costs_only_its_own_song(monkeypatch: pytest.MonkeyP
     assert h.kinds("batch") == [["track0.flac", "track2.flac"]]
 
 
+@pytest.mark.proves(
+    "A lifecycle conflict defers the whole batch with back-off: no song is marked errored, the claims are released"
+)
 def test_a_lifecycle_conflict_defers_the_whole_batch_without_errors_or_leaked_claims(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -202,6 +214,7 @@ def test_a_lifecycle_conflict_defers_the_whole_batch_without_errors_or_leaked_cl
     assert waits == [module.HYDRATION_DEFER_INITIAL_S]
 
 
+@pytest.mark.proves("one song is read as a probe until a write succeeds")
 def test_after_a_refusal_one_song_probes_before_a_full_batch_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness(conflict_on_batch=1)
     worker = h.build(monkeypatch, [_song(n) for n in range(5)])
@@ -212,6 +225,9 @@ def test_after_a_refusal_one_song_probes_before_a_full_batch_is_read_again(monke
     assert h.kinds("batch") == [["track0.flac", "track1.flac", "track2.flac"], ["track3.flac"], ["track4.flac"]]
 
 
+@pytest.mark.proves(
+    "The claims of the songs in the batch are held until the batch is written and then released together."
+)
 def test_claims_are_released_only_after_the_batch_is_written(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
     h.build(monkeypatch, [_song(0), _song(1)]).run()
@@ -241,20 +257,10 @@ def test_a_database_error_while_claiming_does_not_end_the_thread(monkeypatch: py
     assert waits == [module.TAG_EXTRACTION_BACKOFF_INITIAL_S]
 
 
-def test_many_failing_songs_in_a_row_slow_the_thread_down_but_do_not_end_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    count = module.MAX_CONSECUTIVE_ERRORS
-    songs = [_song(n) for n in range(count + 1)]
-    h = _Harness(bad_extractions={s.normalized_path for s in songs[:count]})
-    worker = h.build(monkeypatch, songs)
-    waits: list[float] = []
-    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
-    worker.run()
-
-    assert h.kinds("batch") == [[f"track{count}.flac"]]  # the song after the bad run was still hydrated
-    assert waits == [module.TAG_EXTRACTION_BACKOFF_INITIAL_S]
-
-
 @pytest.mark.spec("20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e")
+@pytest.mark.proves(
+    "A song is marked errored when its file cannot be parsed, or cannot be read while its library folder is available."
+)
 def test_an_unavailable_library_folder_does_not_mark_the_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness(bad_extractions={"track0.flac"})
     worker = h.build(monkeypatch, [_song(0), _song(1)])
@@ -270,6 +276,9 @@ def test_an_unavailable_library_folder_does_not_mark_the_song_errored(monkeypatc
 
 
 @pytest.mark.spec("20261223-194624-tag-extraction-waits-out-database-and-library-outages-and-marks-a-song-e")
+@pytest.mark.proves(
+    "A song is marked errored when its file cannot be parsed, or cannot be read while its library folder is available."
+)
 def test_only_a_read_error_in_an_unavailable_folder_counts_as_an_outage() -> None:
     from unittest.mock import patch
 

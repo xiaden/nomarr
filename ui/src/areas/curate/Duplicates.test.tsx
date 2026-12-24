@@ -67,8 +67,9 @@ function mount() {
 beforeEach(() => post.mockClear());
 afterEach(cleanup);
 
-// Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
 describe("Curate Duplicates", () => {
+  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
+  // Proves: listing groups strongest first with an evidence label per group, each member's details, the suggested keeper preselected
   it("lists the group with its evidence, the suggested copy and the doubt flag", async () => {
     mount();
     expect((await screen.findAllByText("Same MusicBrainz recording")).length).toBeGreaterThan(0);
@@ -76,6 +77,8 @@ describe("Curate Duplicates", () => {
     expect(screen.getByText(/Sounds different from the suggested copy \(0\.63\)/)).toBeTruthy();
   });
 
+  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
+  // Proves: Remove names how many files are deleted and that it cannot be undone, and waits for a confirmation.
   it("removes nothing until the deletion is confirmed, and names the file to keep", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: /Remove the other/ }));
@@ -87,6 +90,8 @@ describe("Curate Duplicates", () => {
     });
   });
 
+  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
+  // Proves: the suggested keeper preselected, and the choices Keep both and Remove the others
   it("lets the user keep another file than the suggested one", async () => {
     mount();
     fireEvent.click(await screen.findByRole("radio", { name: /Keep Song b/ }));

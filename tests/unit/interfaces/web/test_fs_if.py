@@ -134,6 +134,7 @@ class TestFileSystemList:
         assert response.json()["detail"] == "Invalid path: directory traversal not allowed"
 
     @pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
+    @pytest.mark.proves("mapped centrally to a client-safe status per kind (missing resource 404")
     def test_vanished_directory_is_404_not_a_traversal_error(
         self,
         client: TestClient,

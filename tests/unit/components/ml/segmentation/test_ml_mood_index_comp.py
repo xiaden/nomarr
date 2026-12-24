@@ -113,6 +113,7 @@ def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -
 
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
+@pytest.mark.proves("stored uncompressed and memory-mapped when the index is loaded")
 def test_a_saved_mood_index_maps_its_arrays_and_holds_no_pickle(tmp_path: Path) -> None:
     from nomarr.components.ml.segmentation.ml_mood_index_comp import is_current_mood_index
     from nomarr.helpers.npz_mmap_helper import npz_member

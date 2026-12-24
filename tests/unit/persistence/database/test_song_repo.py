@@ -295,6 +295,7 @@ class TestSongRepository:
         assert repo.count_recently_tagged(6000) == 0
 
     @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+    @pytest.mark.proves("A rescan updates only what it read from the file (size, modified time, duration)")
     def test_rescan_upsert_keeps_tag_time_and_duration(self, pg_session) -> None:
         """A scan entry carries neither a tag time nor a duration; the rescan must not blank them."""
         lib_id = _create_library(pg_session)

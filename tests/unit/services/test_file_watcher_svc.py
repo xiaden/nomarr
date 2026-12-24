@@ -248,6 +248,7 @@ class TestRelevantFiles:
         ("name", "relevant"),
         [("a.opus", True), ("a.mp4", True), ("a.m3u", True), ("cover.jpg", True), ("a.wav", False), ("a.aac", False)],
     )
+    @pytest.mark.proves("event-mode changes are filtered to supported audio, playlist, and image files")
     def test_reacts_to_the_same_music_files_as_a_scan(self, temp_library, name: str, relevant: bool) -> None:
         handler = LibraryEventHandler("Test Library", temp_library, lambda *_: None)
         assert handler._is_relevant_file(temp_library / name) is relevant
@@ -725,6 +726,7 @@ class TestWatcherSelfRepair:
         )
 
     @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_root_that_was_not_mounted_at_startup_is_watched_once_it_appears(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -760,6 +762,7 @@ class TestWatcherSelfRepair:
             service.stop_all()
 
     @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_watcher_that_died_is_replaced(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = self._service(monkeypatch)
         dead = MagicMock()
@@ -780,7 +783,8 @@ class TestWatcherSelfRepair:
         dead.stop.assert_called_once()
         service.start_watching_library.assert_called_once_with("Main")
 
-    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+    @pytest.mark.proves("switching a library to off must stop its watcher and clear its pending changes.")
     def test_stop_all_stops_the_resync(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A clear or delete stops every watcher; none may be restarted behind its back."""
         service = self._service(monkeypatch)
@@ -797,6 +801,7 @@ class TestWatcherSelfRepair:
 
         assert listing.call_count == calls
 
+    @pytest.mark.proves("Poll mode periodically requests a quick library scan")
     def test_a_poll_loop_survives_a_database_error(self) -> None:
         service = FileWatcherService(db=MagicMock(), pipeline=MagicMock(), polling_interval_seconds=0.05)
         library = MagicMock()

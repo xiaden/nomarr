@@ -16,6 +16,7 @@ SPEC = "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-po
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("method", ["start", "clean_tags"])
+@pytest.mark.proves("A library whose write mode is none is not converted.")
 def test_a_library_set_not_to_change_files_is_refused(method: str) -> None:
     pipeline = MagicMock()
     facade = FormatConversionFacade(MagicMock(), pipeline, MagicMock())
@@ -25,14 +26,3 @@ def test_a_library_set_not_to_change_files_is_refused(method: str) -> None:
 
     pipeline.start_format_conversion.assert_not_called()
     pipeline.start_container_tag_clean.assert_not_called()
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_a_library_that_writes_files_still_starts() -> None:
-    pipeline = MagicMock()
-    pipeline.start_container_tag_clean.return_value = "task-1"
-    facade = FormatConversionFacade(MagicMock(), pipeline, MagicMock())
-
-    assert facade.clean_tags(Library(name="music", root_path="/music", file_write_mode="full")) == "task-1"

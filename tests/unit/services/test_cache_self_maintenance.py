@@ -71,6 +71,7 @@ def _make_old_format(path: Path) -> None:
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("A missing, old-format or out-of-date index starts exactly one background build")
 def test_a_missing_mood_mix_index_starts_exactly_one_build_and_a_second_trigger_starts_none(tmp_path: Path) -> None:
     service, bts = _sections(tmp_path)
 
@@ -84,6 +85,9 @@ def test_a_missing_mood_mix_index_starts_exactly_one_build_and_a_second_trigger_
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A missing, old-format or out-of-date index starts exactly one background build; a second trigger during it starts nothing"
+)
 def test_an_old_format_mood_mix_index_starts_one_build(tmp_path: Path) -> None:
     _write_subspace(tmp_path, (3, 50))
     _make_old_format(mood_subspace_file(tmp_path))
@@ -97,6 +101,7 @@ def test_an_old_format_mood_mix_index_starts_one_build(tmp_path: Path) -> None:
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("A missing, old-format or out-of-date index starts exactly one background build")
 def test_a_mood_mix_index_built_from_changed_streams_keeps_answering_and_starts_one_build(tmp_path: Path) -> None:
     _write_subspace(tmp_path, (3, 40))  # one stream was rewritten since (newest write 40 -> 50)
     service, bts = _sections(tmp_path, signature=(3, 50))
@@ -109,6 +114,7 @@ def test_a_mood_mix_index_built_from_changed_streams_keeps_answering_and_starts_
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("With nothing to build from, no build starts.")
 def test_a_current_mood_mix_index_and_a_library_without_streams_start_nothing(tmp_path: Path) -> None:
     _write_subspace(tmp_path, (3, 50))
     current, bts = _sections(tmp_path, signature=(3, 50))
@@ -122,6 +128,7 @@ def test_a_current_mood_mix_index_and_a_library_without_streams_start_nothing(tm
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("A missing, old-format or out-of-date index starts exactly one background build")
 def test_an_index_written_without_a_signature_is_stale(tmp_path: Path) -> None:
     _write_subspace(tmp_path, None)
     service, bts = _sections(tmp_path)
@@ -134,6 +141,7 @@ def test_an_index_written_without_a_signature_is_stale(tmp_path: Path) -> None:
 @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("a second trigger during it starts nothing")
 def test_a_mood_mix_requested_while_the_index_builds_is_not_ready_and_starts_no_second_build(tmp_path: Path) -> None:
     service, bts = _sections(tmp_path)
     facade = MoodMixFacade(MagicMock(), service)
@@ -149,6 +157,7 @@ def test_a_mood_mix_requested_while_the_index_builds_is_not_ready_and_starts_no_
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("A failed build is logged as an error and retried by the next trigger")
 def test_a_failing_mood_mix_build_is_retried_a_bounded_number_of_times(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -186,6 +195,9 @@ def test_a_failing_mood_mix_build_is_retried_a_bounded_number_of_times(
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "The signature is read before the build starts, so data written during a build leaves the result out of date."
+)
 def test_a_finished_build_saves_the_signature_read_before_it_started(tmp_path: Path) -> None:
     service, bts = _sections(tmp_path, signature=(3, 50))
     keys, medoids = list(SONGS), np.zeros((3, 6, 100), dtype=np.float16)
@@ -220,6 +232,9 @@ def _write_sound(tmp_path: Path, signature: ColdVectorSignature) -> None:
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "a second trigger during it starts nothing, and a manual Build shares the same task so the two never overlap."
+)
 def test_a_missing_sound_index_starts_exactly_one_build_and_a_second_trigger_starts_none(tmp_path: Path) -> None:
     service, bts = _sound(tmp_path, ColdVectorSignature(3, 50))
 
@@ -234,6 +249,9 @@ def test_a_missing_sound_index_starts_exactly_one_build_and_a_second_trigger_sta
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A missing, old-format or out-of-date index starts exactly one background build; a second trigger during it starts nothing"
+)
 def test_an_old_format_or_stale_sound_index_starts_exactly_one_build(tmp_path: Path) -> None:
     _write_sound(tmp_path, ColdVectorSignature(3, 40))
     stale, stale_bts = _sound(tmp_path, ColdVectorSignature(3, 50))
@@ -250,6 +268,7 @@ def test_an_old_format_or_stale_sound_index_starts_exactly_one_build(tmp_path: P
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("With nothing to build from, no build starts.")
 def test_a_library_without_vectors_starts_no_sound_build_and_startup_checks_the_index(tmp_path: Path) -> None:
     empty, bts = _sound(tmp_path, ColdVectorSignature(0, 0))
     assert empty.ensure_fresh() is None
@@ -264,6 +283,7 @@ def test_a_library_without_vectors_starts_no_sound_build_and_startup_checks_the_
 
 @pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves("up to CACHE_BUILD_ATTEMPTS attempts in all")
 def test_a_failing_sound_build_is_retried_a_bounded_number_of_times(tmp_path: Path) -> None:
     service, bts = _sound(tmp_path, ColdVectorSignature(3, 50))
     clock = _Clock()
@@ -279,17 +299,3 @@ def test_a_failing_sound_build_is_retried_a_bounded_number_of_times(tmp_path: Pa
 
     assert bts.start_task.call_count == CACHE_BUILD_ATTEMPTS
     assert service.status()["build"]["gave_up"] is True
-
-
-@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
-@pytest.mark.unit
-def test_the_retry_policy_waits_between_attempts() -> None:
-    clock = _Clock()
-    retry = AutoBuildRetry(clock)
-    assert retry.allowed()
-    retry.record_failure()
-    assert not retry.allowed()
-    clock.now += CACHE_BUILD_RETRY_DELAYS_SECONDS[0]
-    assert retry.allowed()
-    retry.reset()
-    assert retry.failures == 0

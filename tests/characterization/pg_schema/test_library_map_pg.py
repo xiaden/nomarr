@@ -42,6 +42,7 @@ def _build(db) -> LibraryMapService:
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.proves("one row per song (x and y on the flat map, and three coordinates in space)")
 def test_a_build_stores_one_layout_and_a_point_for_every_song_in_the_cold_vectors_order(db, embedded) -> None:
     service = _build(db)
 
@@ -59,6 +60,7 @@ def test_a_build_stores_one_layout_and_a_point_for_every_song_in_the_cold_vector
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.proves("A song whose row is deleted takes its point with it.")
 def test_a_point_goes_with_its_song(db, embedded) -> None:
     _build(db)
 
@@ -91,6 +93,7 @@ def test_a_rebuild_replaces_the_whole_layout_in_one_step(db, embedded) -> None:
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.proves("a point is never moved by placement.")
 def test_a_song_that_gains_a_vector_is_placed_without_moving_any_other_point(db, embedded) -> None:
     _build(db)
     before = db.ml.library_map.list_points(BACKBONE)
@@ -120,16 +123,7 @@ def test_a_song_that_gains_a_vector_is_placed_without_moving_any_other_point(db,
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
-def test_discarding_drops_every_layout_and_its_points(db, embedded) -> None:
-    service = _build(db)
-
-    service.discard()
-
-    assert db.ml.library_map.get_layout(BACKBONE) is None
-    assert db.ml.library_map.counts(BACKBONE).points == 0
-
-
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.proves("one row per backbone (algorithm name, parameters, what the algorithm needs to place new songs")
 def test_a_stored_layout_reads_back_exactly(db, embedded) -> None:
     _build(db)
     stored = db.ml.library_map.get_layout(BACKBONE)

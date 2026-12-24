@@ -151,6 +151,7 @@ class TestClearLibraryData:
     @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a failed or partial clear never answers success")
     def test_a_failed_reset_propagates_instead_of_reporting_success(self) -> None:
         mock_db = MagicMock()
         mock_db.library.maintenance.reset_library_data.side_effect = RuntimeError("reset aborted mid-way")

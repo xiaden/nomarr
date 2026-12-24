@@ -17,6 +17,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261223-054503-the-pipeline-status-counts-songs-awaiting-calibration-with-one-count")
+@pytest.mark.proves("The count equals the number of songs holding both states.")
 def test_count_equals_the_songs_holding_both_states(db, seed_data) -> None:
     first, second, third = seed_data["song_identities"][:3]
     db.app.set_song_state([first, second], STATE_PROCESSED)

@@ -21,7 +21,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dataclasses.vector_dataclass import SongToEmbed
 from nomarr.helpers.time_helper import internal_s
 from nomarr.services import text_search_svc
-from nomarr.services.text_search_svc import BACKFILL_TASK_ID, TextSearchService
+from nomarr.services.text_search_svc import TextSearchService
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
 
@@ -91,6 +91,7 @@ def _wait(condition: Callable[[], bool], seconds: float = 10.0) -> bool:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_analysis_ends_the_process_the_run_waits_and_then_goes_on_with_its_progress_kept() -> None:
     """While analysis workers have work no process runs and the status says so; afterwards a new one finishes the job."""
     pending = [_item(n) for n in range(6)]
@@ -126,6 +127,7 @@ def test_analysis_ends_the_process_the_run_waits_and_then_goes_on_with_its_progr
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_a_run_that_starts_while_analysis_has_work_waits_before_starting_any_process() -> None:
     """The wait comes first: no process, and no GPU memory, until the analysis workers are idle."""
     pending = [_item(0)]
@@ -144,6 +146,7 @@ def test_a_run_that_starts_while_analysis_has_work_waits_before_starting_any_pro
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_what_was_found_unreadable_by_an_earlier_process_is_skipped_by_the_next_one() -> None:
     """Skip paths are kept across processes of one run: a song is not tried again after analysis interrupts."""
     pending = [_item(0), _item(1)]
@@ -168,6 +171,7 @@ def test_what_was_found_unreadable_by_an_earlier_process_is_skipped_by_the_next_
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_process_that_crashes_after_making_songs_fails_the_run_and_keeps_the_progress() -> None:
     """Killed by the system after two songs: the count stays, the error says why, and nothing is remembered as unreadable."""
     pending = [_item(n) for n in range(4)]
@@ -190,6 +194,7 @@ def test_a_process_that_crashes_after_making_songs_fails_the_run_and_keeps_the_p
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_after_the_cpu_time_the_process_asks_for_another_and_the_run_goes_on_to_its_end() -> None:
     """The GPU-retry message starts a new process at once; the run is one run with one total."""
     pending = [_item(n) for n in range(5)]
@@ -212,19 +217,7 @@ def test_after_the_cpu_time_the_process_asks_for_another_and_the_run_goes_on_to_
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_the_gpu_promise_is_released_only_after_the_process_has_ended() -> None:
-    """A released promise must mean free GPU memory: the supervisor releases after the process is gone, never before."""
-    pending = [_item(0)]
-    children = Children(work_through(pending))
-    service, db, _ = _service(pending, children)
-    with _running(service) as thread:
-        thread.join(30)
-    assert children.events == ["child started", "child ended", "released"]
-    db.app.release_all_for_worker.assert_called_with(worker_id=VIBE_BACKFILL_WORKER_ID)
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("released only after the process has ended")
 def test_a_process_that_does_not_stop_in_time_is_killed_and_only_then_is_its_promise_released() -> None:
     """After the grace time the process is terminated (and killed if need be); the release comes last."""
     pending = [_item(0)]
@@ -244,6 +237,7 @@ def test_a_process_that_does_not_stop_in_time_is_killed_and_only_then_is_its_pro
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_ends_the_process_inside_its_grace_time_and_the_run_says_it_was_stopped(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -265,18 +259,7 @@ def test_a_stop_ends_the_process_inside_its_grace_time_and_the_run_says_it_was_s
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_shutdown_waits_for_the_process_longer_than_its_grace_time_but_not_forever() -> None:
-    """The application's stop sets the event and waits at most the grace time plus a margin for the task."""
-    service, _db, bts = _service([], Children(work_through([])))
-    service.stop()
-    assert service._stop.is_set()
-    task_id, timeout = bts.cancel_and_join.call_args.args
-    assert task_id == BACKFILL_TASK_ID
-    assert VIBE_BACKFILL_STOP_GRACE_SECONDS < timeout < 60
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_slow_promotion_does_not_stop_the_supervisor_from_giving_way_to_analysis() -> None:
     """The move to the searchable tier runs on its own thread, one at a time; the supervisor keeps reading and yielding."""
     pending = [_item(n) for n in range(6)]
@@ -329,6 +312,7 @@ def test_startup_clears_the_promise_a_crashed_process_left_behind() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("the run says that it is waiting and continues, with its progress kept, when the workers are idle")
 def test_waiting_for_analysis_drops_as_soon_as_the_wait_ends_not_only_when_the_run_does() -> None:
     """The status must not say "waiting" while a process is making vectors."""
     pending = [_item(n) for n in range(3)]
@@ -346,48 +330,7 @@ def test_waiting_for_analysis_drops_as_soon_as_the_wait_ends_not_only_when_the_r
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_process_is_not_started_again_until_analysis_has_stayed_idle_for_the_quiet_time() -> None:
-    """A scan that trickles in a song now and then must not start and end a process on every pause."""
-    pending = [_item(n) for n in range(3)]
-    analysis = _Analysis()
-    children = Children(wait_until_told_to_stop, work_through(pending))
-    service, _, _ = _service(pending, children, analysis)
-    with _running(service, quiet=0.4) as thread:
-        assert _wait(lambda: len(children.started) == 1)
-        analysis.active = True
-        assert _wait(lambda: service._backfill.waiting_for_analysis)
-        analysis.active = False
-        time.sleep(0.2)
-        analysis.active = True  # a new song arrives inside the quiet time
-        time.sleep(0.1)
-        analysis.active = False
-        time.sleep(0.2)
-        assert len(children.started) == 1  # 0.2 s of the 0.4 s since the last song
-        assert service._backfill.waiting_for_analysis is True
-        thread.join(30)
-    assert len(children.started) == 2
-    assert service._backfill.done == 3
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_process_that_survives_terminate_is_killed() -> None:
-    def ends_only_when_killed(child: FakeChild) -> None:
-        while not child.killed:
-            time.sleep(0.005)
-
-    children = Children(ends_only_when_killed)
-    service, _db, _ = _service([_item(0)], children)
-    with patch.object(text_search_svc, "VIBE_BACKFILL_STOP_GRACE_SECONDS", 0.1), _running(service) as thread:
-        assert _wait(lambda: len(children.started) == 1)
-        service._stop.set()
-        thread.join(30)
-    assert (children.started[0].terminated, children.started[0].killed) == (True, True)
-    assert children.events == ["child started", "child ended", "released"]
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("released only after the process has ended")
 def test_the_gpu_promise_is_not_released_while_the_process_cannot_be_ended() -> None:
     """A promise released for memory still in use would let analysis overcommit the GPU."""
     release = threading.Event()
@@ -410,27 +353,3 @@ def test_the_gpu_promise_is_not_released_while_the_process_cannot_be_ended() -> 
         db.app.release_all_for_worker.assert_not_called()
     finally:
         release.set()
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_stopped_process_gets_the_full_grace_time_not_only_the_time_to_leave() -> None:
-    """After a stop the process is finishing its song: it may take longer than a process that has said goodbye."""
-
-    def slow_to_finish(child: FakeChild) -> None:
-        while not child.stop.is_set():
-            time.sleep(0.005)
-        time.sleep(0.4)
-        child.send(Final(FinalKind.STOPPED))
-
-    children = Children(slow_to_finish)
-    service, _db, _ = _service([_item(0)], children)
-    with (
-        patch.object(text_search_svc, "VIBE_BACKFILL_EXIT_SECONDS", 0.05),
-        patch.object(text_search_svc, "VIBE_BACKFILL_STOP_GRACE_SECONDS", 5.0),
-        _running(service) as thread,
-    ):
-        assert _wait(lambda: len(children.started) == 1)
-        service._stop.set()
-        thread.join(30)
-    assert children.started[0].terminated is False

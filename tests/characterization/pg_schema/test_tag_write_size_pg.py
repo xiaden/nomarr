@@ -11,6 +11,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together")
+@pytest.mark.proves("written in one transaction (the size is never written with a stale time)")
 def test_size_is_stored_with_a_newer_or_equal_time_never_with_a_stale_one(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
     before = db.library.get_song(song)

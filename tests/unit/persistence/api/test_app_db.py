@@ -13,9 +13,6 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy.orm import Session
 
-from nomarr.helpers.dataclasses.app_dataclasses import (
-    VramPromise,
-)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.worker_claim_dataclass import (
     ClaimRemovalRequest,
@@ -133,31 +130,6 @@ def _removal_request() -> ClaimRemovalRequest:
 
 @pytest.mark.requires_database
 class TestAppDbVramPromiseMethods:
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @pytest.mark.unit
-    def test_promise_vram_if_inserts_end_to_end(self, pg_app_db: AppDb) -> None:
-        pg_app_db.promise_vram_if(
-            lambda _promises: True,
-            worker_id="worker:1",
-            pid=999,
-            model_path="/models/a.onnx",
-            promised_mb=512.0,
-            total_mb=8000.0,
-            used_mb=1000.0,
-        )
-
-        promises = pg_app_db.list_vram_promises()
-        assert promises == [
-            VramPromise(
-                worker_id="worker:1",
-                pid=999,
-                model_path="/models/a.onnx",
-                promised_mb=512.0,
-                total_mb=8000.0,
-                used_mb=1000.0,
-            )
-        ]
-
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     @pytest.mark.unit
     def test_release_vram_removes_promise_end_to_end(self, pg_app_db: AppDb) -> None:

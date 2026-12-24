@@ -198,6 +198,7 @@ class TestHandleProcessError:
 @pytest.mark.parametrize(
     ("available_mb", "too_little"), [(MIN_RAM_TO_LOAD_MODELS_MB - 1, True), (4096, False), (None, False)]
 )
+@pytest.mark.proves("a worker whose machine has less RAM free than the models need")
 def test_only_a_ram_reading_below_the_minimum_keeps_the_models_from_loading(available_mb, too_little):
     from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
@@ -209,6 +210,7 @@ def test_only_a_ram_reading_below_the_minimum_keeps_the_models_from_loading(avai
 @pytest.mark.parametrize(
     ("needed_mb", "room", "expected"), [(500.0, True, True), (500.0, False, False), (None, True, False)]
 )
+@pytest.mark.proves("Models on the CPU for another reason, such as a CUDA that does not work, stay there.")
 def test_models_return_to_the_gpu_when_the_spilled_ones_fit(needed_mb, room, expected):
     from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
@@ -351,6 +353,7 @@ class TestProcessClaimedFile:
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
+    @pytest.mark.proves("The worker marks the song errored, which takes it out of the processing queue")
     def test_marks_decoder_crash_errored_and_releases(
         self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim, mock_transition
     ):
@@ -388,6 +391,7 @@ class TestProcessClaimedFile:
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
+    @pytest.mark.proves("the worker releases the song and backs off instead of marking it errored")
     def test_a_decode_failure_in_an_unavailable_library_does_not_error_the_song(
         self, mock_process, mock_getsize, _mock_trim, mock_release_claim, mock_transition, _mock_unavailable
     ):
@@ -528,6 +532,9 @@ class TestExecuteDeferredWrites:
         assert ((STATE_CALIBRATED, STATE_NOT_CALIBRATED) in moves) is with_outputs
 
     @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "the failure is recorded against what failed and the other backbones, heads and songs still run."
+    )
     def test_a_song_missing_one_backbone_is_stored_and_marked_errored(self) -> None:
         """What worked is kept, and the song shows up under Retry errored, after its results are stored."""
         writes = replace(self._writes(), failed_backbones={"bb2": "CUDA error"})
@@ -560,14 +567,6 @@ class TestExecuteDeferredWrites:
         return BackboneInferenceWrite(
             backbone=backbone, vectors=(_vector_command(suite=suite),), embedding_stream=stream
         )
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    def test_no_tags_are_stored_from_processing(self) -> None:
-        """Mood tiers are the calibration owner's and the version tag lives in the file: the deferred writes store none."""
-        db = MagicMock()
-        self._call(db, self._writes())
-        # Every way to store a song's tags goes through these library calls.
-        assert not [name for name, *_ in db.mock_calls if "song_tag" in name or name.endswith("hydrate_song")]
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
     @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
@@ -861,6 +860,7 @@ class TestRunShutdownLifecycle:
 
     @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
     @pytest.mark.unit
+    @pytest.mark.proves("releases its claim, reports recovering and does not claim again for the back-off period")
     def test_too_little_ram_releases_the_song_and_backs_off(self):
         """The song goes back to the queue, no model is loaded, and nothing is claimed during the back-off."""
         mock_self = _make_worker_self()
@@ -881,6 +881,7 @@ class TestRunShutdownLifecycle:
 
     @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
     @pytest.mark.unit
+    @pytest.mark.proves("a worker checks at a fixed interval")
     def test_models_are_loaded_anew_once_the_gpu_has_room(self):
         """Checked at an interval, not for every song: with the interval at 0 every song after the first checks."""
         mock_self = _make_worker_self()

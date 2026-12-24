@@ -19,18 +19,21 @@ Mark the test, its class or its module with the record's stable id:
 
 ```python
 @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
+@pytest.mark.proves("returns them in the order they were written")
 def test_single_and_batch_reads_keep_write_order(...): ...
 ```
 
-UI tests name it in a comment at the test: `// Spec: <stable id>`.
+`proves` quotes the sentence of that record the test proves: the test must fail when that sentence stops being true. If you cannot find the sentence, the test proves nothing recorded: settle the rule first, or delete the test.
 
-The run checks this before any test starts (`tests/spec_check.py`): a test that names no record, or a record that is not in `tests/specs.json`, fails the run. `tests/specs.json` is a snapshot of the records the tests name, so the check works offline (in the image too); refresh it after naming a new record:
+UI tests do the same in two comment lines right above the test: `// Spec: <stable id>` and `// Proves: <sentence>`.
+
+The run checks this before any test starts (`tests/spec_check.py`): a test that names no record, or a record that is not in `tests/specs.json`, fails the run, and so does a quote its record does not contain. A record that changes therefore stops the tests that quoted the old text. `tests/specs.json` is a snapshot of the records the tests name, so the check works offline (in the image too); refresh it after naming a new record:
 
 ```bash
 LUIGI_SERVICE_URL=http://<luigi>:3000 LUIGI_AGENT_ACCESS_TOKEN_FILE=<key file> python3 scripts/tools/export_specs.py
 ```
 
-Tests that named no record when the check arrived are listed in `tests/spec_baseline.txt`. It only shrinks: when a listed test gets its spec (or is deleted), run `pytest --collect-only -q --spec-baseline=prune` to drop its line. Nothing is ever added to it.
+Tests that named no record when the check arrived are listed in `tests/spec_baseline.txt`. It only shrinks: when a listed test gets its spec (or is deleted), run `pytest --collect-only -q --spec-baseline=prune` to drop its line. Nothing is ever added to it. `tests/proves_baseline.txt` does the same for tests from before quotes were required.
 
 ## Directory structure
 

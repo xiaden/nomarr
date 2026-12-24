@@ -53,10 +53,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-// Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except- the API key
-// is a secret.
-// Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+// The API key is a secret.
 describe("Settings Lidarr card", () => {
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: Settings always carries the Lidarr card (on/off, address, API key as a never-shown secret, path mapping, Test connection)
   it("is always there, reads Off while the connection is off, and cannot test it", async () => {
     mount();
     await screen.findByText("Lidarr (optional)");
@@ -65,6 +65,8 @@ describe("Settings Lidarr card", () => {
     expect((screen.getByRole("button", { name: "Test connection" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: API key as a never-shown secret
   it("holds the API key as a password field that never shows the saved key, and saves what is typed", async () => {
     mount();
     const key = (await screen.findByLabelText("Lidarr API key")) as HTMLInputElement;
@@ -75,6 +77,8 @@ describe("Settings Lidarr card", () => {
     await waitFor(() => expect(saved).toEqual([{ key: "lidarr_api_key", value: "new-key-value" }]));
   });
 
+  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
+  // Proves: the card reports what the connection did last (folders waiting, last error)
   it("tests a complete connection and shows what Lidarr answered", async () => {
     state.status = { enabled: true, configured: true, queued_folders: 3, last_error: null };
     mount();

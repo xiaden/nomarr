@@ -189,6 +189,9 @@ class TestSearchSimilarTracksSuccess:
     @pytest.mark.parametrize(
         ("source_is_seasonal", "expected"), [(False, SeasonalFilter("exclude", ("christmas",))), (True, None)]
     )
+    @pytest.mark.proves(
+        "A similar-tracks search from an ordinary song returns no song the user confirmed for a season kept out of everyday mixes; from a confirmed song of such a season it may."
+    )
     def test_seasonal_songs_stay_out_unless_the_source_is_one(
         self, source_is_seasonal: bool, expected: SeasonalFilter | None
     ) -> None:

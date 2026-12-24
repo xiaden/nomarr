@@ -72,6 +72,7 @@ def library(db: Database, pg_engine) -> Generator[tuple[Library, SongIdentity, S
         db.library.remove_library(created)
 
 
+@pytest.mark.proves("A song that is not hydrated and errored is not waiting")
 def test_an_errored_unhydrated_song_does_not_hold_back_tag_writing(db: Database, library) -> None:
     lib, _hydrated, unhydrated = library
     transition_song_state(db, [unhydrated], STATE_NOT_ERRORED, STATE_ERRORED)
@@ -81,6 +82,7 @@ def test_an_errored_unhydrated_song_does_not_hold_back_tag_writing(db: Database,
     assert state.tag_write_state == "writing"
 
 
+@pytest.mark.proves("Tag writing for a library is refused while any of its songs is waiting for hydration")
 def test_a_song_still_waiting_for_hydration_holds_back_tag_writing(db: Database, library) -> None:
     lib, _hydrated, _unhydrated = library
 
@@ -90,6 +92,7 @@ def test_a_song_still_waiting_for_hydration_holds_back_tag_writing(db: Database,
     assert refused.value.not_hydrated_count == 1
 
 
+@pytest.mark.proves("such songs are neither claimed for writing nor counted as remaining write work")
 def test_an_unhydrated_song_is_neither_claimed_nor_counted_for_writing(db: Database, library) -> None:
     lib, hydrated, unhydrated = library
     transition_song_state(db, [unhydrated], STATE_NOT_ERRORED, STATE_ERRORED)

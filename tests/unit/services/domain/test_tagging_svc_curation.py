@@ -175,6 +175,7 @@ class TestRenameTag:
     @pytest.mark.spec("20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a fixed client-safe text that never carries ids or paths")
     def test_refusal_texts_carry_no_tag_names_values_or_ids(self) -> None:
         """Spec: the validation message is fixed client-safe text, never the tag handle's name or value."""
         service = _make_service()
@@ -633,6 +634,7 @@ class TestUpdateSongTags:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("unchanged (found already in the asked-for state, so nothing was done)")
     def test_update_song_tags_with_the_same_values_changes_nothing(self) -> None:
         """Saving the values a song already has reports zeros."""
         service = _make_service()
@@ -660,6 +662,7 @@ class TestUpdateSongTags:
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("missing (asked for but not found)")
     def test_update_song_tags_on_a_song_not_in_the_library_writes_nothing(self) -> None:
         """A locator naming no song reports missing_songs and writes nothing."""
         service = _make_service()
@@ -842,6 +845,7 @@ class TestArtistsFollowArtist:
     @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("The four Curate operations on an artist apply to the same value of artists on the same songs")
     def test_rename_artist_relinks_the_same_value_of_artists(self) -> None:
         """Renaming artist X to Y also moves X to Y in ``artists``, so the file does not get the old name back."""
         service = _make_service()
@@ -865,6 +869,7 @@ class TestArtistsFollowArtist:
     @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("The four Curate operations on an artist apply to the same value of artists on the same songs")
     def test_remove_artist_takes_it_off_artists_too(self) -> None:
         """Removing artist X from a song leaves its other ``artists`` and drops X there as well."""
         service = _make_service()
@@ -900,6 +905,7 @@ class TestCurationQueuesBeforeItChanges:
     @pytest.mark.spec(_QUEUED_FIRST)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("The affected songs are queued for file rewrite before the edges move")
     def test_remove_and_add_queue_the_songs_before_the_tag_change(self) -> None:
         """When the tag change raises, the songs are already queued for rewrite."""
         service = _make_service()
@@ -932,6 +938,7 @@ class TestCurationQueuesBeforeItChanges:
     @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("an unchanged song is not marked for rewriting")
     def test_split_queues_only_songs_that_carry_the_value(self) -> None:
         """A requested song without the source value is not queued for a file rewrite."""
         service = _make_service()
@@ -959,6 +966,7 @@ class TestCurationQueuesBeforeItChanges:
     @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("an unchanged song is not marked for rewriting")
     def test_rename_to_the_same_value_queues_nothing(self) -> None:
         """Renaming a value to itself changes no song, so no file is queued."""
         service = _make_service()
@@ -976,6 +984,7 @@ class TestCurationQueuesBeforeItChanges:
     @pytest.mark.spec(_ONLY_WHAT_DIFFERS)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("an unchanged song is not marked for rewriting")
     def test_saving_a_song_with_unchanged_values_queues_and_writes_nothing(self) -> None:
         """An unchanged save neither rewrites the tags nor queues the file."""
         service = _make_service()
@@ -999,6 +1008,7 @@ class TestCurationQueuesBeforeItChanges:
 @pytest.mark.unit
 @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
 @pytest.mark.parametrize("name", ["album_artist", "composer", "label", "year"])
+@pytest.mark.proves("an edit to any other is refused.")
 def test_an_edit_to_a_tag_no_write_puts_into_the_file_is_refused(name: str) -> None:
     """It would count as written and never reach the file."""
     db = MagicMock()

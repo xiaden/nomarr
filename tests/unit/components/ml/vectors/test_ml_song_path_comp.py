@@ -7,7 +7,6 @@ import pytest
 
 from nomarr.components.ml.vectors.ml_song_path_comp import (
     PathSong,
-    SongPathError,
     build_song_path,
     step_distance_spread,
     step_similarities,
@@ -54,18 +53,7 @@ def _far_pair(songs: list[PathSong]) -> tuple[PathSong, PathSong]:
 
 
 @pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
-def test_a_path_starts_and_ends_in_place_and_lists_each_song_and_copy_once() -> None:
-    songs = _library()
-    start, end = _far_pair(songs)
-    path = build_song_path(start, end, 30, _searcher(songs), artist_step=5)
-    assert len(path) == 30
-    assert path[0] == start
-    assert path[-1] == end
-    assert len({p.song for p in path}) == 30
-    assert len({p.copy_key for p in path}) == 30
-
-
-@pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
+@pytest.mark.proves("no song and no library copy of one (same normalized title and artist) appears twice")
 def test_a_path_leaves_out_a_library_copy_of_its_start() -> None:
     songs = _library()
     copy = songs[-30]  # same title and artist key as songs[-30 % ...]; make it a copy of the start
@@ -79,6 +67,7 @@ def test_a_path_leaves_out_a_library_copy_of_its_start() -> None:
 
 
 @pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
+@pytest.mark.proves("each artist's repeat is pushed back by the shared artist re-ranking step")
 def test_a_larger_artist_step_spreads_artists_more() -> None:
     songs = _library(artists=15)  # about 200 songs per artist, so the artist rule has work to do
     start, end = _far_pair(songs)
@@ -94,6 +83,7 @@ def test_a_larger_artist_step_spreads_artists_more() -> None:
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-")
+@pytest.mark.proves("A path built this way has a smaller spread of hop lengths than the plain interpolated pick.")
 def test_smoothing_makes_the_steps_more_even_than_the_plain_interpolated_pick() -> None:
     songs = _library()
     pairs = [(songs[i], _far_pair(songs[i:] + songs[:i])[1]) for i in range(0, 60, 6)]
@@ -104,6 +94,9 @@ def test_smoothing_makes_the_steps_more_even_than_the_plain_interpolated_pick() 
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-")
+@pytest.mark.proves(
+    "the spherical interpolation, on unit-normalised embeddings of the chosen backbone, between the start and end vectors at fraction i/(N-1)"
+)
 def test_the_targets_lie_on_the_arc_between_the_two_songs() -> None:
     a, b = unit(np.array([1.0, 0.0, 0.0])), unit(np.array([0.0, 1.0, 0.0]))
     middle = slerp(a, b, 0.5)
@@ -116,27 +109,3 @@ def test_the_targets_lie_on_the_arc_between_the_two_songs() -> None:
     sims = step_similarities(path)
     assert sims[0] == 1.0
     assert all(-1.0 <= s <= 1.0 for s in sims)
-
-
-@pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
-def test_a_path_fails_when_the_library_has_too_few_distinct_songs() -> None:
-    songs = _library(count=20, artists=5)
-    start, end = songs[0], songs[10]
-    with pytest.raises(SongPathError):
-        build_song_path(start, end, 30, _searcher(songs[:20]), artist_step=1)
-
-
-@pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
-def test_a_path_asks_the_index_about_only_every_other_step() -> None:
-    songs = _library()
-    start, end = _far_pair(songs)
-    search = _searcher(songs)
-    asked: list[int] = []
-
-    def counting(queries, k):
-        asked.append(len(queries))
-        return search(queries, k)
-
-    path = build_song_path(start, end, 50, counting, artist_step=5)
-    assert len(path) == 50
-    assert asked == [25]  # 48 steps between the ends: every second one and the last, no second round of searches

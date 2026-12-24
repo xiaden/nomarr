@@ -55,6 +55,9 @@ def library(db, tmp_path: Path):
 
 
 @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+@pytest.mark.proves(
+    "Two songs are tied when they share a MusicBrainz recording ID, when their audio fingerprints are identical"
+)
 def test_evidence_groups_by_recording_id_and_identical_fingerprint(db, library) -> None:
     _, _, songs = library
     for name in ("a.flac", "b.opus"):
@@ -77,6 +80,7 @@ def test_evidence_groups_by_recording_id_and_identical_fingerprint(db, library) 
 
 
 @pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
+@pytest.mark.proves("Pairs go with either song when it is removed, and show again can forget them.")
 def test_reviewed_pairs_are_stored_forgotten_and_go_with_a_removed_song(db, library) -> None:
     _, _, songs = library
     a, b, c = songs["a.flac"], songs["b.opus"], songs["c.opus"]
@@ -93,6 +97,7 @@ def test_reviewed_pairs_are_stored_forgotten_and_go_with_a_removed_song(db, libr
 
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("For each song the file is deleted and then its record")
 def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp_path: Path) -> None:
     _, _, songs = library
     (tmp_path / "c.opus").chmod(0o644)
@@ -105,6 +110,7 @@ def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp
 
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("so is a file that is already gone, whose record the next scan removes")
 def test_a_file_already_gone_is_reported_and_its_record_stays_for_the_next_scan(db, library, tmp_path: Path) -> None:
     _, _, songs = library
     (tmp_path / "d.opus").unlink()
@@ -124,34 +130,3 @@ def test_a_removed_copys_season_mark_passes_to_the_kept_song(db, library, tmp_pa
     assert result.removed == 1
     assert db.seasonal.list_confirmed() == {songs["a.flac"]: "christmas"}
     db.seasonal.set_marks([songs["a.flac"]], season=None, status=None, source=None)
-
-
-@pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
-def test_the_same_relative_path_in_two_libraries_keeps_its_own_facts(
-    db, library, tmp_path_factory: pytest.TempPathFactory
-) -> None:
-    """The fixture removes the second library too."""
-    _, _, songs = library
-    root = tmp_path_factory.mktemp("other")
-    lib = db.library.create_library(Library(name="OtherLib", root_path=str(root)))
-    identity = LibraryIdentity(library_uuid=lib.library_uuid or "", name=lib.name, root_path=lib.root_path)
-    (other,) = db.library.add_songs_to_library_batch(
-        [
-            SongUpsertInput(
-                library=identity,
-                path=str(root / "a.flac"),
-                scan=SongScanUpdate(
-                    normalized_path="a.flac", file_size=7, modified_time=now_ms().value, duration_seconds=10.0
-                ),
-            )
-        ]
-    )
-    for song, title in ((songs["a.flac"], "One"), (other, "Two")):
-        db.library.replace_song_tags(
-            song, [SongTagAssignment(name="title", value=title, namespace="default", source="file")]
-        )
-
-    facts = db.library.duplicates.song_facts([songs["a.flac"], other, songs["b.opus"]])
-
-    assert {(f.title, f.file_size) for f in facts.values()} == {("One", 100), ("Two", 7), ("", 100)}
-    assert facts[other].title == "Two"

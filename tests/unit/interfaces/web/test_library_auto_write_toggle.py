@@ -156,6 +156,7 @@ class TestLibraryAutoWriteToggle:
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 def test_a_refused_library_update_answers_the_conflict_not_a_bad_request(
     client: TestClient, mock_library_service: MagicMock
 ) -> None:

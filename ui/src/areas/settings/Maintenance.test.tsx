@@ -36,6 +36,8 @@ beforeEach(() => Object.assign(server, { mode: "simple", seen_intros: [], open_l
 afterEach(cleanup);
 
 describe("Settings Danger zone", () => {
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: controls for rare or expert use are folded or shown in Expert
   it("keeps Clear library data, Clear research data and Restart out of Simple until Advanced is opened", async () => {
     mount();
     await screen.findByText(/Danger zone/);

@@ -91,6 +91,9 @@ def _hydrated(db: Database, library: Library) -> set[str]:
     return {c.song.normalized_path for c in db.library.list_songs_with_state(STATE_HYDRATED, library=identity)}
 
 
+@pytest.mark.proves(
+    "A quick scan may skip a folder whose filesystem modification time and supported-audio file count are unchanged and in which no known song's file differs on disk in modified time or size, while a full scan revisits every folder."
+)
 def test_quick_scan_rereads_a_file_rewritten_in_place_then_skips_the_folder_again(
     db: Database, library: Library, tmp_path: Path
 ) -> None:
@@ -120,6 +123,10 @@ def test_quick_scan_rereads_a_file_rewritten_in_place_then_skips_the_folder_agai
     assert third["folders_skipped"] == 1
 
 
+@pytest.mark.spec("20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together")
+@pytest.mark.proves(
+    "The scanner treats a file as unchanged only when both match, so a write that changes the file's size must not make the next scan re-read it."
+)
 def test_quick_scan_skips_a_folder_only_nomarrs_own_tag_write_changed(
     db: Database, library: Library, tmp_path: Path
 ) -> None:

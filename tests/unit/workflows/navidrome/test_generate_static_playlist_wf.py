@@ -21,6 +21,7 @@ def _token(name: str) -> str:
 
 
 @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.proves("A generated playlist or mix lists each song once and leaves out its seed")
 def test_a_repeated_song_is_listed_once_and_counted_once() -> None:
     """[A, B, A] writes A, B and reports two tracks (#205).
 

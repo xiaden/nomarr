@@ -124,6 +124,7 @@ class TestUpdateLibrary:
             (LibraryPipelineState(tag_write_state="writing"), {"name": "Renamed", "file_write_mode": "none"}),
         ],
     )
+    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     def test_a_refused_update_changes_nothing(self, state: LibraryPipelineState, changes: dict[str, str]) -> None:
         """Root and write-mode changes wait for running work; the name is not applied first."""
         mock_db = MagicMock()
@@ -149,6 +150,7 @@ class TestUpdateLibrary:
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize("name", ["", "   ", "Rock/Pop", "100% Live"])
+    @pytest.mark.proves("Creating or renaming a library to a name with / or % is refused")
     def test_a_name_no_url_can_carry_is_refused(self, name: str) -> None:
         """Such a library could not be addressed by any route afterwards."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -478,9 +480,10 @@ class TestBuildSongLocator:
 class TestOverlappingDestructiveMaintenance:
     """A second clear or delete must not restart workers in the middle of the first."""
 
-    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     def test_a_clear_during_a_delete_is_refused_and_leaves_the_delete_running(self) -> None:
         first = _ConcreteAdminMixin(MagicMock(), MagicMock())
         first.file_watcher_service = MagicMock()

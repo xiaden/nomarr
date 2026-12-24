@@ -59,6 +59,7 @@ class TestApiKeyRoutes:
     """Tests for the API key web routes."""
 
     @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
+    @pytest.mark.proves("The API key is shown once, when it is made, and can only be replaced, never read back.")
     def test_reading_the_api_key_says_only_whether_one_exists(
         self,
         client: TestClient,

@@ -107,6 +107,7 @@ def _expected_direct_members(paths: list[str], folder: str) -> set[str]:
 
 
 @pytest.mark.spec(_FOLDER_SPEC)
+@pytest.mark.proves("listing the exact folder returns only its direct members")
 def test_exact_folder_lookup_returns_the_same_members_for_awkward_names(db: Database, library: Library) -> None:
     _add_songs(db, library, _AWKWARD)
     folders = {p.rsplit("/", 1)[0] for p in _AWKWARD if "/" in p}
@@ -117,6 +118,7 @@ def test_exact_folder_lookup_returns_the_same_members_for_awkward_names(db: Data
 
 
 @pytest.mark.spec("20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index")
+@pytest.mark.proves("so the anchored prefix LIKE that selects a folder's direct members is an index range scan")
 def test_exact_folder_lookup_is_one_statement_served_by_the_prefix_index(db: Database, library: Library) -> None:
     paths = [f"Artist {a}/Album {b}/{t}.mp3" for a in range(40) for b in range(5) for t in range(4)]
     _add_songs(db, library, paths)
@@ -151,6 +153,9 @@ def test_exact_folder_lookup_is_one_statement_served_by_the_prefix_index(db: Dat
 
 
 @pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
+@pytest.mark.proves(
+    "with one DELETE per chunk of SONG_DELETE_BATCH paths, after one library lookup per chunk and with no per-song read."
+)
 def test_removing_missing_files_is_one_delete_per_chunk_and_scoped_to_the_library(
     db: Database, library: Library
 ) -> None:
@@ -177,6 +182,7 @@ def test_removing_missing_files_is_one_delete_per_chunk_and_scoped_to_the_librar
 
 
 @pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
+@pytest.mark.proves("A library without a library_uuid is refused before any delete.")
 def test_removing_missing_files_needs_a_library_uuid_and_accepts_no_paths(db: Database, library: Library) -> None:
     assert remove_deleted_files(db, library, []) == 0
     with pytest.raises(ValueError, match="no library_uuid"):
@@ -187,6 +193,7 @@ def test_removing_missing_files_needs_a_library_uuid_and_accepts_no_paths(db: Da
 
 
 @pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
+@pytest.mark.proves("in a single UPDATE and a single commit")
 def test_recording_scan_progress_is_one_statement_and_one_commit(db: Database, library: Library) -> None:
     db.library.start_scan(library, "full", 1000)
     commits: list[int] = []
@@ -209,6 +216,7 @@ def test_recording_scan_progress_is_one_statement_and_one_commit(db: Database, l
 
 
 @pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
+@pytest.mark.proves("It never changes an older scan.")
 def test_recording_scan_progress_only_touches_the_latest_scan_and_keeps_its_errors(
     db: Database, library: Library
 ) -> None:

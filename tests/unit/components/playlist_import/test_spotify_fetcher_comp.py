@@ -16,6 +16,7 @@ _SPEC = "20261221-061056-streaming-playlist-imports-produce-reviewable-library-s
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves("Spotify import requires configured client credentials")
 def test_rejected_client_credentials_raise_credentials_error() -> None:
     client = MagicMock()
     client.playlist.side_effect = SpotifyOauthError("invalid_client", "bad secret")
@@ -24,6 +25,7 @@ def test_rejected_client_credentials_raise_credentials_error() -> None:
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves("failed fetch, or conversion error must be reported rather than yielding a misleading playlist.")
 def test_network_failure_raises_fetch_error() -> None:
     client = MagicMock()
     client.playlist.side_effect = requests.ConnectionError("down")

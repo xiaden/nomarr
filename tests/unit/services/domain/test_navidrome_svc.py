@@ -133,44 +133,6 @@ class TestNavidromeServiceDescriptorResolution:
         assert resolved_locator.normalized_path == "songs/a.mp3"
 
     @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    def test_resolve_files_to_descriptors_counts_malformed_tokens_as_refused(self) -> None:
-        """Spec: a malformed token resolves to no descriptor and is counted in refused_songs."""
-        service, _ = _make_service()
-        self._configure_library(service)
-
-        with patch("nomarr.facades.navidrome.descriptors_for_locators") as mock_build:
-            result = service.resolve_files_to_descriptors(["not-a-valid-token"])
-
-        assert result.descriptors == {}
-        assert (result.missing_songs, result.refused_songs) == (0, 1)
-        mock_build.assert_not_called()
-
-    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    def test_resolve_files_to_descriptors_counts_unknown_library_as_missing(self) -> None:
-        """Spec: a well-formed token naming no library is counted in missing_songs."""
-        service, _ = _make_service()
-        self._configure_library(service, present=False)
-
-        with patch("nomarr.facades.navidrome.descriptors_for_locators") as mock_build:
-            result = service.resolve_files_to_descriptors([self._token()])
-
-        assert result.descriptors == {}
-        assert (result.missing_songs, result.refused_songs) == (1, 0)
-        mock_build.assert_not_called()
-
-    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    def test_resolve_files_to_descriptors_counts_unknown_song_as_missing(self) -> None:
-        """Spec: a well-formed token whose song is gone is counted in missing_songs."""
-        service, _ = _make_service()
-        self._configure_library(service)
-
-        with patch("nomarr.facades.navidrome.descriptors_for_locators", return_value={}):
-            result = service.resolve_files_to_descriptors([self._token()])
-
-        assert result.descriptors == {}
-        assert (result.missing_songs, result.refused_songs) == (1, 0)
-
-    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)

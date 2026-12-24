@@ -259,6 +259,7 @@ def test_change_write_mode_with_no_current_songs_still_commits_mode() -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
+@pytest.mark.proves("an unchanged song is not marked for rewriting")
 def test_requesting_the_mode_already_set_marks_no_song_for_rewriting() -> None:
     store = _Store(mode="minimal")
     regions, session = _make_regions(store)

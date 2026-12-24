@@ -81,6 +81,7 @@ class TestSetSongTagsBatch:
     @pytest.mark.spec("20261223-075510-setting-a-tag-on-a-song-replaces-that-tag-name-s-values-and-keeps-the-so")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("writes exactly the requested values under that name, in the entry's own namespace")
     def test_an_entry_namespace_is_the_namespace_its_values_are_stored_in(self) -> None:
         mock_db = MagicMock()
         song = _song_identity(1)

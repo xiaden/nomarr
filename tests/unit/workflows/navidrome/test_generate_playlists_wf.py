@@ -210,6 +210,9 @@ class TestGeneratePlaylistsWorkflow:
 
 @pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
 @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+@pytest.mark.proves(
+    "Every resolved play shapes the taste profile and counts as already played (familiar, left out of discovery), in the same rank order."
+)
 def test_profile_and_already_played_use_every_play_in_rank_order() -> None:
     """Proves: the taste profile and the builders get every play, once-played ones included, in rank order."""
     db = _make_db()

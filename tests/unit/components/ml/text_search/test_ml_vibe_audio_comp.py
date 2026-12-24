@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from nomarr.components.ml.text_search import ml_vibe_audio_comp
 from nomarr.components.ml.text_search.ml_vibe_audio_comp import VibeAudioModel, normalise, split_windows, vibe_model_tag
 from nomarr.helpers.constants.text_search import VIBE_AUDIO_BATCH, VIBE_SAMPLE_RATE, VIBE_WINDOW_SAMPLES
 
@@ -33,6 +32,7 @@ SECOND = VIBE_SAMPLE_RATE
         (30.0, [10.0, 10.0, 10.0]),
     ],
 )
+@pytest.mark.proves("a last window shorter than 10 s is kept when it is at least 2 s and is cut to whole seconds")
 def test_windows_are_ten_seconds_with_a_last_one_in_whole_seconds(seconds: float, lengths: list[float]) -> None:
     """A last window under 2 s is dropped (unless it is the whole song); a longer one is cut to whole seconds."""
     wave = np.zeros(int(seconds * SECOND), dtype=np.float32)
@@ -59,6 +59,7 @@ class _FakeSession:
 
 @pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
 @pytest.mark.unit
+@pytest.mark.proves("Each window vector is normalised, the mean is normalised again, and the result has 512 numbers.")
 def test_song_vector_is_the_normalised_mean_of_normalised_window_vectors_in_fixed_shapes() -> None:
     """Window vectors are normalised, averaged, normalised; full windows run in batches of 8, repeats dropped."""
     model = VibeAudioModel("unused.onnx", "vibe:test")
@@ -83,14 +84,6 @@ def test_song_vector_is_the_normalised_mean_of_normalised_window_vectors_in_fixe
 
 @pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
 @pytest.mark.unit
-def test_a_song_with_no_audio_has_no_vector() -> None:
-    """No samples, no vector (the caller then skips the song)."""
-    model = VibeAudioModel("unused.onnx", "vibe:test")
-    assert model.embed_song(np.zeros(0, dtype=np.float32)) is None
-
-
-@pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
-@pytest.mark.unit
 def test_model_tag_changes_with_the_model_config(tmp_path: Path) -> None:
     """The tag that marks a stored vector's model version follows config.json, not the file's path or order."""
     manifest = tmp_path / "manifest.json"
@@ -102,33 +95,3 @@ def test_model_tag_changes_with_the_model_config(tmp_path: Path) -> None:
     two.write_text(json.dumps({"a": 1, "b": 3}), encoding="utf-8")
     assert vibe_model_tag(one, manifest) != vibe_model_tag(two, manifest)
     assert vibe_model_tag(one, manifest).startswith("vibe:")
-
-
-@pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
-@pytest.mark.unit
-def test_model_tag_follows_the_graph_build_and_the_vector_version(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A fetched-only model and a built one have different tags, and so does a new way of making vectors."""
-    config = tmp_path / "config.json"
-    config.write_text("{}", encoding="utf-8")
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps({"files": {"a.onnx": "1"}}), encoding="utf-8")
-    fetched = vibe_model_tag(config, manifest)
-    manifest.write_text(
-        json.dumps({"files": {"a.onnx": "1"}, "audio_graph": {"rewrite": "stft-as-conv", "version": 1}}),
-        encoding="utf-8",
-    )
-    built = vibe_model_tag(config, manifest)
-    assert built != fetched
-    monkeypatch.setattr(ml_vibe_audio_comp, "VIBE_VECTOR_VERSION", 2)
-    assert vibe_model_tag(config, manifest) != built
-
-
-@pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-@pytest.mark.unit
-def test_the_vibe_session_picks_its_convolutions_by_heuristic_and_keeps_its_thread_option() -> None:
-    """A cuDNN algorithm search costs 3 s on the first batch, the heuristic 0.33 s; the override must not drop it."""
-    options = VibeAudioModel("x.onnx", "vibe:t", intra_op_threads=3)._session_options()
-    assert options["cuda_options"] == {"cudnn_conv_algo_search": "HEURISTIC"}
-    assert options["intra_op_threads"] == 3

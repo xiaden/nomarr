@@ -67,27 +67,32 @@ def tok(name: str) -> str:
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
 class TestRemoveGuards:
+    @pytest.mark.proves("the kept song is not among those removed")
     def test_the_kept_song_cannot_be_removed(self) -> None:
         f, _ = facade()
         with pytest.raises(ValueError, match="at least one other"):
             f.remove(tok("a"), [tok("a"), tok("b")])
 
+    @pytest.mark.proves("all of them are in one duplicate group with it at that moment")
     def test_songs_outside_the_group_are_refused(self) -> None:
         f, db = facade()
         with pytest.raises(ValueError, match="no longer duplicates"):
             f.remove(tok("a"), [tok("zzz")])
         db.library.remove_song.assert_not_called()
 
+    @pytest.mark.proves("refused when a library involved is set not to change files")
     def test_a_library_set_not_to_change_files_is_refused(self) -> None:
         f, _ = facade(write_mode="none")
         with pytest.raises(ValueError, match="not to change files"):
             f.remove(tok("a"), [tok("b")])
 
+    @pytest.mark.proves("refused with a conflict while that library scans or writes tags")
     def test_a_scanning_library_is_a_conflict(self) -> None:
         f, _ = facade(scan_state="scanning")
         with pytest.raises(LibraryOperationConflict):
             f.remove(tok("a"), [tok("b")])
 
+    @pytest.mark.proves("A removal names the song to keep and the songs to remove.")
     def test_a_group_the_user_named_runs_the_removal(self, monkeypatch: pytest.MonkeyPatch) -> None:
         f, _ = facade()
         calls: list[list[SongIdentity]] = []
@@ -102,6 +107,7 @@ class TestRemoveGuards:
         assert result.removed == 2
         assert calls == [[ident("b"), ident("c")]]
 
+    @pytest.mark.proves("all of them are in one duplicate group with it at that moment")
     def test_a_song_tied_to_the_kept_one_only_through_another_is_refused(self) -> None:
         # a~b by recording ID, b~c by fingerprint: one group, but c is no copy of a that anything shows.
         f, db = facade(tied=(("a", "b"), ("b", "c")))
@@ -110,6 +116,7 @@ class TestRemoveGuards:
         db.library.remove_song.assert_not_called()
 
     @pytest.mark.parametrize(("seconds", "removed"), [(210.5, True), (420.0, False), (None, False)])
+    @pytest.mark.proves("only when their lengths are known and differ by at most 2 seconds")
     def test_a_fingerprint_ties_only_songs_of_the_same_length(
         self, monkeypatch: pytest.MonkeyPatch, seconds: float | None, removed: bool
     ) -> None:
@@ -129,6 +136,7 @@ class TestRemoveGuards:
             workflow.assert_not_called()
 
     @pytest.mark.parametrize(("title", "removed"), [("Falling up", True), ("Falling Up (English ver.)", False)])
+    @pytest.mark.proves("a match by vectors alone also needs the same title")
     def test_a_sound_match_ties_only_songs_with_the_same_title(
         self, monkeypatch: pytest.MonkeyPatch, title: str, removed: bool
     ) -> None:

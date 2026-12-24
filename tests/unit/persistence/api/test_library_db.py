@@ -1867,6 +1867,7 @@ def _two_library_batch() -> tuple[LibraryDb, MagicMock, MagicMock, list[SongUpse
 
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("each library's songs are written under that library, all in the same transaction")
 def test_a_batch_spanning_libraries_writes_each_library_in_one_transaction() -> None:
     db, song_repo, song_state_repo, commands = _two_library_batch()
 
@@ -1888,6 +1889,7 @@ def test_a_batch_spanning_libraries_writes_each_library_in_one_transaction() -> 
 
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("a failure in any library adds nothing from any of them")
 def test_a_failure_in_one_library_adds_nothing_from_any_library() -> None:
     db, _song_repo, song_state_repo, commands = _two_library_batch()
     song_state_repo.initialize_song_states = MagicMock(side_effect=[None, RuntimeError("state init failed")])

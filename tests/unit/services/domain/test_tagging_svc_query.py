@@ -120,6 +120,7 @@ class TestGetTagSongs:
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_missing_natural_identity_is_not_found(self) -> None:
         """A tag that no longer exists is refused as not found, which the route answers 404."""
         service = _make_service()
@@ -136,9 +137,10 @@ class TestGetTagSongs:
 class TestPendingWrites:
     """The pending count and the commit button see every file the write job would take."""
 
-    @pytest.mark.spec("20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
     def test_files_with_stale_tags_count_and_commit_starts_the_write(self) -> None:
         """After clean_nom_tags the songs are only tags_not_fresh: they still count and commit writes them."""
         service = _make_service()

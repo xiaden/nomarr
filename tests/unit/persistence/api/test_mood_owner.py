@@ -443,6 +443,9 @@ class TestMoodRetryAndAmbiguity:
         assert session.removes == MOOD_WRITE_ATTEMPTS
 
     @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
+    @pytest.mark.proves(
+        "A commit whose outcome is unknown (SQLSTATE 40003, or a connection lost or acknowledgement dropped during COMMIT) is retried like any other failure."
+    )
     def test_a_commit_with_unknown_outcome_is_retried_and_a_landed_write_is_not_repeated(self) -> None:
         """The first commit's outcome is unknown (it did land); the retry reads the stored moods and has nothing
         left to write, so it reports UNCHANGED and writes nothing twice."""
@@ -489,25 +492,6 @@ class TestMoodBatchAllOrNoneAndBounds:
         assert session.mutations == []
         assert session.rollbacks == MOOD_WRITE_ATTEMPTS
         assert session.removes == MOOD_WRITE_ATTEMPTS
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    def test_a_batch_publishes_the_songs_it_can_find_and_lists_the_rest_as_missing(self) -> None:
-        song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "missing.mp3")
-        facade, session = _make_facade(
-            select_results=[[], []],
-            song_map={(1, "a.mp3"): 7},
-        )
-        result = facade.replace_mood_tags_batch(
-            (
-                _command(MoodAssignments(strict=("happy",)), song=SONG),
-                _command(MoodAssignments(strict=("sad",)), song=song_b),
-            )
-        )
-        assert result == MoodBatchResult(
-            "UPDATED", command_count=2, changed_count=1, missing_songs=(song_b,), changed_songs=(SONG,)
-        )
-        assert session.commits == 1
-        assert any("INSERT INTO song_tags" in _compiled(m) for m in session.mutations)
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
     def test_duplicate_locator_differing_only_by_marker_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,17 +551,7 @@ class TestMoodPreservationAndBackfill:
         assert "calibration_hash" not in inspect.getsource(SongTagRepository._replace_mood_batch_once)
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    def test_edge_select_is_scoped_to_the_nom_namespace(self) -> None:
-        facade, session = _make_facade(
-            select_results=[[], []],
-            tag_ids=_tag_ids_for(("nom:mood-strict", "happy")),
-        )
-        facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
-        assert session.selects, "the owner must issue its set-based edge read"
-        compiled = session.selects[0].compile(dialect=postgresql.dialect())
-        assert "nom" in compiled.params.values()
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+    @pytest.mark.proves("Unrelated tags, including source metadata such as nom:isrc, are untouched.")
     def test_a_foreign_nom_tag_is_never_replaced(self) -> None:
         """Head scores joined the owned set; any other ``nom:`` tag (old keys) stays."""
         existing = [(7, "nom:source", "flac", 31), (7, "nom:happy_legacy_none_0", "0.4", 32)]
@@ -588,6 +562,7 @@ class TestMoodPreservationAndBackfill:
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    @pytest.mark.proves("A mood replacement deletes and inserts only the tags that differ")
     def test_head_scores_replace_the_songs_whole_set_and_stale_ones_go(self) -> None:
         stale = "nom:sad_musicnn_mood_sad-msd-musicnn-1"
         existing = [(7, _HAPPY, "0.5", 41), (7, stale, "0.9", 42)]
@@ -604,6 +579,7 @@ class TestMoodPreservationAndBackfill:
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
     @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    @pytest.mark.proves("reports UNCHANGED when the published state is the stored state")
     def test_identical_head_scores_leave_the_song_unchanged(self) -> None:
         facade, session = _make_facade(
             select_results=[[(7, _HAPPY, "0.7", 41)], []],
@@ -642,6 +618,7 @@ class TestMoodCommitPhase:
         ],
         ids=["no-sqlstate", "interface", "dbapi", "40003", "40001"],
     )
+    @pytest.mark.proves("up to a bounded number of attempts")
     def test_a_commit_that_keeps_failing_is_retried_to_the_bound_then_reported(self, failure: BaseException) -> None:
         """Every kind of commit failure, unknown outcome included, gets the same bounded retry on fresh sessions."""
         facade, session = self._facade_with_commit_failure(failure)

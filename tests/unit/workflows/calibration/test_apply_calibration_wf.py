@@ -238,6 +238,9 @@ class TestApplyCalibrationWorkflow:
 
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    @pytest.mark.proves(
+        "A calibration change re-publishes the scores and queues a file write only for songs whose scores changed."
+    )
     def test_only_songs_whose_generated_tags_changed_are_queued_for_a_file_rewrite(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -281,6 +284,7 @@ class TestApplyCalibrationWorkflow:
         assert [call.args[1] for call in transition_song_state.call_args_list] == [[changed]]
 
     @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_published_moods_queue_their_files_even_when_the_hash_flush_fails(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -332,6 +336,9 @@ class TestApplyCalibrationWorkflow:
         ]
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
+    @pytest.mark.proves(
+        "The calibration flush logs the missing songs as errors and records no calibration hash for them."
+    )
     def test_songs_missing_from_the_library_fail_and_get_no_hash_while_the_rest_publish(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -379,6 +386,7 @@ class TestApplyCalibrationWorkflow:
         assert [call.args[1] for call in transition_song_state.call_args_list] == [[found_song]]
 
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.proves("No further item is started")
     def test_a_stopped_apply_saves_the_files_finished_and_skips_the_rest(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """See the record this names."""
         import threading

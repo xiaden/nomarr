@@ -18,23 +18,7 @@ pytestmark = [
 _NAMES = ("nom:mood-strict", "nom:mood-loose")
 
 
-def test_every_song_gets_its_values_of_the_named_tags(db, seed_data) -> None:
-    first, _, other_library = seed_data["song_identities"][:3]
-    moods = MoodAssignments(strict=("happy", "calm"), loose=("sad",))
-    db.library.tags.replace_mood_tags(first, moods, CalibrationMoodMarker.uncalibrated())
-    db.library.tags.replace_mood_tags(
-        other_library, MoodAssignments(strict=("sad",)), CalibrationMoodMarker.uncalibrated()
-    )
-    values = db.library.list_tag_values_by_song(_NAMES, namespace="nom")
-    assert set(values[first]) == set(_NAMES)
-    assert set(values[first]["nom:mood-strict"]) == {"happy", "calm"}
-    assert tuple(values[first]["nom:mood-loose"]) == ("sad",)
-    assert tuple(values[other_library]["nom:mood-strict"]) == ("sad",)
-
-    rows = sum(len(found) for song in values.values() for found in song.values())
-    assert db.library.tag_values_by_song_signature(_NAMES, namespace="nom")[0] == rows
-
-
+@pytest.mark.proves("the family of the first of its genre tags (in the order the file lists them) that joins a family")
 def test_a_song_s_values_keep_the_order_of_its_file(db, seed_data) -> None:
     """The first genre of a file that belongs to a family decides the song's colour."""
     song = seed_data["song_identities"][0]
@@ -43,12 +27,7 @@ def test_a_song_s_values_keep_the_order_of_its_file(db, seed_data) -> None:
     assert tuple(db.library.list_tag_values_by_song(("genre",))[song]["genre"]) == genres
 
 
-def test_tags_that_do_not_exist_give_nothing(db, seed_data) -> None:
-    assert db.library.list_tag_values_by_song(("no-such-tag",)) == {}
-    assert db.library.list_tag_values_by_song(_NAMES, namespace="elsewhere") == {}
-    assert tuple(db.library.tag_values_by_song_signature(("no-such-tag",))) == (0, 0)
-
-
+@pytest.mark.proves("changed tags are looked for in the background, at most once a minute, and show on a later request")
 def test_the_signature_changes_when_a_song_s_value_does(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
 

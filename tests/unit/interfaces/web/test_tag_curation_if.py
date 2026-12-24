@@ -545,6 +545,7 @@ class TestCurationResponsesCarryTheCounts:
             ),
         ],
     )
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone.")
     def test_response_is_the_service_counts(
         self,
         client: TestClient,
@@ -563,6 +564,7 @@ class TestCurationResponsesCarryTheCounts:
         assert response.json() == counts
 
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone.")
     def test_file_tag_edit_answers_with_tags_and_counts(
         self, client: TestClient, mock_tagging_service: MagicMock
     ) -> None:
@@ -605,6 +607,7 @@ class TestStaleAndTypedHandles:
             ("/tag-curation/remove", "remove_tag", {"tag_id": _handle("genre", "Gone")}),
         ],
     )
+    @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     def test_a_vanished_tag_is_404_not_400(
         self, client: TestClient, mock_tagging_service: MagicMock, path: str, method: str, body: dict
     ) -> None:
@@ -615,6 +618,7 @@ class TestStaleAndTypedHandles:
         assert response.status_code == 404
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("value type included (the text '120' and the number 120 are different tags)")
     def test_the_handle_of_a_numeric_value_addresses_the_number_not_its_text(
         self, client: TestClient, mock_tagging_service: MagicMock
     ) -> None:
@@ -641,6 +645,7 @@ class TestStaleAndTypedHandles:
 @pytest.mark.unit
 class TestCommitOverwriteInBodyOnly:
     @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
+    @pytest.mark.proves("a query-string overwrite")
     def test_an_overwrite_in_the_query_string_is_refused_before_anything_is_written(
         self, client: TestClient, mock_tagging_service: MagicMock
     ) -> None:

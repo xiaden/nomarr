@@ -165,6 +165,8 @@ def test_delete_invalid_refuses_every_filesystem_derived_or_inconclusive_fact(li
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.proves("Every other operation keeps the record when a file is missing")
 def test_mark_invalid_never_deletes_invalid_rows() -> None:
     """``mark_invalid`` reports invalid paths without ever deleting them.
 
@@ -205,6 +207,7 @@ def test_mark_invalid_never_deletes_invalid_rows() -> None:
 @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
 def test_disabled_library_rows_survive_delete_invalid() -> None:
     """A disabled library reads as invalid config for every path; no scan proved any file absent."""
     db = MagicMock()

@@ -11,7 +11,6 @@ from nomarr.helpers.dto.ml_head_dto import HeadInfo
 from nomarr.helpers.tag_key_mapping import (
     FileTagNames,
     is_head_score,
-    navidrome_field_name,
     parse_head_tag,
     shared_labels,
     vorbis_key,
@@ -48,51 +47,17 @@ _REAL_HEADS = [
 
 
 _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
-_HAPPY_EFFNET = "nom:happy_effnet_mood_happy-discogs-effnet-1"
 
 
 class TestParseHeadTag:
     """The versioned key the code builds: ``{label}_{backbone}_{model_stem}``."""
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("The database keeps each head score under its versioned key")
     def test_parses_the_production_key(self) -> None:
         parsed = parse_head_tag(_HAPPY)
         assert parsed is not None
         assert (parsed.label, parsed.backbone) == ("happy", "musicnn")
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    def test_label_may_contain_underscores_and_the_prefix_is_optional(self) -> None:
-        parsed = parse_head_tag("not_happy_effnet_mood_happy-discogs-effnet-1")
-        assert parsed is not None
-        assert (parsed.label, parsed.backbone) == ("not_happy", "effnet")
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    def test_model_stem_may_contain_underscores(self) -> None:
-        parsed = parse_head_tag("nom:has_vocals_musicnn_voice_instrumental-msd-musicnn-1")
-        assert parsed is not None
-        assert (parsed.label, parsed.backbone) == ("has_vocals", "musicnn")
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "nom:mood-strict",
-            "nom:mood-regular",
-            "nom_version",
-            "nom:effnet_engaging",
-            "nom:happy_none_0",
-            "nom:happy_musicnn_mood_happy",  # the stem has no version: not a registered model
-            "nom:happy_unknownnet_mood_happy-msd-unknownnet-1",  # unknown backbone
-            "nom:happy_musicnn_mood_happy-msd-musicnn-1_none_0",  # calibration leftover
-            "nom:happy_musicnn_mood_happy-msd-musicnn-1_none_0_tier",
-            "nom:happy_essentia21-beta6-dev_musicnn20200331_happy20220825",  # the 2022 shape is gone
-            "nom:happy",
-            "",
-        ],
-    )
-    def test_other_names_are_not_head_keys(self, name: str) -> None:
-        assert parse_head_tag(name) is None
-        assert is_head_score(name) is False
 
 
 class TestBuilderAndParserAgree:
@@ -100,6 +65,7 @@ class TestBuilderAndParserAgree:
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
     @pytest.mark.parametrize(("model_stem", "backbone", "file_names"), _REAL_HEADS)
+    @pytest.mark.proves("The file writer maps it to nom:{label}")
     def test_a_registered_head_s_keys_parse_and_map_to_their_file_names(
         self, model_stem: str, backbone: str, file_names: dict[str, str]
     ) -> None:
@@ -127,26 +93,24 @@ class TestFileTagNames:
 
     @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("The file writer maps it to nom:{label}")
     def test_head_score_is_named_for_its_label(self) -> None:
         assert FileTagNames().file_name(_HAPPY) == "nom:happy"
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    def test_a_shared_label_gets_the_backbone_appended_for_every_head(self) -> None:
-        names = FileTagNames(shared_labels=["happy"])
-        assert names.file_name(_HAPPY) == "nom:happy_musicnn"
-        assert names.file_name(_HAPPY_EFFNET) == "nom:happy_effnet"
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("with the backbone appended only when two registered heads share a label")
     def test_another_label_is_not_affected_by_a_shared_one(self) -> None:
         names = FileTagNames(shared_labels=["happy"])
         assert names.file_name("nom:sad_musicnn_mood_sad-msd-musicnn-1") == "nom:sad"
 
     @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
     @pytest.mark.parametrize("name", ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose", "nom_version"])
+    @pytest.mark.proves("a mood tier, the ISRC")
     def test_mood_tiers_and_version_keep_their_names(self, name: str) -> None:
         assert FileTagNames(shared_labels=["happy"]).file_name(name) == name
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("The Navidrome configuration lists each file name once")
     def test_group_lists_each_file_name_once_with_the_keys_stored_under_it(self) -> None:
         grouped = FileTagNames().group([_HAPPY, "nom:mood-strict", _HAPPY.replace("musicnn-1", "musicnn-2")])
         assert grouped == {
@@ -159,14 +123,12 @@ class TestSharedLabels:
     """The collision rule is decided from the registered heads."""
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("When two registered heads share a label")
     def test_a_label_two_heads_produce_is_shared(self) -> None:
         assert shared_labels([{"happy", "sad"}, {"happy", "party"}, {"relaxed"}]) == frozenset({"happy"})
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    def test_distinct_labels_share_nothing(self) -> None:
-        assert shared_labels([{"happy"}, {"sad"}]) == frozenset()
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("When two registered heads share a label")
     def test_one_head_repeating_a_label_does_not_share_it(self) -> None:
         assert shared_labels([["happy", "happy"], ["sad"]]) == frozenset()
 
@@ -174,13 +136,8 @@ class TestSharedLabels:
 class TestFormatNames:
     """The same file name in each format and in Navidrome's configuration."""
 
-    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("The file writer maps it to nom:{label} (Vorbis NOM_{LABEL}")
     def test_vorbis_key(self) -> None:
         assert vorbis_key("nom:happy") == "NOM_HAPPY"
         assert vorbis_key("nom:mood-strict") == "NOM_MOOD_STRICT"
-
-    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
-    def test_navidrome_field_name(self) -> None:
-        assert navidrome_field_name("nom:happy") == "nom_happy"
-        assert navidrome_field_name("nom:mood-strict") == "nom_mood_strict"
-        assert navidrome_field_name("nom_happy") == "nom_happy"

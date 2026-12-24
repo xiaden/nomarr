@@ -92,6 +92,7 @@ def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
 
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+@pytest.mark.proves("two scans started at once cannot both run")
 def test_pipeline_repository_scan_admission_rejects_a_scan_already_running() -> None:
     regions, session = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
