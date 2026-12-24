@@ -123,18 +123,6 @@ class SeasonalRepository:
         with map_persistence_exceptions(self._session):
             return [(int(r[0]), str(r[1]), str(r[2])) for r in self._session.execute(stmt)]
 
-    def decision(self, song: tuple[int, str]) -> tuple[str, str, str, str | None] | None:
-        """``(season, status, source, reason)`` of a confirmed or rejected song; ``None`` for any other."""
-        stmt = select(_T.c.season, _T.c.season_status, _T.c.season_source, _T.c.season_reason).where(
-            _T.c.library_id == song[0],
-            _T.c.normalized_path == song[1],
-            _T.c.season.is_not(None),
-            _T.c.season_status.in_((MARK_CONFIRMED, MARK_REJECTED)),
-        )
-        with map_persistence_exceptions(self._session):
-            row = self._session.execute(stmt).first()
-        return (row[0], row[1], row[2], row[3]) if row is not None else None
-
     def set_marks(
         self,
         songs: Sequence[tuple[int, str]],

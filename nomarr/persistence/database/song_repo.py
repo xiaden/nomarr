@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
 from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE
+from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, SOURCE_USER
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.library import Library
@@ -561,6 +562,26 @@ class SongRepository:
             song_values = {sid: fields[col] for sid, fields in fields_by_song.items() if col in fields}
             stmt = update(_T).where(_T.c.id.in_(list(song_values))).values(**{col: case(song_values, value=_T.c.id)})
             self._session.execute(stmt)
+
+    def kept_season_mark(self, song_id: int) -> dict[str, Any]:
+        """The season columns of a song whose mark outlives its row: one a person confirmed, rejected or made.
+
+        Empty for a song without a mark and for a suggestion, which the next seasonal scan makes again.
+        """
+        stmt = select(
+            _T.c.season,
+            _T.c.season_status,
+            _T.c.season_source,
+            _T.c.season_reason,
+            _T.c.season_score,
+            _T.c.season_decided_at,
+        ).where(
+            _T.c.id == song_id,
+            or_(_T.c.season_status.in_((MARK_CONFIRMED, MARK_REJECTED)), _T.c.season_source == SOURCE_USER),
+        )
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(stmt).mappings().first()
+        return dict(row) if row is not None else {}
 
     def delete_song_uncommitted(self, song_id: int) -> None:
         """Delete one song within a caller-owned unit of work."""

@@ -829,7 +829,8 @@ class LibrarySongsDb:
         facade-owned transaction. The new row receives initialized song-state
         assignments (including fresh ``not_hydrated`` and ``not_written`` debt)
         and is ``scanned``, since it is built from the scan snapshot: a later
-        scan skips the unchanged file and would never mark it, while reconciliation claims for the old row are cleaned up. The
+        scan skips the unchanged file and would never mark it, while reconciliation claims for the old row are cleaned up.
+        The season mark a person decided or made moves to the new row. The
         replacement is addressed by ``SongIdentity`` and returns its new
         normalized-path locator; storage row ids remain private.
 
@@ -864,6 +865,7 @@ class LibrarySongsDb:
             raise ValueError("replacement normalized_path must not be null")
         try:
             old_song_id = int(old["id"])
+            payload |= self._song_repo.kept_season_mark(old_song_id)
             self._song_repo.delete_song_uncommitted(old_song_id)
             ids = self._song_repo.upsert_songs_for_library(library_id, [payload], commit=False)
             if len(ids) != 1:
