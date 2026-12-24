@@ -13,7 +13,7 @@ Nomarr is **beta** software and uses **Semantic Versioning** (`MAJOR.MINOR.PATCH
 
 ## Where the version lives
 
-- `nomarr/__version__.py` (`__version__`) is the version the running app reports: the API title, the `/info` and `/api/web/info` endpoints and the info service all read it. During development it carries a PEP 440 dev version (`1.0.0.dev0` for 1.0.0-dev).
+- `nomarr/__version__.py` (`__version__`) is the version the running app reports: the API title, the `/info` and `/api/web/info` endpoints and the info service all read it. It is a PEP 440 version: `1.0.0.dev0` during development, `1.0.0rc1` for the tag `v1.0.0-rc.1`.
 - `pyproject.toml` (and `uv.lock`) carry the same string.
 - Container image tags are **not** read from either file. They come from the git tag that triggers publication (below).
 
