@@ -98,7 +98,6 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
     from nomarr.persistence.db import Database
     from nomarr.services.background_tasks_svc import BackgroundTaskService
-    from nomarr.services.config_svc import ConfigService
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +148,6 @@ class LibraryPipelineService:
         db: Database,
         bts: BackgroundTaskService,
         cfg: PipelineConfig,
-        config_service: ConfigService,
         on_tags_written: Callable[[], object] | None = None,
     ) -> None:
         """Wire the pipeline.
@@ -158,7 +156,6 @@ class LibraryPipelineService:
             db: Database facade.
             bts: Background task runner the jobs run on.
             cfg: Static job settings.
-            config_service: Live settings (``calibrate_heads``).
             on_tags_written: Called after a library fully drains its tag
                 writes; the app wires the Navidrome rescan here.
 
@@ -166,7 +163,6 @@ class LibraryPipelineService:
         self.db = db
         self.bts = bts
         self.cfg = cfg
-        self._config_service = config_service
         self._on_tags_written = on_tags_written
         self._generation = _JobProgress()
         self._apply = _JobProgress()
@@ -955,7 +951,6 @@ class LibraryPipelineService:
                 models_dir=self.cfg.models_dir,
                 namespace=self.cfg.namespace,
                 version_tag_key=self.cfg.version_tag_key,
-                calibrate_heads=self._config_service.get("calibrate_heads", False),
                 on_progress=self._apply.update,
                 stop_event=stop_event,
             )

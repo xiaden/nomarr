@@ -1,4 +1,4 @@
-"""CalibrationRepo — CRUD for ``calibration_states`` and ``calibration_history``.
+"""CalibrationRepo — CRUD for ``calibration_states``.
 
 Uses shared persistence primitives for simple lookups and direct SQLAlchemy Core for
 upserts and joins.
@@ -8,33 +8,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, func, select, update
+from sqlalchemy import Table, delete, select, update
 
 from nomarr.helpers.dto.calibration_repo_dto import (
-    CalibrationHistoryRecord,
     CalibrationStateJoined,
     CalibrationStateRecord,
 )
 from nomarr.helpers.time_helper import now_ms
-from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.ml_model import MlModel
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import insert_one
 
 if TYPE_CHECKING:
-    from sqlalchemy.engine import CursorResult, Row
+    from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
 _T_STATE = cast("Table", CalibrationState.__table__)
-_T_HISTORY = cast("Table", CalibrationHistory.__table__)
-
-# Stable internal event name for persisted calibration history snapshots.  This
-# is a repository-internal constant: the caller-facing domain surface never
-# exposes the ``event``/``data`` envelope (ADR-032/040).  All
-# snapshots for a model/head/label share this event tag; scoping is by natural
-# identity (model_id + JSONB head/label), not by event.
-_HISTORY_SNAPSHOT_EVENT = "calibration_snapshot"
 
 
 def _state_identity_clauses(model_id: str, head_name: str, label: str) -> list[Any]:
@@ -52,22 +42,6 @@ def _state_identity_clauses(model_id: str, head_name: str, label: str) -> list[A
     ]
 
 
-def _history_identity_clauses(model_id: str, head_name: str, label: str) -> list[Any]:
-    """Return the JSONB head/label predicates identifying one calibration history identity.
-
-    The relational ``calibration_history`` table has no ``head_name``/``label``
-    columns — they live inside the ``data`` JSONB envelope — so every scoped
-    history predicate filters on the stable ``model_id`` plus JSONB ``head_name``
-    and ``label``.  ``.astext`` predicates compile to the PostgreSQL ``->>``
-    operator.
-    """
-    return [
-        _T_HISTORY.c.model_id == model_id,
-        _T_HISTORY.c.data["head_name"].astext == head_name,
-        _T_HISTORY.c.data["label"].astext == label,
-    ]
-
-
 def _row_to_state_record(row: Row[*tuple[Any, ...]]) -> CalibrationStateRecord:
     """Convert a SQLAlchemy ``Row`` to a ``CalibrationStateRecord`` TypedDict."""
     m = row._mapping
@@ -76,18 +50,6 @@ def _row_to_state_record(row: Row[*tuple[Any, ...]]) -> CalibrationStateRecord:
         model_id=m["model_id"],
         state_data=m["state_data"],
         updated_at=m["updated_at"],
-    )
-
-
-def _row_to_history_record(row: Row[*tuple[Any, ...]]) -> CalibrationHistoryRecord:
-    """Convert a SQLAlchemy ``Row`` to a ``CalibrationHistoryRecord`` TypedDict."""
-    m = row._mapping
-    return CalibrationHistoryRecord(
-        id=m["id"],
-        model_id=m["model_id"],
-        event=m["event"],
-        data=m["data"],
-        created_at=m["created_at"],
     )
 
 
@@ -115,20 +77,12 @@ def _row_to_state_joined(row: Row[*tuple[Any, ...]]) -> CalibrationStateJoined:
 
 
 class CalibrationRepo:
-    """Repository for the ``calibration_states`` and ``calibration_history`` tables."""
+    """Repository for the ``calibration_states`` table."""
 
     def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
 
     # ── calibration state ───────────────────────────────────────
-
-    def get_state(self, model_id: str) -> CalibrationStateRecord | None:
-        """Fetch the calibration state for a given model."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T_STATE).where(_T_STATE.c.model_id == model_id)
-            result = self._session.execute(stmt)
-            row = result.fetchone()
-            return _row_to_state_record(row) if row else None
 
     def set_state(self, model_id: str, state_data: dict[str, Any]) -> CalibrationStateRecord:
         """Upsert a calibration state for a model/head/label.
@@ -224,146 +178,4 @@ class CalibrationRepo:
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
                 self._session.execute(delete(_T_STATE))
-            self._session.commit()
-
-    def add_calibration_history_snapshot(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-        snapshot_at: int,
-        metrics: dict[str, Any],
-    ) -> None:
-        """Persist one calibration history snapshot under its natural identity.
-
-        Repository-internal intent that maps a named snapshot to the relational
-        ``event``/``data`` storage.  ``metrics`` is the mapper-supplied internal
-        payload carrying the named snapshot fields (``p5``/``p95``,
-        ``sample_count``/``underflow_count``/``overflow_count``, the optional
-        deltas, and the optional stable ``output_id``).  This method builds the
-        storage ``data`` envelope itself: ``head_name`` and ``label`` are written
-        INTO it (scoping relies on JSONB predicates), the ``event`` is the stable
-        internal :data:`_HISTORY_SNAPSHOT_EVENT` constant, and ``snapshot_at``
-        maps to the ``created_at`` epoch-ms column.  ``output_id`` is forwarded
-        verbatim (string-only, never int-encoded).  Returns ``None`` — callers
-        never receive a generated row id.
-        """
-        with map_persistence_exceptions(self._session):
-            data = dict(metrics)
-            data["head_name"] = head_name
-            data["label"] = label
-            with self._session.begin_nested():
-                insert_one(
-                    _T_HISTORY,
-                    {
-                        "model_id": model_id,
-                        "event": _HISTORY_SNAPSHOT_EVENT,
-                        "data": data,
-                        "created_at": snapshot_at,
-                    },
-                    session=self._session,
-                )
-            self._session.commit()
-
-    # ── calibration history ─────────────────────────────────────
-
-    # ── repository-owned snapshot intents (natural identity) ────
-    #
-    # The relational storage keeps the historical ``event``/``data`` envelope;
-    # these intents map the domain snapshot semantics onto it without exposing
-    # that envelope.  ``head_name``/``label``/``output_id`` are written INTO the
-    # ``data`` JSONB envelope (there are no dedicated columns) so scoped queries
-    # and stable output identity work; ``snapshot_at`` maps to the ``created_at``
-    # epoch-ms column (the same semantic instant).  No event/data envelope,
-    # JSONB internals, or generated integer id is ever surfaced to callers.
-
-    def list_calibration_history(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-    ) -> list[CalibrationHistoryRecord]:
-        """Return calibration history snapshots for one model/head/label, newest first.
-
-        Scoped by the natural identity via JSONB head/label predicates (there are
-        no dedicated columns).  Ordered ``created_at DESC`` with an ``id DESC``
-        tiebreak for deterministic ordering of same-instant snapshots.
-        """
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(_T_HISTORY)
-                .where(*_history_identity_clauses(model_id, head_name, label))
-                .order_by(_T_HISTORY.c.created_at.desc(), _T_HISTORY.c.id.desc())
-            )
-            result = self._session.execute(stmt)
-            return [_row_to_history_record(r) for r in result.all()]
-
-    def get_latest_calibration_history_snapshot(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-    ) -> CalibrationHistoryRecord | None:
-        """Return the single newest calibration history snapshot for one identity, or None."""
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(_T_HISTORY)
-                .where(*_history_identity_clauses(model_id, head_name, label))
-                .order_by(_T_HISTORY.c.created_at.desc(), _T_HISTORY.c.id.desc())
-                .limit(1)
-            )
-            result = self._session.execute(stmt)
-            row = result.fetchone()
-            return _row_to_history_record(row) if row else None
-
-    def count_calibration_history(self, model_id: str, head_name: str, label: str) -> int:
-        """Return ``COUNT(*)`` of calibration history snapshots for one identity.
-
-        Database-side count — replaces the fetch-all-and-``len`` anti-pattern.
-        """
-        with map_persistence_exceptions(self._session):
-            stmt = select(func.count(_T_HISTORY.c.id)).where(*_history_identity_clauses(model_id, head_name, label))
-            result = self._session.execute(stmt)
-            return int(result.scalar_one())
-
-    def remove_calibration_history(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-        keep_count: int,
-    ) -> int:
-        """Retain the NEWEST ``keep_count`` snapshots for one identity, delete the rest.
-
-        Natural-identity keep-count retention intent, not a primary-key list.
-        ``keep_count`` is the number of newest snapshots kept; ``keep_count=0``
-        deletes all snapshots for the identity; a negative ``keep_count`` raises
-        ``ValueError``.  Implemented as a single set-based ``DELETE`` (the rows to
-        keep are selected by ``created_at DESC, id DESC LIMIT keep_count``) — no
-        Python row-by-row filtering.  Returns the number of rows removed.
-        """
-        if keep_count < 0:
-            raise ValueError(f"keep_count must be non-negative, got {keep_count}")
-        identity = _history_identity_clauses(model_id, head_name, label)
-        stmt = delete(_T_HISTORY).where(*identity)
-        if keep_count > 0:
-            keep_ids = (
-                select(_T_HISTORY.c.id)
-                .where(*identity)
-                .order_by(_T_HISTORY.c.created_at.desc(), _T_HISTORY.c.id.desc())
-                .limit(keep_count)
-            )
-            stmt = delete(_T_HISTORY).where(*identity, ~_T_HISTORY.c.id.in_(keep_ids))
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                result = cast("CursorResult[Any]", self._session.execute(stmt))
-            removed = result.rowcount
-            self._session.commit()
-            return int(removed)
-
-    def truncate_history(self) -> None:
-        """Delete all rows from ``calibration_history`` (full reset)."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                self._session.execute(delete(_T_HISTORY))
             self._session.commit()

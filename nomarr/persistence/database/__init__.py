@@ -13,6 +13,6 @@ This package contains repository classes organized by domain/table:
 - ``SongStateRepository`` — ``song_states`` and ``song_state_assignments`` tables
 - ``ModelRepo`` — ``ml_models`` table
 - ``OutputRepo`` — ``ml_model_outputs`` and ``ml_output_streams`` tables
-- ``CalibrationRepo`` — ``calibration_states`` and ``calibration_history`` tables
+- ``CalibrationRepo`` — ``calibration_states`` table
 - ``EmbeddingStreamRepository`` — ``ml_embedding_streams`` table
 """

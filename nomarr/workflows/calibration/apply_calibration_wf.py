@@ -50,7 +50,6 @@ def apply_calibration_wf(
     models_dir: str,
     namespace: str,
     version_tag_key: str,
-    calibrate_heads: bool,
     on_progress: ApplyProgressCallback | None = None,
     max_write_workers: int = 4,
     prefetch_chunk_size: int = 1000,
@@ -80,7 +79,6 @@ def apply_calibration_wf(
         models_dir: Path to ML models directory
         namespace: Tag namespace (e.g., "nom")
         version_tag_key: Metadata key for version tracking
-        calibrate_heads: Whether to apply calibration heads
         on_progress: Optional callback invoked after each file
         max_write_workers: Max concurrent per-file calibration compute workers (default 4)
         prefetch_chunk_size: Maximum files processed per chunk before deferred
@@ -130,7 +128,6 @@ def apply_calibration_wf(
                 models_dir=models_dir,
                 namespace=namespace,
                 version_tag_key=version_tag_key,
-                calibrate_heads=calibrate_heads,
             )
             return write_calibrated_tags_wf(db=db, params=params, batch_ctx=ctx)
         except Exception as e:

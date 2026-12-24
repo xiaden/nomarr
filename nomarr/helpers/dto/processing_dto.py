@@ -49,8 +49,7 @@ class ProcessorConfig:
     and serialized to worker subprocesses at spawn time.
 
     These fields never change at runtime. User-changeable processing settings
-    (calibrate_heads) are read live from
-    ConfigService by each consuming service at use time.
+    are read live from ConfigService by each consuming service at use time.
     """
 
     # Path to models directory containing embeddings and heads

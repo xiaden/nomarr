@@ -53,7 +53,6 @@ class DynamicConfig:
     Defaults here match the bootstrap defaults that seed the DB on first run.
     """
 
-    calibrate_heads: bool = False
     tagger_worker_count: int | None = None  # most workers (1-8); None = as many as the machine has room for
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
@@ -107,11 +106,6 @@ class FieldMeta(TypedDict, total=False):
 
 
 DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
-    "calibrate_heads": {
-        "label": "Auto-Calibrate Heads",
-        "description": "Automatically calibrate tag thresholds for optimal results",
-        "ui_type": "boolean",
-    },
     "tagger_worker_count": {
         "label": "Analysis workers",
         "description": "The most worker processes that analyse songs at once (1-8); empty: chosen automatically",

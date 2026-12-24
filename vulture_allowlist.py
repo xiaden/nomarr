@@ -92,16 +92,13 @@ _.b2  # MoodHead dense_1 bias: loaded with its layer, cancels in the two-class c
 
 # Only tests call these: to put rows in place or read them back around the thing under test. A function that
 # is itself the thing under test does not belong here: the app never runs it, so delete it with its test.
-_.add_calibration_history_snapshot  # test setup: test_calibration_repo.py
 _.add_folder  # test setup: test_folder_repo.py
 _.assign_tag_to_song  # test setup: test_tag_repo.py
 _.assign_state  # test setup: test_song_hydration_pg.py, test_song_hydration_repo.py, test_song_state_repo.py
 _.bootstrap_states  # test setup: test_song_hydration_pg.py, test_song_hydration_repo.py
 _.count_sessions  # test setup: test_app_repo.py
-_.export_calibration_state_to_json  # test setup: test_ml_calibration_comp.py
 _.find_nearest  # test setup: test_vector_backbones_pg.py, test_vector_repo.py
 _.get_song_tag_edges_for_tags  # test setup: test_tag_repo.py
-_.import_calibration_state_from_json  # test setup: test_ml_calibration_comp.py
 _.insert_embedding  # test setup: test_vector_backbones_pg.py, test_vector_repo.py
 _.list_claims  # test setup: test_library_song_state_comp.py, test_next_song_in_state_pg.py
 _.probabilities  # test setup: test_ml_mood_subspace_comp.py

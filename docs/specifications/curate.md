@@ -218,7 +218,6 @@ Serves:
 Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
-- `tests/unit/persistence/api/test_mood_owner.py`
 - `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 
 <a id="20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-"></a>
@@ -237,7 +236,6 @@ Serves:
 Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
-- `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
 
 <a id="20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs"></a>
@@ -294,7 +292,6 @@ Serves:
 Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
-- `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
 
 <a id="20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted"></a>
@@ -412,6 +409,12 @@ Served by:
 - [Stale promotion locks are reaped before each promotion pass](explore.md#20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass)
 - [Workers take deterministic unique claims with a filtered release](workers.md#20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release)
 - [A worker stops after a bounded number of consecutive failures](workers.md#20261222-023509-a-worker-stops-after-a-bounded-number-of-consecutive-failures)
+
+Proven by:
+
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
+- `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261224-111039-a-song-that-cannot-be-converted-fails-alone"></a>
 
@@ -797,7 +800,9 @@ Served by:
 
 Proven by:
 
+- `tests/characterization/test_song_move_atomic_intent.py`
 - `tests/unit/components/conversion/test_transcode_comp.py`
+- `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta"></a>
@@ -1178,6 +1183,7 @@ Proven by:
 - `tests/unit/components/library/test_reconciliation_comp.py`
 - `tests/unit/components/tagging/test_tag_write_comp.py`
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
+- `tests/unit/persistence/database/test_tag_repo.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 - `tests/unit/services/domain/test_tagging_svc_query.py`
 - `tests/unit/workflows/processing/test_reconcile_library_tags_wf.py`
@@ -1287,7 +1293,6 @@ Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/unit/persistence/api/test_mood_contract.py`
-- `tests/unit/persistence/api/test_mood_owner.py`
 
 <a id="20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain"></a>
 
@@ -1383,6 +1388,25 @@ Proven by:
 
 - `tests/unit/components/ml/onnx/test_ml_known_models_comp.py`
 
+<a id="20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation"></a>
+
+## Orphaned tag cleanup deletes only tag definitions no song uses
+
+Specification `20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation`, version 5
+
+The maintenance action deletes every tag definition that no song carries and reports how many it found and deleted. A definition any song still carries is never deleted, so the cleanup is safe by design and has no preview mode.
+
+Serves:
+
+- [A write changes only what differs](requirements.md#20261221-101950-a-write-changes-only-what-differs)
+- [Every operation that changes data reports what it changed](requirements.md#20261221-173300-every-operation-that-changes-data-reports-what-it-changed)
+
+Proven by:
+
+- `tests/unit/persistence/api/test_facade_regression.py`
+- `tests/unit/persistence/database/test_tag_repo.py`
+- `tests/unit/workflows/library/test_cleanup_orphaned_tags_wf.py`
+
 <a id="20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a"></a>
 
 ## Re-acquire asks Lidarr for the song's album, grabs one lossless release, and leaves quality profiles alone
@@ -1419,6 +1443,7 @@ Proven by:
 
 - `tests/unit/components/tagging/test_tagging_reader_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
+- `tests/unit/workflows/library/test_file_tags_io_wf.py`
 
 <a id="20261221-073411-removing-a-tag-value-from-chosen-songs-keeps-the-other-values-and-rewrit"></a>
 
@@ -1486,7 +1511,6 @@ Serves:
 Proven by:
 
 - `tests/unit/persistence/api/test_facade_regression.py`
-- `tests/unit/persistence/api/test_library_db.py`
 
 <a id="20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-"></a>
 
@@ -1505,7 +1529,6 @@ Proven by:
 
 - `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
 - `tests/unit/persistence/api/test_facade_regression.py`
-- `tests/unit/persistence/api/test_library_db.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 
 <a id="20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-"></a>
@@ -1584,7 +1607,30 @@ Proven by:
 
 - `tests/characterization/test_song_tag_order_pg.py`
 - `tests/unit/components/library/test_song_tags_comp.py`
-- `tests/unit/persistence/mappers/test_tag_mapper.py`
+
+<a id="20261221-061019-song-tag-assignments-preserve-complete-domain-provenance"></a>
+
+## Song-tag assignments preserve complete domain provenance
+
+Specification `20261221-061019-song-tag-assignments-preserve-complete-domain-provenance`, version 4
+
+A song-tag assignment is a domain value associated with a SongIdentity and a TagRef. Persistence preserves the tag namespace, value, confidence, and source provenance when reading and replacing assignments. Tag operations resolve natural song and tag identities internally.
+
+Serves:
+
+- [Callers speak domain entities; persistence internals stay hidden](requirements.md#20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden)
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+
+Proven by:
+
+- `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
+- `tests/integration/test_song_hydration_pg.py`
+- `tests/unit/persistence/api/test_facade_contracts.py`
+- `tests/unit/persistence/api/test_facade_domain_boundary.py`
+- `tests/unit/persistence/api/test_facade_identity_bridge.py`
+- `tests/unit/persistence/api/test_library_db.py`
+- `tests/unit/persistence/database/test_tag_repo.py`
+- `tests/unit/persistence/mappers/test_song_tag_mapper.py`
 
 <a id="20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-"></a>
 
@@ -1754,7 +1800,6 @@ Proven by:
 - `tests/unit/persistence/api/test_facade_domain_boundary.py`
 - `tests/unit/persistence/api/test_facade_regression.py`
 - `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/mappers/test_tag_mapper.py`
 
 <a id="20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely"></a>
 
@@ -1789,7 +1834,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/tagging/test_tag_query_comp.py`
 - `tests/unit/persistence/database/test_tag_repo.py`
 
 <a id="20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-"></a>

@@ -32,7 +32,6 @@ def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = Non
         db=MagicMock(),
         bts=bts or BackgroundTaskService(),
         cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
-        config_service=MagicMock(),
         on_tags_written=on_tags_written,
     )
 

@@ -125,7 +125,7 @@ class ConfigService:
         """Get a config value by flat key from the mutable cache.
 
         Args:
-            key: Flat config key (e.g. "namespace", "calibrate_heads")
+            key: Flat config key (e.g. "namespace", "lidarr_enabled")
             default: Default value if key not found
 
         Returns:

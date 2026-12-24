@@ -159,20 +159,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
       },
     ],
   },
-  {
-    id: "developer",
-    section: "analysis",
-    title: "Calibration development",
-    advanced: true,
-    fields: [
-      {
-        key: "calibrate_heads",
-        label: "Use development calibration bundles",
-        help: "For calibration research: imports versioned *-calibration-v*.json bundles instead of the reference ones. Leave off.",
-        kind: "boolean",
-      },
-    ],
-  },
 ];
 
 export const MODES_HOW: ReactNode = (

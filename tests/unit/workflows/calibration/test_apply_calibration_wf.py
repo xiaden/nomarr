@@ -82,7 +82,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=2,
         )
@@ -137,7 +136,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=1,
         )
@@ -184,7 +182,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=1,
         )
@@ -230,7 +227,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=1,
         )
@@ -279,7 +275,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=2,
         )
@@ -329,7 +324,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=1,
         )
@@ -380,7 +374,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=2,
         )
@@ -428,7 +421,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=2,
             stop_event=stop_event,
@@ -473,7 +465,6 @@ class TestApplyCalibrationWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="nom_version",
-            calibrate_heads=False,
             max_write_workers=1,
             prefetch_chunk_size=1,
         )

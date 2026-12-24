@@ -30,12 +30,6 @@ library_root: /media # Path to music library root
 # tagger_worker_count: 2
 
 # ----------------------------------------------------------------------
-# Calibration (Developer Feature)
-# ----------------------------------------------------------------------
-
-calibrate_heads: false # Enable calibration generation mode
-
-# ----------------------------------------------------------------------
 # Authentication
 # ----------------------------------------------------------------------
 admin_password: # Admin password for web UI

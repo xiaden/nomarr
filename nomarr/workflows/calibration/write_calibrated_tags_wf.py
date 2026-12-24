@@ -11,7 +11,7 @@ ARCHITECTURE:
 - This is a PURE WORKFLOW that orchestrates: DB reads, calibration application, DB writes
 - It does NOT write to audio files on disk
 - It does NOT import services, interfaces, or the application object
-- Callers must provide all dependencies: db, models_dir, namespace, calibrate_heads flag
+- Callers must provide all dependencies: db, models_dir, namespace
 
 EXPECTED DEPENDENCIES:
 - `db: Database` - Database instance with library and conn accessors
@@ -21,7 +21,6 @@ EXPECTED DEPENDENCIES:
   - `models_dir: str` - Path to models directory
   - `namespace: str` - Tag namespace (e.g., "nom")
   - `version_tag_key: str` - Key for version tag in Navidrome
-  - `calibrate_heads: bool` - Whether to use versioned calibration files (dev mode)
 
 USAGE:
     from nomarr.workflows.calibration.write_calibrated_tags_wf import write_calibrated_tags_wf
@@ -32,7 +31,6 @@ USAGE:
         models_dir="/app/models",
         namespace="nom",
         version_tag_key="nom_version",
-        calibrate_heads=False
     )
     write_calibrated_tags_wf(db=database_instance, params=params)
 """
@@ -168,7 +166,6 @@ def write_calibrated_tags_wf(
             - models_dir: Path to models directory
             - namespace: Tag namespace (e.g., "nom")
             - version_tag_key: Un-namespaced key for version tag
-            - calibrate_heads: Whether to use versioned calibration files
         batch_ctx: Pre-computed batch context (batch optimization).
             When provided, reuses cached heads, calibrations, and output lookup
             metadata instead of re-computing them for every file. DB writes are

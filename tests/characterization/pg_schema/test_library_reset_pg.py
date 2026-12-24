@@ -18,7 +18,6 @@ from nomarr.helpers.time_helper import internal_ms
 from nomarr.persistence.database import library_reset_repo
 from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
-from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.health import Health
@@ -60,7 +59,6 @@ _CLEARED_TABLES = {
     "library_scans": LibraryScan.__table__,
     "ml_embedding_streams": MlEmbeddingStream.__table__,
     "calibration_states": CalibrationState.__table__,
-    "calibration_history": CalibrationHistory.__table__,
     "library_map_layouts": LibraryMapLayout.__table__,
     "library_map_points": LibraryMapPoint.__table__,
     "song_duplicate_dismissals": SongDuplicateDismissal.__table__,
@@ -271,11 +269,6 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
     )
     session.execute(
         insert(CalibrationState).values(model_id="model-suite-hash", state_data={"cal": 1}, updated_at=1000)
-    )
-    session.execute(
-        insert(CalibrationHistory).values(
-            model_id="model-suite-hash", event="recalibrated", data={"k": 1}, created_at=1000
-        )
     )
     for key in (*CALIBRATION_META_KEYS, "config"):
         session.execute(insert(Meta).values(key=key, value={"value": "1"}))

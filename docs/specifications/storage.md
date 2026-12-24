@@ -74,6 +74,23 @@ Proven by:
 - `tests/characterization/test_mood_owner_pg_faults.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
 
+<a id="20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s"></a>
+
+## A scan removes songs whose files are no longer on disk, only within the scanned library
+
+Specification `20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s`, version 3
+
+Files no longer present are removed by looking up each path inside the scanning library only, so a song with the same relative path in another library is never touched.
+
+Serves:
+
+- [Removing or clearing library data leaves nothing built from the removed songs](requirements.md#20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-)
+- [Only a scan that proves a file absent removes its library record](requirements.md#20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record)
+
+Proven by:
+
+- `tests/unit/persistence/database/test_song_repo.py`
+
 <a id="20261221-073411-a-song-has-at-most-one-calibration-marker"></a>
 
 ## A song has at most one calibration marker
@@ -89,6 +106,7 @@ Serves:
 Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
+- `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/migrations/test_current_schema_baseline.py`
 
 <a id="20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song"></a>
@@ -123,23 +141,6 @@ Proven by:
 
 - `tests/characterization/test_tag_batch_hydration_pg.py`
 
-<a id="20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row"></a>
-
-## Mood replacements for the same song serialize on the song row
-
-Specification `20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row`, version 3
-
-A mood replacement locks the song rows it writes, in a fixed order, before replacing their mood tags, so an overlapping write for the same song waits and then replaces the result completely; a failed write releases the locks by rolling back.
-
-Serves:
-
-- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
-
-Proven by:
-
-- `tests/characterization/test_mood_owner_pg.py`
-- `tests/unit/persistence/api/test_mood_owner.py`
-
 <a id="20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st"></a>
 
 ## Persistence is synchronous with one session per thread and translates storage errors
@@ -157,7 +158,6 @@ Proven by:
 - `tests/characterization/test_ml_write_typed_aggregate.py`
 - `tests/characterization/test_read_transactions_close_pg.py`
 - `tests/characterization/test_song_move_atomic_intent.py`
-- `tests/unit/components/library/test_library_song_query_comp.py`
 - `tests/unit/persistence/api/test_song_recovery_concurrency.py`
 - `tests/unit/persistence/database/test_ml_inference_repo_scope.py`
 - `tests/unit/persistence/database/test_song_repo.py`
@@ -214,7 +214,6 @@ Serves:
 Proven by:
 
 - `tests/integration/test_song_hydration_pg.py`
-- `tests/unit/components/metadata/test_entity_seeding_comp.py`
 - `tests/unit/persistence/database/test_song_hydration_repo.py`
 - `tests/unit/persistence/database/test_song_state_repo.py`
 - `tests/unit/services/test_tag_extraction_worker.py`
@@ -236,33 +235,6 @@ Proven by:
 
 - `tests/characterization/pg_schema/test_resolve_song_ids_pg.py`
 - `tests/unit/persistence/database/test_app_repo.py`
-
-<a id="20261221-061019-song-tag-assignments-preserve-complete-domain-provenance"></a>
-
-## Song-tag assignments preserve complete domain provenance
-
-Specification `20261221-061019-song-tag-assignments-preserve-complete-domain-provenance`, version 4
-
-A song-tag assignment is a domain value associated with a SongIdentity and a TagRef. Persistence preserves the tag namespace, value, confidence, and source provenance when reading and replacing assignments. Tag operations resolve natural song and tag identities internally.
-
-Serves:
-
-- [Callers speak domain entities; persistence internals stay hidden](requirements.md#20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden)
-- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
-
-Proven by:
-
-- `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
-- `tests/integration/test_song_hydration_pg.py`
-- `tests/unit/helpers/dataclasses/test_song_tag_dataclass.py`
-- `tests/unit/persistence/api/test_facade_contracts.py`
-- `tests/unit/persistence/api/test_facade_domain_boundary.py`
-- `tests/unit/persistence/api/test_facade_identity_bridge.py`
-- `tests/unit/persistence/api/test_facade_regression.py`
-- `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/database/test_tag_repo.py`
-- `tests/unit/persistence/mappers/test_song_tag_mapper.py`
-- `tests/unit/persistence/migrations/test_current_schema_baseline.py`
 
 <a id="20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea"></a>
 

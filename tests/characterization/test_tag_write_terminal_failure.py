@@ -134,7 +134,6 @@ def _make_service(
         db=db,
         bts=bts,
         cfg=PipelineConfig(models_dir="models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
-        config_service=MagicMock(),
         on_tags_written=on_tags_written,
     )
     return TaggingFacade(

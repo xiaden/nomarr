@@ -27,8 +27,6 @@ Under **More controls**:
 
 - **Cut-offs and score charts** opens [Research](research.md).
 
-**Calibration development** (Advanced) has **Use development calibration bundles**, for calibration research. It imports versioned `*-calibration-v*.json` bundles instead of the reference ones. Leave it off unless you are doing that research.
-
 ## Playlists and Navidrome
 
 - **Connect to Navidrome**, the **plugin** and its enrolment codes, and **Show Nomarr's tags in Navidrome**: see [Navidrome Integration](navidrome.md).

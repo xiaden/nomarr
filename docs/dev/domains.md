@@ -219,7 +219,6 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `ml_embedding_streams` — Embedding computation progress per song/backbone
 - `embeddings` — Vector embeddings (single table, addressed by `backbone_id`)
 - `calibration_states` — Current calibration parameters per model
-- `calibration_history` — Historical calibration records
 - `vram_promises` — VRAM allocation tracking
 
 **Subpackages:**

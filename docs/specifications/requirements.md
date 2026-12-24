@@ -151,6 +151,7 @@ Served by:
 
 Proven by:
 
+- `tests/unit/components/infrastructure/test_path_comp.py`
 - `tests/unit/interfaces/test_song_playback.py`
 - `tests/unit/persistence/api/test_facade_domain_boundary.py`
 - `tests/unit/persistence/api/test_facade_regression.py`
@@ -185,6 +186,7 @@ Served by:
 
 Proven by:
 
+- `tests/unit/facades/test_research_moods.py`
 - `tests/unit/services/test_cache_self_maintenance.py`
 - `tests/unit/services/test_section_index_svc_readiness.py`
 
@@ -250,14 +252,14 @@ Served by:
 - [Song tags read back in the order they were written](curate.md#20261221-011205-song-tags-read-back-in-the-order-they-were-written)
 - [Saving a song's inference result replaces it whole and touches only that backbone's vectors](analysis.md#20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an)
 - [Song hydration is an atomic, idempotent intent with bounded batch commits](storage.md#20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits)
-- [Song-tag assignments preserve complete domain provenance](storage.md#20261221-061019-song-tag-assignments-preserve-complete-domain-provenance)
+- [Song-tag assignments preserve complete domain provenance](curate.md#20261221-061019-song-tag-assignments-preserve-complete-domain-provenance)
 - [Rescanning a library never resets the processing state of songs it already knows, except a flagged song whose audio was replaced](library.md#20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea)
 - [Removing a song by locator deletes only that song and its derived data](library.md#20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data)
 - [A song's inference results are durable before it is marked processed](workers.md#20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed)
 - [A failed mood replacement is retried a bounded number of times, each on a fresh session](storage.md#20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session)
 - [A mood replacement whose commit outcome is unknown is retried, and a write that landed is not repeated](storage.md#20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu)
 - [A mood replacement that cannot complete within its attempts is an infrastructure failure](storage.md#20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure)
-- [Mood replacements for the same song serialize on the song row](storage.md#20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row)
+- [Mood replacements for the same song serialize on the song row](build.md#20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row)
 - [Relinking a tag is duplicate-safe and reports moved, skipped and orphaned counts](storage.md#20261222-023510-relinking-a-tag-is-duplicate-safe-and-reports-moved-skipped-and-orphaned)
 - [Hydrating songs as a batch leaves the same rows as hydrating each song alone](storage.md#20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a)
 - [Renaming, merging, splitting or removing an artist in Curate also changes the same value of artists](curate.md#20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-)
@@ -356,7 +358,7 @@ A write to tags, files or rows leaves untouched everything whose value would not
 Served by:
 
 - [Container metadata cleanup removes only known foreign-container fields and gives MusicBrainz tags the names of the file's own format](curate.md#20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields)
-- [Orphaned tag cleanup deletes only tag definitions no song uses](library.md#20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation)
+- [Orphaned tag cleanup deletes only tag definitions no song uses](curate.md#20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation)
 - [Library move detection uses stored audio fingerprints and never deletes source files](library.md#20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-)
 - [A mood replacement deletes and inserts only the tags that differ](curate.md#20261221-073410-a-mood-replacement-writes-only-the-difference)
 - [A scoped relink moves only the given songs' edges](curate.md#20261221-073410-relinking-can-be-limited-to-given-songs)
@@ -414,17 +416,17 @@ Served by:
 
 - [Bulk calibration apply is non-blocking and reports progress](analysis.md#20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress)
 - [Calibration state is derived from bounded database histograms and supports idempotent recalculation](analysis.md#20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor)
-- [Calibration history snapshots are stored per model, head and label and trimmed to the newest N](analysis.md#20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr)
-- [Calibration import matches entries to registered models and skips unmatched or unchanged ones](analysis.md#20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc)
 - [Calibration rescales a raw score linearly between p5 and p95](analysis.md#20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95)
 - [Clearing all calibration data resets every song to not-calibrated](analysis.md#20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated)
 - [Starting histogram generation returns immediately and its status is exposed](analysis.md#20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo)
-- [The calibration export is a version 2 envelope with one entry per stored state](analysis.md#20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-)
 - [The calibration reconciliation report lists libraries with a writable mode and outdated files](analysis.md#20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo)
 - [A library counts as calibrated only when none of its analysed songs waits for calibration](workers.md#20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait)
 - [Generating calibration and applying it do not run at the same time](workers.md#20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time)
 - [Reading why a song has its moods leaves the song unchanged](analysis.md#20261223-194624-reading-why-a-song-has-its-moods-leaves-the-song-unchanged)
 - [A failed calibration is shown as failed, with its reason](interface.md#20261224-111054-a-failed-calibration-is-shown-as-failed-with-its-reason)
+- [Calibration import matches entries to registered models and skips unmatched or unchanged ones](analysis.md#20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc)
+- [The calibration export is a version 2 envelope with one entry per stored state](analysis.md#20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-)
+- [Calibration history snapshots are stored per model, head and label and trimmed to the newest N](analysis.md#20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr)
 
 <a id="20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden"></a>
 
@@ -437,7 +439,7 @@ Components, services and workflows talk to persistence only in shared domain ent
 Served by:
 
 - [Audio metadata is derived from source tags without embedded song metadata-cache columns](curate.md#20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat)
-- [Song-tag assignments preserve complete domain provenance](storage.md#20261221-061019-song-tag-assignments-preserve-complete-domain-provenance)
+- [Song-tag assignments preserve complete domain provenance](curate.md#20261221-061019-song-tag-assignments-preserve-complete-domain-provenance)
 - [Tag values use one canonical domain representation with explicit empty state](curate.md#20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s)
 - [A song's artists, display artist, album artist and genre come from its file fields by fixed rules](curate.md#20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs)
 - [ML persistence uses canonical output and embedding stream intents](analysis.md#20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents)
@@ -449,20 +451,16 @@ Proven by:
 - `tests/integration/test_song_upsert_state_boundary_pg.py`
 - `tests/sabotage/test_no_facades_begin_transactions.py`
 - `tests/unit/helpers/dataclasses/test_song_dataclass.py`
+- `tests/unit/helpers/dataclasses/test_song_tag_dataclass.py`
 - `tests/unit/helpers/dataclasses/test_vector_dataclass.py`
 - `tests/unit/helpers/dataclasses/test_worker_claim_dataclass.py`
+- `tests/unit/interfaces/api/test_library_id_codec.py`
 - `tests/unit/persistence/api/test_facade_contracts.py`
 - `tests/unit/persistence/api/test_facade_domain_boundary.py`
 - `tests/unit/persistence/api/test_facade_identity_bridge.py`
 - `tests/unit/persistence/api/test_facade_regression.py`
 - `tests/unit/persistence/api/test_library_db.py`
 - `tests/unit/persistence/api/test_library_regions_domain.py`
-- `tests/unit/persistence/api/test_library_songs_folder_domain.py`
-- `tests/unit/persistence/api/test_meta_facade_semantics.py`
-- `tests/unit/persistence/api/test_ml_db.py`
-- `tests/unit/persistence/api/test_ml_facade.py`
-- `tests/unit/persistence/api/test_song_failure_safety.py`
-- `tests/unit/persistence/mappers/test_song_mapper.py`
 
 <a id="20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite"></a>
 
@@ -553,6 +551,7 @@ Proven by:
 
 - `tests/unit/interfaces/api/test_api_app_filesystem_error_handler.py`
 - `tests/unit/persistence/api/test_song_recovery_concurrency.py`
+- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work"></a>
 
@@ -607,6 +606,7 @@ Proven by:
 - `tests/unit/components/library/test_reconcile_paths_comp.py`
 - `tests/unit/components/navidrome/test_m3u_comp.py`
 - `tests/unit/components/tagging/test_safe_write_comp.py`
+- `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/helpers/test_files_helper.py`
 - `tests/unit/interfaces/test_song_playback.py`
 - `tests/unit/interfaces/web/test_fs_if.py`
@@ -636,7 +636,7 @@ Every operation that changes data (tag edits, removals, merges and splits, clean
 
 Served by:
 
-- [Orphaned tag cleanup deletes only tag definitions no song uses](library.md#20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation)
+- [Orphaned tag cleanup deletes only tag definitions no song uses](curate.md#20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation)
 - [A playlist request's plays resolve to songs in request order and report the ones that match none](playlists.md#20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un)
 - [Resolving song tokens to track descriptors reports the tokens it could not resolve](playlists.md#20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-)
 
@@ -676,6 +676,7 @@ Served by:
 Proven by:
 
 - `tests/unit/interfaces/test_route_authentication.py`
+- `tests/unit/interfaces/web/test_fs_if.py`
 - `tests/unit/interfaces/web/test_info_if.py`
 
 <a id="20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou"></a>
@@ -848,8 +849,8 @@ Served by:
 
 - [A mood replacement batch holds a bounded number of commands for distinct songs and is rejected whole otherwise](curate.md#20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs)
 - [Song locators are resolved per library in bounded chunks against the unique path index](storage.md#20261221-102010-song-locators-are-resolved-per-library-in-chunks-of-5-000-against-the-un)
-- [Removing a library deletes its songs in batches before the library itself](library.md#20261223-194624-removing-a-library-deletes-its-songs-in-batches-before-the-library-itsel)
 - [Hot vectors are promoted to the cold tier in bounded chunks](explore.md#20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks)
+- [Removing a library deletes its songs in batches before the library itself](library.md#20261223-194624-removing-a-library-deletes-its-songs-in-batches-before-the-library-itsel)
 - [New songs are inserted in bounded transactions](build.md#20261222-023511-new-songs-are-inserted-in-bounded-transactions)
 
 Proven by:
@@ -944,7 +945,7 @@ Every other operation keeps the record when a file is missing or the result is i
 
 Served by:
 
-- [A scan removes songs whose files are no longer on disk, only within the scanned library](library.md#20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s)
+- [A scan removes songs whose files are no longer on disk, only within the scanned library](storage.md#20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s)
 - [Library move detection uses stored audio fingerprints and never deletes source files](library.md#20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-)
 - [Library scanning supports cached quick and full scans per library and preserves tagged files on moves](library.md#20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr)
 - [A discovered file whose stored row cannot be rebased in place is added as a new file, never dropped](library.md#20261221-073410-a-discovered-file-whose-stored-row-cannot-be-rebased-in-place-is-added-a)
@@ -961,7 +962,9 @@ Proven by:
 
 - `tests/unit/components/library/test_folder_analysis_comp.py`
 - `tests/unit/components/library/test_reconcile_paths_comp.py`
+- `tests/unit/workflows/library/test_reconcile_paths_wf.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
+- `tests/unit/workflows/processing/test_process_file_wf.py`
 
 <a id="20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call"></a>
 
@@ -1018,7 +1021,7 @@ Removing a library and adding it back, or clearing library data, never leaves No
 
 Served by:
 
-- [A scan removes songs whose files are no longer on disk, only within the scanned library](library.md#20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s)
+- [A scan removes songs whose files are no longer on disk, only within the scanned library](storage.md#20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s)
 - [Clearing library data stops all library work first and never reports success for a failed clear](library.md#20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r)
 - [Deleting a library first stops its watcher and quiesces its tasks, and is refused if a task does not stop](library.md#20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is)
 - [The library data reset clears derived library data and calibration, and keeps configuration](library.md#20261221-073410-the-library-data-reset-is-all-or-nothing)
@@ -1180,7 +1183,7 @@ Served by:
 - [Work status is busy when any library has stage work in progress or pending](library.md#20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi)
 - [Work status velocity is files per minute over the recent-tag window](library.md#20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window)
 - [A tag-reconciliation batch writes a fixed number of files at once](analysis.md#20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once)
-- [Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted](build.md#20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other)
+- [Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted](library.md#20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other)
 - [A file another app changed keeps that app's edits unless the request's overwrite decision chooses otherwise](curate.md#20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o)
 - [Nomarr's file tags use short names that other music apps can show and filter on](curate.md#20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi)
 - [Hydration reads nothing from a file's Nomarr namespace, and keeps the tags Nomarr's owners wrote](curate.md#20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-)
@@ -1236,7 +1239,6 @@ Served by:
 
 Proven by:
 
-- `tests/unit/components/library/test_song_tags_comp.py`
 - `tests/unit/components/tagging/test_tagging_reader_comp.py`
 
 <a id="20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials"></a>
@@ -1537,6 +1539,10 @@ Served by:
 - [Static playlists are bounded, ordered M3U exports of song tokens with explicit missing-song reporting](playlists.md#20261221-061019-static-vector-result-playlists-are-bounded-ordered-m3u-exports-with-expl)
 - [New songs are inserted in bounded transactions](build.md#20261222-023511-new-songs-are-inserted-in-bounded-transactions)
 
+Proven by:
+
+- `tests/unit/persistence/database/test_output_repo.py`
+
 <a id="20261221-101950-worker-processes-are-supervised"></a>
 
 ## Worker processes are supervised
@@ -1629,6 +1635,5 @@ Served by:
 
 Proven by:
 
-- `tests/unit/persistence/api/test_facade_domain_boundary.py`
 - `tests/unit/persistence/api/test_library_db.py`
 - `tests/unit/persistence/api/test_song_failure_safety.py`

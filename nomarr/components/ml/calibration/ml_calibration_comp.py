@@ -7,19 +7,17 @@ all models use comparable score ranges without forcing specific tag prevalence.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
-from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
+    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
     from nomarr.persistence.db import Database
 
@@ -284,158 +282,6 @@ def generate_calibration_from_histogram(
         f"n={result['n']}, bins={len(histogram_bins)}"
     )
     return result
-
-
-def export_calibration_state_to_json(db: Database, output_path: str) -> dict[str, Any]:
-    """Export all calibration states to a single JSON file.
-
-    Exports the full calibration state set for backup or distribution.
-    The JSON file can be imported into another Nomarr instance.
-
-    Format v2 uses backbone + embedder_release_date instead of model_key.
-    Model identity is resolved by matching these fields against ml_models.
-
-    Args:
-        db: Database instance
-        output_path: Absolute path to output JSON file
-
-    Returns:
-        Dict with export summary: {"calibrations_exported": int, "path": str}
-
-    Raises:
-        IOError: If file cannot be written
-
-    """
-    logger.info(f"[calibration] Exporting calibration_state to {output_path}")
-    calibrations = db.ml.list_calibration_states()
-    all_models = db.ml.list_models()
-    model_lookup: dict[str, RegisteredModel] = {m.id: m for m in all_models}
-
-    export_data = []
-    for calib in calibrations:
-        model_info = model_lookup.get(calib.model_id)
-        export_doc = {
-            "backbone": model_info.backbone if model_info else "",
-            "embedder_release_date": model_info.embedder_release_date if model_info else "",
-            "head_name": calib.head_name,
-            "label": calib.label,
-            "calibration_def_hash": calib.calibration_def_hash,
-            "histogram": calib.histogram,
-            "histogram_bins": calib.histogram_bins,
-            "p5": calib.p5,
-            "p95": calib.p95,
-            "n": calib.sample_count,
-            "underflow_count": calib.underflow_count,
-            "overflow_count": calib.overflow_count,
-        }
-        export_data.append(export_doc)
-
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump({"version": 2, "format": "nomarr_calibration_state", "calibrations": export_data}, f, indent=2)
-
-    logger.info(f"[calibration] Exported {len(export_data)} calibrations to {output_path}")
-    return {"calibrations_exported": len(export_data), "path": output_path}
-
-
-def import_calibration_state_from_json(db: Database, input_path: str, overwrite: bool = False) -> dict[str, Any]:
-    """Import calibration_state documents from a JSON file.
-
-    Imports calibrations exported by export_calibration_state_to_json().
-    Supports v2 format (backbone + embedder_release_date for model resolution).
-    By default, skips calibrations that already exist (based on calibration_def_hash).
-
-    Args:
-        db: Database instance
-        input_path: Absolute path to input JSON file
-        overwrite: If True, overwrite existing calibrations. If False, skip existing.
-
-    Returns:
-        Dict with import summary: {"calibrations_imported": int, "skipped": int, "no_model": int}
-
-    Raises:
-        ValueError: If file format is invalid
-        IOError: If file cannot be read
-
-    """
-    logger.info(f"[calibration] Importing calibration_state from {input_path}")
-    with open(input_path, encoding="utf-8") as f:
-        data = json.load(f)
-
-    if not isinstance(data, dict) or data.get("format") != "nomarr_calibration_state":
-        msg = "Invalid calibration export format"
-        raise ValueError(msg)
-
-    calibrations = data.get("calibrations", [])
-    if not isinstance(calibrations, list):
-        msg = "Invalid calibrations field in export file"
-        raise ValueError(msg)
-
-    # Build model lookup cache: (backbone, embedder_release_date) -> model_id
-    all_models = db.ml.list_models()
-    model_lookup: dict[tuple[str, str], str] = {}
-    for model in all_models:
-        key = (model.backbone, model.embedder_release_date)
-        model_lookup[key] = model.id
-
-    imported_count = 0
-    skipped_count = 0
-    no_model_count = 0
-
-    for calib in calibrations:
-        try:
-            backbone = calib.get("backbone", "")
-            embedder_release_date = calib.get("embedder_release_date", "")
-            head_name = calib.get("head_name", "")
-            label = calib.get("label", "")
-
-            # Resolve model_id from backbone + embedder_release_date
-            model_id = model_lookup.get((backbone, embedder_release_date))
-            if not model_id:
-                logger.warning(
-                    f"[calibration] No model found for {backbone}/{embedder_release_date}, skipping {head_name}:{label}"
-                )
-                no_model_count += 1
-                continue
-
-            # Check if calibration already exists (model-scoped identity)
-            existing = db.ml.get_calibration_state_view(model_id, head_name, label)
-            calibration_def_hash = calib.get("calibration_def_hash", "")
-            if existing and (not overwrite) and existing.calibration_def_hash == calibration_def_hash:
-                logger.debug(f"[calibration] Skipping {head_name}:{label} (already exists)")
-                skipped_count += 1
-                continue
-
-            db.ml.replace_calibration_state(
-                CalibrationState(
-                    model_id=model_id,
-                    head_name=head_name,
-                    label=label,
-                    calibration_def_hash=calibration_def_hash,
-                    histogram=calib.get("histogram", {}),
-                    p5=float(calib.get("p5", 0.0)),
-                    p95=float(calib.get("p95", 1.0)),
-                    sample_count=int(calib.get("n", 0)),
-                    underflow_count=int(calib.get("underflow_count", 0)),
-                    overflow_count=int(calib.get("overflow_count", 0)),
-                    histogram_bins=calib.get("histogram_bins"),
-                )
-            )
-            logger.info(f"[calibration] Imported {head_name}:{label}")
-            imported_count += 1
-
-        except KeyError as e:
-            logger.warning(f"[calibration] Skipping invalid calibration entry (missing {e})")
-            skipped_count += 1
-            continue
-        except (OSError, RuntimeError) as e:
-            logger.exception(f"[calibration] Failed to import calibration: {e}")
-            skipped_count += 1
-            continue
-
-    logger.info(
-        f"[calibration] Import complete: {imported_count} imported, {skipped_count} skipped, {no_model_count} no model"
-    )
-    return {"calibrations_imported": imported_count, "skipped": skipped_count, "no_model": no_model_count}
 
 
 def compute_global_calibration_hash(calibration_states: list[CalibrationState]) -> str:

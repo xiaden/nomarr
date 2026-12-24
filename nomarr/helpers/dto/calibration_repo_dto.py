@@ -1,6 +1,6 @@
 """Repository-internal DTOs and typed join results for CalibrationRepo return types.
 
-These mirror the SQLAlchemy ``CalibrationState`` and ``CalibrationHistory``
+These mirror the SQLAlchemy ``CalibrationState``
 model columns and provide type-safe return types for
 calibration repository methods.  Import only from ``typing``.
 """
@@ -17,16 +17,6 @@ class CalibrationStateRecord(TypedDict):
     model_id: str
     state_data: dict[str, Any]
     updated_at: int
-
-
-class CalibrationHistoryRecord(TypedDict):
-    """Single row from the ``calibration_history`` table."""
-
-    id: int
-    model_id: str
-    event: str
-    data: dict[str, Any]
-    created_at: int
 
 
 class CalibrationStateJoined(dict[str, Any]):
@@ -84,7 +74,6 @@ class CalibrationStateJoined(dict[str, Any]):
 
 
 __all__ = [
-    "CalibrationHistoryRecord",
     "CalibrationStateJoined",
     "CalibrationStateRecord",
 ]

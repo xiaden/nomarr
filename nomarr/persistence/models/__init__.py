@@ -1,7 +1,6 @@
 """SQLAlchemy ORM models for PostgreSQL persistence layer."""
 
 from nomarr.persistence.models.base import Base
-from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.health import Health
@@ -32,7 +31,6 @@ from nomarr.persistence.models.worker_restart_policy import WorkerRestartPolicy
 
 __all__ = [
     "Base",
-    "CalibrationHistory",
     "CalibrationState",
     "Embedding",
     "Health",

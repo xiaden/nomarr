@@ -815,18 +815,6 @@
   "title": "Cached index arrays are memory-mapped, not read into RAM",
   "version": "3"
  },
- "20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr": {
-  "content": "Calibration history snapshots are stored per (model, head, label) with their own created_at; listing and latest are scoped to that identity; trimming keeps the newest N snapshots of one identity and returns how many were removed, N=0 removes all of them, a negative N is refused; counting is per identity, not model-wide.",
-  "kind": "SPEC",
-  "title": "Calibration history snapshots are stored per model, head and label and trimmed to the newest N",
-  "version": "4"
- },
- "20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc": {
-  "content": "On import each entry is matched to a registered model by backbone and embedder release date; an entry with no matching model is skipped and counted as no_model and never saved; an entry whose stored state has the same definition hash is skipped unless overwrite is requested; otherwise it is stored with n read back as the sample count. The result reports imported, skipped and no_model counts and the recomputed global version.",
-  "kind": "SPEC",
-  "title": "Calibration import matches entries to registered models and skips unmatched or unchanged ones",
-  "version": "4"
- },
  "20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95": {
   "content": "A calibrated score is (score - p5) / (p95 - p5) clamped to 0..1: p5 gives 0, p95 gives 1, and scores below or above clamp. Only calibration states carrying both p5 and p95 are used; the lookup is keyed by head and label.",
   "kind": "SPEC",
@@ -1006,12 +994,6 @@
   "kind": "SPEC",
   "title": "The admin restart endpoint stops the application before re-executing the process",
   "version": "2"
- },
- "20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-": {
-  "content": "The exported calibration state is a version 2 \"nomarr_calibration_state\" envelope with one entry per stored state: backbone and embedder release date rather than a model id, head name, label, definition hash, histogram, p5, p95, sample count n, underflow and overflow counts and histogram bins.",
-  "kind": "SPEC",
-  "title": "The calibration export is a version 2 envelope with one entry per stored state",
-  "version": "4"
  },
  "20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo": {
   "content": "After a calibration change the reconciliation report lists each library whose write mode is minimal or full and that has files calibrated against an older version, with name, outdated-file count and write mode; libraries with write mode none or no outdated files are not listed, and with no stored calibration version nothing needs reconciliation.",
@@ -1493,6 +1475,12 @@
   "title": "The configuration in effect is the last durably stored value",
   "version": "2"
  },
+ "20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded": {
+  "content": "Work over a whole library or a page of results runs a fixed number of queries, never one per song, and holds at most one batch of songs in memory at a time. Counts and statistics are computed by the database, requests read only the columns they need, and page, batch and result sizes have fixed upper bounds. It finishes well inside the database statement timeout on the production library.",
+  "kind": "ASR",
+  "title": "Work over a library or a result page is set-based and bounded",
+  "version": "2"
+ },
  "20261221-101950-worker-processes-are-supervised": {
   "content": "A worker's death is answered by a restart after a bounded backoff or by an explicit failed state, the number of workers follows the room the machine has, up to the configured limit, and stopping a worker or the pool always ends in a cleaned-up pool.",
   "kind": "ASR",
@@ -1612,12 +1600,6 @@
   "kind": "CSR",
   "title": "Until 1.0 the schema is one baseline revision; from 1.0 on revisions stack on one head and are never edited",
   "version": "2"
- },
- "20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea": {
-  "content": "Calibration is stored state derived from the stored raw scores. It can be generated, applied, exported, imported and cleared as separate operations, none of which reruns model inference, and long operations return at once and report their status.",
-  "kind": "ASR",
-  "title": "Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference",
-  "version": "1"
  },
  "20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden": {
   "content": "Components, services and workflows talk to persistence only in shared domain entities (Song, Library, Tag, Scan), which may be partly filled. Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL, so the database behind it could change without touching a caller. One user intent is one persistence call that completes or fails as a whole; callers never assemble table writes or transactions themselves.",

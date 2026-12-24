@@ -139,7 +139,6 @@ Serves:
 Proven by:
 
 - `tests/unit/components/ml/inference/test_head_thresholds.py`
-- `tests/unit/components/ml/inference/test_ml_head_pipeline_comp.py`
 
 <a id="20261222-024306-a-song-decode-does-not-stop-the-worker-s-other-threads-and-several-decod"></a>
 
@@ -214,6 +213,7 @@ Serves:
 Proven by:
 
 - `tests/unit/interfaces/web/test_calibration_if.py`
+- `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 
 <a id="20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s"></a>
 
@@ -233,8 +233,6 @@ Proven by:
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
 - `tests/unit/components/ml/calibration/test_ml_calibration_state_comp.py`
-- `tests/unit/interfaces/web/test_calibration_if.py`
-- `tests/unit/persistence/database/test_app_repo.py`
 - `tests/unit/workflows/calibration/test_generate_calibration_wf.py`
 - `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
 
@@ -250,10 +248,6 @@ Serves:
 
 - [Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference](requirements.md#20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea)
 
-Proven by:
-
-- `tests/unit/persistence/database/test_calibration_repo.py`
-
 <a id="20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc"></a>
 
 ## Calibration import matches entries to registered models and skips unmatched or unchanged ones
@@ -265,11 +259,6 @@ On import each entry is matched to a registered model by backbone and embedder r
 Serves:
 
 - [Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference](requirements.md#20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea)
-
-Proven by:
-
-- `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
-- `tests/unit/workflows/calibration/test_import_calibration_bundle_wf.py`
 
 <a id="20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95"></a>
 
@@ -309,7 +298,6 @@ Proven by:
 - `tests/unit/components/ml/inference/test_head_thresholds.py`
 - `tests/unit/persistence/database/test_calibration_repo.py`
 - `tests/unit/workflows/calibration/test_generate_calibration_wf.py`
-- `tests/unit/workflows/calibration/test_import_calibration_bundle_wf.py`
 
 <a id="20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated"></a>
 
@@ -364,7 +352,6 @@ Served by:
 
 Proven by:
 
-- `tests/unit/components/ml/inference/test_ml_backbone_embed_comp.py`
 - `tests/unit/components/ml/onnx/test_ml_pipeline.py`
 - `tests/unit/components/ml/onnx/test_run_in_batches.py`
 
@@ -430,7 +417,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/interfaces/web/test_info_if.py`
 - `tests/unit/persistence/database/test_app_repo.py`
 - `tests/unit/services/test_info_svc_gpu_restart.py`
 
@@ -462,8 +448,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/ml/inference/test_ml_head_pipeline_comp.py`
-- `tests/unit/persistence/api/test_ml_db.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
 - `tests/unit/workflows/processing/test_process_file_wf.py`
 
@@ -485,7 +469,6 @@ Proven by:
 - `tests/unit/components/ml/onnx/test_ml_base.py`
 - `tests/unit/components/ml/resources/test_ml_vram_coordinator_comp.py`
 - `tests/unit/components/ml/resources/test_ml_vram_oom_helper_comp.py`
-- `tests/unit/persistence/api/test_app_db.py`
 - `tests/unit/persistence/database/test_app_repo.py`
 
 <a id="20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it"></a>
@@ -559,7 +542,6 @@ Proven by:
 
 - `tests/unit/components/ml/inference/test_ml_head_pipeline_comp.py`
 - `tests/unit/components/ml/inference/test_ml_heads_comp.py`
-- `tests/unit/components/ml/onnx/test_ml_head.py`
 - `tests/unit/components/tagging/test_file_tag_names_comp.py`
 
 <a id="20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li"></a>
@@ -615,7 +597,6 @@ Served by:
 Proven by:
 
 - `tests/unit/components/ml/onnx/test_ml_discovery_heads.py`
-- `tests/unit/components/ml/onnx/test_ml_known_models_comp.py`
 - `tests/unit/components/ml/onnx/test_ml_model_registry_comp.py`
 - `tests/unit/workflows/platform/test_register_ml_models_wf.py`
 
@@ -701,10 +682,8 @@ Proven by:
 - `tests/characterization/pg_schema/test_embedding_streams_pg.py`
 - `tests/characterization/test_ml_write_typed_aggregate.py`
 - `tests/unit/components/ml/inference/test_embedding_stream_comp.py`
-- `tests/unit/components/ml/inference/test_ml_head_pipeline_comp.py`
 - `tests/unit/components/ml/inference/test_ml_output_stream_store_comp.py`
 - `tests/unit/persistence/database/test_ml_inference_repo_scope.py`
-- `tests/unit/persistence/database/test_output_repo.py`
 - `tests/unit/persistence/database/test_vector_repo.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
 - `tests/unit/workflows/processing/test_process_file_wf.py`
@@ -767,11 +746,6 @@ The exported calibration state is a version 2 "nomarr_calibration_state" envelop
 Serves:
 
 - [Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference](requirements.md#20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea)
-
-Proven by:
-
-- `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
-- `tests/unit/workflows/calibration/test_export_calibration_bundle_wf.py`
 
 <a id="20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo"></a>
 

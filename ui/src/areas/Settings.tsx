@@ -56,7 +56,6 @@ function AnalysisSection() {
           <ThresholdsControl />
         </Advanced>
       </Card>
-      <ConfigGroup id="developer" />
     </>
   );
 }

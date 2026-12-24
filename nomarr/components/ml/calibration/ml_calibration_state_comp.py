@@ -22,7 +22,6 @@ from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
-    from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
@@ -129,16 +128,6 @@ def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]
 
     logger.debug("[calibration_state] Loaded %d calibrations from database", len(calibrations))
     return calibrations
-
-
-def get_latest_calibration_history_snapshot(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-) -> CalibrationHistorySnapshot | None:
-    """Return the newest history snapshot for one model/head/label identity."""
-    return db.ml.get_latest_calibration_history_snapshot(model_id, head_name, label)
 
 
 # ---------------------------------------------------------------------------
@@ -281,7 +270,7 @@ def compute_reconciliation_info(
 def clear_all_calibration_data(db: Database) -> dict[str, int]:
     """Remove all calibration data from the database.
 
-    Truncates the calibration_state and calibration_history tables,
+    Truncates the calibration_states table,
     clears the calibration bookkeeping values, and transitions all library
     files to the not calibrated state. Extracted vectors are kept.
 
@@ -298,7 +287,6 @@ def clear_all_calibration_data(db: Database) -> dict[str, int]:
     # library state transitions via components. Each call is one atomic intent;
     # no single ML operation replaces this because it spans three sub-facades.
     db.ml.maintenance.truncate_calibration_states()
-    db.ml.maintenance.truncate_calibration_history()
 
     # Clear calibration bookkeeping atomically (returns the number removed)
     bookkeeping_values_cleared = db.app.clear_calibration_metadata()
