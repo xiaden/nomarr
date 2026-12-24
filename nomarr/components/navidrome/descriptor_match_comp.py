@@ -111,11 +111,6 @@ def _descriptor_from_carrier(carrier: TaggedSong, locator: SongIdentity) -> Trac
     )
 
 
-def build_track_descriptor(carrier: TaggedSong, locator: SongIdentity) -> TrackDescriptor:
-    """Build a portable descriptor from an ID-free typed carrier and its locator."""
-    return _descriptor_from_carrier(carrier, locator)
-
-
 def _candidate_songs(db: Database, seeds: Sequence[TrackDescriptor]) -> list[list[Song]]:
     """Candidate songs per seed: same title ignoring case, else (no title) the exact artist tag.
 

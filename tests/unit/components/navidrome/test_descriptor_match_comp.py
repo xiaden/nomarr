@@ -15,10 +15,8 @@ from unittest.mock import MagicMock
 import pytest
 
 import nomarr.components.navidrome.descriptor_match_comp as descriptor_match_comp
-from nomarr.components.library.song_query_types import TaggedSong
 from nomarr.components.navidrome.descriptor_match_comp import (
     TrackDescriptor,
-    build_track_descriptor,
     descriptor_for_locator,
     resolve_seed_descriptor_to_file,
 )
@@ -26,7 +24,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-from nomarr.helpers.dto.library_dto import FileTag
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
 if TYPE_CHECKING:
@@ -102,37 +99,6 @@ def _seed(**overrides: object) -> TrackDescriptor:
     }
     base.update(overrides)
     return cast("TrackDescriptor", base)
-
-
-@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-@pytest.mark.unit
-@pytest.mark.mocked
-@pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
-def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
-    locator = _locator("music/42.flac")
-    carrier = TaggedSong(
-        song=_song("music/42.flac"),
-        metadata={},
-        tags=(
-            FileTag(key="title", value="Song A", tag_type="string", is_nomarr=False),
-            FileTag(key="artist", value="Artist A", tag_type="string", is_nomarr=False),
-            # Tags as files carry them: "track/total", "disc/total", a full date.
-            FileTag(key="tracknumber", value="2/10", tag_type="string", is_nomarr=False),
-            FileTag(key="discnumber", value="1/2", tag_type="string", is_nomarr=False),
-            FileTag(key="year", value="2003-05-01", tag_type="string", is_nomarr=False),
-        ),
-    )
-
-    descriptor = build_track_descriptor(carrier, locator)
-
-    expected = encode_song_locator(locator)
-    assert descriptor["nomarr_file_key"] == expected
-    assert descriptor["nomarr_file_key"] != "42"
-    assert descriptor["nomarr_file_key"] is not None
-    assert decode_song_locator(descriptor["nomarr_file_key"]).library_uuid == _UUID
-    assert descriptor["title"] == "Song A"
-    assert descriptor["artist"] == "Artist A"
-    assert (descriptor["track_number"], descriptor["disc_number"], descriptor["year"]) == (2, 1, 2003)
 
 
 @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")

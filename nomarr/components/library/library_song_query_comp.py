@@ -444,12 +444,6 @@ def list_songs(
     return page, total
 
 
-def get_tagged_file_paths(db: Database) -> list[str]:
-    """Return absolute physical paths for songs currently in the processed state."""
-    candidates = db.library.list_songs_with_state(STATE_PROCESSED)
-    return [candidate.song.path for candidate in candidates]
-
-
 def search_songs_with_tags(
     db: Database,
     query_text: str = "",

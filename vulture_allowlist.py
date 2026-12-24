@@ -90,49 +90,22 @@ _.saved  # CleanResult, asserted in test_container_tags_comp.py
 _.has_tagged_state  # StateTaggedSong, built in library_song_query_comp, set in tests
 _.b2  # MoodHead dense_1 bias: loaded with its layer, cancels in the two-class contrast
 
-# Dead in nomarr/ but kept: a test that cites a spec calls it (as the thing under test or as setup). Delete the
-# test together with the code once its spec is retired.
-_.add_calibration_history_snapshot  # kept, spec-citing tests call it: test_calibration_repo.py
-_.add_folder  # kept, spec-citing tests call it: test_folder_repo.py
-_.add_song  # kept, spec-citing tests call it: test_library_db.py
-_.assign_tag_to_song  # kept, spec-citing tests call it: test_tag_repo.py
-_.bootstrap_states  # kept, spec-citing tests call it: test_song_hydration_pg.py, test_song_hydration_repo.py
-_.build_song_tag_assignments  # kept, spec-citing tests call it: test_entity_seeding_comp.py
-_.build_track_descriptor  # kept, spec-citing tests call it: test_descriptor_match_comp.py
-_.bulk_delete_songs  # kept, spec-citing tests call it: test_library_song_mutation_comp.py, test_process_file_wf.py
-_.cleanup_completed_tasks  # kept, spec-citing tests call it: test_background_task_svc.py
-_.count_sessions  # kept, spec-citing tests call it: test_app_repo.py
-_.create_or_replace_playlist  # kept, spec-citing tests call it: test_subsonic_client_comp.py
-_.delete_library_song  # kept, spec-citing tests call it: test_library_song_mutation_comp.py
-_.delete_output_streams_for_song  # kept, spec-citing tests call it: test_output_repo.py
-_.delete_state  # kept, spec-citing tests call it: test_calibration_repo.py
-_.ensure_song_state  # kept, spec-citing tests call it: test_song_state_repo.py
-_.export_calibration_state_to_json  # kept, spec-citing tests call it: test_ml_calibration_comp.py
-_.find_nearest  # kept, spec-citing tests call it: test_vector_backbones_pg.py, test_vector_repo.py
-_.get_album  # kept, spec-citing tests call it: test_subsonic_client_comp.py
-_.get_album_list2  # kept, spec-citing tests call it: test_subsonic_client_comp.py
-_.get_mood_balance  # kept, spec-citing tests call it: test_mood_analysis_comp.py
-_.get_mood_coverage  # kept, spec-citing tests call it: test_mood_analysis_comp.py
-_.get_playlists  # kept, spec-citing tests call it: test_subsonic_client_comp.py
-_.get_sessions_expiring_before  # kept, spec-citing tests call it: test_app_repo.py
-_.get_song_tag_edges_for_tags  # kept, spec-citing tests call it: test_tag_repo.py
-_.get_tag_value_frequencies  # kept, spec-citing tests call it: test_tag_repo.py
-_.get_tagged_file_paths  # kept, spec-citing tests call it: test_library_song_query_comp.py
-_.get_values  # kept, spec-citing tests call it: test_tag_mapper.py, test_tags_dataclass.py
-_.import_calibration_state_from_json  # kept, spec-citing tests call it: test_ml_calibration_comp.py
-_.insert_embedding  # kept, spec-citing tests call it: test_vector_backbones_pg.py, test_vector_repo.py
-_.is_deezer_url  # kept, spec-citing tests call it: test_url_parser_ssrf.py
-_.is_library_scanning  # kept, spec-citing tests call it: test_scan_lifecycle_comp.py
-_.list_claims  # kept, spec-citing tests call it: test_library_song_state_comp.py, test_next_song_in_state_pg.py
-_.list_states_for_model  # kept, spec-citing tests call it: test_calibration_repo.py
-_.list_tasks  # kept, spec-citing tests call it: test_background_task_svc.py
-_.parse_tag_values  # kept, spec-citing tests call it: test_tag_extraction_worker.py
-_.probabilities  # kept, spec-citing tests call it: test_ml_mood_subspace_comp.py
-_.remove_state_for_songs  # kept, spec-citing tests call it: test_clean_nom_tags_pg.py
-_.store_output_stream  # kept, spec-citing tests call it: test_output_repo.py
-_.switch_watch_mode  # kept, spec-citing tests call it: test_file_watcher_svc.py
-_.tags_from_tag_rows  # kept, spec-citing tests call it: test_tag_mapper.py
-_.truncate_song_state_edges  # kept, spec-citing tests call it: conftest.py
-_.update_scan  # kept, spec-citing tests call it: test_scan_repo.py
-_.update_song  # kept, spec-citing tests call it: test_song_hydration_repo.py, test_song_repo.py
-_.dequantise_column  # kept, spec-citing tests call it: test_library_map_codec_helper.py
+# Only tests call these: to put rows in place or read them back around the thing under test. A function that
+# is itself the thing under test does not belong here: the app never runs it, so delete it with its test.
+_.add_calibration_history_snapshot  # test setup: test_calibration_repo.py
+_.add_folder  # test setup: test_folder_repo.py
+_.assign_tag_to_song  # test setup: test_tag_repo.py
+_.assign_state  # test setup: test_song_hydration_pg.py, test_song_hydration_repo.py, test_song_state_repo.py
+_.bootstrap_states  # test setup: test_song_hydration_pg.py, test_song_hydration_repo.py
+_.count_sessions  # test setup: test_app_repo.py
+_.export_calibration_state_to_json  # test setup: test_ml_calibration_comp.py
+_.find_nearest  # test setup: test_vector_backbones_pg.py, test_vector_repo.py
+_.get_song_tag_edges_for_tags  # test setup: test_tag_repo.py
+_.import_calibration_state_from_json  # test setup: test_ml_calibration_comp.py
+_.insert_embedding  # test setup: test_vector_backbones_pg.py, test_vector_repo.py
+_.list_claims  # test setup: test_library_song_state_comp.py, test_next_song_in_state_pg.py
+_.probabilities  # test setup: test_ml_mood_subspace_comp.py
+_.remove_state_for_songs  # test setup: test_clean_nom_tags_pg.py
+_.truncate_song_state_edges  # test setup: conftest.py
+_.update_song  # test setup: test_song_hydration_repo.py, test_song_repo.py
+_.dequantise_column  # test setup: test_library_map_codec_helper.py

@@ -16,7 +16,6 @@ from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
     insert_one,
-    update_by_field,
 )
 
 if TYPE_CHECKING:
@@ -93,23 +92,6 @@ class ScanRepository:
             result = self._session.execute(stmt)
             row = result.fetchone()
             return _row_to_dto(row) if row else None
-
-    def update_scan(self, scan_id: int, fields: dict[str, Any]) -> None:
-        """Update fields on a scan record, ignoring non-schema aliases."""
-        normalized = {
-            "progress": "files_processed",
-            "total": "files_found",
-            "scan_error": "error",
-        }
-        filtered = {
-            normalized.get(key, key): value
-            for key, value in fields.items()
-            if normalized.get(key, key) in _SCAN_COLUMNS
-        }
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                update_by_field(_T, "id", scan_id, filtered, session=self._session)
-            self._session.commit()
 
     def update_current_scan(self, library_id: int, scan_id: int, fields: dict[str, Any]) -> bool:
         """Update *scan_id* only while it remains the library's latest scan.

@@ -35,21 +35,6 @@ class TestCalibrationRepo:
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
     @pytest.mark.proves("keyed stably by model, head and label")
-    def test_delete_state_3part_identity_removes_only_matching_row(self, pg_session) -> None:
-        """delete_state should delete only the row matching the full (model, head, label) identity."""
-        _insert_model(pg_session, "ds_multi")
-        repo = CalibrationRepo(pg_session)
-        repo.set_state("ds_multi", {"head_name": "head", "label": "pop", "v": "pop"})
-        repo.set_state("ds_multi", {"head_name": "head", "label": "rock", "v": "rock"})
-
-        repo.delete_state("ds_multi", "head", "pop")
-
-        remaining = repo.list_states_for_model("ds_multi")
-        assert len(remaining) == 1
-        assert remaining[0]["state_data"]["label"] == "rock"
-
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("keyed stably by model, head and label")
     def test_set_state_update_3part_identity_only_updates_matching_row(self, pg_session) -> None:
         """set_state should update only the row matching the full (model, head, label) identity."""
         _insert_model(pg_session, "us_multi")
@@ -64,30 +49,6 @@ class TestCalibrationRepo:
         other = repo.get_state_by_identity("us_multi", "head", "rock")
         assert other is not None
         assert other["state_data"]["v"] == 2  # untouched
-
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("keyed stably by model, head and label")
-    def test_list_states_for_model_scoping(self, pg_session) -> None:
-        """list_states_for_model should scope by model, and optionally by head/label."""
-        _insert_model(pg_session, "lsfm_model")
-        repo = CalibrationRepo(pg_session)
-        repo.set_state("lsfm_model", {"head_name": "head", "label": "pop", "v": 1})
-        repo.set_state("lsfm_model", {"head_name": "head", "label": "rock", "v": 2})
-        repo.set_state("lsfm_model", {"head_name": "other", "label": "jazz", "v": 3})
-
-        # No filter: all heads/labels for the model.
-        assert len(repo.list_states_for_model("lsfm_model")) == 3
-        # Head-only filter.
-        head_only = repo.list_states_for_model("lsfm_model", head_name="head")
-        assert {r["state_data"]["label"] for r in head_only} == {"pop", "rock"}
-        # Label-only filter.
-        label_only = repo.list_states_for_model("lsfm_model", label="rock")
-        assert len(label_only) == 1
-        assert label_only[0]["state_data"]["head_name"] == "head"
-        # Both filters: exact identity.
-        assert len(repo.list_states_for_model("lsfm_model", head_name="head", label="pop")) == 1
-        # Non-matching combo.
-        assert repo.list_states_for_model("lsfm_model", head_name="head", label="jazz") == []
 
     @pytest.mark.spec("20261221-073411-calibration-history-snapshots-are-stored-per-model-head-and-label-and-tr")
     @pytest.mark.proves("counting is per identity, not model-wide")

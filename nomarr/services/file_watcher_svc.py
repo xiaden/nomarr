@@ -36,7 +36,6 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from nomarr.components.library import get_library_watch_config, list_watchable_libraries
-from nomarr.components.library.update_library_metadata_comp import UpdateLibraryMetadataComp
 from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.constants.file_watcher import WATCHER_CONFLICT_RETRY_SECONDS, WATCHER_RESYNC_SECONDS
 from nomarr.helpers.exceptions import (
@@ -531,49 +530,6 @@ class FileWatcherService:
                 self._resync_timer = None
         for library_id in list(self.observers.keys()):
             self.stop_watching_library(library_id)
-
-    def switch_watch_mode(self, library_id: str, new_mode: str) -> None:
-        """Switch watch mode for a library at runtime.
-
-        Stops the existing watcher (if any), updates the library's watch_mode
-        in the database, then starts the new mode (unless 'off').
-
-        Idempotent - safe to call multiple times with the same mode.
-
-        Args:
-            library_id: Library database ID
-            new_mode: New watch mode ('off', 'event', or 'poll')
-
-        Raises:
-            ValueError: If library not found or new_mode is invalid
-
-        """
-        # Validate mode
-        if new_mode not in ("off", "event", "poll"):
-            msg = f"Invalid watch_mode: {new_mode}. Must be 'off', 'event', or 'poll'"
-            raise ValueError(msg)
-
-        # Verify library exists (resolve by natural name, mechanism A)
-        library = self._db.library.get_library_by_name(library_id)
-        if library is None:
-            msg = f"Library {library_id} not found"
-            raise ValueError(msg)
-
-        # Stop existing watcher if any
-        if library_id in self.observers:
-            logger.info(f"Stopping existing watcher for library {library_id} before mode switch")
-            self.stop_watching_library(library_id)
-        self._drop_pending(library_id)
-
-        # Update watch_mode in database
-        UpdateLibraryMetadataComp(self._db).update(library, watch_mode=new_mode)
-        logger.info(f"Updated library {library_id} watch_mode to '{new_mode}'")
-
-        # Start new mode if not 'off'
-        if new_mode != "off":
-            self.start_watching_library(library_id)
-        else:
-            logger.info(f"Watch mode is 'off' for library {library_id}, no watcher started")
 
     def _drop_pending(self, library_id: str) -> None:
         """Forget the library's pending events, including a scan the debounce thread has already taken."""

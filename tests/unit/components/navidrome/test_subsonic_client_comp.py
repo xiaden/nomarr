@@ -134,44 +134,6 @@ class TestSubsonicJsonResponseParsing:
 
 
 @pytest.mark.unit
-class TestSubsonicRepeatedSongIdEncoding:
-    """Verify repeated songId parameter encoding for createPlaylist."""
-
-    @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
-    @patch.object(requests.Session, "get")
-    @pytest.mark.proves("Repeated songId parameters carry a playlist's songs")
-    def test_song_ids_encoded_as_repeated_params(self, mock_get: MagicMock) -> None:
-        """CreatePlaylist sends songId=X&songId=Y&songId=Z."""
-        mock_get.return_value = _mock_response(_ok_response())
-        client = SubsonicClient("http://navidrome:4533", "admin", "secret")
-
-        client.create_or_replace_playlist("Test", ["s-1", "s-2", "s-3"])
-
-        call_args = mock_get.call_args
-        params = call_args[1]["params"] if "params" in call_args[1] else call_args[0][1]
-        song_ids = [v for k, v in params if k == "songId"]
-
-        assert song_ids == ["s-1", "s-2", "s-3"]
-
-    @pytest.mark.spec("20261221-073412-subsonic-requests-carry-the-standard-parameters-and-a-salted-md5-token")
-    @patch.object(requests.Session, "get")
-    @pytest.mark.proves("playlistId replaces an existing playlist")
-    def test_playlist_id_included_for_replace(self, mock_get: MagicMock) -> None:
-        """When playlist_id is set, it is included in params."""
-        mock_get.return_value = _mock_response(_ok_response())
-        client = SubsonicClient("http://navidrome:4533", "admin", "secret")
-
-        client.create_or_replace_playlist("Test", ["s-1"], playlist_id="pl-42")
-
-        call_args = mock_get.call_args
-        params = call_args[1]["params"] if "params" in call_args[1] else call_args[0][1]
-        param_dict = dict(params)
-
-        assert param_dict["playlistId"] == "pl-42"
-        assert param_dict["name"] == "Test"
-
-
-@pytest.mark.unit
 class TestSubsonicErrorHandling:
     """Verify Subsonic error response handling."""
 
@@ -184,7 +146,7 @@ class TestSubsonicErrorHandling:
         client = SubsonicClient("http://navidrome:4533", "admin", "wrong")
 
         with pytest.raises(SubsonicApiError) as exc_info:
-            client.get_album_list2("alphabeticalByName", 500, 0)
+            client.start_scan()
 
         assert exc_info.value.code == 40
         assert "Wrong username or password" in exc_info.value.message
@@ -203,7 +165,7 @@ class TestSubsonicErrorHandling:
         client = SubsonicClient("http://navidrome:4533", "admin", "secret")
 
         with pytest.raises(requests.HTTPError):
-            client.get_album("al-1")
+            client.start_scan()
 
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
@@ -215,7 +177,7 @@ def test_redirect_from_navidrome_is_refused_not_followed() -> None:
     redirect = _mock_response({}, status_code=302)
     redirect.is_redirect = True
     with patch.object(client._http, "get", return_value=redirect) as get, pytest.raises(requests.HTTPError):
-        client.get_playlists()
+        client.start_scan()
     assert get.call_count == 1
     assert get.call_args.kwargs["allow_redirects"] is False
-    assert get.call_args.args[0] == "http://navidrome.lan:4533/rest/getPlaylists.view"
+    assert get.call_args.args[0] == "http://navidrome.lan:4533/rest/startScan.view"

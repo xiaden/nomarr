@@ -389,50 +389,36 @@ class TestBackgroundTaskService:
         assert status == {"status": "error", "result": None, "error": "boom", "requested_mode": None}
 
 
-class TestCleanupCompletedTasks:
-    """Tests for BackgroundTaskService.cleanup_completed_tasks."""
+class TestOldResultsAreDropped:
+    """Starting a task drops the oldest finished results over the limit."""
 
     @pytest.mark.spec("20261221-073410-background-task-cleanup-removes-only-finished-tasks")
     @pytest.mark.proves("Cleanup of background tasks removes only finished tasks")
-    def test_skips_running_tasks_and_cleans_completed_ones(
+    def test_a_running_task_outlives_newer_finished_ones(
         self,
         background_task_service: BackgroundTaskService,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """cleanup_completed_tasks should keep running tasks while removing completed ones."""
-        task_started = threading.Event()
+        monkeypatch.setattr("nomarr.services.background_tasks_svc.MAX_TASK_RESULTS", 2)
         allow_finish = threading.Event()
 
-        def blocking_task() -> str:
-            task_started.set()
-            allow_finish.wait(timeout=1.0)
-            return "running-done"
+        def run(task_id: str) -> None:
+            background_task_service.start_task(ManagedTask(task_id=task_id, fn=lambda: task_id))
+            _join_thread(background_task_service._tasks[task_id][0])
 
-        running_task_id = background_task_service.start_task(
-            ManagedTask(task_id="cleanup-running", fn=blocking_task),
-        )
-        running_thread = background_task_service._tasks[running_task_id][0]
-
+        background_task_service.start_task(ManagedTask(task_id="running", fn=lambda: allow_finish.wait(timeout=5.0)))
+        running_thread = background_task_service._tasks["running"][0]
         try:
-            assert task_started.wait(timeout=1.0)
+            run("first")
+            run("second")
+            run("third")
 
-            completed_task_id = background_task_service.start_task(
-                ManagedTask(task_id="cleanup-complete", fn=lambda: "complete-done"),
-            )
-            completed_thread = background_task_service._tasks[completed_task_id][0]
-            _join_thread(completed_thread)
-
-            removed = background_task_service.cleanup_completed_tasks()
-
-            assert removed == 1
-            assert background_task_service.list_tasks() == [running_task_id]
-            running_status = background_task_service.get_task_status(running_task_id)
-            assert running_status == {
-                "status": "running",
-                "result": None,
-                "error": None,
-                "requested_mode": None,
-            }
-            assert background_task_service.get_task_status(completed_task_id) is None
+            running = background_task_service.get_task_status("running")
+            assert running is not None and running["status"] == "running"
+            assert background_task_service.get_task_status("first") is None
+            assert background_task_service.get_task_status("second") is None
+            newest = background_task_service.get_task_status("third")
+            assert newest is not None and newest["status"] == "complete"
         finally:
             allow_finish.set()
             _join_thread(running_thread)

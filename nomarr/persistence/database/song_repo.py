@@ -25,7 +25,6 @@ from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.flagged_songs import flagged_songs
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
-    insert_one,
     select_by_key,
     update_by_field,
 )
@@ -75,15 +74,6 @@ class SongRepository:
 
     def __init__(self, session: scoped_session[Session]) -> None:
         self._session = session
-
-    def add_song(self, payload: dict[str, Any]) -> int:
-        """Insert a new song row and return its ``id``."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                payload = {**payload, "created_at": payload.get("created_at", now_ms().value)}
-                row = insert_one(_T, payload, session=self._session)
-            self._session.commit()
-            return int(row._mapping["id"])
 
     # ── basic CRUD ──────────────────────────────────────────────
 

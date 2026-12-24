@@ -571,15 +571,6 @@ class AppRepository:
                 delete_by_key(_S, session_id, session=self._session, key_col="id")
             self._session.commit()
 
-    def get_sessions_expiring_before(self, timestamp_ms: int, limit: int | None = None) -> list[SessionRow]:
-        """Return sessions expiring before *timestamp_ms*."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_S).where(_S.c.expires_at < timestamp_ms)
-            if limit is not None:
-                stmt = stmt.limit(limit)
-            result = self._session.execute(stmt)
-            return [_session_row_to_dto(r) for r in result.all()]
-
     def get_active_sessions(self, not_before_ms: int, limit: int | None = None) -> list[SessionRow]:
         """Return sessions whose expiry is at or after *not_before_ms*."""
         with map_persistence_exceptions(self._session):

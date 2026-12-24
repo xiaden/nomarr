@@ -119,14 +119,14 @@ class TestTagsConstruction:
                 Tag(name="genre", values=("rock",)),
             )
         )
-        assert tags.get_values("genre") == ("rock", "pop")
+        assert tags.to_dict() == {"genre": ("rock", "pop")}
 
     @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
     @pytest.mark.unit
     @pytest.mark.proves("removes duplicate values without conflating different scalar types")
     def test_type_aware_dedupe_keeps_true_1_and_1_0_distinct(self) -> None:
         tags = Tags(items=(Tag(name="t", values=(True, 1, 1.0)),))
-        assert tags.get_values("t") == (True, 1, 1.0)
+        assert [type(value) for value in tags.to_dict()["t"]] == [bool, int, float]
 
 
 class TestTagsMethods:
@@ -152,8 +152,3 @@ class TestTagsMethods:
     def test_from_dict_rejects_none_element(self) -> None:
         with pytest.raises(TypeError, match="Invalid TagValue type: NoneType"):
             Tags.from_dict({"genre": (None,)})
-
-    # Row-to-domain conversion lives in the persistence layer:
-    # nomarr.persistence.mappers.tag_mapper.tags_from_tag_rows covers grouping,
-    # value-order preservation, empty-row behavior, and persistence-only field
-    # rejection. The domain Tags no longer exposes a DB-row factory.

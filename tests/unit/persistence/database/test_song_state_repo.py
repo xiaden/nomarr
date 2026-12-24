@@ -67,31 +67,6 @@ class TestSongStateRepository:
         assert repo.get_song_states(song_id) == {STATE_CALIBRATED, STATE_PROCESSED}
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.proves("persisted as per-song state assignments")
-    def test_assign_state(self, pg_session) -> None:
-        """assign_state should create a song-state assignment."""
-        repo = SongStateRepository(pg_session)
-        repo.bootstrap_states([])
-        _, song_id = _create_library_and_song(pg_session)
-
-        repo.assign_state(song_id, STATE_PROCESSED)
-        assert repo.get_song_states(song_id) == {STATE_PROCESSED}
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-    @pytest.mark.proves("existing songs keep their ML and calibration state")
-    def test_ensure_song_state_does_not_override(self, pg_session) -> None:
-        """ensure_song_state should leave an existing assignment untouched."""
-        repo = SongStateRepository(pg_session)
-        repo.bootstrap_states([])
-        _, song_id = _create_library_and_song(pg_session)
-
-        repo.assign_state(song_id, "hydrated")
-        repo.ensure_song_state(song_id, STATE_PROCESSED)
-        assert repo.get_song_states(song_id) == {"hydrated"}
-        assert repo.get_song_states_for_songs([song_id])[song_id] == {"hydrated"}
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.proves("transition the hydration state while preserving unrelated state axes")
     def test_transition_to_hydrated_seeds_unseeded_states(self, pg_session) -> None:

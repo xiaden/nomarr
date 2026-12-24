@@ -187,28 +187,6 @@ class CalibrationRepo:
             result = self._session.execute(stmt)
             return [_row_to_state_record(r) for r in result.all()]
 
-    def list_states_for_model(
-        self,
-        model_id: str,
-        head_name: str | None = None,
-        label: str | None = None,
-    ) -> list[CalibrationStateRecord]:
-        """Return all calibration states for one model, optionally narrowed by head/label.
-
-        ``head_name`` and/or ``label`` are applied as JSONB repository-side
-        predicates so callers never scan rows in Python.  Integer row ids and
-        JSONB envelopes stay repository-internal in the returned records.
-        """
-        with map_persistence_exceptions(self._session):
-            clauses: list[Any] = [_T_STATE.c.model_id == model_id]
-            if head_name is not None:
-                clauses.append(_T_STATE.c.state_data["head_name"].astext == head_name)
-            if label is not None:
-                clauses.append(_T_STATE.c.state_data["label"].astext == label)
-            stmt = select(_T_STATE).where(*clauses)
-            result = self._session.execute(stmt)
-            return [_row_to_state_record(r) for r in result.all()]
-
     def list_states_with_models(self) -> list[CalibrationStateJoined]:
         """Return calibration states joined with model metadata.
 
@@ -240,14 +218,6 @@ class CalibrationRepo:
             ).select_from(cs.join(mm, cs.c.model_id == mm.c.id))
             result = self._session.execute(stmt)
             return [_row_to_state_joined(r) for r in result.all()]
-
-    def delete_state(self, model_id: str, head_name: str, label: str) -> None:
-        """Delete a state by its owning model and logical calibration identity."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                stmt = delete(_T_STATE).where(*_state_identity_clauses(model_id, head_name, label))
-                self._session.execute(stmt)
-            self._session.commit()
 
     def truncate_states(self) -> None:
         """Delete all rows from ``calibration_states`` (full reset)."""

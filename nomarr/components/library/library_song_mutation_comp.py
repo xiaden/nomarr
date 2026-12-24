@@ -81,18 +81,6 @@ def upsert_library_song(
     return db.library.add_song_to_library(command)
 
 
-def delete_library_song(db: Database, path: str, library: Library) -> None:
-    """Delete a library-song document and its edges.
-
-    The song is addressed by its natural ``(library, path)`` identity — the
-    composite key the ``songs`` table guarantees unique. The storage primary key
-    is never exposed to or interpreted by this component, so a numeric-looking
-    path is still treated as a path, never as a database id. No-op when no song
-    exists at the path.
-    """
-    db.library.remove_song_by_path(path, library)
-
-
 def update_song_path(db: Database, command: SongPathUpdate) -> SongIdentity | None:
     """Atomically move a Song to a new path with its complete scan metadata.
 
@@ -111,26 +99,6 @@ def update_song_path(db: Database, command: SongPathUpdate) -> SongIdentity | No
     tags must use the returned destination locator, not the source.
     """
     return db.library.move_library_song(command)
-
-
-def bulk_delete_songs(db: Database, paths: list[str], library: Library) -> int:
-    """Delete multiple library-song documents by path in one library.
-
-    Songs are addressed by their natural ``(library, path)`` identity; the
-    storage primary key is never interpreted by this component. Silently skips
-    paths with no matching document. Returns the number deleted.
-    """
-    if not paths:
-        return 0
-
-    resolved = [path for path in paths if db.library.get_song_by_path(path, library) is not None]
-    matched_paths = list(dict.fromkeys(resolved))
-    if not matched_paths:
-        return 0
-
-    for path in matched_paths:
-        db.library.remove_song_by_path(path, library)
-    return len(matched_paths)
 
 
 def set_chromaprint(db: Database, song: SongIdentity, chromaprint: str) -> None:

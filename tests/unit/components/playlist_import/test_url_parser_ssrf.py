@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from nomarr.components.playlist_import.url_parser_comp import PlaylistUrlError, is_deezer_url, parse_playlist_url
+from nomarr.components.playlist_import.url_parser_comp import PlaylistUrlError, parse_playlist_url
 
 pytestmark = [pytest.mark.unit]
 
@@ -22,7 +22,6 @@ _HOSTILE = [
 @pytest.mark.proves("a URL that merely contains that text is refused")
 def test_hostile_urls_are_not_short_links(url: str) -> None:
     """Spec: SECURITY (release review, SSRF): a URL that only contains the text link.deezer.com is rejected."""
-    assert not is_deezer_url(url)
     with pytest.raises(PlaylistUrlError):
         parse_playlist_url(url)
 

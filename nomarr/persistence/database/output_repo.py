@@ -155,32 +155,6 @@ class OutputRepo:
             self._session.commit()
             return output_ids
 
-    def store_output_stream(
-        self,
-        song_id: int,
-        *,
-        output_id: str,
-        values: list[float],
-        output_index: int | None = None,
-    ) -> OutputStreamRecord:
-        """Insert one canonical output stream row and return it."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                now = now_ms().value
-                row = insert_one(
-                    _T_STREAM,
-                    {
-                        "song_id": song_id,
-                        "output_id": output_id,
-                        "output_index": output_index,
-                        "values": values,
-                        "created_at": now,
-                    },
-                    session=self._session,
-                )
-            self._session.commit()
-            return _row_to_stream_record(row)
-
     # ── output streams ──────────────────────────────────────────
 
     def list_output_streams_for_song(self, song: SongIdentity) -> list[OutputStreamRecord]:
@@ -206,12 +180,3 @@ class OutputRepo:
         with map_persistence_exceptions(self._session):
             stmt = select(_T_STREAM.c["values"]).where(_T_STREAM.c.output_id == output_id).order_by(_T_STREAM.c.song_id)
             return [list(row[0]) for row in self._session.execute(stmt).all()]
-
-    def delete_output_streams_for_song(self, song_id: int) -> int:
-        """Delete all canonical output streams for a given song.  Returns count deleted."""
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                stmt = delete(_T_STREAM).where(_T_STREAM.c.song_id == song_id)
-                result = self._session.execute(stmt)
-            self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult.rowcount is int at runtime

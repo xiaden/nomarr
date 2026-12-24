@@ -105,12 +105,12 @@ def scan_library(db, library: Library):
 
 ```python
 # ✅ GOOD — Library workflow calls metadata domain component
-from nomarr.components.metadata.entity_seeding_comp import build_song_tag_assignments
+from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
 
 
-def scan_song_workflow(db, song: SongIdentity, tags):
-    assignments = build_song_tag_assignments(tags)  # Metadata domain (compute-only)
-    db.library.replace_song_tags(song, assignments)  # Library domain persistence
+def hydrate_song_workflow(db, song: SongIdentity, metadata):
+    entity_tags = extract_entity_tag_mapping(metadata)  # Metadata domain (compute-only)
+    ...  # Library domain persistence writes them
 
 
 # ❌ BAD — Library workflow bypasses metadata domain
@@ -174,7 +174,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 **Key components:**
 
-- `entity_seeding_comp.py` — Compute entity tag assignments from tags (pure; no DB writes — `build_song_tag_assignments`, `extract_entity_tag_mapping`)
+- `entity_seeding_comp.py` — Compute entity tag assignments from tags (pure; no DB writes — `extract_entity_tag_mapping`)
 - `metadata_cache_comp.py` — Compute metadata cache-field mappings from raw metadata (pure; ADR-045 removed the cache writer, so no cache writer remains)
 
 ---
@@ -202,7 +202,6 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `tagging_reader_comp.py` — Read tags from audio files
 - `tagging_aggregation_comp.py` — Aggregate ML predictions into tags
 - `tag_normalization_comp.py` — Normalize tag labels
-- `tag_parsing_comp.py` — Parse tag strings
 - `tag_write_comp.py`, `safe_write_comp.py` — Tag write planning and safe file writes
 - `tagging_reconstruction_comp.py` — Reconstruct tags from model outputs
 

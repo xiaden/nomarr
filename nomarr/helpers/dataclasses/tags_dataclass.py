@@ -107,13 +107,6 @@ class Tags:
         """Allow indexing."""
         return self.items[index]
 
-    def get_values(self, name: str) -> tuple[TagValue, ...]:
-        """Get values for a name, raises KeyError if name not found."""
-        for tag in self.items:
-            if tag.name == name:
-                return tag.values
-        raise KeyError(f"Tag name not found: {name}")
-
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Tags:
         """Create Tags from a dict of ``name -> value(s)`` mappings.

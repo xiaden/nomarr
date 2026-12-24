@@ -73,32 +73,3 @@ def _insert_song(session, library_id: int) -> int:
 @pytest.mark.requires_database
 class TestOutputRepo:
     """Tests for OutputRepo CRUD and query methods."""
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("replaces that song's raw output streams")
-    def test_delete_output_streams_for_song_scopes_to_song(self, pg_session) -> None:
-        """delete_output_streams_for_song should remove only that song's streams."""
-        lib_id = _insert_library(pg_session)
-        song_id_1 = _insert_song(pg_session, lib_id)
-        song_r = pg_session.execute(
-            insert(Song)
-            .values(
-                library_id=lib_id,
-                path="/music/test/stream2.mp3",
-                normalized_path="/music/test/stream2.mp3",
-                file_size=2048,
-                modified_time=2000,
-                created_at=2000,
-            )
-            .returning(Song.id)
-        )
-        song_id_2 = song_r.scalar_one()
-
-        repo = _make_repo(pg_session)
-        repo.store_output_stream(song_id_1, output_id="a", values=[1.0], output_index=0)
-        repo.store_output_stream(song_id_2, output_id="b", values=[2.0], output_index=0)
-
-        deleted = repo.delete_output_streams_for_song(song_id_1)
-        assert deleted == 1
-        assert repo.list_output_streams_for_song(_song_identity("/music/test/file.mp3")) == []
-        assert len(repo.list_output_streams_for_song(_song_identity("/music/test/stream2.mp3"))) == 1

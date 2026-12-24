@@ -50,25 +50,6 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def is_library_scanning(db: Database, library: Library) -> bool:
-    """Return whether the library pipeline is currently in the scanning state.
-
-    Args:
-        db: Database instance
-        library: Domain ``Library`` (natural identity)
-
-    Returns:
-        ``True`` when the library scan_state equals ``scanning``;
-        otherwise ``False``.
-
-    """
-    try:
-        pipeline_state = get_pipeline_state(db, library)
-    except ValueError:
-        return False
-    return pipeline_state.scan_state == SCAN_IN_PROGRESS
-
-
 def resolve_library_for_scan(db: Database, library: Library) -> Library:
     """Fetch a library's domain value, raising if not found.
 
