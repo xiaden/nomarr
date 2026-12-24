@@ -30,9 +30,7 @@ _MODULE = "nomarr.services.pipeline_svc"
 LIBRARY = Library(name="Main", root_path="/music", library_uuid="11111111-1111-1111-1111-111111111111")
 OTHER = Library(name="New", root_path="/new", library_uuid="22222222-2222-2222-2222-222222222222")
 
-_LIFECYCLE = "20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary"
 _RESUME = "20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra"
-_PERSISTED = "20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea"
 _HISTOGRAM_STATUS = "20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo"
 _INTERRUPTED = "20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest"
 
@@ -52,7 +50,8 @@ def _running(*task_ids: str) -> MagicMock:
     return bts
 
 
-@pytest.mark.spec(_LIFECYCLE)
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a finished or failed operation frees its place")
 @pytest.mark.unit
 @pytest.mark.filterwarnings(
     "ignore::pytest.PytestUnhandledThreadExceptionWarning"
@@ -243,7 +242,10 @@ def test_libraries_analysed_during_apply_get_their_own_run_afterwards() -> None:
         assert triggered.wait(5)
 
 
-@pytest.mark.spec(_PERSISTED)
+@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.proves(
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+)
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "result",
@@ -268,7 +270,10 @@ def test_a_generation_that_did_not_produce_calibration_releases_its_libraries_an
     start.assert_not_called()
 
 
-@pytest.mark.spec(_PERSISTED)
+@pytest.mark.spec("20261224-111040-an-unfinished-calibration-carries-on-after-a-restart")
+@pytest.mark.proves(
+    "A library counts as calibrating until the calibration has been applied to its songs, so a restart in between carries on."
+)
 @pytest.mark.unit
 def test_a_good_generation_starts_apply_and_leaves_the_libraries_calibrating() -> None:
     """Calibrated is set when apply finishes, so a restart or failure during apply still resumes."""
@@ -284,7 +289,10 @@ def test_a_good_generation_starts_apply_and_leaves_the_libraries_calibrating() -
     start.assert_called_once_with()
 
 
-@pytest.mark.spec(_PERSISTED)
+@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.proves(
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+)
 @pytest.mark.unit
 def test_a_generation_that_raises_releases_its_libraries() -> None:
     pipeline = _pipeline(_running())
@@ -298,7 +306,10 @@ def test_a_generation_that_raises_releases_its_libraries() -> None:
     bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
 
 
-@pytest.mark.spec(_PERSISTED)
+@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.proves(
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+)
 @pytest.mark.unit
 def test_an_apply_that_raises_releases_its_libraries() -> None:
     pipeline = _pipeline(_running())
@@ -326,7 +337,8 @@ def test_running_generation_reports_completed_and_remaining_heads() -> None:
     assert (status["completed_heads"], status["remaining_heads"], status["total_heads"]) == (3, 15, 18)
 
 
-@pytest.mark.spec(_HISTOGRAM_STATUS)
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
 @pytest.mark.unit
 def test_a_cancelled_generation_is_not_reported_as_completed() -> None:
     pipeline = _pipeline(_running())
@@ -339,7 +351,10 @@ def test_a_cancelled_generation_is_not_reported_as_completed() -> None:
         assert pipeline.get_calibration_generation_status()["completed"] is False
 
 
-@pytest.mark.spec(_INTERRUPTED)
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves(
+    "A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start."
+)
 @pytest.mark.unit
 def test_a_stalled_scan_is_stopped_and_its_record_closed_as_error() -> None:
     pipeline = _pipeline(_running())

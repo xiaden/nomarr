@@ -118,7 +118,8 @@ class TestSetFileWritten:
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261224-111039-a-song-edited-while-its-file-is-being-written-is-written-again")
+    @pytest.mark.proves("A song whose tags changed while its file was being written stays queued for another write.")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_an_edit_during_the_write_keeps_the_song_queued(self) -> None:

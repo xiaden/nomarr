@@ -23,7 +23,7 @@ const ready: TextSearchStatus = {
 };
 
 describe("text search state", () => {
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
+  // Spec: 20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis
   // Proves: the run says that it is waiting and continues, with its progress kept, when the workers are idle
   it("treats a run that waits for analysis as a run, so Stop stays offered", () => {
     const waiting = { ...ready, build: { ...ready.build, running: true, waiting_for_analysis: true } };
@@ -31,7 +31,7 @@ describe("text search state", () => {
     expect(textSearchState({ ...waiting, build: { ...waiting.build, waiting_for_analysis: false } })).toBe("running");
   });
 
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
+  // Spec: 20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home
   // Proves: lists it under what needs a person when it was stopped or failed
   it("says stopped only while songs are still missing", () => {
     const stopped = { ...ready, build: { ...ready.build, mode: "stopped" as const } };
@@ -39,7 +39,7 @@ describe("text search state", () => {
     expect(textSearchState({ ...stopped, unreadable: 2 })).toBe("only-unreadable");
   });
 
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
+  // Spec: 20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home
   // Proves: lists it under what needs a person when it was stopped or failed
   it("says given up only while songs are missing, and not after the last song was made", () => {
     const failed = { ...ready, build: { ...ready.build, error: "disk full", gave_up: true } };

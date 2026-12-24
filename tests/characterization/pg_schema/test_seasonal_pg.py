@@ -51,7 +51,8 @@ def test_suggestions_wait_for_review_and_decisions_are_remembered(db, seed_data)
     assert db.seasonal.count_marks() == []
 
 
-@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
+@pytest.mark.spec("20261224-111039-a-season-mark-a-person-made-is-never-erased-by-a-later-seasonal-scan")
+@pytest.mark.proves("A mark a person made stays, also after they sent it back to review.")
 def test_a_mark_a_person_put_back_to_review_survives_the_next_scan(db, seed_data) -> None:
     """Spec: "mark yourself" is the user's word; sending it back to review must not let a scan erase it."""
     first, second, _third = seed_data["song_identities"]
@@ -161,7 +162,8 @@ def test_scan_suggests_from_tags_and_text_and_lists_them_by_strength(db, seed_da
     facade.decide([s["file_id"] for s in page["songs"]], "clear")
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song")
+@pytest.mark.proves("The kept song takes over the season decision of a removed copy unless it has one of its own.")
 def test_a_kept_song_takes_over_a_removed_copys_decision_only_when_it_has_none(db, seed_data) -> None:
     """Spec: a seasonal song stays out of everyday lists; its copy being removed must not let it back in."""
     keep, copy, other = seed_data["song_identities"]
@@ -191,7 +193,10 @@ def test_a_kept_song_takes_over_a_removed_copys_decision_only_when_it_has_none(d
     db.seasonal.replace_suggestions([])
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261224-111123-a-person-s-season-decision-beats-other-sources-when-removed-copies-disag")
+@pytest.mark.proves(
+    "When removed copies disagree about a season, a mark the user set beats one from another source, and after that a confirmation beats a rejection."
+)
 def test_among_removed_copies_a_user_mark_beats_another_source_then_confirmed_beats_rejected(db, seed_data) -> None:
     """Spec: when copies disagree the person's word counts most, then a yes over a no."""
     keep, a, b = seed_data["song_identities"]

@@ -173,6 +173,8 @@ class TestSuggestion:
         )
         assert not any(m.sound_doubt for m in groups[0].members)
 
+    @pytest.mark.spec("20261224-111124-a-duplicate-group-lists-at-most-50-songs")
+    @pytest.mark.proves("A group lists at most 50 songs and says how many it left out.")
     def test_a_huge_group_is_cut_and_says_so(self) -> None:
         names = [f"s{i}" for i in range(60)]
         groups, _ = build_groups([EvidenceGroup("recording", tuple(song(n) for n in names))], [], table(*names), set())

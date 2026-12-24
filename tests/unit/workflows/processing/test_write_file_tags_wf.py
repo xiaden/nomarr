@@ -549,7 +549,10 @@ class TestWriteFileTagsWorkflow:
         assert result.success is True
         assert EXTERNAL_CHANGES.count() == 0
 
-    @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
+    @pytest.mark.spec("20261224-111039-a-file-replaced-while-nomarr-compares-its-audio-is-not-overwritten")
+    @pytest.mark.proves(
+        "A file that is replaced while its audio fingerprint is being compared is refused as changed and not overwritten."
+    )
     def test_files_mode_guard_uses_the_time_the_fingerprint_was_judged_against(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:

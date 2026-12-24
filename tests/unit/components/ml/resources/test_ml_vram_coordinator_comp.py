@@ -59,7 +59,8 @@ def _register(db: MagicMock, mb: float) -> bool:
     return coordinator.register_vram_promise(db, "worker:1", 999, "model.onnx", mb)
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-111040-a-gpu-that-cannot-be-read-gets-no-model")
+@pytest.mark.proves("When the memory of the GPU cannot be read, no model is loaded on it.")
 def test_a_gpu_that_cannot_be_read_gets_no_model(gpu: MagicMock) -> None:
     db = _db()
     gpu.error = "nvidia-smi failed"
@@ -96,7 +97,10 @@ def test_a_promise_that_is_in_use_is_not_counted_twice(gpu: MagicMock) -> None:
     assert _register(_db(_promise(1, 3000)), 4000.0) is True
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-111124-without-memory-use-per-process-the-lower-estimate-of-free-gpu-memory-cou")
+@pytest.mark.proves(
+    "When the driver does not say how much memory each process uses, free memory is the lower of two estimates: after what is used now, and after what is promised."
+)
 def test_without_a_process_list_the_smaller_of_both_rooms_counts(gpu: MagicMock) -> None:
     """Older drivers list no processes in a container, so a promise cannot be matched with its use."""
     gpu.used = 2000

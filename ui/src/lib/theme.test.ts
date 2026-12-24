@@ -30,6 +30,8 @@ describe.each(THEMES.map((theme) => theme.id))("theme %s", (id) => {
   const t = tokens(id);
   const c = (name: string) => rgb(t[name]);
 
+  // Spec: 20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast
+  // Proves: text has a contrast of at least 4.5:1 against each background it is used on
   it.each(TEXTS.flatMap((text) => BACKGROUNDS.map((bg) => [text, bg] as const)))(
     "%s text on %s is at least 4.5:1",
     (text, bg) => {
@@ -37,10 +39,14 @@ describe.each(THEMES.map((theme) => theme.id))("theme %s", (id) => {
     },
   );
 
+  // Spec: 20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast
+  // Proves: text has a contrast of at least 4.5:1 against each background it is used on
   it("the label on a solid accent button is at least 4.5:1", () => {
     expect(ratio(c("accent-ink"), c("accent"))).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Spec: 20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast
+  // Proves: text has a contrast of at least 4.5:1 against each background it is used on
   it("accent and alert text on their own 10% tint (chips, danger buttons) is at least 4.5:1 over bg and surface", () => {
     for (const name of ["accent", "alert"]) {
       for (const bg of ["bg", "surface"]) {
@@ -49,12 +55,16 @@ describe.each(THEMES.map((theme) => theme.id))("theme %s", (id) => {
     }
   });
 
+  // Spec: 20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast
+  // Proves: the edges of controls at least 3:1
   it("component edges (inputs, checkboxes, switch track) are at least 3:1 against every background", () => {
     for (const bg of BACKGROUNDS) expect(ratio(c("edge"), c(bg))).toBeGreaterThanOrEqual(3);
   });
 });
 
 describe("motion tokens", () => {
+  // Spec: 20261224-111040-the-ui-holds-still-for-people-who-ask-for-less-motion
+  // Proves: The durations of all interface animations come from shared values, which shrink to almost nothing when the system asks for reduced motion.
   it("define durations and easings, and shrink the durations for reduced motion", () => {
     for (const name of ["fast", "base", "slow"]) expect(css).toMatch(new RegExp(`--motion-${name}: \\d+ms;`));
     for (const name of ["standard", "enter", "exit"]) expect(css).toContain(`--motion-ease-${name}:`);
@@ -66,6 +76,8 @@ describe("motion tokens", () => {
 });
 
 describe("motion rules", () => {
+  // Spec: 20261224-111054-no-interface-animation-repeats-forever
+  // Proves: An animation in the interface ends by itself, also when it shows progress of unknown length.
   it("no animation in styles.css repeats forever, and the unknown-total bar sweeps three times", () => {
     expect(css).not.toMatch(/\binfinite\b/);
     expect(css).toMatch(/\.indeterminate-bar\s*\{[^}]*animation:[^;]*\s3;/);

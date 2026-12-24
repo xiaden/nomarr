@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 TAG = "vibe:testtag00001"
 
 
-@pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home")
 @pytest.mark.proves("Home shows its progress for each library")
 def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apart(db, seed_data) -> None:
     """Unreadable paths are counted apart, an unknown path not at all, and a song given its vector no more."""
@@ -38,7 +38,7 @@ def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apa
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
 @pytest.mark.proves(
-    "Songs that are valid and have no vibe vector made by the installed model version are embedded by a background task."
+    "Songs that have no vibe vector made by the installed model version are embedded by a background task."
 )
 def test_an_analysed_song_whose_tagged_time_a_rescan_cleared_still_gets_a_vector(db, seed_data, pg_engine) -> None:
     """The song's state says that it is analysed; a rescan empties last_tagged_at and keeps the state."""

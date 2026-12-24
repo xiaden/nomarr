@@ -9,8 +9,6 @@ import pytest
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
 from nomarr.services.worker_system_svc import WorkerSystemService
 
-SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
-
 
 class _Worker:
     def __init__(self, index: int, alive: bool = True) -> None:
@@ -41,7 +39,7 @@ def service() -> WorkerSystemService:
     )
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_analysis_is_active_until_every_running_worker_has_reported_idle(service: WorkerSystemService) -> None:
@@ -59,7 +57,7 @@ def test_analysis_is_active_until_every_running_worker_has_reported_idle(service
     assert service.is_analysis_active() is True
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: WorkerSystemService) -> None:
@@ -71,7 +69,7 @@ def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: Worke
     assert service.is_analysis_active() is False
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
 @pytest.mark.unit
 @pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_restarted_worker_is_not_idle_until_it_reports_idle_itself(service: WorkerSystemService) -> None:

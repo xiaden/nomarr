@@ -127,7 +127,8 @@ def test_a_start_fills_the_gpu_and_the_status_says_what_set_the_size(machine: _M
     assert "GPU memory" in status["size_reason"]
 
 
-@pytest.mark.spec(_SIZE)
+@pytest.mark.spec("20261221-101950-worker-processes-are-supervised")
+@pytest.mark.proves("the number of workers follows the room the machine has, up to the configured limit")
 def test_a_configured_number_is_the_most_that_starts(machine: _Machine) -> None:
     machine.service.worker_limit = 2
     machine.service.start_all_workers()
@@ -240,7 +241,8 @@ def _fail_for_good(machine: _Machine, position: int) -> None:
         machine.service._handle_worker_death(worker.worker_id)
 
 
-@pytest.mark.spec(_STEPS)
+@pytest.mark.spec("20261224-111040-workers-that-failed-for-good-are-not-started-again-by-themselves")
+@pytest.mark.proves("When every analysis worker has failed for good, the regular check starts no more.")
 def test_a_pool_whose_workers_all_failed_for_good_starts_no_more(machine: _Machine) -> None:
     """Whatever kills every worker would kill the next one too; the status shows the failed ones."""
     machine.service.worker_limit = 2
@@ -266,7 +268,8 @@ def test_another_program_on_the_gpu_takes_workers_away_down_to_one(machine: _Mac
     assert _check(machine) == 1
 
 
-@pytest.mark.spec(_STEPS)
+@pytest.mark.spec("20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on")
+@pytest.mark.proves("While songs are analysed the pool is checked regularly")
 def test_the_pool_is_left_alone_while_there_is_nothing_to_analyse(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(2)
     machine.service.start_all_workers()
@@ -275,7 +278,10 @@ def test_the_pool_is_left_alone_while_there_is_nothing_to_analyse(machine: _Mach
     assert _check(machine) == 2
 
 
-@pytest.mark.spec(_STEPS)
+@pytest.mark.spec("20261224-111040-stopped-analysis-workers-stay-stopped")
+@pytest.mark.proves(
+    "Analysis workers that were stopped are started again neither by the regular check nor by a new worker limit."
+)
 def test_a_stopped_pool_stays_stopped(machine: _Machine) -> None:
     machine.service.start_all_workers()
     machine.service.stop_all_workers()
@@ -295,7 +301,10 @@ def test_a_new_limit_is_used_at_once_in_both_directions(machine: _Machine) -> No
     assert machine.service.get_worker_count() == 4  # what fits
 
 
-@pytest.mark.spec(_LIMIT)
+@pytest.mark.spec("20261224-111040-stopped-analysis-workers-stay-stopped")
+@pytest.mark.proves(
+    "Analysis workers that were stopped are started again neither by the regular check nor by a new worker limit."
+)
 def test_a_new_limit_does_not_start_a_pool_that_is_stopped(machine: _Machine) -> None:
     machine.service.set_worker_limit(3)
     assert machine.service.get_worker_count() == 0

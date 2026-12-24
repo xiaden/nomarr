@@ -120,7 +120,8 @@ def test_a_file_already_gone_is_reported_and_its_record_stays_for_the_next_scan(
     assert db.library.get_song(songs["d.opus"]) is not None
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song")
+@pytest.mark.proves("The kept song takes over the season decision of a removed copy unless it has one of its own.")
 def test_a_removed_copys_season_mark_passes_to_the_kept_song(db, library, tmp_path: Path) -> None:
     _, _, songs = library
     db.seasonal.set_marks([songs["b.opus"]], season="christmas", status="confirmed", source="tag", reason="genre")

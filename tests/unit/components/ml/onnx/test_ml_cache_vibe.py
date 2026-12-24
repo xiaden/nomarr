@@ -25,7 +25,8 @@ def _cache(device: str) -> ONNXModelCache:
     return cache
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-111040-tagging-goes-on-when-the-gpu-has-no-room-for-the-vibe-model")
+@pytest.mark.proves("When the GPU has no room for the vibe model, it stays unloaded and tagging goes on as before.")
 @pytest.mark.unit
 def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> None:
     cache = _cache("gpu")

@@ -70,7 +70,10 @@ class TestWebAdminRestartEndpoint:
         mock_create_task.assert_called_once()
         mock_execv.assert_not_called()
 
-    @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
+    @pytest.mark.spec("20261224-111040-the-restart-button-restarts-nomarr-even-when-stopping-fails")
+    @pytest.mark.proves(
+        "A restart asked for by an admin replaces the process even when stopping the application raises an error."
+    )
     @pytest.mark.slow
     def test_a_failing_stop_does_not_prevent_the_restart(self, client: TestClient) -> None:
         captured: list[Coroutine[Any, Any, None]] = []

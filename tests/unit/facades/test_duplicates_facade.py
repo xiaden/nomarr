@@ -22,7 +22,6 @@ from nomarr.helpers.song_locator_codec import encode_song_locator
 
 UUID = "123e4567-e89b-42d3-a456-426614174000"
 LIB = LibraryIdentity(library_uuid=UUID, name="L", root_path="/m")
-SPEC = "20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t"
 
 
 def ident(name: str) -> SongIdentity:
@@ -158,7 +157,10 @@ class TestRemoveGuards:
             workflow.assert_not_called()
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111039-duplicate-removals-run-one-at-a-time")
+@pytest.mark.proves(
+    "Removals run one at a time, so two opposite choices can never each delete the copy the other keeps."
+)
 def test_two_removals_never_run_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opposite choices from two tabs must not interleave, or each deletes the copy the other keeps."""
     import threading

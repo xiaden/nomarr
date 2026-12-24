@@ -10,7 +10,6 @@ from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
-SPEC = "20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac"
 INDEX = "ix_embeddings_cold_hnsw_vibe"
 
 
@@ -44,7 +43,10 @@ def _clean_vibe(pg_engine):
         connection.execute(text("DELETE FROM embeddings WHERE backbone_id = 'vibe'"))
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-a-search-index-broken-by-an-interrupted-build-is-replaced")
+@pytest.mark.proves(
+    "A vector index that an interrupted build left invalid or missing is built again by the application."
+)
 @pytest.mark.usefixtures("_clean_vibe")
 def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_build(db, seed_data, pg_engine) -> None:
     """``CREATE INDEX CONCURRENTLY IF NOT EXISTS`` skips an invalid index; the drain drops it and builds a valid one."""
@@ -60,7 +62,8 @@ def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_bui
     assert db.ml.has_vector_index("vibe")
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111040-index-builds-for-one-sound-model-wait-for-each-other")
+@pytest.mark.proves("neither drops the index the other is finishing")
 @pytest.mark.usefixtures("_clean_vibe")
 def test_a_drain_waits_for_a_live_build_and_does_not_drop_the_index_it_finishes(db, seed_data, pg_engine) -> None:
     """A build in progress looks invalid: a second drain waits for the build's lock, then finds a valid index and leaves it."""

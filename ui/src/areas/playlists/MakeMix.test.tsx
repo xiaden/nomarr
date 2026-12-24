@@ -273,7 +273,8 @@ describe("Make a mix: the form is the address", () => {
 });
 
 describe("Make a mix: the result", () => {
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("names a result after what made it, says when the form moved on, and gives a new result its own name", async () => {
     mount();
     startFrom("Song to song");
@@ -297,7 +298,8 @@ describe("Make a mix: the result", () => {
     expect((screen.getByLabelText("Playlist name") as HTMLInputElement).value).toBe("SongA to SongC");
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("keeps the mood a list was made with and says the form changed after it", async () => {
     mount("/playlists?start=song&song=tok-1&mood=happy");
     await screen.findByText("SongB · Artist1");

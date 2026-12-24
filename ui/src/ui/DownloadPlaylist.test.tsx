@@ -86,7 +86,8 @@ describe("Download playlist", () => {
     expect(posts[0]!.body.file_ids[199]).toBe("s199");
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: When a playlist file holds fewer songs than were asked for, the page says how many are in it.
   it("says when the server left songs out, and where the server copy went", async () => {
     reply.trackCount = 1;
     reply.savedPath = "/playlists/Big.m3u";

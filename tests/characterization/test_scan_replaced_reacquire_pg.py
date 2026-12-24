@@ -97,7 +97,8 @@ def _with(db: Database, state: str) -> set[str]:
 @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
 @pytest.mark.proves("so the replaced song leaves the re-acquire list and the next conversion assesses the new file")
 @pytest.mark.proves("when the audio is another one the song is re-imported and analysed again")
-@pytest.mark.proves("A confirmed or rejected season mark stays with a song re-imported by the scan.")
+@pytest.mark.spec("20261224-111039-a-season-mark-a-person-decided-or-made-stays-when-the-file-is-replaced-b")
+@pytest.mark.proves("a confirmed or rejected season mark, and one a person made, moves to the new record")
 def test_a_flagged_song_with_new_audio_is_reimported_and_a_retagged_one_keeps_its_flag(
     db: Database, library: Library, scan: Callable[[], dict], fingerprinted: list[str]
 ) -> None:

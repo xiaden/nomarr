@@ -73,7 +73,8 @@ class TestExtractEntityTagMapping:
         assert mapping["year"] == [1994]
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261224-111040-a-tag-value-too-long-to-store-is-cut")
+@pytest.mark.proves("A tag value longer than the database can hold is cut to fit, so the song still goes through.")
 @pytest.mark.unit
 def test_a_value_longer_than_the_tag_column_is_cut_so_the_song_still_hydrates() -> None:
     """A 300-character credit list must not fail the song's hydration for good."""

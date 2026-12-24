@@ -273,7 +273,10 @@ def test_a_build_asked_to_stop_stores_nothing() -> None:
     assert service.status()["build"]["running"] is False
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261224-111124-a-settled-map-is-rebuilt-at-most-once-an-interval")
+@pytest.mark.proves(
+    "Once a map holds enough songs to be settled, a full rebuild starts at most once per interval, and new songs are placed on the current layout meanwhile (constants in nomarr/helpers/constants)."
+)
 @pytest.mark.unit
 def test_a_settled_map_rebuilds_at_most_once_an_interval_and_places_songs_meanwhile() -> None:
     from nomarr.helpers.constants.library_map import LIBRARY_MAP_REBUILD_MIN_INTERVAL_S, LIBRARY_MAP_SETTLED_SONGS

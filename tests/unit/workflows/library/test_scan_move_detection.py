@@ -711,7 +711,8 @@ class TestScanMoveDetection:
         assert result["files_removed"] == 1
         assert result["files_moved"] == 0
 
-    @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    @pytest.mark.spec("20261224-111040-a-quick-scan-remembers-a-folder-only-after-its-missing-songs-are-removed")
+    @pytest.mark.proves("A folder is remembered as checked only after the records of its missing songs are removed.")
     def test_quick_scan_caches_a_folder_only_after_its_dead_rows_are_removed(self) -> None:
         """A scan that stops before the cleanup must not leave a cache that hides the dead rows."""
         old = _song("/music/f1/old.flac", "f1/old.flac", "cp-gone")

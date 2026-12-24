@@ -68,7 +68,8 @@ def test_a_head_that_is_not_fully_configured_does_not_count() -> None:
     assert load_file_tag_names(db).file_name(_HAPPY_MUSICNN) == "nom:happy"  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
+@pytest.mark.proves("Labels must be normalized consistently (including the non_/not_ form)")
 @pytest.mark.unit
 def test_non_labels_count_as_their_not_form() -> None:
     """``non_happy`` is tagged ``not_happy``, so it collides with another head's ``not_happy``."""

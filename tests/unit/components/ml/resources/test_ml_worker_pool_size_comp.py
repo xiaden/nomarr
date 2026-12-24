@@ -107,6 +107,8 @@ def test_a_pool_does_not_shrink_because_one_song_needed_more() -> None:
     assert _size([USUAL_WORKER, USUAL_WORKER], _room(vram=10), need=WorkerMemory(_RAM, 3 * _VRAM)) == 2
 
 
+@pytest.mark.spec("20261221-101950-worker-processes-are-supervised")
+@pytest.mark.proves("the number of workers follows the room the machine has, up to the configured limit")
 def test_the_limit_is_kept_also_by_a_pool_that_is_larger() -> None:
     assert _size([USUAL_WORKER] * 3, _room(), limit=2) == 2
 

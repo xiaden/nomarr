@@ -396,10 +396,10 @@
   "version": "3"
  },
  "20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-": {
-  "content": "Format conversion must record the original source description once and preserve it across later conversions. A source judged below the configured quality bars must be marked for re-acquisition with a reason; clearing that status removes only the re-acquisition marker, not the original source record. The record describes the file it was made for: when a scan finds that a flagged song's file changed and its audio fingerprint differs from the stored one, the song is re-imported (see the re-import spec) and starts without a record, so the replaced song leaves the re-acquire list and the next conversion assesses the new file. With the same fingerprint, or when either fingerprint is missing, the record and the flag stay. A confirmed or rejected season mark stays with a song re-imported by the scan. The conversion record belongs to the song itself and is Nomarr bookkeeping: it is never written into the audio file or stored as tag assignments, and it follows the song when it is converted or moved.",
+  "content": "Format conversion must record the original source description once and preserve it across later conversions. A source judged below the configured quality bars must be marked for re-acquisition with a reason; clearing that status removes only the re-acquisition marker, not the original source record. The record describes the file it was made for: when a scan finds that a flagged song's file changed and its audio fingerprint differs from the stored one, the song is re-imported (see the re-import spec) and starts without a record, so the replaced song leaves the re-acquire list and the next conversion assesses the new file. With the same fingerprint, or when either fingerprint is missing, the record and the flag stay. The conversion record belongs to the song itself and is Nomarr bookkeeping: it is never written into the audio file or stored as tag assignments, and it follows the song when it is converted or moved.",
   "kind": "SPEC",
   "title": "Conversion records preserve original source and explicit re-acquisition status",
-  "version": "4"
+  "version": "5"
  },
  "20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents": {
   "content": "ML persistence represents output streams and embedding streams as canonical domain values and write commands. Routine ML callers use intent methods, including the atomic replacement of a song's output streams and vectors scoped to a backbone.",
@@ -1493,6 +1493,12 @@
   "title": "The configuration in effect is the last durably stored value",
   "version": "2"
  },
+ "20261221-101950-worker-processes-are-supervised": {
+  "content": "A worker's death is answered by a restart after a bounded backoff or by an explicit failed state, the number of workers follows the room the machine has, up to the configured limit, and stopping a worker or the pool always ends in a cleaned-up pool.",
+  "kind": "ASR",
+  "title": "Worker processes are supervised",
+  "version": "2"
+ },
  "20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session": {
   "content": "A mood replacement batch is one transaction. Any failure, before or at commit, rolls the attempt back, discards the session, logs a warning and retries on a fresh session, up to a bounded number of attempts. The bound is a central retry-policy constant, not a literal in the code that uses it.",
   "kind": "SPEC",
@@ -1805,6 +1811,12 @@
   "title": "The UI shows only the result for the current inputs",
   "version": "1"
  },
+ "20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca": {
+  "content": "A library reads as scanning only while a scan is alive. A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start. Scan status comes from the library's pipeline state and its latest scan record.",
+  "kind": "CSR",
+  "title": "A dead, stalled or interrupted scan releases its library for the next scan",
+  "version": "1"
+ },
  "20261222-034800-a-tag-is-nomarr-s-by-its-nom-namespace-in-every-file-format": {
   "content": "The nom namespace marks a tag as Nomarr's; in Vorbis-family files the key starts with the namespace and an underscore in any letter case. Reads for Nomarr tags return only those, and each shown tag value carries a Nomarr flag.",
   "kind": "SPEC",
@@ -2111,6 +2123,12 @@
   "title": "Conversions queue the folders they changed and Lidarr is told to rescan them, retrying while it is away",
   "version": "2"
  },
+ "20261223-055551-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on": {
+  "content": "Nomarr talks to Lidarr only when the user has turned the connection on in Settings and entered Lidarr's address and API key. With it off Nomarr opens no connection to Lidarr, queues nothing for it, and the UI mentions Lidarr only on the Settings card where it is turned on. The API key is a settings secret: stored sealed, never returned to the UI in clear and never written to a log. Lidarr's own settings (quality profiles, cutoffs, indexers) are never changed by Nomarr.",
+  "kind": "ASR",
+  "title": "Lidarr is an optional connection that is off until the user turns it on",
+  "version": "1"
+ },
  "20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check": {
   "content": "Settings holds five keys for the connection: lidarr_enabled (false by default), lidarr_url, lidarr_api_key, lidarr_path_map and lidarr_add_artists (false by default). lidarr_api_key is a sensitive setting: stored sealed like Nomarr's other secrets, returned to the web as null, and sent to Lidarr only in the X-Api-Key header, never in a URL, a log line or an error message. The address must be a plain http(s) URL without credentials. lidarr_path_map is a comma-separated list of lidarr:nomarr absolute path prefix pairs, and an entry that is not such a pair is refused with the entry named. POST /api/web/lidarr/test asks Lidarr for its status and root folders with the saved values and answers ok or a message that names the cause (not reachable, key refused, no root folder) without the key. GET /api/web/lidarr/status says whether the connection is on and complete, how many changed folders wait, and the last error.",
   "kind": "SPEC",
@@ -2226,10 +2244,10 @@
   "version": "1"
  },
  "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c": {
-  "content": "Songs that are valid and have no vibe vector made by the installed model version are embedded by a background task. The task has two stored modes. On (nothing stored, a value that cannot be read, or a person pressed Continue): it starts at startup and whenever the regular check finds songs missing, and retries by the shared build-retry policy. Stopped (a person pressed Stop): no automatic run until a person presses Continue. The mode survives a restart and a library clear; a Continue that is refused leaves it unchanged. The work runs in one process of its own at the lowest priority: a few threads decode songs ahead and one model embeds them, on the GPU when the shared GPU memory accounting has room for it, otherwise on the CPU with a new attempt at the GPU after a while. While an analysis worker has work the process is ended and its GPU memory is given back, and an analysis worker waits a short, bounded time for that before it loads its models; the run says that it is waiting and continues, with its progress kept, when the workers are idle. Its GPU memory promise is released only after the process has ended. Each vector is stored on its own, so ending the process loses nothing. A song whose file cannot be read is left alone by automatic runs for a day. A song whose library folder is unavailable is not remembered that way: the songs of the other libraries are made and the run then counts as failed, so the retry policy decides when to try again. A process that dies is reported in words a person can read and retried by the same policy. The task reports done and total, and Stop ends it within seconds. It is the Prepare search step of the pipeline: Home shows its progress for each library, and lists it under what needs a person when it was stopped or failed. Writing a vibe vector replaces only the song's vibe vector, never its output streams.",
+  "content": "Songs that have no vibe vector made by the installed model version are embedded by a background task.",
   "kind": "SPEC",
-  "title": "A background backfill makes the vibe vector of every song that lacks a current one, by itself, until a person stops it",
-  "version": "4"
+  "title": "A background task makes the vibe vector of every song that lacks a current one",
+  "version": "5"
  },
  "20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-": {
   "content": "When the vibe model is installed, the analysis decodes the song at 32 kHz, embeds it and stores the vector under backbone vibe in the same transaction as the song's other results. If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged.",
@@ -2256,10 +2274,10 @@
   "version": "2"
  },
  "20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu": {
-  "content": "The image build fetches the vibe model's files from one pinned Hugging Face revision, checks the SHA-256 of every file, and places them under the models directory's vibe folder together with the model's LICENSE and CREDITS.csv. NOTICE and build_resources/models/README.md state that the model files are Apache-2.0 (EfficientAT code MIT, Qwen3-Embedding-0.6B Apache-2.0), that the music it was trained on is CC0, CC BY and public domain with the credit list shipped, and that Nomarr makes no change to the files. A file whose hash differs fails the build.",
+  "content": "The image build fetches the vibe model's files from one pinned Hugging Face revision, checks the SHA-256 of every file, and places them under the models directory's vibe folder together with the model's LICENSE and CREDITS.csv. NOTICE and build_resources/models/README.md state that the model files are Apache-2.0 (EfficientAT code MIT, Qwen3-Embedding-0.6B Apache-2.0), that the music it was trained on is CC0, CC BY and public domain with the credit list shipped, and what Nomarr changes in them (the audio graph's STFT step). A file whose hash differs fails the build.",
   "kind": "SPEC",
   "title": "The vibe model is packaged by a pinned, hash-checked download at image build, with its licence and credits shipped beside it",
-  "version": "1"
+  "version": "2"
  },
  "20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac": {
   "content": "Idle promotion and vector statistics include the vibe backbone when its model is installed, so its vectors get the same partial HNSW index and are found by the same vector search.",
@@ -2571,6 +2589,462 @@
   "content": "The setting seasonal_kept_out names the kept-out seasons, separated by '|'; the default is halloween and christmas, and an empty value keeps none out. Curate > Seasonal shows a checkbox 'Keep out of everyday mixes' on every season, saved at once through PUT /api/web/seasonal/seasons/{season}; changing one season leaves the others as they are. An unknown season is refused; a stored value that cannot be read falls back to the default. The switch changes no mark: a season's songs stay in that season's own mix either way.",
   "kind": "SPEC",
   "title": "Each season has a switch in Curate that says whether its confirmed songs stay out of everyday mixes",
+  "version": "1"
+ },
+ "20261224-111039-a-duplicate-is-not-deleted-when-its-season-decision-cannot-be-passed-on": {
+  "content": "When passing on a season decision fails, that is reported and no file is deleted.",
+  "kind": "CSR",
+  "title": "A duplicate is not deleted when its season decision cannot be passed on",
+  "version": "1"
+ },
+ "20261224-111039-a-failed-conversion-leaves-no-temporary-file-behind": {
+  "content": "A conversion that fails leaves no temporary file in the library folder.",
+  "kind": "CSR",
+  "title": "A failed conversion leaves no temporary file behind",
+  "version": "1"
+ },
+ "20261224-111039-a-file-replaced-while-nomarr-compares-its-audio-is-not-overwritten": {
+  "content": "A file that is replaced while its audio fingerprint is being compared is refused as changed and not overwritten.",
+  "kind": "ASR",
+  "title": "A file replaced while Nomarr compares its audio is not overwritten",
+  "version": "1"
+ },
+ "20261224-111039-a-file-that-cannot-be-read-is-an-error-never-a-song-without-tags": {
+  "content": "A file that cannot be read is an error for that song and is never stored as a song with no tags.",
+  "kind": "ASR",
+  "title": "A file that cannot be read is an error, never a song without tags",
+  "version": "1"
+ },
+ "20261224-111039-a-season-mark-a-person-decided-or-made-stays-when-the-file-is-replaced-b": {
+  "content": "When a song is re-imported because its file holds other audio, a confirmed or rejected season mark, and one a person made, moves to the new record. A suggestion read from the old file does not.",
+  "kind": "CSR",
+  "title": "A season mark a person decided or made stays when the file is replaced by another recording",
+  "version": "1"
+ },
+ "20261224-111039-a-season-mark-a-person-made-is-never-erased-by-a-later-seasonal-scan": {
+  "content": "A seasonal scan replaces only the suggestions it made itself. A mark a person made stays, also after they sent it back to review.",
+  "kind": "CSR",
+  "title": "A season mark a person made is never erased by a later seasonal scan",
+  "version": "1"
+ },
+ "20261224-111039-a-song-edited-while-its-file-is-being-written-is-written-again": {
+  "content": "A song whose tags changed while its file was being written stays queued for another write.",
+  "kind": "CSR",
+  "title": "A song edited while its file is being written is written again",
+  "version": "1"
+ },
+ "20261224-111039-a-song-that-cannot-be-converted-fails-alone": {
+  "content": "A song that cannot be prepared for conversion fails alone with its reason, and the other songs are converted.",
+  "kind": "CSR",
+  "title": "A song that cannot be converted fails alone",
+  "version": "1"
+ },
+ "20261224-111039-duplicate-removals-run-one-at-a-time": {
+  "content": "Removals run one at a time, so two opposite choices can never each delete the copy the other keeps.",
+  "kind": "CSR",
+  "title": "Duplicate removals run one at a time",
+  "version": "1"
+ },
+ "20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song": {
+  "content": "The kept song takes over the season decision of a removed copy unless it has one of its own.",
+  "kind": "CSR",
+  "title": "Removing a duplicate passes its season decision to the kept song",
+  "version": "1"
+ },
+ "20261224-111039-removing-duplicates-never-deletes-the-last-copy": {
+  "content": "A duplicate is deleted only while the kept file still exists; this is checked again before each deletion.",
+  "kind": "CSR",
+  "title": "Removing duplicates never deletes the last copy",
+  "version": "1"
+ },
+ "20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes": {
+  "content": "The row leaves the list at once, but the change is sent only when the undo window closes. Undo means it is never sent.",
+  "kind": "CSR",
+  "title": "A destructive Curate change is sent only when its undo window closes",
+  "version": "1"
+ },
+ "20261224-111040-a-failed-calibration-releases-its-libraries": {
+  "content": "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing.",
+  "kind": "ASR",
+  "title": "A failed calibration releases its libraries",
+  "version": "1"
+ },
+ "20261224-111040-a-fault-of-the-model-or-the-database-fails-the-vibe-run-not-song-after-s": {
+  "content": "Only a file that cannot be read counts against its song. A fault of the decoder, the model or the database ends the run as failed, and so do several failures of the model in a row.",
+  "kind": "CSR",
+  "title": "A fault of the model or the database fails the vibe run, not song after song",
+  "version": "1"
+ },
+ "20261224-111040-a-finished-vibe-run-moves-what-it-made-into-search": {
+  "content": "When a run ends, the vectors it made are moved to the searchable tier.",
+  "kind": "CSR",
+  "title": "A finished vibe run moves what it made into search",
+  "version": "1"
+ },
+ "20261224-111040-a-folder-changed-again-while-lidarr-is-being-told-stays-queued": {
+  "content": "A folder that is changed again while its notice is being sent stays queued.",
+  "kind": "CSR",
+  "title": "A folder changed again while Lidarr is being told stays queued",
+  "version": "1"
+ },
+ "20261224-111040-a-gpu-that-cannot-be-read-gets-no-model": {
+  "content": "When the memory of the GPU cannot be read, no model is loaded on it.",
+  "kind": "ASR",
+  "title": "A GPU that cannot be read gets no model",
+  "version": "1"
+ },
+ "20261224-111040-a-new-map-layout-replaces-the-old-one-in-one-step": {
+  "content": "A rebuild replaces the stored layout and all its points in one step.",
+  "kind": "CSR",
+  "title": "A new map layout replaces the old one in one step",
+  "version": "1"
+ },
+ "20261224-111040-a-paused-background-worker-claims-nothing-until-it-is-resumed": {
+  "content": "A background worker that is paused finishes the song in hand, claims nothing more while it is paused, and goes on when it is resumed.",
+  "kind": "ASR",
+  "title": "A paused background worker claims nothing until it is resumed",
+  "version": "1"
+ },
+ "20261224-111040-a-quick-scan-remembers-a-folder-only-after-its-missing-songs-are-removed": {
+  "content": "A folder is remembered as checked only after the records of its missing songs are removed.",
+  "kind": "CSR",
+  "title": "A quick scan remembers a folder only after its missing songs are removed",
+  "version": "1"
+ },
+ "20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again": {
+  "content": "A scan the file watcher asks for is tried again when it is refused because the library is busy.",
+  "kind": "CSR",
+  "title": "A scan the file watcher is refused is tried again",
+  "version": "1"
+ },
+ "20261224-111040-a-search-index-broken-by-an-interrupted-build-is-replaced": {
+  "content": "A vector index that an interrupted build left invalid or missing is built again by the application.",
+  "kind": "ASR",
+  "title": "A search index broken by an interrupted build is replaced",
+  "version": "1"
+ },
+ "20261224-111040-a-semicolon-inside-a-single-tag-value-is-part-of-the-text": {
+  "content": "Editing a song keeps a semicolon inside a tag that holds one value, such as the title, and inside a value that already contained one. In other tags a semicolon separates values.",
+  "kind": "CSR",
+  "title": "A semicolon inside a single tag value is part of the text",
+  "version": "1"
+ },
+ "20261224-111040-a-song-path-between-exact-opposites-is-refused": {
+  "content": "A song path between two songs whose vectors point in exactly opposite directions is refused.",
+  "kind": "ASR",
+  "title": "A song path between exact opposites is refused",
+  "version": "1"
+ },
+ "20261224-111040-a-song-path-is-refused-rather-than-returned-shorter": {
+  "content": "A song path that has lost one of its songs is refused as an error and never returned as a shorter path.",
+  "kind": "ASR",
+  "title": "A song path is refused rather than returned shorter",
+  "version": "1"
+ },
+ "20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix": {
+  "content": "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy.",
+  "kind": "CSR",
+  "title": "A song that is analysed but not yet indexed can start a path or a mix",
+  "version": "1"
+ },
+ "20261224-111040-a-tag-value-too-long-to-store-is-cut": {
+  "content": "A tag value longer than the database can hold is cut to fit, so the song still goes through.",
+  "kind": "CSR",
+  "title": "A tag value too long to store is cut",
+  "version": "1"
+ },
+ "20261224-111040-a-vibe-backfill-process-whose-application-has-died-ends-by-itself": {
+  "content": "The process ends its work when the application that started it has gone.",
+  "kind": "CSR",
+  "title": "A vibe backfill process whose application has died ends by itself",
+  "version": "1"
+ },
+ "20261224-111040-a-vibe-vector-counts-only-if-the-installed-model-made-it": {
+  "content": "A song's vibe vector is current only if the installed vibe model made it; otherwise it is made again.",
+  "kind": "ASR",
+  "title": "A vibe vector counts only if the installed model made it",
+  "version": "1"
+ },
+ "20261224-111040-an-unfinished-calibration-carries-on-after-a-restart": {
+  "content": "A library counts as calibrating until the calibration has been applied to its songs, so a restart in between carries on.",
+  "kind": "ASR",
+  "title": "An unfinished calibration carries on after a restart",
+  "version": "1"
+ },
+ "20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version": {
+  "content": "The version of the vibe model changes whenever any of its files or its configuration changes.",
+  "kind": "ASR",
+  "title": "Any change to the vibe model gives it a new version",
+  "version": "1"
+ },
+ "20261224-111040-changing-a-library-s-write-mode-asks-first": {
+  "content": "Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.",
+  "kind": "CSR",
+  "title": "Changing a library's write mode asks first",
+  "version": "1"
+ },
+ "20261224-111040-index-builds-for-one-sound-model-wait-for-each-other": {
+  "content": "Two builds of the index of one sound model run one after the other: they do not deadlock, and neither drops the index the other is finishing.",
+  "kind": "ASR",
+  "title": "Index builds for one sound model wait for each other",
+  "version": "1"
+ },
+ "20261224-111040-is-not-leaves-out-every-song-that-carries-the-value": {
+  "content": "A negated condition in a smart playlist leaves out every song that carries a matching value, even when it carries other values too.",
+  "kind": "CSR",
+  "title": "\"Is not\" leaves out every song that carries the value",
+  "version": "1"
+ },
+ "20261224-111040-leaving-curate-sends-a-change-that-waits-in-its-undo-window": {
+  "content": "Leaving Curate while a change waits in its undo window sends it.",
+  "kind": "CSR",
+  "title": "Leaving Curate sends a change that waits in its undo window",
+  "version": "1"
+ },
+ "20261224-111040-lidarr-is-told-about-each-file-that-removing-duplicates-deletes": {
+  "content": "Lidarr is told about each file that removing duplicates really deleted, and about no other.",
+  "kind": "CSR",
+  "title": "Lidarr is told about each file that removing duplicates deletes",
+  "version": "1"
+ },
+ "20261224-111040-moving-a-library-folder-makes-the-next-quick-scan-check-everything": {
+  "content": "Changing the root folder of a library makes its next quick scan check every folder again.",
+  "kind": "CSR",
+  "title": "Moving a library folder makes the next quick scan check everything",
+  "version": "1"
+ },
+ "20261224-111040-no-vibe-run-starts-while-its-stored-mode-cannot-be-asked-for": {
+  "content": "While the database cannot be asked for the stored mode, no run starts; it is asked again at the next check.",
+  "kind": "CSR",
+  "title": "No vibe run starts while its stored mode cannot be asked for",
+  "version": "1"
+ },
+ "20261224-111040-startup-releases-the-gpu-memory-promise-of-a-crashed-vibe-backfill": {
+  "content": "At startup the GPU memory promise that a crashed run left behind is released.",
+  "kind": "CSR",
+  "title": "Startup releases the GPU memory promise of a crashed vibe backfill",
+  "version": "1"
+ },
+ "20261224-111040-stopped-analysis-workers-stay-stopped": {
+  "content": "Analysis workers that were stopped are started again neither by the regular check nor by a new worker limit.",
+  "kind": "ASR",
+  "title": "Stopped analysis workers stay stopped",
+  "version": "1"
+ },
+ "20261224-111040-tagging-goes-on-when-the-gpu-has-no-room-for-the-vibe-model": {
+  "content": "When the GPU has no room for the vibe model, it stays unloaded and tagging goes on as before.",
+  "kind": "ASR",
+  "title": "Tagging goes on when the GPU has no room for the vibe model",
+  "version": "1"
+ },
+ "20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast": {
+  "content": "In every theme, text has a contrast of at least 4.5:1 against each background it is used on, and the edges of controls at least 3:1.",
+  "kind": "ASR",
+  "title": "Text and control edges in the UI meet WCAG contrast",
+  "version": "1"
+ },
+ "20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed": {
+  "content": "Text search is available only when every file of the vibe model is installed.",
+  "kind": "CSR",
+  "title": "Text search is on only when every file of its model is installed",
+  "version": "1"
+ },
+ "20261224-111040-the-lock-of-a-dead-worker-is-cleared-once-it-expires": {
+  "content": "A lock that a dead worker left behind is removed once it has expired; a live lock never is.",
+  "kind": "ASR",
+  "title": "The lock of a dead worker is cleared once it expires",
+  "version": "1"
+ },
+ "20261224-111040-the-restart-button-restarts-nomarr-even-when-stopping-fails": {
+  "content": "A restart asked for by an admin replaces the process even when stopping the application raises an error.",
+  "kind": "ASR",
+  "title": "The restart button restarts Nomarr even when stopping fails",
+  "version": "1"
+ },
+ "20261224-111040-the-ui-holds-still-for-people-who-ask-for-less-motion": {
+  "content": "The durations of all interface animations come from shared values, which shrink to almost nothing when the system asks for reduced motion.",
+  "kind": "ASR",
+  "title": "The UI holds still for people who ask for less motion",
+  "version": "1"
+ },
+ "20261224-111040-the-vibe-backfill-ends-with-nomarr": {
+  "content": "Shutting down tells the run to stop and waits for it only a bounded time.",
+  "kind": "CSR",
+  "title": "The vibe backfill ends with Nomarr",
+  "version": "1"
+ },
+ "20261224-111040-the-vibe-run-and-an-analysis-worker-can-store-the-same-song-s-vector-at-": {
+  "content": "When both store the vibe vector of one song at the same time, both succeed and the later one stands.",
+  "kind": "CSR",
+  "title": "The vibe run and an analysis worker can store the same song's vector at once",
+  "version": "2"
+ },
+ "20261224-111040-vibe-vectors-of-another-model-version-are-removed": {
+  "content": "Vibe vectors made by another version of the model are removed, and the vectors of other models are left alone.",
+  "kind": "ASR",
+  "title": "Vibe vectors of another model version are removed",
+  "version": "1"
+ },
+ "20261224-111040-workers-that-failed-for-good-are-not-started-again-by-themselves": {
+  "content": "When every analysis worker has failed for good, the regular check starts no more.",
+  "kind": "ASR",
+  "title": "Workers that failed for good are not started again by themselves",
+  "version": "1"
+ },
+ "20261224-111054-a-failed-calibration-is-shown-as-failed-with-its-reason": {
+  "content": "Home shows a failed calibration as failed, with the reason, and not as waiting.",
+  "kind": "CSR",
+  "title": "A failed calibration is shown as failed, with its reason",
+  "version": "1"
+ },
+ "20261224-111054-a-page-part-that-fails-shows-a-reload-button": {
+  "content": "When part of the page cannot be drawn, it shows a message with a Reload button instead of a blank page.",
+  "kind": "CSR",
+  "title": "A page part that fails shows a Reload button",
+  "version": "1"
+ },
+ "20261224-111054-a-result-list-says-what-it-was-made-from": {
+  "content": "A list stays labelled with the search or form that made it, and says so when that has changed since.",
+  "kind": "CSR",
+  "title": "A result list says what it was made from",
+  "version": "1"
+ },
+ "20261224-111054-explore-says-when-a-search-covers-only-part-of-the-library": {
+  "content": "While songs are missing from text search, or could not be read, the page says how many of all songs can be found.",
+  "kind": "CSR",
+  "title": "Explore says when a search covers only part of the library",
+  "version": "1"
+ },
+ "20261224-111054-no-interface-animation-repeats-forever": {
+  "content": "An animation in the interface ends by itself, also when it shows progress of unknown length. The turning map on Home is not one of these: it is a picture the user can stop.",
+  "kind": "ASR",
+  "title": "No interface animation repeats forever",
+  "version": "1"
+ },
+ "20261224-111054-the-open-tab-is-in-the-address": {
+  "content": "The tab shown on a page is part of its address, so that other pages can link to it.",
+  "kind": "ASR",
+  "title": "The open tab is in the address",
+  "version": "1"
+ },
+ "20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file": {
+  "content": "When a playlist file holds fewer songs than were asked for, the page says how many are in it.",
+  "kind": "CSR",
+  "title": "The page says when songs were left out of a playlist file",
+  "version": "1"
+ },
+ "20261224-111123-a-person-s-season-decision-beats-other-sources-when-removed-copies-disag": {
+  "content": "When removed copies disagree about a season, a mark the user set beats one from another source, and after that a confirmation beats a rejection.",
+  "kind": "SPEC",
+  "title": "A person's season decision beats other sources when removed copies disagree",
+  "version": "1"
+ },
+ "20261224-111124-a-duplicate-group-lists-at-most-50-songs": {
+  "content": "A group lists at most 50 songs and says how many it left out.",
+  "kind": "SPEC",
+  "title": "A duplicate group lists at most 50 songs",
+  "version": "1"
+ },
+ "20261224-111124-a-settled-map-is-rebuilt-at-most-once-an-interval": {
+  "content": "Once a map holds enough songs to be settled, a full rebuild starts at most once per interval, and new songs are placed on the current layout meanwhile (constants in nomarr/helpers/constants).",
+  "kind": "SPEC",
+  "title": "A settled map is rebuilt at most once an interval",
+  "version": "1"
+ },
+ "20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried": {
+  "content": "A process that dies is reported in words a person can read and retried by the same policy.",
+  "kind": "SPEC",
+  "title": "A vibe backfill process that dies is reported and retried",
+  "version": "1"
+ },
+ "20261224-111124-lidarr-is-told-folders-by-the-path-it-sees-them-under": {
+  "content": "A folder is sent to Lidarr under Lidarr's own path for it, translated by the configured path map.",
+  "kind": "SPEC",
+  "title": "Lidarr is told folders by the path it sees them under",
+  "version": "1"
+ },
+ "20261224-111124-one-ipv6-64-network-counts-as-one-client-for-sign-in-throttling": {
+  "content": "All addresses of one IPv6 /64 network count as one client.",
+  "kind": "SPEC",
+  "title": "One IPv6 /64 network counts as one client for sign-in throttling",
+  "version": "1"
+ },
+ "20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son": {
+  "content": "A song whose library folder is unavailable is not remembered that way: the songs of the other libraries are made and the run then counts as failed, so the retry policy decides when to try again.",
+  "kind": "SPEC",
+  "title": "Songs behind an unavailable library folder make the run fail, not the songs",
+  "version": "1"
+ },
+ "20261224-111124-songs-without-an-album-never-share-a-genre-fix": {
+  "content": "Songs without an album tag never share a fix; each is offered its own.",
+  "kind": "SPEC",
+  "title": "Songs without an album never share a genre fix",
+  "version": "1"
+ },
+ "20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart": {
+  "content": "The mode survives a restart and a library clear; a Continue that is refused leaves it unchanged.",
+  "kind": "SPEC",
+  "title": "The mode of the vibe backfill outlives a restart",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-gives-up-its-gpu-memory-promise-only-after-its-process": {
+  "content": "Its GPU memory promise is released only after the process has ended.",
+  "kind": "SPEC",
+  "title": "The vibe backfill gives up its GPU memory promise only after its process has ended",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped": {
+  "content": "The task has two stored modes. On (nothing stored, a value that cannot be read, or a person pressed Continue): it starts at startup and whenever the regular check finds songs missing, and retries by the shared build-retry policy. Stopped (a person pressed Stop): no automatic run until a person presses Continue.",
+  "kind": "SPEC",
+  "title": "The vibe backfill has two stored modes, on and stopped",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home": {
+  "content": "It is the Prepare search step of the pipeline: Home shows its progress for each library, and lists it under what needs a person when it was stopped or failed.",
+  "kind": "SPEC",
+  "title": "The vibe backfill is the Prepare search step on Home",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day": {
+  "content": "A song whose file cannot be read is left alone by automatic runs for a day.",
+  "kind": "SPEC",
+  "title": "The vibe backfill leaves an unreadable song alone for a day",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis": {
+  "content": "While an analysis worker has work the process is ended and its GPU memory is given back, and an analysis worker waits a short, bounded time for that before it loads its models; the run says that it is waiting and continues, with its progress kept, when the workers are idle.",
+  "kind": "SPEC",
+  "title": "The vibe backfill leaves the GPU to analysis",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds": {
+  "content": "The task reports done and total, and Stop ends it within seconds.",
+  "kind": "SPEC",
+  "title": "The vibe backfill reports progress and stops within seconds",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority": {
+  "content": "The work runs in one process of its own at the lowest priority: a few threads decode songs ahead and one model embeds them, on the GPU when the shared GPU memory accounting has room for it, otherwise on the CPU with a new attempt at the GPU after a while.",
+  "kind": "SPEC",
+  "title": "The vibe backfill runs in one process of its own at the lowest priority",
+  "version": "1"
+ },
+ "20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and": {
+  "content": "The image build rewrites the STFT step of the audio graph as a convolution, because the GPU cannot run the original. A rewritten graph whose vectors differ from the original's fails the build.",
+  "kind": "SPEC",
+  "title": "The vibe model's audio graph is rewritten for the GPU at image build, and must give the same vectors",
+  "version": "1"
+ },
+ "20261224-111124-without-memory-use-per-process-the-lower-estimate-of-free-gpu-memory-cou": {
+  "content": "When the driver does not say how much memory each process uses, free memory is the lower of two estimates: after what is used now, and after what is promised.",
+  "kind": "SPEC",
+  "title": "Without memory use per process the lower estimate of free GPU memory counts",
+  "version": "1"
+ },
+ "20261224-111124-writing-a-vibe-vector-touches-nothing-else-of-the-song": {
+  "content": "Writing a vibe vector replaces only the song's vibe vector, never its output streams.",
+  "kind": "SPEC",
+  "title": "Writing a vibe vector touches nothing else of the song",
   "version": "1"
  }
 }

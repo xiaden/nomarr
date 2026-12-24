@@ -367,7 +367,8 @@ def test_unanimous_needs_the_full_voter_count() -> None:
     assert [a.album for a in group_fixes([few, full], {})] == ["Full", "Few"]
 
 
-@pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.spec("20261224-111124-songs-without-an-album-never-share-a-genre-fix")
+@pytest.mark.proves("Songs without an album tag never share a fix;")
 @pytest.mark.unit
 def test_songs_without_an_album_tag_never_share_a_fix() -> None:
     """Singles by one artist are not one album: the same fix on two of them is offered per song."""

@@ -222,7 +222,12 @@ def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library
     assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
 
 
-@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.spec("20261224-111039-a-song-that-cannot-be-converted-fails-alone")
+@pytest.mark.spec("20261224-111039-a-failed-conversion-leaves-no-temporary-file-behind")
+@pytest.mark.proves(
+    "A song that cannot be prepared for conversion fails alone with its reason, and the other songs are converted."
+)
+@pytest.mark.proves("A conversion that fails leaves no temporary file in the library folder.")
 def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
     """A claim or read error in one song's preparation fails that song; the others still convert.
 

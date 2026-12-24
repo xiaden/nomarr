@@ -165,7 +165,8 @@ class TestUpdateLibrary:
 
         comp.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261224-111040-moving-a-library-folder-makes-the-next-quick-scan-check-everything")
+    @pytest.mark.proves("Changing the root folder of a library makes its next quick scan check every folder again.")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_a_moved_root_drops_the_folder_cache_so_the_next_quick_scan_rebases_every_song(self) -> None:

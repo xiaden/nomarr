@@ -17,7 +17,6 @@ from nomarr.services.text_search_svc import TextSearchService
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
 
-SPEC = "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"
 LIB = LibraryIdentity(library_uuid="2621ebfb-71ff-4168-a812-5342ca310e8c")
 FILES = VibeModelFiles(audio="a", text="t", tokenizer="k", config="c", tag="vibe:t")  # type: ignore[arg-type]
 
@@ -65,7 +64,7 @@ def _status(service: TextSearchService, db: MagicMock) -> dict:
         return service.status()
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_unreadable_songs_are_counted_by_path_and_only_while_still_missing() -> None:
@@ -83,7 +82,7 @@ def test_unreadable_songs_are_counted_by_path_and_only_while_still_missing() -> 
     assert bts.start_task.call_count == 1  # new songs start a run although fewer than the unreadable count before
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_unreadable_songs_are_tried_again_after_a_day_and_by_build() -> None:
@@ -100,7 +99,7 @@ def test_unreadable_songs_are_tried_again_after_a_day_and_by_build() -> None:
     assert service._unreadable == {}
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
 @pytest.mark.unit
 @pytest.mark.proves("the run then counts as failed, so the retry policy decides when to try again")
 def test_a_run_whose_library_goes_away_fails_through_the_retry_policy_and_remembers_nothing() -> None:
@@ -126,7 +125,7 @@ def test_a_run_whose_library_goes_away_fails_through_the_retry_policy_and_rememb
     assert service._retry.allowed() is False
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_many_corrupt_songs_in_an_available_library_are_remembered_not_a_failure() -> None:
@@ -139,7 +138,7 @@ def test_many_corrupt_songs_in_an_available_library_are_remembered_not_a_failure
     assert (status["missing"], status["unreadable"]) == (0, 7)
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose library folder is unavailable is not remembered that way")
 def test_the_library_folder_is_unavailable_when_missing_empty_or_unlistable(tmp_path) -> None:
@@ -163,7 +162,7 @@ def test_the_library_folder_is_unavailable_when_missing_empty_or_unlistable(tmp_
         assert any_library_folder_unavailable([f"{full}/a.flac"], libraries(full)) is True
 
 
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
 @pytest.mark.unit
 @pytest.mark.proves("A song whose library folder is unavailable is not remembered that way")
 def test_a_nested_library_that_is_unmounted_is_found_under_an_available_parent(tmp_path) -> None:

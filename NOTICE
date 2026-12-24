@@ -52,8 +52,10 @@ It is built from the EfficientAT mn20_as audio model (MIT,
 https://github.com/fschmid56/EfficientAT) and Qwen3-Embedding-0.6B (Apache-2.0,
 https://huggingface.co/Qwen/Qwen3-Embedding-0.6B). It was trained on CC0, CC BY and
 public-domain songs from Jamendo and the Free Music Archive; the credit list is shipped
-with the model as CREDITS.csv. Nomarr changes none of its files: the image build downloads
-them from the pinned revision and checks their SHA-256.
+with the model as CREDITS.csv. The image build downloads the files from the pinned revision
+and checks their SHA-256. Nomarr changes one of them: in audio_encoder.onnx the STFT step is
+rewritten as an equivalent convolution, so that it runs on the GPU
+(scripts/tools/build_vibe_graph.py). The weights are unchanged.
 
 ================================================================================
 Essentia Audio Analysis Library

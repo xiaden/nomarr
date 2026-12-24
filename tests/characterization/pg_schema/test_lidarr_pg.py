@@ -65,7 +65,8 @@ def test_a_failed_folder_waits_longer_each_time_and_a_reported_one_leaves(db) ->
     assert db.lidarr.count_queued_folders() == 0
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-111040-a-folder-changed-again-while-lidarr-is-being-told-stays-queued")
+@pytest.mark.proves("A folder that is changed again while its notice is being sent stays queued.")
 def test_a_folder_changed_again_during_a_send_stays_queued(db) -> None:
     db.lidarr.queue_folders(["/music/A", "/music/B"], max_queued=10)
     read_at = now_ms().value + 1

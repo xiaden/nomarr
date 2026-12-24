@@ -109,7 +109,10 @@ def test_test_connection_reads_version_and_root_folders_and_says_why_it_failed(f
     assert (empty.ok, "no root folder" in empty.message) == (False, True)
 
 
-@pytest.mark.spec("20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-")
+@pytest.mark.spec("20261223-055551-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves(
+    "Nomarr talks to Lidarr only when the user has turned the connection on in Settings and entered Lidarr's address and API key."
+)
 @pytest.mark.unit
 def test_sending_songs_is_refused_while_the_connection_is_off_or_incomplete() -> None:
     for facade, db in (_facade(), _facade("http://lidarr:8686", enabled=True, key="")):

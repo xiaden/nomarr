@@ -75,7 +75,8 @@ class TestReleaseDistributedLock:
 
 @pytest.mark.unit
 class TestReapStaleLocks:
-    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.spec("20261224-111040-the-lock-of-a-dead-worker-is-cleared-once-it-expires")
+    @pytest.mark.proves("A lock that a dead worker left behind is removed once it has expired;")
     def test_reaps_only_expired_vector_promotion_locks_never_a_live_one(self) -> None:
         db = MagicMock()
         expired = LockEntry("vector_promotion", "file-1", "worker-1", 5_000.0, 100.0, "active")
