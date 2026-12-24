@@ -71,6 +71,7 @@ def weights_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
 @pytest.mark.unit
 @pytest.mark.parametrize("mood", MOODS)
+@pytest.mark.proves("The weights reproduce each head's probabilities within a tight tolerance fixed by the test.")
 def test_derived_weights_reproduce_the_onnx_heads(mood: str, weights_dir: Path) -> None:
     onnxruntime = pytest.importorskip("onnxruntime")
     session = onnxruntime.InferenceSession(str(HEADS / HEAD_FILES[mood]), providers=["CPUExecutionProvider"])
@@ -85,6 +86,7 @@ def test_derived_weights_reproduce_the_onnx_heads(mood: str, weights_dir: Path) 
 
 @pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
 @pytest.mark.unit
+@pytest.mark.proves("mood_head_weights.json states the licence (CC BY-NC-SA 4.0 with its URL)")
 def test_derived_weights_state_their_licence_and_the_heads_they_came_from(weights_dir: Path) -> None:
     notice = json.loads((weights_dir / "mood_head_weights.json").read_text(encoding="utf-8"))
 

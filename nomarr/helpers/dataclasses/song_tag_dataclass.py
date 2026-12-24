@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from numbers import Real
 from typing import TYPE_CHECKING, Literal, get_args
 
-from nomarr.helpers.constants.head_shares import RETIRED_SHARE_TAG_NAMES
 from nomarr.helpers.tag_key_mapping import is_head_score
 
 if TYPE_CHECKING:
@@ -67,27 +66,14 @@ class SongTagAssignment:
 MoodTier = Literal["nom:mood-strict", "nom:mood-regular", "nom:mood-loose"]
 MOOD_TIER_NAMES: frozenset[str] = frozenset(get_args(MoodTier))
 
-# The fixed ``nom:`` names the owner replaces on every song: the three mood tiers it
-# writes, and the retired share tags (``nom:share-happy``), which it only removes.
-# A head score is also replaced, but its name is a pattern (``is_head_score``), not a
-# member of this set; ``is_nomarr_generated_tag`` covers both. Nothing else may join.
-NOMARR_GENERATED_TAG_NAMES: frozenset[str] = MOOD_TIER_NAMES | RETIRED_SHARE_TAG_NAMES
-
-# The fixed ``nom:`` names Nomarr writes itself: the mood tiers. Its head scores are the
-# other part (``is_nomarr_owned_tag``). Any other ``nom:`` tag (a retired share, an older
-# Nomarr's keys, ``nom:source`` / ``nom:reacquire`` from before the conversion record
-# moved onto the song row) is not Nomarr's.
-NOMARR_OWNED_TAG_NAMES: frozenset[str] = MOOD_TIER_NAMES
-
-
-def is_nomarr_generated_tag(name: str) -> bool:
-    """Whether the mood owner replaces the ``nom:`` tag *name*: a mood tier, a retired share or a head score."""
-    return name in NOMARR_GENERATED_TAG_NAMES or is_head_score(name)
-
 
 def is_nomarr_owned_tag(name: str) -> bool:
-    """Whether Nomarr writes the ``nom:`` tag *name* itself: a mood tier or a head score."""
-    return name in NOMARR_OWNED_TAG_NAMES or is_head_score(name)
+    """Whether Nomarr writes the ``nom:`` tag *name* itself: a mood tier or a head score.
+
+    The mood owner replaces exactly these on every song. Any other ``nom:`` tag is not
+    Nomarr's.
+    """
+    return name in MOOD_TIER_NAMES or is_head_score(name)
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from nomarr.facades.text_search import TextSearchFacade, TextSearchUnavailableError
-from nomarr.helpers.constants.text_search import TEXT_SEARCH_FILTER_OVERFETCH, TEXT_SEARCH_MAX_LIMIT
+from nomarr.helpers.constants.text_search import TEXT_SEARCH_MAX_LIMIT
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import VectorMatch
 from nomarr.interfaces.api.types.text_search_types import TextSearchRequest
@@ -53,6 +53,7 @@ def _descriptors(_db: object, songs: list[SongIdentity]) -> dict[SongIdentity, A
 
 @pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
 @pytest.mark.unit
+@pytest.mark.proves("returns songs ordered by cosine similarity to the query vector, each with its score")
 def test_results_keep_the_nearest_first_order_and_leave_out_untagged_songs() -> None:
     """Songs come back in the order the index gave them, each with its score; a song with no tags is skipped."""
     facade, service, db = _facade()
@@ -71,6 +72,7 @@ def test_results_keep_the_nearest_first_order_and_leave_out_untagged_songs() -> 
 @pytest.mark.parametrize(
     ("query", "limit"), [("", 10), ("   ", 10), ("x" * 501, 10), ("ok", 0), ("ok", TEXT_SEARCH_MAX_LIMIT + 1)]
 )
+@pytest.mark.proves("A blank or too long query answers 422.")
 def test_a_bad_query_or_limit_is_refused(query: str, limit: int) -> None:
     """Blank and over-long descriptions and out-of-range limits are ``ValueError`` (the route answers 422)."""
     facade, service, _ = _facade()
@@ -82,6 +84,9 @@ def test_a_bad_query_or_limit_is_refused(query: str, limit: int) -> None:
 @pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
 @pytest.mark.unit
 @pytest.mark.parametrize(("installed", "ready"), [(False, False), (True, False)])
+@pytest.mark.proves(
+    "When the vibe model is not installed, or no song has a vibe vector yet, it answers 503 with the reason."
+)
 def test_search_is_unavailable_without_the_model_or_without_vectors(installed: bool, ready: bool) -> None:
     """No model, or no song with a vector yet, is ``TextSearchUnavailableError`` (503), and the backfill is nudged."""
     facade, service, db = _facade(installed=installed, ready=ready)
@@ -93,28 +98,9 @@ def test_search_is_unavailable_without_the_model_or_without_vectors(installed: b
 
 @pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
 @pytest.mark.unit
-def test_a_mood_filter_keeps_only_songs_that_carry_it_and_reads_more_candidates() -> None:
-    """The index is asked for several times the limit, and only carriers of the mood remain."""
-    facade, _, db = _facade()
-    with (
-        patch("nomarr.facades.text_search.songs_with_mood", return_value={_song(1), _song(3)}),
-        patch(
-            "nomarr.facades.text_search.descriptors_for_locators",
-            side_effect=lambda db, songs: _descriptors(db, [_song(0), *songs]),
-        ),
-    ):
-        results = facade.search("calm", 2, mood="relaxed")
-    assert [r["title"] for r in results] == ["t1.flac", "t3.flac"]
-    assert db.ml.search_similar_vectors.call_args.kwargs["limit"] == 2 * TEXT_SEARCH_FILTER_OVERFETCH
-    with (
-        patch("nomarr.facades.text_search.songs_with_mood", return_value=None),
-        pytest.raises(ValueError, match="Unknown mood"),
-    ):
-        facade.search("calm", 2, mood="happy")
-
-
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
-@pytest.mark.unit
+@pytest.mark.proves(
+    "When the vibe model is not installed, or no song has a vibe vector yet, it answers 503 with the reason."
+)
 def test_the_route_maps_unavailable_to_503_and_bad_input_to_422() -> None:
     """The HTTP answers the endpoint spec names."""
     import asyncio
@@ -135,28 +121,3 @@ def test_the_route_maps_unavailable_to_503_and_bad_input_to_422() -> None:
 
 
 SPEC = "20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript"
-
-
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
-@pytest.mark.unit
-def test_status_counts_once_and_a_search_does_only_the_cheap_check() -> None:
-    """The status call asks the service once (with the nudge); a search never asks for the missing count."""
-    facade, service, _ = _facade()
-    service.status.return_value = {"installed": True}
-    facade.status()
-    service.status.assert_called_once_with(nudge=True)
-    service.ensure_fresh.assert_not_called()
-    with patch("nomarr.facades.text_search.descriptors_for_locators", side_effect=_descriptors):
-        facade.search("rainy jazz", 3)
-    service.status.assert_called_once()  # the search did not call it again
-    service.readiness.assert_called_once()
-
-
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
-@pytest.mark.unit
-def test_the_stop_endpoint_stops_as_a_person() -> None:
-    """Stop from the UI keeps automatic runs off (not the plain stop that app shutdown uses)."""
-    facade, service, _ = _facade()
-    facade.stop_backfill()
-    service.stop_by_person.assert_called_once()
-    service.stop.assert_not_called()

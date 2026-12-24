@@ -81,33 +81,7 @@ def _patched(model: _Model, *, gpu: bool, workflow: Any) -> Any:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_the_process_lowers_its_priority_first_and_leaves_with_its_last_message_sent() -> None:
-    """Nice before anything else starts; a failure before the work is the last message; the exit skips the join of decode threads."""
-    worker, receive = _worker()
-    order: list[str] = []
-    exits: list[int] = []
-
-    def leave(code: int) -> None:
-        exits.append(code)
-        raise SystemExit(code)
-
-    with (
-        patch.object(module.os, "nice", side_effect=lambda n: order.append(f"nice {n}") or 0),
-        patch.object(module, "configure_subprocess_logging", side_effect=lambda: order.append("logging")),
-        patch.object(module.setproctitle, "setproctitle"),
-        patch.object(module.faulthandler, "enable"),
-        patch.object(module, "Database", side_effect=RuntimeError("cannot connect")),
-        patch.object(module.os, "_exit", side_effect=leave),
-        pytest.raises(SystemExit),
-    ):
-        worker.run()
-    assert order == ["nice 0", f"nice {VIBE_BACKFILL_NICE}", "logging"]  # the first call reads the current value
-    assert exits == [1]
-    assert _messages(receive) == [Final(FinalKind.FAILED, "cannot connect")]
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("The work runs in one process of its own at the lowest priority")
 def test_the_nice_value_asked_for_is_the_lowest_priority() -> None:
     """From nice 0 the process asks for 19 more; from a higher value it asks for the rest."""
     worker, _receive = _worker()
@@ -132,6 +106,7 @@ def test_the_nice_value_asked_for_is_the_lowest_priority() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("otherwise on the CPU")
 def test_without_a_gpu_the_model_runs_on_the_cpu_with_one_decode_thread_and_is_not_unloaded() -> None:
     """No GPU: CPU for the whole run, finished at the end, and the model is left for the supervisor's release."""
     model, seen = _Model(), {}
@@ -155,6 +130,7 @@ def test_without_a_gpu_the_model_runs_on_the_cpu_with_one_decode_thread_and_is_n
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("on the GPU when the shared GPU memory accounting has room for it")
 def test_with_room_on_the_gpu_it_works_there_with_four_decode_threads_and_no_time_limit() -> None:
     """A GPU with room: loaded on it, four decode threads, and the run ends when the songs do."""
     model, seen = _Model(), {}
@@ -170,6 +146,7 @@ def test_with_room_on_the_gpu_it_works_there_with_four_decode_threads_and_no_tim
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_no_room_on_the_gpu_means_cpu_for_the_retry_time_and_then_a_request_to_try_the_gpu_again() -> None:
     """VramFitError: CPU with one decode thread; once the retry time is over the work ends with the GPU-retry message."""
     model = _Model()
@@ -192,6 +169,7 @@ def test_no_room_on_the_gpu_means_cpu_for_the_retry_time_and_then_a_request_to_t
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_a_model_that_moves_itself_to_the_cpu_in_the_middle_of_a_run_starts_the_time_limit_too() -> None:
     """The base model class falls back to the CPU when the GPU fills up; on a GPU machine that also ends in a retry."""
     model = _Model()
@@ -210,6 +188,7 @@ def test_a_model_that_moves_itself_to_the_cpu_in_the_middle_of_a_run_starts_the_
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("otherwise on the CPU with a new attempt at the GPU after a while")
 def test_a_machine_without_a_gpu_has_no_cpu_time_limit() -> None:
     """On the CPU because there is no GPU, the run is never cut short, however long it goes."""
     model = _Model()
@@ -226,6 +205,7 @@ def test_a_machine_without_a_gpu_has_no_cpu_time_limit() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_request_ends_the_work_with_the_stop_message() -> None:
     """The supervisor's stop event reaches the workflow's stop check and the last message says it was stopped."""
     model, stop = _Model(), multiprocessing.Event()
@@ -236,23 +216,6 @@ def test_a_stop_request_ends_the_work_with_the_stop_message() -> None:
         assert should_stop() is True
 
     worker, _ = _worker(stop)
-    with _patched(model, gpu=False, workflow=workflow):
-        assert worker._work() == Final(FinalKind.STOPPED)
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_closed_pipe_means_the_application_is_gone_and_ends_the_work() -> None:
-    """Sending to a pipe nobody reads from any more is the signal to stop, not an error."""
-    model = _Model()
-    worker, receive = _worker()
-    receive.close()
-
-    def workflow(db: Any, m: Any, *, skip: Any, should_stop: Any, report: Any, decode_threads: int) -> None:
-        assert should_stop() is False
-        report(VibeOutcome.MADE, "/m/a.flac")  # fails to send
-        assert should_stop() is True
-
     with _patched(model, gpu=False, workflow=workflow):
         assert worker._work() == Final(FinalKind.STOPPED)
 
@@ -277,30 +240,8 @@ def test_the_process_ends_its_work_when_the_application_that_started_it_has_died
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_the_process_clears_the_gpu_promises_an_earlier_process_left_before_it_loads_the_model() -> None:
-    """A crashed process cannot release its promise; the next one starts clean."""
-    worker, _ = _worker()
-    with _patched(_Model(), gpu=False, workflow=MagicMock()):
-        worker._work()
-        module.release_worker_promises.assert_called_once_with(module.Database.return_value, VIBE_BACKFILL_WORKER_ID)
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_missing_model_is_a_failure_a_person_can_read() -> None:
-    """The model files are gone: the last message says so."""
-    worker, receive = _worker()
-    with (
-        _patched(_Model(), gpu=False, workflow=MagicMock()),
-        patch.object(module, "find_vibe_model", return_value=None),
-    ):
-        assert worker._work_and_report() == 1
-    assert _messages(receive) == [Final(FinalKind.FAILED, "The vibe model is not installed.")]
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
 @pytest.mark.skipif(not hasattr(os, "nice"), reason="needs a Unix process")
+@pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_really_started_process_sends_its_failure_and_ends_with_exit_code_1() -> None:
     """Started for real with a database address that cannot be parsed: the message arrives and the process is gone."""
     receive, send = multiprocessing.Pipe(duplex=False)

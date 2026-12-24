@@ -87,6 +87,9 @@ def test_an_opus_files_m4a_leftovers_are_removed_and_its_tags_kept(tmp_path: Pat
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves(
+    "A tag whose right name already holds a different value keeps its old name, so that no value is lost."
+)
 def test_musicbrainz_tags_with_mp4_names_get_their_vorbis_names_and_no_value_is_lost(tmp_path: Path) -> None:
     path = tmp_path / "song.opus"
     _ffmpeg("-f", "lavfi", "-i", _NOISE, "-c:a", "libopus", "-b:a", "64k", str(path))

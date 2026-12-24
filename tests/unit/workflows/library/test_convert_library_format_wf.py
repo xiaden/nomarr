@@ -155,6 +155,7 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
 @pytest.mark.parametrize("move_ok", [True, False])
+@pytest.mark.proves("each file a format conversion puts in place adds its folder to a durable queue")
 def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Path, move_ok: bool) -> None:
     db = _db([_song(library_root, "Band/a.flac")], move_ok=move_ok)
     db.app.get_config_option.return_value.value = "true"  # the Lidarr connection is on
@@ -187,6 +188,7 @@ def test_when_the_database_move_fails_the_original_stays(library_root: Path, cap
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.proves("A path collision or a file changed during conversion leaves the original in place")
 def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library_root: Path) -> None:
     """a.flac and a.mp3 both map to a.opus: the first is converted, the second is left as it is.
 
@@ -359,6 +361,7 @@ def test_a_restart_leaves_out_songs_an_earlier_run_converted(
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.proves("paths read back from the database, which are checked again against the current root")
 def test_a_file_that_no_longer_resolves_inside_the_root_is_not_touched(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

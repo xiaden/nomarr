@@ -121,6 +121,7 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("No further item is started")
 def test_a_stopped_generation_starts_no_further_head_and_keeps_the_ones_done() -> None:
     """See the record this names."""
     import threading

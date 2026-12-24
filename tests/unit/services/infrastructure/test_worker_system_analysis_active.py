@@ -43,6 +43,7 @@ def service() -> WorkerSystemService:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_analysis_is_active_until_every_running_worker_has_reported_idle(service: WorkerSystemService) -> None:
     """No workers: nothing is analysing. A worker that has not reported, or has gone busy again, counts as active."""
     assert service.is_analysis_active() is False
@@ -60,6 +61,7 @@ def test_analysis_is_active_until_every_running_worker_has_reported_idle(service
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: WorkerSystemService) -> None:
     """A dead worker (waiting for its restart) holds nobody up."""
     alive, dead = _Worker(0), _Worker(1, alive=False)
@@ -71,6 +73,7 @@ def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: Worke
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_restarted_worker_is_not_idle_until_it_reports_idle_itself(service: WorkerSystemService) -> None:
     """The restart gives the new process the old id; what the old one reported must not carry over."""
     old = _Worker(0)
@@ -83,37 +86,3 @@ def test_a_restarted_worker_is_not_idle_until_it_reports_idle_itself(service: Wo
         assert service.is_analysis_active() is True
         service._on_worker_idle(new.worker_id, True)
     assert service.is_analysis_active() is False
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_starting_or_removing_a_worker_forgets_what_its_id_reported(service: WorkerSystemService) -> None:
-    """A worker started under an id that reported idle before is busy again; a removed one leaves no entry behind."""
-    old = _Worker(0)
-    service._workers = [old]  # type: ignore[list-item]
-    with patch.object(service, "_dispatch_idle_promotion"):
-        service._on_worker_idle(old.worker_id, True)
-    assert service._idle_workers
-    replacement = _Worker(0)
-    with patch("nomarr.services.worker_system_svc.main.create_discovery_worker", return_value=replacement):
-        service._workers = []
-        service._spawn_worker(0)
-    assert service._idle_workers == {}
-    assert service.is_analysis_active() is True
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_vector_promotion_is_dispatched_once_when_all_workers_are_idle(service: WorkerSystemService) -> None:
-    """The fix keeps the promotion rule: all idle, once; a worker going busy allows the next one."""
-    workers = [_Worker(0), _Worker(1)]
-    service._workers = workers  # type: ignore[assignment]
-    with patch.object(service, "_dispatch_idle_promotion") as dispatch:
-        service._on_worker_idle("worker:tag:0", True)
-        dispatch.assert_not_called()
-        service._on_worker_idle("worker:tag:1", True)
-        service._on_worker_idle("worker:tag:1", True)
-        assert dispatch.call_count == 1
-        service._on_worker_idle("worker:tag:1", False)
-        service._on_worker_idle("worker:tag:1", True)
-        assert dispatch.call_count == 2

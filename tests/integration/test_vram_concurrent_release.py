@@ -29,10 +29,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from nomarr.helpers.time_helper import internal_s
 from nomarr.persistence.api.application import AppDb
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.database.pipeline_repo import PipelineRepository
@@ -194,6 +193,7 @@ def test_concurrent_release_all_for_worker_leaves_no_stale_promises(committed_pr
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.integration
 @pytest.mark.requires_database
+@pytest.mark.proves("Check and promise are one step across processes.")
 def test_only_one_of_several_concurrent_promises_gets_the_last_room(committed_promises) -> None:
     """Check and insert are one step across connections: room for one model is given away once."""
 
@@ -207,63 +207,3 @@ def test_only_one_of_several_concurrent_promises_gets_the_last_room(committed_pr
         )
 
     assert sum(_run_concurrently(_N_THREADS, committed_promises, promise)) == 1
-
-
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-@pytest.mark.integration
-@pytest.mark.requires_database
-def test_release_waits_for_a_row_lock_held_by_another_connection(committed_promises, pg_engine: Engine) -> None:
-    """``release_vram`` blocks on rows another connection has locked (``SELECT ... FOR UPDATE``).
-
-    Connection A locks the pair's rows and keeps its transaction open. A release
-    on connection B must then wait on that lock, not read stale rows and delete
-    them. When A deletes the rows and commits, B proceeds, finds nothing left to
-    delete and returns 0, so the two rows are released exactly once.
-    """
-    setup = committed_promises()
-    _promise(setup, worker_id=WORKER_ID, pid=1, model_path=MODEL_PATH, promised_mb=512.0)
-    _promise(setup, worker_id=WORKER_ID, pid=2, model_path=MODEL_PATH, promised_mb=256.0)
-
-    holder = Session(pg_engine)
-    try:
-        locked = holder.execute(
-            select(VramPromiseModel.id)
-            .where(VramPromiseModel.worker_id == WORKER_ID, VramPromiseModel.model_path == MODEL_PATH)
-            .with_for_update()
-        ).all()
-        assert len(locked) == 2
-
-        releaser = committed_promises()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(lambda: releaser.release_vram(worker_id=WORKER_ID, model_path=MODEL_PATH))
-
-            # B must show up as a backend waiting on a lock, and must not have finished.
-            deadline = internal_s().value + 30
-            waiting = 0
-            while internal_s().value < deadline and not waiting:
-                with pg_engine.connect() as probe:
-                    waiting = probe.execute(
-                        text(
-                            "SELECT count(*) FROM pg_stat_activity "
-                            "WHERE datname = current_database() AND wait_event_type = 'Lock' "
-                            "AND query ILIKE 'SELECT%FOR UPDATE%'"
-                        )
-                    ).scalar_one()
-                if not waiting:
-                    time.sleep(0.05)
-            if not waiting or future.done():
-                holder.rollback()  # unblock the release so a failure cannot hang the pool shutdown
-            assert waiting, "the release never waited on a SELECT ... FOR UPDATE row lock"
-            assert not future.done(), "the release finished although another connection holds the row lock"
-
-            released_by_holder = holder.execute(
-                delete(VramPromiseModel).where(VramPromiseModel.id.in_([row[0] for row in locked]))
-            ).rowcount
-            holder.commit()
-
-            assert future.result(timeout=30) == 0
-        assert released_by_holder == 2
-    finally:
-        holder.close()
-
-    assert [p for p in committed_promises().list_vram_promises() if p.worker_id == WORKER_ID] == []

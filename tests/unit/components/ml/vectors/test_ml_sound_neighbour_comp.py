@@ -70,6 +70,7 @@ def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
 # Spec: the cached arrays come back memory-mapped (not read into RAM) and the file needs no pickle.
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
+@pytest.mark.proves("stored uncompressed and memory-mapped when the index is loaded")
 def test_the_neighbour_arrays_load_memory_mapped_from_a_pickle_free_file(tmp_path: Path) -> None:
     songs = _songs(6)
     signature = ColdVectorSignature(count=6, last_updated_ms=1)

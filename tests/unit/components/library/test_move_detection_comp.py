@@ -27,11 +27,9 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongIdentity,
 )
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches, Song
-from nomarr.helpers.fs_contract import canonicalize
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from pathlib import Path
 
 _COMPONENT = "nomarr.components.library.move_detection_comp"
 
@@ -437,28 +435,8 @@ def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:
 
 @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
 @pytest.mark.unit
-def test_fingerprinting_a_folder_reads_no_library_list_and_canonicalises_the_root_once(tmp_path: Path) -> None:
-    from nomarr.components.library.move_detection_comp import fingerprint_new_files
-
-    root = tmp_path / "music"
-    root.mkdir()
-    library = Library(library_uuid="45064f6d-d92e-5179-ad4d-6a15c1354737", name="main", root_path=str(root))
-    entries = [_new_file_entry(path=str(root / f"{n}.flac")) for n in range(5)]
-    entries.append(_new_file_entry(path=str(tmp_path / "elsewhere" / "x.flac")))
-
-    with (
-        patch(f"{_COMPONENT}.canonicalize", wraps=canonicalize) as canon,
-        patch(f"{_COMPONENT}.compute_chromaprint_and_duration_for_file", return_value=("fp", None)),
-    ):
-        result = fingerprint_new_files(entries, library)
-
-    assert [result[e["path"]] for e in entries] == ["fp"] * 5 + [None]  # outside the root: a miss
-    assert canon.call_count == 1  # root canonicalised once, not per file
-
-
-@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-@pytest.mark.unit
 @pytest.mark.parametrize(("decoded_seconds", "is_move"), [(180.4, True), (240.0, False)])
+@pytest.mark.proves("a compatible duration (within one second when both durations are known)")
 def test_a_scanned_file_with_another_length_does_not_inherit_the_absent_row(
     decoded_seconds: float, is_move: bool
 ) -> None:

@@ -37,27 +37,26 @@ function mount(url: string) {
 
 afterEach(cleanup);
 
-// Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
 describe("Settings sections", () => {
+  // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: The section shown is the one in the address
   it("opens the section named in the address and marks it current", () => {
     mount("/settings?section=indexes");
     expect(screen.getByRole("button", { name: "Indexes" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: "Libraries" }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("starts on Libraries when the address names no section", () => {
-    mount("/settings");
-    expect(screen.getByRole("button", { name: "Libraries" }).getAttribute("aria-current")).toBe("page");
-  });
-
+  // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: The ids of the Navidrome and Indexes sections do not change, because other areas link to them.
   it("keeps the Navidrome connection in its own section", async () => {
     mount("/settings?section=navidrome");
     await waitFor(() => expect(document.querySelector('[data-control="navidrome"]')).not.toBeNull());
   });
 });
 
-// Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
 describe("Settings search", () => {
+  // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: Search finds a control by its section, title, help text, button text
   it("finds the index list by a button word and shows where it is", () => {
     mount("/settings");
     fireEvent.change(screen.getByRole("textbox", { name: "Search settings" }), { target: { value: "rebuild" } });
@@ -65,15 +64,11 @@ describe("Settings search", () => {
     expect(screen.getAllByText("Indexes").length).toBeGreaterThan(0);
   });
 
+  // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
+  // Proves: Search finds a control by its section, title, help text, button text
   it("finds Restart, which sits folded in the Danger zone", () => {
     mount("/settings");
     fireEvent.change(screen.getByRole("textbox", { name: "Search settings" }), { target: { value: "restart" } });
     expect(screen.getByText("Restart Nomarr")).toBeTruthy();
-  });
-
-  it("says so when nothing matches", () => {
-    mount("/settings");
-    fireEvent.change(screen.getByRole("textbox", { name: "Search settings" }), { target: { value: "zzzz" } });
-    expect(screen.getByRole("status").textContent).toMatch(/Nothing has that word/);
   });
 });

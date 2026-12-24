@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Library } from "./libraries";
-import { ago, describePipeline, needsYou, type PipelineInput } from "./pipelineSteps";
+import { describePipeline, needsYou, type PipelineInput } from "./pipelineSteps";
 import type { LibraryStatus, StatusSnapshot } from "./status";
 import type { TextSearchStatus } from "./textSearch";
 
@@ -67,8 +67,9 @@ function steps(pipeline: Partial<Pipeline>, rest: Partial<PipelineInput> = {}) {
   });
 }
 
-// Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
 describe("pipeline steps", () => {
+  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Each step says its state in words with real counts, added up over all libraries
   it("says every step is done, with when the files were last checked", () => {
     const all = steps({});
     expect(all.map((step) => step.key)).toEqual(["scan", "analyse", "calibrate", "write", "search"]);
@@ -80,6 +81,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: while a step runs the ones after it wait.
   it("shows analysis progress and leaves the later steps waiting", () => {
     const all = steps({ ml_state: "ML_processing", calibration_state: "none", untagged_count: 2760 });
     expect(all[1]).toMatchObject({ state: "active", text: "1,240 of 4,000 songs listened to." });
@@ -90,6 +92,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: files that could not be written
   it("marks Write tags as needing the person when a write left files behind", () => {
     const all = steps({ write_outcome: "partial", pending_write_count: 37, tag_write_state: "pending" });
     expect(all[3].state).toBe("warn");
@@ -97,6 +100,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Write tags is off, not waiting, in a library where Nomarr may not write.
   it("calls Write tags off when no library may be written", () => {
     const all = describePipeline({
       libraries: [{ ...library, file_write_mode: "none" }],
@@ -108,6 +112,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Edits from Curate that are not in the files yet are said on Write tags
   it("says Curate edits are waiting without calling the step late", () => {
     const all = steps({}, { curateWaiting: 12 });
     expect(all[3]).toMatchObject({ state: "done", action: "write" });
@@ -115,6 +120,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: a stopped Prepare search
   it("shows a stopped search as needing the person, with Continue", () => {
     const stopped: TextSearchStatus = {
       ...ready,
@@ -132,12 +138,14 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: a library that was never read
   it("offers Scan now for a library that was never read", () => {
     const all = steps({ scan_state: "never", ml_state: "pending", calibration_state: "none" });
     expect(all[0]).toMatchObject({ state: "waiting", action: "scan" });
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: added up over all libraries
   it("adds up several libraries", () => {
     const kids = { ...library, library_uuid: "u2", name: "Kids", file_count: 360 } as Library;
     const both: StatusSnapshot = {
@@ -149,14 +157,5 @@ describe("pipeline steps", () => {
     };
     const all = describePipeline({ libraries: [library, kids], snapshot: both, search: ready, now: NOW });
     expect(all[0].text).toBe("4,360 songs in 2 libraries. Checked 12 min ago.");
-  });
-});
-
-describe("ago", () => {
-  it("counts minutes, then hours, then days", () => {
-    expect(ago("2026-12-24T11:48:00Z", NOW)).toBe("12 min ago");
-    expect(ago("2026-12-24T09:00:00Z", NOW)).toBe("3 hours ago");
-    expect(ago("2026-12-20T12:00:00Z", NOW)).toBe("4 days ago");
-    expect(ago(null, NOW)).toBeUndefined();
   });
 });

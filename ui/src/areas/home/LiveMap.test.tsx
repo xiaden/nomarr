@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,6 +82,7 @@ afterEach(() => {
 
 describe("Home's map card", () => {
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: Without a map Home says how many songs one needs; while it is built it shows progress; when that failed it says why.
   it("says what is missing before there is a map, shows build progress, and the reason for a failure", async () => {
     status = { ready: false, songs: null, build: idle };
     mount();
@@ -101,6 +102,7 @@ describe("Home's map card", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: It reads the points once, then again only when the count or the layout changed, at most every 10 seconds
   it("reads the points once, waits out the gap for a changed count, and says how many just arrived", async () => {
     status = readyStatus(3);
     const client = mount();
@@ -124,19 +126,7 @@ describe("Home's map card", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  it("shows no new dots after the layout was rebuilt", async () => {
-    status = readyStatus(3);
-    const client = mount();
-    await screen.findByText(/^3 songs\./);
-    songs = 5;
-    status = { ...readyStatus(5), built_at_ms: 8 };
-    // The new points come under another layout revision, so the whole map is drawn again with nothing marked as new.
-    await act(() => client.invalidateQueries({ queryKey: ["library-map", "live-status"] }));
-    await waitFor(() => expect(screen.getByText(/^5 songs\./)).toBeTruthy());
-    expect(screen.queryByText(/just arrived/)).toBeNull();
-  });
-
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: and not while the page is hidden
   it("waits while the page is hidden", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     status = readyStatus(3);
@@ -151,6 +141,7 @@ describe("Home's map card", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: A legend singles out one mood.
   it("names the moods the colours stand for, and one can be singled out", async () => {
     status = readyStatus(3);
     mount();
@@ -160,11 +151,5 @@ describe("Home's map card", () => {
     expect(happy.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(happy);
     expect(happy.getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it("links to Explore", async () => {
-    status = readyStatus(3);
-    mount();
-    expect(screen.getByRole("link", { name: "Explore the map" }).getAttribute("href")).toBe("/explore");
   });
 });

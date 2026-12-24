@@ -41,6 +41,9 @@ def session():
     engine.dispose()
 
 
+@pytest.mark.proves(
+    "A full calibration Apply chunk (1,000 songs, 22 head-score names, about 22,000 identities) resolves inside the 30 s statement timeout"
+)
 def test_a_full_chunk_of_identities_resolves_inside_the_statement_timeout(session) -> None:
     prefix = f"nom:scale-{uuid.uuid4().hex[:8]}"
     rows = [

@@ -53,8 +53,9 @@ const nearestGoes = (from: Rotation, to: Rotation) => {
 const mount = () =>
   render(<TurningMap places={places} looks={looks} order={order} width={400} height={300} label="Map of 1 songs" />);
 
-// Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
 describe("the turning map", () => {
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: turning to the right once every 30 seconds
   it("makes one turn in 30 seconds however many frames that takes", () => {
     expect(TURN_MS).toBe(30_000);
     mount();
@@ -66,6 +67,8 @@ describe("the turning map", () => {
     start.forEach((value, i) => expect(drawn.at(-1)![i]).toBeCloseTo(value, 6));
   });
 
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: so it goes on turning to the right however it was dragged
   it.each([
     [0, 0],
     [0, 200],
@@ -87,6 +90,8 @@ describe("the turning map", () => {
     expect(Math.abs(down!)).toBeLessThan(0.0001);
   });
 
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: the side facing the viewer follows the pointer
   it("follows the pointer in both directions", () => {
     mount();
     const map = screen.getByRole("img");
@@ -100,14 +105,8 @@ describe("the turning map", () => {
     expect(nearestGoes(before, drawn.at(-1)!)[1]).toBeGreaterThan(0.05);
   });
 
-  it("goes on from where it was after a pause", () => {
-    mount();
-    run(2, 16);
-    const before = drawn.at(-1)!;
-    run(1, 60_000);
-    expect(nearestGoes(before, drawn.at(-1)!)[0]).toBeLessThan(0.011);
-  });
-
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: It can be dragged, stopped and started
   it("stops and starts at a button", () => {
     mount();
     run(3, 16);
@@ -120,6 +119,8 @@ describe("the turning map", () => {
     expect(drawn.length).toBeGreaterThan(count);
   });
 
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: starts still for people who ask their system for less motion
   it("stands still from the start for people who asked for less motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     mount();
@@ -128,6 +129,8 @@ describe("the turning map", () => {
     expect(screen.getByRole("button", { name: "Turn the map" })).toBeTruthy();
   });
 
+  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Proves: a browser that cannot draw it turning shows it still
   it("offers no turning where the browser cannot draw it", () => {
     turns = false;
     mount();

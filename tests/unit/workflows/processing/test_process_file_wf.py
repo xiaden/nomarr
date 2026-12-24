@@ -329,6 +329,7 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
 @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("the failure is recorded against what failed and the other backbones, heads and songs still run.")
 def test_a_failed_backbone_is_an_error_and_never_an_empty_success() -> None:
     """A model that failed (no GPU memory, a broken session) must not look like a song too short to analyse:
     that song would be marked processed with nothing stored, and never tried again."""
@@ -488,6 +489,9 @@ def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_so
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("mode", ["ok", "fails", "unloaded"])
+@pytest.mark.proves(
+    "the analysis decodes the song at 32 kHz, embeds it and stores the vector under backbone vibe in the same transaction as the song's other results."
+)
 def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analysis(
     mode: str, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -123,8 +123,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-// Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
 describe("Home", () => {
+  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Home has a status line and five steps in order: Read files, Analyse, Calibrate, Write tags, Prepare search.
   it("says everything is up to date and lists the five steps", async () => {
     mount(snapshot());
     await screen.findByRole("heading", { name: "Everything is up to date" });
@@ -136,6 +137,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: A step opens to a short explanation and its controls
   it("opens Read files to its controls and scans on request", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Read files" }));
@@ -148,7 +150,8 @@ describe("Home", () => {
     await waitFor(() => expect(calls.at(-1)?.path).toBe("/api/web/library/{library_name}/scan/quick"));
   });
 
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: controls for rare or expert use are folded or shown in Expert
   it("folds Full rescan behind Advanced in Simple and shows it in Expert", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Read files" }));
@@ -162,6 +165,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: What only a person can solve is listed as needing them, with the button that solves it: files that could not be written, a stopped Prepare search
   it("lists a stopped search under Needs you and continues it", async () => {
     search = { ...ready, with_vector: 2480, missing: 1520, build: { ...ready.build, mode: "stopped" } };
     mount(snapshot());
@@ -173,6 +177,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Write now writes them through the one commit call
   it("writes the waiting Curate edits from the Write tags row", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
@@ -184,6 +189,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: The line under the choice of when to write says what happens as it is set now.
   it("says when tags are written, following the choice", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
@@ -196,6 +202,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: with one named set for each library when there are several
   it("names each library in a step when there are several", async () => {
     libraries = [library("Music", "u1", 3640), library("Kids", "u2", 360)];
     const two = snapshot();
@@ -209,6 +216,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: Links to make a mix, find a song and check things show from the moment one song has been listened to, whatever the steps are doing.
   it("shows the quick links as soon as some songs are ready, whatever the steps are doing", async () => {
     const links = ["Make a mix", "Find a song", "Things to check"];
     const working = { ml_state: "ML_processing", calibration_state: "not_calibrated", tag_write_state: "not_written" };
@@ -239,6 +247,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: With no library Home asks where the music is.
   it("asks for the music folder when there is no library yet", async () => {
     libraries = [];
     mount();

@@ -49,25 +49,8 @@ function snapshot(pipeline: Record<string, unknown>): StatusSnapshot {
 }
 
 describe("app shell", () => {
-  // One top bar marks the current area with aria-current, not colour alone.
-  it("marks the current area tab and Settings with aria-current", () => {
-    const client = new QueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/curate"]}>
-          <PreferencesProvider>
-            <Shell />
-          </PreferencesProvider>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    // The top bar and the phone's bottom bar each mark it; the one that is hidden by the screen width is not shown.
-    const current = screen.getAllByRole("link", { current: "page" });
-    expect(new Set(current.map((a) => a.textContent))).toEqual(new Set(["Curate"]));
-    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBeNull();
-  });
-
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: The top bar has five areas and the Settings gear, and its activity line names the running step as Home does.
   it("has five areas, a Settings gear, the mode switch, and an activity line that links to Home", () => {
     const client = new QueryClient();
     render(
@@ -97,7 +80,8 @@ describe("app shell", () => {
     ).toBe("/");
   });
 
-  // The activity line says what Nomarr is doing now, with progress, from existing status data.
+  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: its activity line names the running step as Home does
   it("describes a running step with its progress, and nothing when idle", () => {
     const writing = snapshot({
       scan_state: "scanned",

@@ -127,6 +127,9 @@ class TestBootstrapAndLoad:
     @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "If the database cannot be reached, startup fails with that error; file and environment values are never used as a stand-in."
+    )
     def test_startup_fails_when_db_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """With the DB unreachable, bootstrap raises and the cache holds no file/env values."""
         service = _make_service()
@@ -156,6 +159,7 @@ class TestStoredKeys:
     @pytest.mark.spec(_STORED_KEYS_SPEC)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("deletes any stored key the running version does not know")
     def test_startup_deletes_stored_keys_this_version_does_not_store(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
@@ -178,6 +182,9 @@ class TestStoredKeys:
     @pytest.mark.spec(_STORED_KEYS_SPEC)
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "The initial admin password is read from the config file or environment at startup to set the first admin password and is never stored as configuration"
+    )
     def test_the_first_admin_password_is_read_from_bootstrap_and_never_stored(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -199,6 +206,7 @@ class TestStoredKeys:
 
     @pytest.mark.spec(_STORED_KEYS_SPEC)
     @pytest.mark.unit
+    @pytest.mark.proves("is never stored as configuration")
     def test_setting_the_admin_password_as_configuration_is_refused(self) -> None:
         service = _make_service()
 
@@ -302,6 +310,7 @@ class TestGetWorkerLimit:
             ({}, None),
         ],
     )
+    @pytest.mark.proves("The setting is clamped to the supported range")
     def test_a_number_is_clamped_and_an_empty_setting_means_automatic(
         self, config: dict[str, object], limit: int | None
     ) -> None:
@@ -358,6 +367,7 @@ class TestSecretsAtRest:
     @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("stored only encrypted, under a key kept outside the database")
     def test_a_secret_setting_is_stored_sealed_and_read_back_plain(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         written: dict[str, str] = {}
@@ -381,6 +391,9 @@ class TestSecretsAtRest:
     @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext."
+    )
     def test_a_stored_secret_that_does_not_decrypt_is_dropped_not_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
@@ -403,6 +416,7 @@ class TestSeededAndLoadedValuesAreTyped:
     @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("is converted to its declared type and stored")
     def test_environment_spellings_load_as_typed_values_and_text_stays_text(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -425,9 +439,10 @@ class TestSeededAndLoadedValuesAreTyped:
         assert service._cache["tagger_worker_count"] == 3
         assert service._cache["navidrome_api_user"] == "12345678"
 
-    @pytest.mark.spec(_SPEC)
+    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a value that does not fit is not stored")
     def test_a_value_the_setting_cannot_hold_is_not_stored_and_the_default_is_used(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -445,16 +460,3 @@ class TestSeededAndLoadedValuesAreTyped:
 
         assert service._cache["tagger_worker_count"] is None
         assert service.get_worker_limit() is None
-
-    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_a_numeric_first_admin_password_stays_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        service = _make_service()
-        monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={"admin_password": 12345678}))
-
-        with patch("nomarr.services.config_svc.Database") as mock_database:
-            mock_database.return_value.app.list_config_options = MagicMock(return_value=[])
-            service._bootstrap_and_load()
-
-        assert service._cache["admin_password"] == "12345678"

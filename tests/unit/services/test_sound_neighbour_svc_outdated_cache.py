@@ -80,6 +80,7 @@ def test_damaged_file_still_warns_with_traceback(tmp_path: Path, caplog: pytest.
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
 @pytest.mark.parametrize("keep_bytes", [0, 40])
+@pytest.mark.proves("A damaged index file is rebuilt too, and logged as a warning with its traceback")
 def test_empty_or_truncated_file_is_a_damaged_index_to_rebuild(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, keep_bytes: int
 ) -> None:

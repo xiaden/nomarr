@@ -33,6 +33,7 @@ def _song(root: Path, relative: str) -> Path:
     return song
 
 
+@pytest.mark.proves("So a finished write leaves the work folder as it found it")
 def test_a_finished_write_leaves_no_backup_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from nomarr.components.tagging import safe_write_comp
 
@@ -47,6 +48,7 @@ def test_a_finished_write_leaves_no_backup_folders(tmp_path: Path, monkeypatch: 
     assert list(work_dir(tmp_path).iterdir()) == []
 
 
+@pytest.mark.proves("stopping at the first folder that still holds anything")
 def test_pruning_stops_at_a_folder_holding_another_writes_backup(tmp_path: Path) -> None:
     first = link_backup(tmp_path, _song(tmp_path, "Artist/Album/1.mp3"))
     second = link_backup(tmp_path, _song(tmp_path, "Artist/Other/2.mp3"))
@@ -58,6 +60,7 @@ def test_pruning_stops_at_a_folder_holding_another_writes_backup(tmp_path: Path)
     assert (work_dir(tmp_path) / "bak" / "Artist").is_dir()
 
 
+@pytest.mark.proves("the folder is made again and the link retried")
 def test_a_link_retries_when_a_parallel_write_removes_its_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -79,6 +82,7 @@ def test_a_link_retries_when_a_parallel_write_removes_its_folder(
     assert backup.read_bytes() == b"old"
 
 
+@pytest.mark.proves("up to BACKUP_LINK_ATTEMPTS times")
 def test_a_folder_that_keeps_vanishing_fails_after_the_set_attempts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -96,6 +100,7 @@ def test_a_folder_that_keeps_vanishing_fails_after_the_set_attempts(
     assert len(calls) == BACKUP_LINK_ATTEMPTS
 
 
+@pytest.mark.proves("A missing original still fails the write as before.")
 def test_a_missing_original_still_fails(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         link_backup(tmp_path, tmp_path / "Artist" / "Album" / "gone.mp3")

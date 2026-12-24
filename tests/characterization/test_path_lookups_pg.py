@@ -72,6 +72,7 @@ def _validate_in_workflow(db: Database, path: str, song: SongIdentity | None) ->
 
 
 @pytest.mark.spec("20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read")
+@pytest.mark.proves("canonicalising that library's root once per folder")
 def test_scan_statement_count_does_not_grow_with_files(db: Database, library: Library, tmp_path: Path) -> None:
     counts = []
     for n in (1, 25):
@@ -84,6 +85,7 @@ def test_scan_statement_count_does_not_grow_with_files(db: Database, library: Li
 
 
 @pytest.mark.spec("20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read")
+@pytest.mark.proves("None of them reads the library list per file.")
 def test_ml_validation_with_identity_reads_no_library_list(db: Database, library: Library, tmp_path: Path) -> None:
     identity = SongIdentity(
         library=LibraryIdentity(
@@ -98,6 +100,7 @@ def test_ml_validation_with_identity_reads_no_library_list(db: Database, library
 
 
 @pytest.mark.spec("20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read")
+@pytest.mark.proves("Only a song without an identity")
 def test_ml_validation_without_identity_keeps_the_lookup(db: Database, library: Library, tmp_path: Path) -> None:
     with _Counter(db) as counter:
         _validate_in_workflow(db, str(tmp_path / "a.mp3"), None)
@@ -105,6 +108,7 @@ def test_ml_validation_without_identity_keeps_the_lookup(db: Database, library: 
 
 
 @pytest.mark.spec("20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read")
+@pytest.mark.proves("a path the identity's library does not contain, falls back to the full library lookup")
 def test_library_moved_to_a_new_root_while_the_identity_is_stale_still_validates(
     db: Database, library: Library, tmp_path: Path
 ) -> None:
@@ -123,6 +127,7 @@ def test_library_moved_to_a_new_root_while_the_identity_is_stale_still_validates
 
 
 @pytest.mark.spec("20261223-084721-validating-a-scanned-or-claimed-file-s-path-against-its-own-library-read")
+@pytest.mark.proves("None of them reads the library list per file.")
 def test_tag_extraction_reads_no_library_list(
     db: Database, library: Library, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

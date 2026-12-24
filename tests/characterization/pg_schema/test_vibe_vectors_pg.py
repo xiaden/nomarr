@@ -20,6 +20,9 @@ def _unit(seed: int) -> tuple[float, ...]:
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+@pytest.mark.proves(
+    "Songs that are valid and have no vibe vector made by the installed model version are embedded by a background task."
+)
 def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again_when_the_model_changes(
     db, seed_data
 ) -> None:
@@ -47,6 +50,7 @@ def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+@pytest.mark.proves("Writing a vibe vector replaces only the song's vibe vector, never its output streams.")
 def test_writing_a_vibe_vector_replaces_only_that_vector(db, seed_data) -> None:
     """The song's other backbone and its output streams stay; a second write replaces the first vibe vector."""
     song = seed_data["song_identities"][0]
@@ -63,6 +67,7 @@ def test_writing_a_vibe_vector_replaces_only_that_vector(db, seed_data) -> None:
 
 
 @pytest.mark.spec("20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac")
+@pytest.mark.proves("so its vectors get the same partial HNSW index and are found by the same vector search")
 def test_promoted_vibe_vectors_are_found_by_nearest_search(db, seed_data) -> None:
     """After the move to the cold tier, the song whose vector equals the query is the first match."""
     songs = list(seed_data["song_identities"])

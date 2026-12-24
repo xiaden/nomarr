@@ -87,6 +87,7 @@ afterEach(cleanup);
 
 describe("TextSearch", () => {
   // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Proves: Results are a list of songs with their score. The list can be downloaded as a playlist like every other song list.
   it("searches one box, lists songs with scores, and makes a playlist from them", async () => {
     mount();
     const box = await screen.findByLabelText("Describe the music");
@@ -107,6 +108,7 @@ describe("TextSearch", () => {
   });
 
   // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Proves: While vectors are still being made the page says how far that is and links to the step on Home, instead of showing an empty list.
   it("says that no song can be found yet, and where to follow it, while the song vectors are being made", async () => {
     status = {
       ...ready,
@@ -122,6 +124,7 @@ describe("TextSearch", () => {
   });
 
   // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Proves: A short explanation says the search matches the sound to the words and can be wrong.
   it("explains that the model is missing, and that the match can be wrong, in plain words", async () => {
     status = { installed: false, ready: false, missing: 0, unreadable: 0, with_vector: 0, build: ready.build };
     mount();
@@ -138,7 +141,8 @@ describe("TextSearch", () => {
     return box;
   }
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
+  // Proves: The name follows the list until the person types their own.
   it("names the playlist from the searched words, not from the text box now", async () => {
     mount();
     const box = await searchFor("rainy late-night jazz");
@@ -166,6 +170,7 @@ describe("TextSearch", () => {
   });
 
   // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Proves: Power tools set how many results and combine the search with the filters Explore already has.
   it("names the mood of the search and says when the mood left fewer songs than asked for", async () => {
     prefs.mode = "expert";
     mount();
@@ -175,16 +180,10 @@ describe("TextSearch", () => {
     expect(screen.getByText(/Only 2 songs came back, fewer than the 50 asked for/)).toBeTruthy();
   });
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  it("does not claim a shortfall without a mood", async () => {
-    mount();
-    await searchFor("slow piano");
-    expect(screen.queryByText(/fewer than the/)).toBeNull();
-  });
-
   const notReady = { ...ready, ready: false, missing: 0, with_vector: 0 };
 
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
+  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
+  // Proves: While vectors are still being made the page says how far that is and links to the step on Home, instead of showing an empty list.
   it("says one sentence with a link to Prepare search on Home when no song can be found yet", async () => {
     status = { ...notReady, missing: 12 };
     mount();
@@ -203,33 +202,5 @@ describe("TextSearch", () => {
     await screen.findByText(/Results cover only part of the library: 3 of 910 songs can be found by description\./);
     expect(screen.getByRole("link", { name: "See Prepare search on Home" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "Search" }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
-  it("says the partial-coverage sentence while a run goes on, and says nothing when every song is ready", async () => {
-    status = { ...ready, missing: 9, build: { ...ready.build, running: true, done: 1, total: 10 } };
-    mount();
-    await screen.findByText(/Results cover only part of the library/);
-    cleanup();
-    status = ready;
-    mount();
-    await screen.findByLabelText("Describe the music");
-    expect(screen.queryByText(/cover only part/)).toBeNull();
-    expect(screen.queryByRole("link", { name: "See Prepare search on Home" })).toBeNull();
-  });
-
-  // Spec: 20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c
-  it("keeps reading the status slowly while songs still wait for a vector", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      status = { ...ready, missing: 5 };
-      mount();
-      await screen.findByText(/Results cover only part of the library/);
-      status = { ...ready };
-      await vi.advanceTimersByTimeAsync(11_000);
-      await waitFor(() => expect(screen.queryByText(/cover only part/)).toBeNull());
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

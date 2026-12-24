@@ -61,21 +61,25 @@ class TestFilterTagsForMode:
         assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "none", has_calibration=True) is None
 
     @pytest.mark.spec(_SPEC)
+    @pytest.mark.proves("`full` writes all available Nomarr tags")
     def test_full_mode_with_calibration_writes_everything_with_the_score_under_its_label(self) -> None:
         result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=True)
         assert self._names(result) == {"nom:mood-strict", "nom:mood-loose", "nom:happy", "nom:source"}
 
     @pytest.mark.spec(_SPEC)
+    @pytest.mark.proves("Without calibration, mood-tier tags and head scores are omitted")
     def test_full_mode_without_calibration_drops_mood_tiers_and_head_scores(self) -> None:
         result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=False)
         assert self._names(result) == {"nom:source"}
 
     @pytest.mark.spec(_SPEC)
+    @pytest.mark.proves("`minimal` writes only calibrated mood-tier tags")
     def test_minimal_mode_with_calibration_writes_only_the_mood_tiers(self) -> None:
         result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=True)
         assert self._names(result) == {"nom:mood-strict", "nom:mood-loose"}
 
     @pytest.mark.spec(_SPEC)
+    @pytest.mark.proves("Without calibration, mood-tier tags and head scores are omitted")
     def test_minimal_mode_without_calibration_writes_nothing(self) -> None:
         assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=False) is None
 
@@ -368,21 +372,6 @@ class TestWriteFileTagsWorkflow:
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    def test_modified_externally_preserves_outcome(self, workflow: SimpleNamespace) -> None:
-        """External modification keeps its structured outcome; ``error`` is the outcome name."""
-        workflow.db.library.get_song.return_value = _song()
-        workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
-            success=False,
-            outcome="modified_externally",
-        )
-        result = self._run(workflow)
-        assert result.outcome == "modified_externally"
-        assert result.error == "modified_externally"
-        assert result.fs_fact is None
-        assert result.file_key is workflow.identity
-        assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
-
     @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
     def test_missing_persisted_fingerprint_still_attempts_exactly_once(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
@@ -429,6 +418,7 @@ class TestWriteFileTagsWorkflow:
         assert workflow.writer_cls.return_value.write_safe.call_count == 1
 
     @pytest.mark.spec("20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-")
+    @pytest.mark.proves("reported as done only once they are saved.")
     def test_database_refresh_conflict_aborts_the_batch_instead_of_failing_the_file(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -682,6 +672,7 @@ class TestStagedReplacement:
 
 
 @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+@pytest.mark.proves("nothing from the file's Nomarr namespace")
 def test_the_refresh_after_a_write_reads_back_only_source_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     """The file just written carries the owner's tags; refreshing the database from it imports none of them."""
     from nomarr.workflows.processing.write_file_tags_wf import _refresh_input

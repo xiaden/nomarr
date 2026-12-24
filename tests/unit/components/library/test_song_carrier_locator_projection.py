@@ -121,6 +121,7 @@ def test_resolves_against_uuid_bearing_library_not_path_prefix() -> None:
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
+@pytest.mark.proves("The same song always gets the same token, across restarts.")
 def test_a_song_that_changed_state_since_it_was_read_still_gets_its_locator() -> None:
     """A worker may claim or finish tagging a song between two reads; its locator does not change."""
     read_earlier = song("busy.flac")

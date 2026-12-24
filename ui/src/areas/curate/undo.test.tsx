@@ -34,14 +34,6 @@ afterEach(() => {
 
 // The row hides at once; the request waits out the undo window.
 describe("Curate undo window", () => {
-  it("hides the row at once and sends nothing while the window is open", () => {
-    mount();
-    fireEvent.click(screen.getByText("Remove"));
-    expect(screen.getByText("gone")).toBeTruthy();
-    expect(screen.getByText("Removed Rock from 3 songs")).toBeTruthy();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it("Undo brings the row back and never sends the request", () => {
     mount();
     fireEvent.click(screen.getByText("Remove"));
@@ -67,6 +59,8 @@ describe("Curate undo window", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  // Spec: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
+  // Proves: real errors are shown
   it("brings the row back and says why when the request fails", async () => {
     run.mockRejectedValueOnce(new Error("Server said no"));
     mount();

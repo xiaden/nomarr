@@ -20,6 +20,7 @@ def root(tmp_path: Path) -> Path:
 
 
 @pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.proves("The output folder resolves inside that root")
 def test_saves_into_the_playlist_folder(root: Path) -> None:
     saved = save_m3u(str(root), "Playlists", "Mix", "#EXTM3U\n")
     assert Path(saved) == (root / "Playlists" / "Mix.m3u").resolve()
@@ -28,6 +29,7 @@ def test_saves_into_the_playlist_folder(root: Path) -> None:
 
 @pytest.mark.spec(_SPEC)
 @pytest.mark.parametrize("folder", ["../outside", "/tmp/elsewhere"])
+@pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
 def test_refuses_a_folder_outside_the_root(root: Path, folder: str) -> None:
     with pytest.raises(ValueError, match="inside the library root"):
         save_m3u(str(root), folder, "Mix", "#EXTM3U\n")
@@ -35,6 +37,7 @@ def test_refuses_a_folder_outside_the_root(root: Path, folder: str) -> None:
 
 
 @pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.proves("so an unmounted share is refused rather than created")
 def test_never_creates_a_missing_or_empty_root(tmp_path: Path) -> None:
     missing = tmp_path / "unmounted"
     with pytest.raises(OSError):

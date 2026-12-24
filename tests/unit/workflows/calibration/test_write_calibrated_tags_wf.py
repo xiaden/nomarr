@@ -56,6 +56,7 @@ class TestWriteCalibratedTagsWorkflow:
     @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
     @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    @pytest.mark.proves("queues a file write only for songs whose scores changed")
     def test_calibrated_head_scores_are_published_with_the_moods_and_an_unchanged_song_is_not_requeued(
         self,
         monkeypatch: pytest.MonkeyPatch,

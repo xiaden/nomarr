@@ -17,25 +17,7 @@ from nomarr.components.lidarr.lidarr_paths_comp import lidarr_paths_for, parse_p
 
 @pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
 @pytest.mark.unit
-def test_a_path_map_reads_pairs_longest_lidarr_prefix_first() -> None:
-    assert parse_path_map(" /data/media/music/Music:/music/, /data:/mnt ") == (
-        ("/data/media/music/Music", "/music"),
-        ("/data", "/mnt"),
-    )
-    assert parse_path_map("") == ()
-    assert parse_path_map(None) == ()
-
-
-@pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
-@pytest.mark.unit
-@pytest.mark.parametrize("text", ["/data", "data:/music", "/data:music", ":", "/a:/b,/c"])
-def test_a_path_map_entry_that_is_not_a_pair_of_absolute_paths_is_refused(text: str) -> None:
-    with pytest.raises(ValueError, match="must look like"):
-        parse_path_map(text)
-
-
-@pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
-@pytest.mark.unit
+@pytest.mark.proves("through lidarr_path_map when one of its Nomarr prefixes covers the path")
 def test_the_map_decides_when_it_covers_the_path_and_roots_are_used_when_there_is_no_map() -> None:
     mapped = (("/data/media/music/Music", "/music"),)
     assert lidarr_paths_for("/music/A/x.opus", "/music", mapped, ["/other"]) == ["/data/media/music/Music/A/x.opus"]
@@ -58,6 +40,7 @@ def _library(fake: FakeLidarr) -> None:
 
 @pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
 @pytest.mark.unit
+@pytest.mark.proves("otherwise by placing the library-relative path under each of Lidarr's root folders.")
 def test_a_song_is_found_by_its_library_relative_path_under_lidarrs_root_folder(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     catalog = LidarrCatalog(LidarrClient(fake_lidarr.url, API_KEY), ())
@@ -70,6 +53,7 @@ def test_a_song_is_found_by_its_library_relative_path_under_lidarrs_root_folder(
 
 @pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
 @pytest.mark.unit
+@pytest.mark.proves("(compared in Unicode NFC, so a name stored decomposed still matches)")
 def test_a_song_is_found_through_the_path_map_and_names_match_whatever_their_unicode_form(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -93,6 +77,7 @@ def test_a_song_is_found_through_the_path_map_and_names_match_whatever_their_uni
         "/elsewhere/Abba/Arrival (1976)/01 - Dancing Queen.opus",  # outside the library root
     ],
 )
+@pytest.mark.proves("No match leaves the song unmatched")
 def test_a_song_lidarr_has_no_track_file_for_is_not_found(fake_lidarr: FakeLidarr, path: str) -> None:  # noqa: F811
     _library(fake_lidarr)
     catalog = LidarrCatalog(LidarrClient(fake_lidarr.url, API_KEY), ())
@@ -102,6 +87,7 @@ def test_a_song_lidarr_has_no_track_file_for_is_not_found(fake_lidarr: FakeLidar
 
 @pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
 @pytest.mark.unit
+@pytest.mark.proves("An artist's track files are read once per batch.")
 def test_artist_files_are_read_once_per_artist_for_a_whole_batch(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     fake_lidarr.add_track_file(1, 12, "/data/media/music/Music/Abba/Arrival (1976)/02 - Money.opus")

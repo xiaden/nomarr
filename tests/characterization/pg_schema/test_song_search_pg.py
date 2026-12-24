@@ -61,6 +61,7 @@ def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> N
 
 
 @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches.")
 def test_search_text_is_matched_literally(db, seed_data) -> None:
     """Wildcards and a trailing backslash in the search box match themselves, not other songs."""
     song1, song2, _song3 = seed_data["song_identities"]

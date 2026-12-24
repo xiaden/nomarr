@@ -11,6 +11,9 @@ _X, _Y, _Z = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
 
 
 @pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves(
+    "Song alchemy's target is the unit-normalised sum of the added songs' unit vectors times their weights minus the subtracted songs' unit vectors times their weights."
+)
 def test_the_target_is_the_unit_weighted_sum_of_adds_minus_subtracts() -> None:
     target = alchemy_target([(_X, 1.0), (_Y, 1.0)], [(_Z, 1.0)])
     assert np.allclose(target, np.array([1, 1, -1]) / np.sqrt(3), atol=1e-6)
@@ -18,6 +21,7 @@ def test_the_target_is_the_unit_weighted_sum_of_adds_minus_subtracts() -> None:
 
 
 @pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves("A song added with a higher weight pulls the result toward it more than one with a lower weight")
 def test_a_higher_weight_pulls_the_target_harder_and_vector_length_does_not_matter() -> None:
     even = alchemy_target([(_X, 1.0), (_Y, 1.0)], [])
     heavy = alchemy_target([(_X, 1.0), (_Y, 5.0)], [])
@@ -26,6 +30,7 @@ def test_a_higher_weight_pulls_the_target_harder_and_vector_length_does_not_matt
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
+@pytest.mark.proves("or when the added and subtracted songs cancel out to no direction")
 def test_an_empty_add_list_or_cancelling_inputs_are_refused() -> None:
     with pytest.raises(ValueError, match="at least one"):
         alchemy_target([], [(_X, 1.0)])

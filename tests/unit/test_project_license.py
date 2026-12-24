@@ -13,6 +13,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.spec("20261223-034941-nomarr-is-free-software-under-agpl-3-0-or-later-so-whoever-runs-it-as-a-")
 @pytest.mark.unit
 @pytest.mark.checkout_only
+@pytest.mark.proves("LICENSE holds the GNU AGPL v3 text and pyproject.toml declares AGPL-3.0-or-later")
 def test_license_file_package_metadata_and_notice_name_the_same_licence() -> None:
     """LICENSE, pyproject.toml and the readme have to name the same licence."""
     project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]

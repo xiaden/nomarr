@@ -179,6 +179,7 @@ class TestHandleFrameParsing:
         '{"status": "recovering", "recover_for_s": true}',
     ],
 )
+@pytest.mark.proves("the monitor does not crash")
 def test_a_frame_that_is_not_an_object_or_has_a_bad_duration_is_ignored(payload: str) -> None:
     from nomarr.services.health_monitor_svc import HealthMonitorConfig, HealthMonitorService
 

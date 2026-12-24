@@ -24,12 +24,14 @@ _SPEC = "20261222-034755-imported-playlists-match-library-songs-on-canonical-son
         "Dance with Me",
     ],
 )
+@pytest.mark.proves("Unbracketed 'with', 'x' and '&' belong to the name")
 def test_words_inside_names_are_not_credits(name: str) -> None:
     assert normalize_for_matching(name).split()[0] == name.lower().split()[0]
     assert len(normalize_for_matching(name).split()) >= len(name.split()) - 1
 
 
 @pytest.mark.spec("20261223-194624-playlist-matching-cuts-featuring-credits-and-with-is-a-credit-only-in-br")
+@pytest.mark.proves("Unbracketed 'with', 'x' and '&' belong to the name")
 def test_distinct_names_stay_distinct() -> None:
     assert normalize_artist("Max Richter") != normalize_artist("Max Cooper")
     assert normalize_title("Dance with Somebody") != normalize_title("Dance with Me")
@@ -48,10 +50,12 @@ def test_distinct_names_stay_distinct() -> None:
         "Song (with A B)",
     ],
 )
+@pytest.mark.proves("a title or artist is cut at the whole words feat., ft. or featuring, in brackets or after a space")
 def test_featuring_credits_are_cut(title: str) -> None:
     assert normalize_title(title) == "song"
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves("title and artist read into one form")
 def test_curly_and_straight_apostrophes_agree() -> None:
     assert normalize_title("Don\u2019t Stop Me Now") == normalize_title("Don't Stop Me Now") == "dont stop me now"

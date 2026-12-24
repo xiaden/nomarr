@@ -173,8 +173,9 @@ def test_start_scan_creates_in_progress_record_and_returns_domain() -> None:
 # ── record_scan_progress / complete_scan (typed writes, stale rejection) ───
 
 
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+@pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
 @pytest.mark.unit
+@pytest.mark.proves("in a single UPDATE and a single commit, and returns nothing")
 def test_record_scan_progress_builds_fields_for_one_guarded_update() -> None:
     scans, scan_repo, library_repo = _make_scans()
     scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=True)
@@ -211,6 +212,9 @@ def test_record_scan_progress_rejects_stale_write() -> None:
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Recording progress or completion for a library with no scan, or for a scan that is no longer the library's current one, raises."
+)
 def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
     scans, scan_repo, library_repo = _make_scans()
     scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=False)
@@ -280,6 +284,7 @@ def test_public_scan_methods_do_not_accept_storage_identifiers() -> None:
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 @pytest.mark.unit
+@pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale.")
 def test_a_scan_resolves_a_library_by_uuid_when_its_name_and_root_are_stale() -> None:
     """A library renamed or moved during a scan is still the library that scan belongs to."""
     scans, scan_repo, library_repo = _make_scans()

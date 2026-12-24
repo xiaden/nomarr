@@ -727,6 +727,7 @@ class TestScanMoveDetection:
         ctx.mocks.save_folder_record.assert_not_called()
 
     @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    @pytest.mark.proves("Only a scan that proves a file absent removes its library record")
     def test_quick_scan_caches_a_walked_folder_once_cleaned(self) -> None:
         old = _song("/music/f1/old.flac", "f1/old.flac", "cp-gone")
         with _patched_scan(
@@ -2008,6 +2009,7 @@ class TestRealComponentAbsenceCorroboration:
 
     @pytest.mark.spec("20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone")
     @pytest.mark.parametrize(("seconds_after_record", "removed"), [(60, True), (-60, False)])
+    @pytest.mark.proves("Then the folder was emptied, and the scan removes its songs.")
     def test_songs_of_an_empty_folder_go_only_when_it_changed_after_its_last_record(
         self, workflow: tuple[Any, Any], tmp_path: Path, seconds_after_record: int, removed: bool
     ) -> None:

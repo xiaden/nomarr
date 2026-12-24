@@ -597,6 +597,7 @@ class TestFileTagNamesRealWrite:
         ("source_ext", "constructor"),
         [("m4a", MP4), ("flac", FLAC), ("ogg", OggVorbis)],
     )
+    @pytest.mark.proves("The file writer maps it to nom:{label}")
     def test_score_lands_under_its_label_old_long_names_are_replaced_and_a_rewrite_is_a_no_op(
         self,
         tmp_path: Path,
@@ -639,8 +640,9 @@ class TestFileTagNamesRealWrite:
             }
         assert write_again() == first
 
-    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
     @pytest.mark.unit
+    @pytest.mark.proves("ID3 TXXX nom:{label}")
     def test_mp3_score_lands_as_txxx_nom_label(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         original = tmp_path / "song.mp3"
         original.write_bytes(b"headerless audio bytes")
@@ -663,6 +665,9 @@ class TestWriteSafeUnwritableFormat:
     @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "a file with an unsupported extension, or one the tag library cannot load, is refused with a RuntimeError"
+    )
     def test_wav_is_refused_without_copying_the_file(self, tmp_path: Path) -> None:
         wav = tmp_path / "song.wav"
         wav.write_bytes(b"RIFF")

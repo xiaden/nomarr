@@ -265,6 +265,7 @@ class TestRecentAndTracks:
 
     @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
     @pytest.mark.unit
+    @pytest.mark.proves("Matching must prefer an exact ISRC match")
     def test_a_songs_isrc_for_matching_is_its_default_namespace_isrc_tag(self) -> None:
         db = _db()
         song = _song("track.flac")

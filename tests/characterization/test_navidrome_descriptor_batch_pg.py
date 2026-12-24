@@ -99,6 +99,7 @@ def _count_statements(db, run) -> int:
 
 
 @pytest.mark.spec("20261223-084722-resolving-many-locator-tokens-to-descriptors-issues-the-same-number-of-s")
+@pytest.mark.proves("so the number of SQL statements does not grow with the number of tokens")
 def test_statement_count_is_the_same_for_5_and_200_tokens(db, library_with_songs) -> None:
     first, _ = library_with_songs
     service = _service(db)
@@ -118,6 +119,9 @@ def test_statement_count_is_the_same_for_5_and_200_tokens(db, library_with_songs
 
 
 @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
+@pytest.mark.proves(
+    "missing_songs for well-formed tokens naming no song or library, refused_songs for malformed tokens"
+)
 def test_mixed_tokens_resolve_and_count_as_before(db, library_with_songs) -> None:
     first, second = library_with_songs
     service = _service(db)

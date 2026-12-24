@@ -89,6 +89,7 @@ def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
 
 
 @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
+@pytest.mark.proves("The worker marks the song errored, which takes it out of the processing queue")
 def test_an_errored_song_is_not_counted_as_waiting_for_analysis(db, queue) -> None:
     """Workers never claim an errored song. One that still counted as waiting kept its library in
     analysis forever, so calibration and tag writing never started."""

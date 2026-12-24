@@ -26,6 +26,7 @@ def _songs(count: int) -> list[SongIdentity]:
 
 @pytest.mark.spec(_LIMITS)
 @pytest.mark.unit
+@pytest.mark.proves("Every database operation is split into batches small enough")
 def test_not_calibrated_reset_moves_songs_in_bounded_batches() -> None:
     db = MagicMock()
     songs = _songs(2 * SONG_INSERT_BATCH + 7)
@@ -39,6 +40,7 @@ def test_not_calibrated_reset_moves_songs_in_bounded_batches() -> None:
 
 @pytest.mark.spec(_LIMITS)
 @pytest.mark.unit
+@pytest.mark.proves("Every database operation is split into batches small enough")
 def test_rehydration_reset_reads_and_writes_states_in_bounded_batches() -> None:
     db = MagicMock()
     songs = _songs(SONG_INSERT_BATCH + 3)

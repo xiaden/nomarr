@@ -28,6 +28,7 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
 
 describe("scan stage line", () => {
   // Spec: 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
+  // Proves: The Pipeline stage line reads 'Finding your files… N found' with an indeterminate bar until files are being checked, then 'X of Y files checked' with a determinate bar.
   it("counts files found while the walk runs, then files checked", () => {
     expect(describeLibrary(library, scanning(0, 0))).toMatchObject({
       detail: "Finding your files…",
@@ -45,7 +46,9 @@ describe("scan stage line", () => {
 });
 
 describe("failed calibration", () => {
-  // a failed step is never shown as "waiting".
+  // a failed step is never shown as "waiting". Spec:
+  // 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
+  // Spec: 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
   it("says calibration failed and why instead of waiting for the next step", () => {
     const status = scanning(0, 0);
     status.pipeline = { ...status.pipeline!, scan_state: "scanned", calibration_state: "none" };

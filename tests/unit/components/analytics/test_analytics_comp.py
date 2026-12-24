@@ -96,6 +96,9 @@ class TestComputeTagCorrelationMatrix:
         assert result.mood_correlations["happy"]["calm"] == 0.5
 
     @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
+    @pytest.mark.proves(
+        "for every mood any song carries against every mood including itself (a mood with itself is 1.0)"
+    )
     def test_every_mood_is_compared_with_every_mood_and_with_itself(self) -> None:
         """The grid holds 100% on its diagonal, and a cell that was left out never shows as 0%.
 
@@ -167,6 +170,7 @@ class TestComputeMoodTierCounts:
     """Tests for ``compute_mood_tier_counts``."""
 
     @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+    @pytest.mark.proves("orders moods by count then name")
     def test_each_tier_keeps_its_own_count_ordered_by_count_then_name(self) -> None:
         """A mood's songs per tier are shown as they are, never summed across tiers."""
         counts = {

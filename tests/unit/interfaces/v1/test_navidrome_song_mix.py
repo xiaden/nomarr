@@ -55,6 +55,7 @@ def client(service: MagicMock) -> Iterator[TestClient]:
 
 @pytest.mark.spec("20261223-055551-the-navidrome-plugin-routes-for-song-path-and-song-alchemy-exchange-port")
 @pytest.mark.unit
+@pytest.mark.proves("require the integration API key")
 def test_both_endpoints_are_guarded_by_navidrome_access() -> None:
     app = FastAPI()
     app.include_router(navidrome_router, prefix="/api")
@@ -66,6 +67,9 @@ def test_both_endpoints_are_guarded_by_navidrome_access() -> None:
 
 @pytest.mark.spec("20261223-055551-the-navidrome-plugin-routes-for-song-path-and-song-alchemy-exchange-port")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "take portable track descriptors for their songs, and answer portable descriptors with an opaque song locator token"
+)
 def test_descriptors_go_in_and_descriptors_with_a_locator_token_come_out(
     client: TestClient, service: MagicMock
 ) -> None:
@@ -83,6 +87,7 @@ def test_descriptors_go_in_and_descriptors_with_a_locator_token_come_out(
 
 @pytest.mark.spec("20261223-055551-the-navidrome-plugin-routes-for-song-path-and-song-alchemy-exchange-port")
 @pytest.mark.unit
+@pytest.mark.proves("A descriptor that resolves to no analysed song answers 404.")
 def test_an_unresolvable_descriptor_is_404_and_a_missing_index_503(client: TestClient, service: MagicMock) -> None:
     service.path_for_descriptors.side_effect = SongNotFoundError("not analysed")
     assert client.post("/api/v1/navidrome/song-path", json=PATH).status_code == 404

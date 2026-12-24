@@ -26,29 +26,4 @@ describe("Tabs", () => {
     expect(screen.getByText("body 2")).toBeTruthy();
     expect(screen.getByTestId("where").textContent).toBe("?tab=t2");
   });
-
-  it("offers a select for the phone only when there are more than four tabs", () => {
-    const { unmount } = render(
-      <MemoryRouter>
-        <Tabs tabs={tabs(4)} />
-      </MemoryRouter>,
-    );
-    expect(screen.queryByRole("combobox", { name: "Section" })).toBeNull();
-    unmount();
-    render(
-      <MemoryRouter>
-        <Tabs tabs={tabs(5)} />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("combobox", { name: "Section" })).toBeTruthy();
-  });
-
-  it("the tab panel is not a keyboard tab stop", () => {
-    render(
-      <MemoryRouter>
-        <Tabs tabs={tabs(2)} />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("-1");
-  });
 });

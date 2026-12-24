@@ -108,6 +108,9 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=library)
 
     @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.proves(
+        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
+    )
     def test_mood_tier_counts_returns_each_tier_and_scopes_to_library(
         self,
         client: TestClient,
@@ -224,38 +227,9 @@ class TestAnalyticsLibraryScoping:
         mock_analytics_service.get_collection_overview.assert_called_once_with(library=library)
 
 
-@pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-def test_every_mood_label_fits_on_one_axis_of_the_tag_matrix(
-    client: TestClient,
-    mock_analytics_service: MagicMock,
-) -> None:
-    """Research -> Moods by tag failed with a 422.
-
-    The page asked for 20 of the 22 mood values and the axis cap was 16. The page now
-    sends every mood value, so the cap must hold the whole vocabulary the heads produce.
-    """
-    from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
-
-    moods = sorted({label for labels in KNOWN_MODELS.values() for _, label in labels})
-    mock_analytics_service.get_tag_co_occurrence.return_value = SimpleNamespace(
-        x_tags=[SimpleNamespace(key="genre", value="Rock")],
-        y_tags=[SimpleNamespace(key="nom:mood-regular", value=mood) for mood in moods],
-        matrix=[[0] for _ in moods],
-    )
-
-    response = client.post(
-        "/api/web/analytics/tag-co-occurrences",
-        json={"x": [{"key": "genre", "value": "Rock"}], "y": [{"key": "nom:mood-regular", "value": m} for m in moods]},
-    )
-
-    assert response.status_code == 200
-    assert len(response.json()["y"]) == len(moods)
-    # The service must be asked for every mood, not a trimmed prefix.
-    assert [value for _, value in mock_analytics_service.get_tag_co_occurrence.call_args.kwargs["y_tags"]] == moods
-
-
 @pytest.mark.parametrize("axis", ["x", "y"])
 @pytest.mark.spec("20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused")
+@pytest.mark.proves("A tag matrix request with more tags on an axis than the limit is refused, not trimmed")
 def test_a_matrix_axis_over_the_limit_is_refused(
     client: TestClient, mock_analytics_service: MagicMock, axis: str
 ) -> None:

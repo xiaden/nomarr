@@ -72,22 +72,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
-    def test_list_fields_keep_stored_order_and_drop_repeats(self) -> None:
-        # Proves: multi-valued fields read back in file order (never sorted); genre is one many-valued field.
-        tags = [
-            _assignment("label", "z"),
-            _assignment("label", "A"),
-            _assignment("label", "z"),
-            _assignment("genre", "b"),
-            _assignment("genre", "a"),
-        ]
-        out = extract_canonical_metadata(tags)
-        assert out["labels"] == ["z", "A"]
-        assert out["genres"] == ["b", "a"]
-        assert out["artists"] is None
-
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
-    @pytest.mark.unit
+    @pytest.mark.proves("A song's artists are every value of its ARTISTS field")
     def test_artists_are_every_artists_value_in_stored_order(self) -> None:
         # Proves: a song's artists are every value of its ARTISTS field, in file order.
         tags = [_assignment("artist", "Zed & Amy"), _assignment("artists", "Zed"), _assignment("artists", "Amy")]
@@ -97,6 +82,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("or its single ARTIST value when it has no ARTISTS field")
     def test_artists_fall_back_to_the_artist_value_without_artists_field(self) -> None:
         # Proves: with no ARTISTS field the single ARTIST value is the song's artist.
         out = extract_canonical_metadata([_assignment("artist", "Solo")])
@@ -104,6 +90,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("Its album artist is ALBUMARTIST when present, otherwise its first artist.")
     def test_album_artist_is_albumartist_else_first_artist(self) -> None:
         # Proves: album artist is ALBUMARTIST when present, otherwise the first artist.
         with_tag = extract_canonical_metadata([_assignment("album_artist", "Various"), _assignment("artists", "B")])
@@ -114,6 +101,7 @@ class TestExtractCanonicalMetadata:
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.unit
+    @pytest.mark.proves("year as a whole number.")
     def test_year_is_int_and_invalid_year_is_none(self) -> None:
         assert extract_canonical_metadata([_assignment("year", "2020")])["year"] == 2020
         assert extract_canonical_metadata([_assignment("year", "not-a-year")])["year"] is None

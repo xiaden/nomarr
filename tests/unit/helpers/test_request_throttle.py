@@ -81,6 +81,7 @@ def test_addresses_of_one_ipv6_network_count_as_one_client() -> None:
 
 
 @pytest.mark.spec(_THROTTLE_SPEC)
+@pytest.mark.proves("the memory used for counting is bounded")
 def test_a_full_table_still_throttles_and_expired_entries_are_swept(monkeypatch) -> None:
     """When the table is full, an expired entry is swept without error; live offenders still throttle newcomers."""
     monkeypatch.setattr("nomarr.helpers.request_throttle._MAX_TRACKED_CLIENTS", 3)

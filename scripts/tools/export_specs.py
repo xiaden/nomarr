@@ -136,6 +136,7 @@ def main() -> int:
         snapshot[stable_id] = {
             "kind": record.get("kind"),
             "title": record.get("title"),
+            "content": record.get("content"),
             "version": record.get("version"),
         }
     SNAPSHOT.write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n", encoding="utf-8")

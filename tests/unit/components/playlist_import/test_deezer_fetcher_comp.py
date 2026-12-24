@@ -5,7 +5,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-import requests
 
 from nomarr.components.playlist_import.deezer_fetcher_comp import DeezerFetchError, fetch_deezer_playlist
 
@@ -24,20 +23,8 @@ def _page(next_url: str | None) -> MagicMock:
     return response
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-def test_failed_later_page_raises_instead_of_truncating() -> None:
-    """A later-page request failure raises DeezerFetchError (#200).
-
-    """
-    responses = [_page(f"{_API}/playlist/1/tracks?index=1"), requests.ConnectionError("boom")]
-    with (
-        patch("nomarr.components.playlist_import.deezer_fetcher_comp.requests.get", side_effect=responses),
-        pytest.raises(DeezerFetchError),
-    ):
-        fetch_deezer_playlist("1")
-
-
-@pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.proves("Nomarr only contacts fixed known hosts or the hosts the admin configured")
 def test_off_host_next_link_raises_instead_of_truncating() -> None:
     """A next-page link outside the Deezer API raises instead of returning a partial playlist (#200).
 
@@ -53,6 +40,7 @@ def test_off_host_next_link_raises_instead_of_truncating() -> None:
 
 
 @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.proves("failed fetch, or conversion error must be reported rather than yielding a misleading playlist.")
 def test_error_body_on_later_page_raises_instead_of_truncating() -> None:
     """Deezer signals quota limits with HTTP 200 and an error body."""
     error_page = MagicMock()

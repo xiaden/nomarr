@@ -263,6 +263,9 @@ class TestHydrateSongPgAtomicity:
         assert not ({"confidence", "source", "tier", "created_at", "parent_tag_id"} & tag_columns)
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+    @pytest.mark.proves(
+        "imports its external tags (artist, album, ISRC and the rest) as ordinary tags and nothing from the file's Nomarr namespace"
+    )
     def test_hydration_imports_nothing_into_the_nom_namespace(self, pg_session) -> None:
         """Everything hydration stores is a default-namespace tag, whatever the file's ``nom:`` tags hold."""
         song_id = _pending_song(pg_session)
@@ -275,6 +278,9 @@ class TestHydrateSongPgAtomicity:
         assert _song_tag_rows(pg_session, song_id) == {("default", "genre", "Rock")}
 
     @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.proves(
+        "a scan takes the tags of every changed file, and Curate edits not yet written to it are dropped"
+    )
     def test_reading_a_changed_file_again_replaces_an_edit_that_was_not_written(self, pg_session) -> None:
         """After a scan the file decides, also for a tag the other app did not touch."""
         song_id = _pending_song(pg_session)

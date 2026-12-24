@@ -357,6 +357,7 @@ class TestLibraryResetRepoReset:
     """End-to-end clear/preserve boundary of the atomic reset aggregate."""
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
+    @pytest.mark.proves("It preserves the configured libraries, the ML model registry and outputs, other settings")
     def test_successful_reset_clears_targets_and_preserves_boundary(self, pg_session) -> None:
         """Full reset clears every target table and preserves every boundary table."""
         _seed_full_world(pg_session)
@@ -375,6 +376,7 @@ class TestLibraryResetRepoReset:
         assert set(pg_session.execute(select(Meta.key)).scalars()) == {"config"}
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
+    @pytest.mark.proves("output streams and vectors (also for libraries with no songs)")
     def test_empty_library_pipeline_state_and_scans_removed(self, pg_session) -> None:
         """A library with no songs still loses its pipeline-state and scan rows."""
         libraries_before = _count(pg_session, Library.__table__)
@@ -392,6 +394,7 @@ class TestLibraryResetRepoReset:
         assert _count(pg_session, LibraryScan.__table__) == 0
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
+    @pytest.mark.proves("Repeating it is harmless")
     def test_reset_is_idempotent(self, pg_session) -> None:
         """Calling reset twice leaves the boundary intact and tables clear."""
         libraries_before = _count(pg_session, Library.__table__)
@@ -411,6 +414,7 @@ class TestLibraryResetRepoAtomicity:
     """Mid-operation failures roll the whole reset back — no partial success."""
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
+    @pytest.mark.proves("the session stays usable for a retry after a failure")
     def test_a_failure_after_the_truncate_restores_every_table(self, pg_session, monkeypatch) -> None:
         """The last step (calibration meta keys) fails after the tables were emptied: all of it comes back."""
         _seed_full_world(pg_session)
@@ -436,6 +440,7 @@ class TestLibraryResetRepoAtomicity:
 
     @pytest.mark.spec("20261221-073410-the-library-data-reset-is-all-or-nothing")
     @pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+    @pytest.mark.proves("no row lock is held longer than 1 s, with 0.5 s the target")
     def test_a_clear_that_cannot_get_its_locks_gives_up_and_changes_nothing(self, pg_session, pg_engine) -> None:
         """Another transaction reading songs: the clear stops waiting after the limit instead of queueing queries."""
         _seed_full_world(pg_session)

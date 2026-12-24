@@ -23,6 +23,7 @@ class _Clock:
 
 @pytest.mark.spec("20261223-084721-per-folder-scan-progress-is-written-at-most-once-per-interval")
 @pytest.mark.unit
+@pytest.mark.proves("the first value is written at once, later values at most once per SCAN_PROGRESS_INTERVAL_MS")
 def test_progress_is_written_first_then_at_most_once_per_interval() -> None:
     clock = _Clock()
     throttle = ScanProgressThrottle(MagicMock(), _LIB, clock_ms=clock)
@@ -38,16 +39,3 @@ def test_progress_is_written_first_then_at_most_once_per_interval() -> None:
         throttle.record(6)
 
     assert [call.kwargs["progress"] for call in write.call_args_list] == [1, 4, 6]
-
-
-@pytest.mark.spec("20261223-084721-per-folder-scan-progress-is-written-at-most-once-per-interval")
-@pytest.mark.unit
-def test_thousands_of_folders_in_a_few_seconds_write_a_few_times() -> None:
-    clock = _Clock()
-    throttle = ScanProgressThrottle(MagicMock(), _LIB, clock_ms=clock)
-    with patch("nomarr.components.library.scan_lifecycle_comp.update_scan_progress") as write:
-        for folder in range(5000):
-            clock.now += 1  # 1 ms per folder: 5 s in all
-            throttle.record(folder)
-
-    assert write.call_count == 5

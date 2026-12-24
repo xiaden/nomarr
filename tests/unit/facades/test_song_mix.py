@@ -21,6 +21,7 @@ def _facade(*, names: list[str], indexed: set[str], cold: int = 5) -> tuple[Song
 
 @pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
 @pytest.mark.unit
+@pytest.mark.proves("when the backbone is unknown or has no vector index")
 def test_an_unknown_backbone_and_a_backbone_without_an_index_are_refused() -> None:
     facade, _ = _facade(names=["effnet", "musicnn"], indexed={"effnet"})
     with pytest.raises(ValueError, match="Unknown backbone"):
@@ -31,6 +32,7 @@ def test_an_unknown_backbone_and_a_backbone_without_an_index_are_refused() -> No
 
 @pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
 @pytest.mark.unit
+@pytest.mark.proves("GET /api/web/song-mix/backbones lists the backbones that have a searchable index and the default.")
 def test_the_backbone_list_holds_only_indexed_backbones_with_vectors_and_names_the_default() -> None:
     facade, db = _facade(names=["effnet", "musicnn"], indexed={"effnet"})
     assert [(b.backbone_id, b.songs) for b in facade.backbones()] == [("effnet", 5)]
@@ -41,6 +43,7 @@ def test_the_backbone_list_holds_only_indexed_backbones_with_vectors_and_names_t
 
 @pytest.mark.spec("20261223-055551-the-navidrome-plugin-routes-for-song-path-and-song-alchemy-exchange-port")
 @pytest.mark.unit
+@pytest.mark.proves("A descriptor that resolves to no analysed song answers 404.")
 def test_a_descriptor_that_resolves_to_no_song_is_refused() -> None:
     facade, _ = _facade(names=["effnet"], indexed={"effnet"})
     with (

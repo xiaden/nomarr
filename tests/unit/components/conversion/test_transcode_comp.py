@@ -213,6 +213,7 @@ def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("Standard tags and cover art are retained where supported")
 def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tmp_path: Path) -> None:
     """ID3 keys a picture by its description: front and back covers with none must both survive."""
     source = tmp_path / "song.flac"
@@ -231,6 +232,7 @@ def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tm
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("A source whose cover art cannot be read fails for that song and keeps its original file.")
 def test_a_source_whose_cover_art_cannot_be_read_is_not_converted(
     audio: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

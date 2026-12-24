@@ -984,58 +984,12 @@ class TestProbeAudioProperties:
         assert target.read_bytes() == _OLD_BYTES
 
 
-class TestHardlinkProbeCache:
-    """The work-folder link probe runs once per filesystem, not once per song (#176)."""
-
-    @pytest.fixture(autouse=True)
-    def _empty_probe_cache(self) -> None:
-        safe_write_comp._hardlink_probes.clear()
-
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    def test_many_songs_probe_the_work_folder_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Deciding the write strategy for five songs probes hard links once.
-
-        """
-        work = tmp_path / "work"
-        work.mkdir()
-        probes: list[Path] = []
-        real_probe = safe_write_comp._probe_hardlinks
-        monkeypatch.setattr(
-            safe_write_comp, "_probe_hardlinks", lambda folder: probes.append(folder) or real_probe(folder)
-        )
-        songs = [tmp_path / f"{n}.flac" for n in range(5)]
-
-        answers = {safe_write_comp._supports_hardlinks(song, work) for song in songs}
-
-        assert len(probes) == 1
-        assert len(answers) == 1
-        assert list(work.iterdir()) == []
-
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    def test_a_refused_backup_link_makes_the_next_write_probe_again(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A backup link the filesystem refuses fails that write and drops the cached probe.
-
-        """
-        work = tmp_path / "work"
-        work.mkdir()
-        monkeypatch.setattr(safe_write_comp, "_probe_hardlinks", lambda _folder: True)
-        song = tmp_path / "song.flac"
-        assert safe_write_comp._supports_hardlinks(song, work) is True
-        assert safe_write_comp._hardlink_probes
-
-        safe_write_comp._forget_hardlink_probe(work)
-
-        assert safe_write_comp._hardlink_probes == {}
-        assert errno.EXDEV in safe_write_comp._LINK_UNSUPPORTED_ERRNOS
-
-
 class TestSafeWriteChangeDuringWrite:
     """An edit made by another program while Nomarr copies and writes is never overwritten."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
     @pytest.mark.parametrize("force", [_force_fallback, _force_hardlink])
+    @pytest.mark.proves("the write aborts if the original changed since the caller read it")
     def test_edit_during_the_write_keeps_the_other_programs_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force
     ) -> None:

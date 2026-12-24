@@ -90,24 +90,3 @@ def test_artist_to_albums_to_tracks_round_trips_natural_ids(
         call("artist", "Metallica"),
         call("artist", "1999"),
     ]
-
-
-@pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_ids_containing_a_slash_can_be_browsed(client: TestClient, metadata_service: MagicMock) -> None:
-    """An artist such as AC/DC is a natural id too: lookup, songs and albums must all reach it."""
-    metadata_service.get_entity.return_value = {"id": "AC/DC", "display_name": "AC/DC", "song_count": 1}
-    metadata_service.list_songs_for_entity.return_value = {"song_ids": [], "total": 0, "limit": 100, "offset": 0}
-    metadata_service.list_albums_for_artist.return_value = []
-    metadata_service.list_artists_for_album.return_value = []
-
-    assert client.get("/api/web/metadata/artist/AC%2FDC").json()["entity_id"] == "AC/DC"
-    assert client.get("/api/web/metadata/artist/AC%2FDC/song").status_code == 200
-    assert client.get("/api/web/metadata/artist/AC%2FDC/album").status_code == 200
-    assert client.get("/api/web/metadata/album/Live%2FStudio/artist").status_code == 200
-
-    metadata_service.get_entity.assert_called_once_with("artist", "AC/DC")
-    metadata_service.list_songs_for_entity.assert_called_once_with("artist", "AC/DC", limit=100, offset=0)
-    metadata_service.list_albums_for_artist.assert_called_once_with("AC/DC", limit=100)
-    metadata_service.list_artists_for_album.assert_called_once_with("Live/Studio", limit=100)

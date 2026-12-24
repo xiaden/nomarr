@@ -222,6 +222,7 @@ def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
 
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.unit
+@pytest.mark.proves("destructive maintenance operations are admitted through one shared boundary")
 def test_clean_nom_tags_refuses_while_a_library_scans() -> None:
     """A scan re-reads these tags from the files, so cleaning during one can bring them back."""
     from types import SimpleNamespace
@@ -302,6 +303,7 @@ def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() ->
 
 @pytest.mark.spec("20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra")
 @pytest.mark.unit
+@pytest.mark.proves("A restart during calibration therefore resumes it instead of waiting for new analysis to finish.")
 def test_startup_resumes_calibration_only_for_analysed_uncalibrated_libraries() -> None:
     """A restart during Apply leaves the library not calibrated, so Apply has to be started again."""
     from nomarr.helpers.constants.pipeline_states import (

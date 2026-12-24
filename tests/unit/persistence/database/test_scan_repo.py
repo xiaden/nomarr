@@ -165,6 +165,7 @@ class TestScanRepository:
 @pytest.mark.unit
 @pytest.mark.integration
 @pytest.mark.requires_database
+@pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale.")
 def test_progress_of_a_scan_reaches_a_library_renamed_while_it_ran(pg_session) -> None:
     lib_id = _create_library(pg_session)
     library_uuid = pg_session.execute(select(Library.library_uuid).where(Library.id == lib_id)).scalar_one()

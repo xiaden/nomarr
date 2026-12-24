@@ -8,6 +8,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+@pytest.mark.proves("The mode survives a restart and a library clear")
 def test_the_mode_is_kept_and_is_not_listed_among_the_settings(db) -> None:
     """Nothing stored reads None; ``on`` and ``stopped`` read back and are listed nowhere among settings."""
     assert db.app.get_text_search_mode() is None

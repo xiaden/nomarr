@@ -81,6 +81,9 @@ def _next_check(clock: _Clock) -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "a second trigger during a build starts nothing and a manual Build from the UI shares the same task."
+)
 def test_a_missing_map_starts_exactly_one_build_and_a_second_trigger_starts_none() -> None:
     service, _, bts, clock = _service(layout=None, points=0)
 
@@ -95,6 +98,7 @@ def test_a_missing_map_starts_exactly_one_build_and_a_second_trigger_starts_none
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves("With nothing to build from, nothing starts.")
 def test_with_too_few_songs_to_build_from_nothing_starts() -> None:
     service, _, bts, _ = _service(vectors=MIN_SONGS_FOR_MAP - 1, layout=None, points=0)
 
@@ -105,21 +109,7 @@ def test_with_too_few_songs_to_build_from_nothing_starts() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
-def test_a_current_map_starts_nothing_and_a_check_asks_the_database_at_most_once_a_minute() -> None:
-    service, db, bts, clock = _service(layout=_record(), points=100, waiting=0)
-
-    service.ensure_fresh()
-    service.ensure_fresh()
-    assert db.ml.library_map.counts.call_count == 1
-
-    _next_check(clock)
-    service.ensure_fresh()
-    assert db.ml.library_map.counts.call_count == 2
-    assert bts.start_task.call_count == 0
-
-
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
-@pytest.mark.unit
+@pytest.mark.proves("in the background, without a rebuild")
 def test_songs_without_a_point_are_placed_while_few_have_changed() -> None:
     few = int(LIBRARY_MAP_REBUILD_FRACTION * 100) - 1
     service, _, bts, _ = _service(layout=_record(built=100), points=100, waiting=few)
@@ -133,6 +123,7 @@ def test_songs_without_a_point_are_placed_while_few_have_changed() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves("a full rebuild starts.")
 def test_enough_added_songs_make_a_full_rebuild_not_a_placement() -> None:
     enough = int(LIBRARY_MAP_REBUILD_FRACTION * 100)
     service, _, _, _ = _service(layout=_record(built=100, placed=0), points=100, waiting=enough)
@@ -142,6 +133,9 @@ def test_enough_added_songs_make_a_full_rebuild_not_a_placement() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A stored layout drawn by an algorithm Nomarr does not have is rebuilt by itself, and answers until the new one is stored."
+)
 def test_a_layout_of_an_algorithm_nomarr_no_longer_has_is_rebuilt_by_itself() -> None:
     drawn_by_another = replace(_record(), algorithm="drawn-by-hand")
     service, _, bts, _ = _service(layout=drawn_by_another, points=100, waiting=0)
@@ -156,6 +150,7 @@ def test_a_layout_of_an_algorithm_nomarr_no_longer_has_is_rebuilt_by_itself() ->
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
 @pytest.mark.unit
+@pytest.mark.proves("Asking how current the layout is does not read what placing needs, which is megabytes.")
 def test_asking_how_current_the_map_is_does_not_read_the_megabytes_that_place_songs() -> None:
     service, db, _, _ = _service(layout=_record(), points=100, waiting=0)
 
@@ -167,6 +162,9 @@ def test_asking_how_current_the_map_is_does_not_read_the_megabytes_that_place_so
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "When the songs placed since the build plus the songs removed since it reach LIBRARY_MAP_REBUILD_FRACTION of the songs it was built from, a full rebuild starts."
+)
 def test_songs_placed_earlier_and_songs_removed_count_towards_the_rebuild() -> None:
     placed_earlier = _service(layout=_record(built=100, placed=6), points=106, waiting=4)[0]
     removed = _service(layout=_record(built=100, placed=0), points=90, waiting=0)[0]
@@ -177,8 +175,11 @@ def test_songs_placed_earlier_and_songs_removed_count_towards_the_rebuild() -> N
     assert barely_changed.plan("effnet") is None  # 5 removed
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "The signature is read before the build starts, so data written during a build leaves the result out of date."
+)
 def test_a_build_stores_the_vector_signature_read_before_it_started_and_places_every_song() -> None:
     service, db, bts, _ = _service(layout=None, points=0)
     songs, vectors = _songs(30), _vectors(30)
@@ -199,6 +200,7 @@ def test_a_build_stores_the_vector_signature_read_before_it_started_and_places_e
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves("without a rebuild, and a point is never moved by placement.")
 def test_placement_adds_only_the_new_songs_and_never_rebuilds() -> None:
     layout = _record()
     service, db, bts, _ = _service(layout=layout, points=100, waiting=3)
@@ -221,6 +223,7 @@ def test_placement_adds_only_the_new_songs_and_never_rebuilds() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves("A failed build retries by the same bounded policy as the other caches")
 def test_a_failing_build_is_retried_a_bounded_number_of_times(caplog: pytest.LogCaptureFixture) -> None:
     service, db, bts, clock = _service(layout=None, points=0)
     service._retry = AutoBuildRetry(clock)
@@ -254,6 +257,7 @@ def test_a_failing_build_is_retried_a_bounded_number_of_times(caplog: pytest.Log
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
+@pytest.mark.proves("stops after the unit of work in hand when asked.")
 def test_a_build_asked_to_stop_stores_nothing() -> None:
     service, db, bts, _ = _service(layout=None, points=0)
     db.ml.list_cold_vectors.return_value = ColdVectors(

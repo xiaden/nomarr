@@ -21,6 +21,9 @@ _STORE = "nomarr.components.ml.inference.ml_output_stream_store_comp"
     ids=["no stored outputs", "outputs of a retired head"],
 )
 @pytest.mark.spec("20261223-194624-reading-why-a-song-has-its-moods-leaves-the-song-unchanged")
+@pytest.mark.proves(
+    "a song whose stored outputs are missing or no longer match the registered heads is answered as not available and keeps its state."
+)
 def test_a_song_without_usable_outputs_is_not_available_and_keeps_its_state(records: list[OutputStream]) -> None:
     song = SongIdentity(library=LibraryIdentity(library_uuid="library-1"), normalized_path="a.flac")
     db = MagicMock()

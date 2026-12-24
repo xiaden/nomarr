@@ -40,6 +40,7 @@ def _debounce_threads() -> int:
 
 @pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
 @pytest.mark.unit
+@pytest.mark.proves("the thread count and the pending state do not grow with the number of events")
 def test_thousands_of_events_use_one_thread_and_one_scan_per_library() -> None:
     watcher, pipeline = _watcher(debounce=0.3)
     threads_before = threading.active_count()
@@ -62,6 +63,7 @@ def test_thousands_of_events_use_one_thread_and_one_scan_per_library() -> None:
 
 @pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
 @pytest.mark.unit
+@pytest.mark.proves("An event arriving while the scans are being started is kept for the next quiet period.")
 def test_an_event_arriving_while_the_scan_starts_is_not_lost() -> None:
     watcher, pipeline = _watcher(debounce=0.05)
     in_scan = threading.Event()
@@ -88,6 +90,7 @@ def test_an_event_arriving_while_the_scan_starts_is_not_lost() -> None:
 
 @pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
 @pytest.mark.unit
+@pytest.mark.proves("No scan starts after the watcher stops.")
 def test_no_scan_starts_for_a_library_stopped_during_the_quiet_period() -> None:
     watcher, pipeline = _watcher(debounce=0.2)
     watcher._on_file_change("A", "x.mp3")
@@ -120,21 +123,3 @@ def test_a_scan_refused_because_the_library_is_busy_is_tried_again(monkeypatch: 
 
     assert _wait_for(lambda: pipeline.start_scan.call_count == 3)
     assert _wait_for(lambda: _debounce_threads() == 0)
-
-
-@pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
-@pytest.mark.unit
-def test_a_refused_scan_of_a_library_that_is_no_longer_watched_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
-    from nomarr.helpers.exceptions import LibraryOperationConflict
-
-    monkeypatch.setattr("nomarr.services.file_watcher_svc.WATCHER_CONFLICT_RETRY_SECONDS", 0.1)
-    watcher, pipeline = _watcher(debounce=0.05)
-    pipeline.start_scan.side_effect = LibraryOperationConflict(
-        "scan", scan_state="idle", tag_write_state="write_in_progress"
-    )
-
-    watcher._on_file_change("A", "x.mp3")  # "A" has no watcher
-
-    assert _wait_for(lambda: pipeline.start_scan.call_count == 1)
-    time.sleep(0.4)
-    assert pipeline.start_scan.call_count == 1

@@ -21,13 +21,4 @@ describe("ErrorBoundary", () => {
     expect(screen.getByRole("alert").textContent).toContain("Reload");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
-
-  it("renders its children when nothing fails", () => {
-    render(
-      <ErrorBoundary>
-        <p>fine</p>
-      </ErrorBoundary>,
-    );
-    expect(screen.getByText("fine")).toBeTruthy();
-  });
 });

@@ -756,6 +756,7 @@ def _scored(song_id: int, score: float) -> VectorMatch:
 @pytest.mark.spec(_PLAYLIST_SPEC)
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("merge the results without duplicates, ranking the merged pool")
 def test_discovery_ranks_the_merged_clusters_by_score() -> None:
     """A later cluster's better match outranks an earlier cluster's weaker one."""
     ctx = _make_ctx(max_songs=2)
@@ -772,6 +773,7 @@ def test_discovery_ranks_the_merged_clusters_by_score() -> None:
 @pytest.mark.spec(_PLAYLIST_SPEC)
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves('Discovery ("Discover Weekly") keeps only unplayed songs.')
 def test_discovery_leaves_out_another_copy_of_a_played_song() -> None:
     ctx = _make_ctx(max_songs=10, played_file_ids=[_token_for(1)])
     db = _make_db(
@@ -791,6 +793,7 @@ def test_discovery_leaves_out_another_copy_of_a_played_song() -> None:
 @pytest.mark.spec(_PLAYLIST_SPEC)
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Hidden Gems drops songs by any artist the user has played")
 def test_hidden_gems_knows_artists_from_the_artist_tag_alone() -> None:
     ctx = _make_ctx(played_file_ids=[_token_for(1)], max_songs=10)
     db = _make_db(

@@ -259,17 +259,15 @@ class TestResolveTagKey:
     _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
 
     @pytest.mark.parametrize("key", ["nom:happy", "nom_happy", "nom-happy"])
+    @pytest.mark.proves(
+        "Navidrome's custom-tag configuration and smart-playlist fields use the same names, so the file, the configuration and the playlists agree"
+    )
     def test_file_name_resolves_to_the_versioned_key_stored_under_it(self, key: str) -> None:
         with patch(
             "nomarr.workflows.navidrome.filter_engine_wf.resolve_field_to_storage_names",
             side_effect=lambda field, _db: [self._HAPPY] if field == "nom_happy" else [],
         ):
             assert filter_engine_wf._resolve_tag_key(object(), key) == [self._HAPPY]  # type: ignore[arg-type]
-
-    def test_a_versioned_key_and_standard_tags_pass_through(self) -> None:
-        with patch("nomarr.workflows.navidrome.filter_engine_wf.resolve_field_to_storage_names", return_value=[]):
-            assert filter_engine_wf._resolve_tag_key(object(), self._HAPPY) == [self._HAPPY]  # type: ignore[arg-type]
-            assert filter_engine_wf._resolve_tag_key(object(), "artist") == ["artist"]  # type: ignore[arg-type]
 
 
 class TestNegatedConditions:

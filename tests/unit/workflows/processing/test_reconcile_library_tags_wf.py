@@ -139,6 +139,9 @@ def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
 # Spec: our own rename-replace writes must not cost the next quick scan a read of every folder.
 @pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Each tag-write batch reads every folder it writes in (mtime and audio file count) before the first write and after the last write in that folder."
+)
 def test_each_written_folder_moves_its_cache_once_after_its_last_write(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
@@ -172,6 +175,7 @@ def test_each_written_folder_moves_its_cache_once_after_its_last_write(
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.unit
+@pytest.mark.proves("No further item is started")
 def test_a_stopped_run_starts_no_further_file(monkeypatch: pytest.MonkeyPatch) -> None:
     """Files claimed before the stop are handed back unwritten, not written one by one."""
     db = _Db()

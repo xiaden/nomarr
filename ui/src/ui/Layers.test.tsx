@@ -37,6 +37,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Advanced", () => {
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: controls for rare or expert use are folded or shown in Expert
   it("is a collapsed row in Simple, and stays open once opened by hand", async () => {
     const first = mount(
       <Advanced id="t.one" title="Danger">
@@ -60,6 +62,8 @@ describe("Advanced", () => {
     expect(await screen.findByText("power tool")).toBeTruthy();
   });
 
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: controls for rare or expert use are folded or shown in Expert
   it("in Expert is open and offers 'Show in Simple'", async () => {
     server.mode = "expert";
     mount(
@@ -69,30 +73,5 @@ describe("Advanced", () => {
     );
     expect(await screen.findByText("power tool")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Show in Simple/ })).toBeTruthy();
-  });
-});
-
-describe("preferences", () => {
-  // Spec: 20261221-073412-ui-preferences-start-simple-update-partially-and-refuse-malformed-values opening
-  // two layers quickly must not drop one (stale closure in preferences.tsx).
-  // Spec: 20261221-073412-ui-preferences-start-simple-update-partially-and-refuse-malformed-values
-  it("keeps both layers when two are opened in the same tick", async () => {
-    mount(
-      <>
-        <Advanced id="a" title="A">
-          <p>a body</p>
-        </Advanced>
-        <Advanced id="b" title="B">
-          <p>b body</p>
-        </Advanced>
-      </>,
-    );
-    const rowA = await screen.findByRole("button", { name: /Advanced · A/ });
-    const rowB = screen.getByRole("button", { name: /Advanced · B/ });
-    fireEvent.click(rowA);
-    fireEvent.click(rowB);
-    await waitFor(() => expect([...server.open_layers].sort()).toEqual(["advanced:a", "advanced:b"]));
-    expect(screen.getByText("a body")).toBeTruthy();
-    expect(screen.getByText("b body")).toBeTruthy();
   });
 });

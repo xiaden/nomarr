@@ -51,6 +51,9 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
 
 
 @pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
+@pytest.mark.proves(
+    "There is no ceiling on how far a reason can be paged, so a reason of any size can be walked to its last song."
+)
 def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
     """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for.
 
@@ -73,6 +76,9 @@ def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
 
 
 @pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
+@pytest.mark.proves(
+    "A search box above the list narrows it to the flagged songs that hold every typed word, matched as typed and without regard to case in the song's path, title, artist or album"
+)
 def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(db, seed_data) -> None:
     """Spec: a search keeps the flagged songs holding every word, and totals and pages count only those.
 

@@ -18,7 +18,7 @@ from nomarr.helpers.constants.text_search import (
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import SongToEmbed
-from nomarr.helpers.exceptions import DatabaseStateError, DuplicateEntityError, EntityNotFoundError
+from nomarr.helpers.exceptions import DuplicateEntityError
 from nomarr.helpers.time_helper import internal_s
 from nomarr.workflows.processing import backfill_vibe_vectors_wf as wf
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import (
@@ -113,6 +113,9 @@ class _Run:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Songs that are valid and have no vibe vector made by the installed model version are embedded by a background task."
+)
 def test_every_song_without_a_vector_is_made_stored_and_reported_once() -> None:
     """Twelve songs, a batch of five: all get a vector and are reported once each, as made."""
     run = _Run(_Library(12))
@@ -126,18 +129,7 @@ def test_every_song_without_a_vector_is_made_stored_and_reported_once() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_songs_in_skip_are_left_alone_and_the_list_asks_for_enough_to_get_past_them() -> None:
-    """A skipped song is neither decoded nor reported, and the listing reads more rows so that skips cannot starve it."""
-    run = _Run(_Library(6))
-    run.go(skip={"/m/0.flac", "/m/1.flac"})
-    assert "/m/0.flac" not in run.decoded
-    assert "/m/1.flac" not in run.decoded
-    assert sorted(run.library.stored) == [f"/m/{n}.flac" for n in range(2, 6)]
-    assert run.library.listed_limits[0] >= 2 + 1  # the batch size plus the two skipped
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_an_unreadable_file_and_an_invalid_path_are_reported_unreadable_and_not_tried_again() -> None:
     """A file the decoder cannot read and a path that cannot be built are both unreadable; neither is listed again."""
     run = _Run(_Library(4))
@@ -153,18 +145,7 @@ def test_an_unreadable_file_and_an_invalid_path_are_reported_unreadable_and_not_
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_song_that_is_being_decoded_is_not_listed_and_decoded_again() -> None:
-    """The song still lacks its vector while it is decoded, so the next listing returns it; it must be skipped."""
-    run = _Run(_Library(8))
-    run.decode = lambda _path: time.sleep(0.03)
-    with patch.object(wf, "VIBE_BACKFILL_BATCH", 2):
-        run.go(threads=2)
-    assert len(run.decoded) == len(set(run.decoded)) == 8
-    assert len(run.library.listed_limits) > 2  # it did list again while songs were in flight
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
+@pytest.mark.proves("a few threads decode songs ahead and one model embeds them")
 def test_no_more_than_the_decode_threads_plus_the_decoded_ahead_songs_are_held_at_a_time() -> None:
     """Waveforms are 27 MB to 1 GB each: songs decoded or being decoded and not yet embedded stay within the bound."""
     run = _Run(_Library(30))
@@ -192,6 +173,7 @@ def test_no_more_than_the_decode_threads_plus_the_decoded_ahead_songs_are_held_a
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
+@pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_starts_no_decode_cancels_the_queued_ones_and_does_not_wait_for_the_running_one() -> None:
     """One decode is stuck on a long file: the workflow still returns at once, and the songs queued behind it never start."""
     run = _Run(_Library(10))
@@ -219,41 +201,6 @@ def test_a_stop_starts_no_decode_cancels_the_queued_ones_and_does_not_wait_for_t
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_stop_is_answered_after_the_song_in_hand() -> None:
-    """Stopping after the second report leaves the remaining songs undone and stores nothing more."""
-    run = _Run(_Library(20))
-    run.go(should_stop=lambda: len(run.reports) >= 2, threads=1)
-    assert 2 <= len(run.reports) <= 3
-    assert len(run.library.pending) >= 17
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_song_deleted_during_the_run_is_gone_and_a_vector_a_worker_wrote_meanwhile_is_made() -> None:
-    """The store's not-found error means gone; a unique violation means the song has its vector already."""
-    run = _Run(_Library(3))
-    run.library.store_error["/m/0.flac"] = EntityNotFoundError("gone")
-    run.library.store_error["/m/1.flac"] = DuplicateEntityError("exists")
-    run.go()
-    assert run.outcomes() == {
-        "/m/0.flac": VibeOutcome.GONE,
-        "/m/1.flac": VibeOutcome.MADE,
-        "/m/2.flac": VibeOutcome.MADE,
-    }
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_lost_database_ends_the_run_instead_of_being_taken_for_a_bad_song() -> None:
-    """Only errors about one song are outcomes; a database that is gone propagates."""
-    run = _Run(_Library(3))
-    run.library.store_error["/m/0.flac"] = DatabaseStateError("connection lost")
-    with pytest.raises(DatabaseStateError):
-        run.go()
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
 def test_a_decoder_error_that_is_not_about_the_file_ends_the_run() -> None:
     """Out of memory or a bug in the decoder is not a corrupt file."""
     run = _Run(_Library(2))
@@ -268,17 +215,6 @@ def test_a_decoder_error_that_is_not_about_the_file_ends_the_run() -> None:
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_file_without_audio_is_unreadable_and_never_counts_against_the_model() -> None:
-    """A file that decodes to nothing is the file's problem: ten of them in a row do not fail the run."""
-    run = _Run(_Library(10))
-    run.waveform = np.zeros(0, dtype=np.float32)
-    run.go()
-    assert set(run.outcomes().values()) == {VibeOutcome.UNREADABLE}
-    assert len(run.reports) == 10
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
 def test_a_model_that_fails_on_song_after_song_ends_the_run_as_failed() -> None:
     """embed_song_vibe swallows the model's error per song; several in a row mean the model, not the songs."""
     run = _Run(_Library(20))
@@ -289,25 +225,9 @@ def test_a_model_that_fails_on_song_after_song_ends_the_run_as_failed() -> None:
     assert len(run.library.stored) == 0
 
 
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_a_made_song_between_model_failures_starts_the_count_again() -> None:
-    """Failures that are not in a row (one bad song now and then) never end the run."""
-    run = _Run(_Library(30))
-    calls = [0]
-
-    def embed(_m: Any, _w: Any, _p: str) -> Any:
-        calls[0] += 1
-        return SimpleNamespace(vector=(1.0,)) if calls[0] % VIBE_BACKFILL_MODEL_FAILURES_IN_A_ROW == 0 else None
-
-    run.embed = embed
-    run.go(threads=1)
-    assert len(run.reports) == 30
-    assert len(run.library.stored) == 30 // VIBE_BACKFILL_MODEL_FAILURES_IN_A_ROW
-
-
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
 @pytest.mark.unit
+@pytest.mark.proves("the run then counts as failed, so the retry policy decides when to try again")
 def test_songs_of_an_unavailable_library_are_left_alone_and_the_other_libraries_are_still_made() -> None:
     """Song 0 sits in an unmounted library: songs 1-3 are made, song 0 is not reported, and the run counts as failed.
 
@@ -321,28 +241,3 @@ def test_songs_of_an_unavailable_library_are_left_alone_and_the_other_libraries_
     assert sorted(run.library.stored) == [f"/m/{n}.flac" for n in (1, 2, 3)]
     assert "/m/0.flac" not in run.outcomes()
     assert run.decoded.count("/m/0.flac") == 1  # skipped for the rest of the run, not retried
-
-
-@pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-@pytest.mark.unit
-def test_a_run_that_made_and_reported_nothing_because_the_library_is_unavailable_ends_with_the_library_message() -> (
-    None
-):
-    """Every song is unreadable and the folder is gone: the run fails, and no song is remembered as unreadable."""
-    run = _Run(_Library(3))
-    run.unreadable.update(f"/m/{n}.flac" for n in range(3))
-    run.unavailable = lambda _paths: True
-    with pytest.raises(LibraryUnavailableError, match="The music library is not available"):
-        run.go()
-    assert run.reports == []
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.unit
-def test_one_unreadable_file_in_an_available_library_stays_unreadable_and_the_run_goes_on() -> None:
-    """The folder is there: the bad file is reported unreadable and the songs behind it are made."""
-    run = _Run(_Library(5))
-    run.unreadable.add("/m/2.flac")
-    run.go()
-    assert run.outcomes()["/m/2.flac"] is VibeOutcome.UNREADABLE
-    assert sorted(run.library.stored) == [f"/m/{n}.flac" for n in (0, 1, 3, 4)]

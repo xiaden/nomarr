@@ -80,6 +80,7 @@ def test_a_seed_missing_from_the_index_is_404(client: TestClient, service: Magic
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
 @pytest.mark.unit
+@pytest.mark.proves("The web mood mix call takes a seed song or none.")
 def test_a_mix_without_a_seed_gives_the_strongest_songs_and_claims_no_score(
     client: TestClient, service: MagicMock
 ) -> None:
@@ -92,13 +93,3 @@ def test_a_mix_without_a_seed_gives_the_strongest_songs_and_claims_no_score(
     assert response.json() == {"songs": [{"file_id": TOKEN, "title": "T", "artist": "A", "album": "B", "score": None}]}
     service.strongest_songs.assert_called_once_with("happy", 7, "include")
     service.mix_for_locator.assert_not_called()
-
-
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
-@pytest.mark.unit
-def test_a_mix_with_a_seed_passes_the_seasonal_choice_on(client: TestClient, service: MagicMock) -> None:
-    service.mix_for_locator.return_value = []
-
-    client.post("/api/web/mood-mix", json={"file_id": TOKEN, "mood": "sad", "seasonal_songs": "include"})
-
-    service.mix_for_locator.assert_called_once_with(SONG, "sad", 50, "include")

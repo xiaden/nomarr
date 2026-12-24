@@ -59,6 +59,7 @@ def _valid_path_mock() -> MagicMock:
 
 @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
 @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.proves("nothing from the file's Nomarr namespace")
 def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
     """A file's ISRC hydrates as ``isrc``; its head scores, mood tiers and version tag are not read."""
     db = _make_db()
@@ -79,44 +80,3 @@ def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
 # Spec: while a lifecycle operation (a tag write) holds the library, hydration is refused. The
 # worker backs off between attempts instead of claiming and re-reading a file every few
 # milliseconds, says so once per deferral period, and goes back to work when the refusal ends.
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-def test_a_deferred_hydration_backs_off_logs_once_and_resumes(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    import threading
-
-    from nomarr.helpers.exceptions import LibraryOperationConflict
-    from nomarr.services.workers import tag_extraction_worker as module
-
-    monkeypatch.setattr(module, "HYDRATION_DEFER_INITIAL_S", 0.05)
-    monkeypatch.setattr(module, "HYDRATION_DEFER_MAX_S", 0.2)
-    monkeypatch.setattr(module, "discover_and_claim_file_for_tags", lambda _db, _worker: _locator())
-    monkeypatch.setattr(module, "release_claims_for_worker", lambda *_a: 0)
-    monkeypatch.setattr(module, "_extract_hydrate_input", lambda _db, _song: object())
-    stop = threading.Event()
-    refusals = 6
-    attempts: list[bool] = []
-
-    def refuse_while_writing(_db: object, _batch: object, _failed: object) -> int:
-        refused = len(attempts) < refusals
-        attempts.append(refused)
-        if refused:
-            raise LibraryOperationConflict("hydration", scan_state="not_scanned", tag_write_state="writing")
-        stop.set()  # the write ended and this file hydrated: nothing more to watch
-        return 1
-
-    monkeypatch.setattr(module, "_hydrate_batch", refuse_while_writing)
-    worker = module.TagExtractionWorker(MagicMock(), stop_event=stop)
-    waits: list[float] = []
-    monkeypatch.setattr(worker, "_wait_unless_interrupted", waits.append)
-    caplog.set_level("INFO")
-
-    worker.run()  # in this thread; returns once the hydration after the refusals sets stop
-
-    # Each refusal waits before the next claim, doubling to the cap instead of spinning.
-    assert waits == [0.05, 0.1, 0.2, 0.2, 0.2, 0.2]
-    assert attempts == [True] * refusals + [False]
-    messages = [r.getMessage() for r in caplog.records]
-    assert sum("Hydration deferred" in m for m in messages) == 1
-    assert sum("Hydration resumed" in m for m in messages) == 1

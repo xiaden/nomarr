@@ -49,6 +49,9 @@ def _run(types: list[str], **kwargs: object) -> tuple[MagicMock, MagicMock]:
 
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Plays of those songs are dropped from the taste profile unless the request is the seasonal mix or seasonal_songs is 'include'."
+)
 def test_plays_of_seasonal_songs_do_not_shape_an_everyday_taste_profile() -> None:
     taste, builder = _run(["universal"], kept_out=("christmas",))
     assert [p["file_id"] for p in taste.call_args.kwargs["top_plays"]] == [encode_song_locator(_POP)]
@@ -57,6 +60,9 @@ def test_plays_of_seasonal_songs_do_not_shape_an_everyday_taste_profile() -> Non
 
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Plays of those songs are dropped from the taste profile unless the request is the seasonal mix or seasonal_songs is 'include'."
+)
 def test_a_request_may_let_seasonal_songs_in() -> None:
     taste, builder = _run(["universal"], kept_out=())
     assert len(taste.call_args.kwargs["top_plays"]) == 2
@@ -65,6 +71,7 @@ def test_a_request_may_let_seasonal_songs_in() -> None:
 
 @pytest.mark.spec("20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir")
 @pytest.mark.unit
+@pytest.mark.proves("Plays of seasonal songs are kept in the taste profile for this type only.")
 def test_a_seasonal_mix_reads_every_play_and_carries_its_season() -> None:
     taste, builder = _run(["seasonal"], season="christmas", kept_out=("christmas",))
     assert len(taste.call_args.kwargs["top_plays"]) == 2
@@ -104,6 +111,7 @@ def _search_db(songs: list[SongIdentity]) -> MagicMock:
 @pytest.mark.parametrize(
     ("kept_out", "expected"), [(("christmas",), SeasonalFilter("exclude", ("christmas",))), ((), None)]
 )
+@pytest.mark.proves("Genre and other personal playlists search with the filter.")
 def test_every_everyday_search_leaves_out_the_kept_out_seasons(kept_out: tuple[str, ...], expected: object) -> None:
     for build in (
         builders.build_familiar_playlist,
@@ -118,6 +126,7 @@ def test_every_everyday_search_leaves_out_the_kept_out_seasons(kept_out: tuple[s
 
 @pytest.mark.spec("20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir")
 @pytest.mark.unit
+@pytest.mark.proves("seed an ANN search with the 'only' filter for that season")
 def test_the_seasonal_builder_searches_only_its_season_and_names_the_mix() -> None:
     db = _search_db([_CAROL])
     (entry,) = builders.build_seasonal_playlist(db, _ctx(season="christmas"))  # type: ignore[arg-type]
@@ -129,6 +138,7 @@ def test_the_seasonal_builder_searches_only_its_season_and_names_the_mix() -> No
 @pytest.mark.spec("20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir")
 @pytest.mark.unit
 @pytest.mark.parametrize("season", [None, "easter", ""])
+@pytest.mark.proves("A season with no confirmed songs or an unknown season returns an empty playlist.")
 def test_a_seasonal_mix_for_no_known_season_is_empty(season: str | None) -> None:
     db = _search_db([_CAROL])
     assert builders.build_seasonal_playlist(db, _ctx(season=season)) == []  # type: ignore[arg-type]

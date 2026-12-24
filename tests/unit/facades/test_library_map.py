@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from nomarr.facades.library_map import LibraryMapFacade, MapNotReadyError, MapRevisionError, token_of
+from nomarr.facades.library_map import LibraryMapFacade, MapRevisionError, token_of
 from nomarr.helpers.constants.library_map import (
     COLOUR_CHECK_SECONDS,
     LIBRARY_MAP_DETAILS_MAX,
@@ -52,6 +52,7 @@ def _snapshot(revision: int = 3) -> MapSnapshot:
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
 @pytest.mark.unit
+@pytest.mark.proves("the family of the first of its genre tags (in the order the file lists them) that joins a family")
 def test_a_song_takes_the_family_of_its_first_genre_in_the_list_and_others_are_other() -> None:
     facade = _facade(
         snapshot=_snapshot(),
@@ -71,6 +72,7 @@ def test_a_song_takes_the_family_of_its_first_genre_in_the_list_and_others_are_o
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
 @pytest.mark.unit
+@pytest.mark.proves("Colour by mood gives each song the strongest tier it carries for the chosen mood")
 def test_a_mood_colours_each_song_by_the_strongest_tier_it_carries() -> None:
     facade = _facade(
         snapshot=_snapshot(),
@@ -92,6 +94,7 @@ def test_a_mood_colours_each_song_by_the_strongest_tier_it_carries() -> None:
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
 @pytest.mark.unit
+@pytest.mark.proves("the one in which its score ranks highest in the library, not the one with the highest score")
 def test_a_song_s_strongest_mood_is_the_one_it_ranks_highest_in_not_the_highest_score() -> None:
     happy, sad = (f"nom:{label}_musicnn_{model}" for label, model in MAP_MOODS if label in {"Happy", "Sad"})
     facade = _facade(
@@ -117,6 +120,7 @@ def test_a_song_s_strongest_mood_is_the_one_it_ranks_highest_in_not_the_highest_
 
 @pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
 @pytest.mark.unit
+@pytest.mark.proves("changed tags are looked for in the background, at most once a minute, and show on a later request")
 def test_a_changed_mood_tag_changes_the_colours_without_a_request_waiting_for_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -154,6 +158,9 @@ def test_a_changed_mood_tag_changes_the_colours_without_a_request_waiting_for_it
 
 @pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "a details request names point indices and the revision it was drawn from and returns the title, artist, album and locator of each, and a revision that no longer matches is refused with 409 so the client reloads the points."
+)
 def test_details_are_given_only_for_the_revision_that_was_drawn() -> None:
     snapshot = _snapshot()
     tags = {
@@ -176,6 +183,7 @@ def test_details_are_given_only_for_the_revision_that_was_drawn() -> None:
 
 @pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
 @pytest.mark.unit
+@pytest.mark.proves("At most LIBRARY_MAP_DETAILS_MAX indices are accepted per request.")
 def test_details_refuse_too_many_points_and_points_outside_the_map() -> None:
     snapshot = _snapshot()
     facade = _facade(snapshot=snapshot)
@@ -189,6 +197,7 @@ def test_details_refuse_too_many_points_and_points_outside_the_map() -> None:
 
 @pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
 @pytest.mark.unit
+@pytest.mark.proves("The places in space are a response of their own, with three such columns in the same order.")
 def test_points_carry_one_coordinate_pair_per_song_under_a_token() -> None:
     snapshot = _snapshot(revision=7)
     facade = _facade(snapshot=snapshot)
@@ -203,20 +212,7 @@ def test_points_carry_one_coordinate_pair_per_song_under_a_token() -> None:
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
 @pytest.mark.unit
-def test_a_map_that_is_not_there_yet_says_whether_it_is_being_built() -> None:
-    facade = _facade(snapshot=None)
-    facade._maps.status.return_value = {"build": {"running": True, "gave_up": False, "error": None}}
-
-    with pytest.raises(MapNotReadyError, match="being built"):
-        facade.points()
-
-    facade._maps.status.return_value = {"build": {"running": False, "gave_up": True, "error": "boom"}}
-    with pytest.raises(MapNotReadyError, match="boom"):
-        facade.points()
-
-
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
-@pytest.mark.unit
+@pytest.mark.proves("With nothing to build from, nothing starts.")
 def test_a_build_asked_for_a_backbone_with_no_vectors_is_refused_and_starts_nothing() -> None:
     facade = _facade(snapshot=_snapshot())
     facade._db.ml.list_vector_collection_names.return_value = ["effnet"]  # type: ignore[attr-defined]

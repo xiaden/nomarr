@@ -51,6 +51,7 @@ def _scores(calibrations: dict[tuple[str, str], dict[str, object]]) -> dict[str,
 @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
 @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
 @pytest.mark.unit
+@pytest.mark.proves("A calibrated score is (score - p5) / (p95 - p5) clamped to 0..1")
 def test_a_calibrated_output_becomes_a_score_tag_under_its_versioned_key_with_the_rescaled_value() -> None:
     scores = _scores({(_STEM, "Happy"): {"p5": 0.5, "p95": 0.7, "calibration_def_hash": "h"}})
     assert set(scores) == {_HAPPY}
@@ -60,6 +61,7 @@ def test_a_calibrated_output_becomes_a_score_tag_under_its_versioned_key_with_th
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
 @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
 @pytest.mark.unit
+@pytest.mark.proves("An output with no calibration has no score tag, so raw model output never reaches a file.")
 def test_an_output_without_calibration_gets_no_score_tag_and_a_head_without_any_gets_none() -> None:
     assert _scores({}) == {}
     both = _scores(

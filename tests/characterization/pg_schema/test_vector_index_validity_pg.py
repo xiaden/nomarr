@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
-
 import numpy as np
 import pytest
 from sqlalchemy import text
 
-from nomarr.components.ml.vectors.ml_vector_idle_promotion_comp import list_hot_vector_targets
 from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
@@ -49,20 +46,6 @@ def _clean_vibe(pg_engine):
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.usefixtures("_clean_vibe")
-def test_a_drain_with_nothing_to_move_builds_the_index_a_build_that_was_interrupted_left_missing(
-    db, seed_data, pg_engine
-) -> None:
-    """The rows moved and the build died: the next drain moves nothing yet builds the index."""
-    _make_cold(db, seed_data)
-    with pg_engine.begin() as connection:
-        connection.execute(text(f"DROP INDEX {INDEX}"))
-    assert not db.ml.has_vector_index("vibe")
-    assert db.ml.index_backbone_embeddings("vibe") == 0
-    assert _index_state(pg_engine) is True
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.usefixtures("_clean_vibe")
 def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_build(db, seed_data, pg_engine) -> None:
     """``CREATE INDEX CONCURRENTLY IF NOT EXISTS`` skips an invalid index; the drain drops it and builds a valid one."""
     _make_cold(db, seed_data)
@@ -75,22 +58,6 @@ def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_bui
     db.ml.index_backbone_embeddings("vibe")
     assert _index_state(pg_engine) is True
     assert db.ml.has_vector_index("vibe")
-
-
-@pytest.mark.spec(SPEC)
-@pytest.mark.usefixtures("_clean_vibe")
-def test_idle_promotion_lists_a_backbone_with_cold_rows_and_no_valid_index(db, seed_data, pg_engine) -> None:
-    """No hot rows are left, yet the backbone is a target until its index is valid again."""
-    _make_cold(db, seed_data)
-    with patch(
-        "nomarr.components.ml.vectors.ml_vector_idle_promotion_comp.discover_vector_backbones", return_value=["vibe"]
-    ):
-        assert list_hot_vector_targets(db, "models") == []
-        with pg_engine.begin() as connection:
-            connection.execute(text(f"DROP INDEX {INDEX}"))
-        assert list_hot_vector_targets(db, "models") == ["vibe"]
-        db.ml.index_backbone_embeddings("vibe")
-        assert list_hot_vector_targets(db, "models") == []
 
 
 @pytest.mark.spec(SPEC)

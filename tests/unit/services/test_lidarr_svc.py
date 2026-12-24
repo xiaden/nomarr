@@ -140,6 +140,7 @@ def _lidarr_with_two_albums(fake: FakeLidarr) -> None:
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("Searches are 15 seconds apart.")
 def test_songs_of_one_album_make_one_grab_and_albums_are_searched_apart(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
     service, store, pauses = _service(fake_lidarr.url)
@@ -162,6 +163,7 @@ def test_songs_of_one_album_make_one_grab_and_albums_are_searched_apart(fake_lid
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("When usable lossless releases exist but none is that edition, nothing is grabbed.")
 def test_an_album_offered_only_as_a_shorter_edition_is_reported_and_not_grabbed(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -186,6 +188,9 @@ def test_an_album_offered_only_as_a_shorter_edition_is_reported_and_not_grabbed(
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "not_in_lidarr says whether Lidarr lacks the artist or why the file is not matched, and that nothing was searched"
+)
 def test_a_song_lidarr_has_no_file_for_and_an_album_with_no_lossless_release_are_reported_not_grabbed(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -209,6 +214,7 @@ def test_a_song_lidarr_has_no_file_for_and_an_album_with_no_lossless_release_are
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("no_lossless says whether the search found nothing, only other albums or only lossy releases")
 def test_a_search_that_returns_only_other_albums_says_so_rather_than_none_lossless(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -228,6 +234,7 @@ def test_a_search_that_returns_only_other_albums_says_so_rather_than_none_lossle
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("For each album not already queued in Lidarr or already grabbed by an earlier request")
 def test_an_album_lidarr_is_already_downloading_or_an_earlier_request_grabbed_is_not_grabbed_again(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -254,6 +261,7 @@ def test_an_album_lidarr_is_already_downloading_or_an_earlier_request_grabbed_is
         ({"url": "not a url"}, "must start with http"),
     ],
 )
+@pytest.mark.proves("while the connection is off or unusable, Lidarr cannot be asked")
 def test_the_line_waits_while_lidarr_cannot_be_asked_and_says_why_without_the_key(
     fake_lidarr: FakeLidarr,  # noqa: F811
     settings: dict[str, Any],
@@ -274,6 +282,7 @@ def test_the_line_waits_while_lidarr_cannot_be_asked_and_says_why_without_the_ke
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("songs sent by hand first")
 def test_the_line_is_worked_off_one_album_folder_at_a_time_and_a_song_sent_by_hand_goes_first(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -297,6 +306,7 @@ def test_the_line_is_worked_off_one_album_folder_at_a_time_and_a_song_sent_by_ha
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("Lidarr has 40 or more albums in its download queue (a song sent by hand does not wait for that)")
 def test_a_full_lidarr_holds_the_line_but_not_a_song_sent_by_hand_and_the_line_goes_on_by_itself(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -321,6 +331,7 @@ def test_a_full_lidarr_holds_the_line_but_not_a_song_sent_by_hand_and_the_line_g
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("a search finds nothing because Lidarr has paused all its indexers")
 def test_paused_indexers_hold_the_line_instead_of_reporting_that_nothing_was_found(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -345,6 +356,9 @@ def _searches(fake: FakeLidarr) -> int:
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "when none is, the line stands still for 15 minutes and says that the indexers and their logins need checking"
+)
 def test_searches_that_find_nothing_at_all_hold_the_line_until_one_finds_something(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -372,6 +386,7 @@ def test_searches_that_find_nothing_at_all_hold_the_line_until_one_finds_somethi
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("the last album a search found something for")
 def test_an_empty_search_is_checked_against_the_last_album_that_was_found(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -389,6 +404,7 @@ def test_an_empty_search_is_checked_against_the_last_album_that_was_found(
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("Lidarr's list of artists is read at most every 15 minutes, and again after something was sent")
 def test_lidarrs_artists_are_read_once_for_many_albums_and_again_after_something_was_sent(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -410,6 +426,9 @@ def test_lidarrs_artists_are_read_once_for_many_albums_and_again_after_something
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "when its album has been missing from the queue for an hour and none of the album's sent songs has a changed file, its outcome becomes dropped"
+)
 def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_counts_as_dropped(
     fake_lidarr: FakeLidarr,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -451,6 +470,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("its outcome becomes dropped and it can be sent again")
 def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
     service, store, _ = _service(fake_lidarr.url)
@@ -466,6 +486,9 @@ def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) 
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A song whose file is gone or differs in size or time from the last scan is not sent; its outcome is changed."
+)
 def test_a_song_whose_file_changed_since_the_scan_is_not_sent(
     fake_lidarr: FakeLidarr,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -484,6 +507,7 @@ def test_a_song_whose_file_changed_since_the_scan_is_not_sent(
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
+@pytest.mark.proves("songs a restart interrupted are taken up again first")
 def test_the_background_thread_finishes_what_a_restart_interrupted_and_wakes_for_a_song_sent_later(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -509,6 +533,7 @@ def test_the_background_thread_finishes_what_a_restart_interrupted_and_wakes_for
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("Searches are 15 seconds apart.")
 def test_the_search_pause_holds_between_jobs_too(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
     service, _store, pauses = _service(fake_lidarr.url)
@@ -522,6 +547,7 @@ def test_the_search_pause_holds_between_jobs_too(fake_lidarr: FakeLidarr) -> Non
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("already grabbed by an earlier request")
 def test_sending_a_grabbed_song_again_does_not_grab_its_album_again(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
     service, store, _pauses = _service(fake_lidarr.url)
@@ -537,6 +563,7 @@ def test_sending_a_grabbed_song_again_does_not_grab_its_album_again(fake_lidarr:
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
 @pytest.mark.unit
+@pytest.mark.proves("failed (with the reason)")
 def test_an_unreadable_release_fails_its_album_and_leaves_the_others_grabbed(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _lidarr_with_two_albums(fake_lidarr)
     del fake_lidarr.releases[12][0]["indexerId"]
@@ -560,6 +587,9 @@ def _known(name: str, foreign_id: str) -> dict[str, Any]:
 
 @pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "It is added at that folder with the root folder's default quality and metadata profiles, unmonitored, with no new releases monitored and no search for missing albums."
+)
 def test_a_missing_artist_is_added_unmonitored_and_its_song_is_searched_once_lidarr_has_scanned_the_folder(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -618,6 +648,7 @@ def test_a_missing_artist_is_added_unmonitored_and_its_song_is_searched_once_lid
     ],
     ids=["setting-off", "unknown", "near-miss", "ambiguous", "elsewhere", "shared-folder", "genre-folder", "present"],
 )
+@pytest.mark.proves("It is added only when Lidarr's lookup gives exactly one artist of that name")
 def test_no_artist_is_added_without_the_setting_and_one_exact_match(
     fake_lidarr: FakeLidarr,  # noqa: F811
     add_artists: bool,
@@ -640,6 +671,9 @@ def test_no_artist_is_added_without_the_setting_and_one_exact_match(
 
 @pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A song of an artist someone added in Lidarr by hand waits for the same scan, whatever the setting."
+)
 def test_a_song_of_an_artist_added_by_hand_waits_for_the_same_scan(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     fake_lidarr.add_artist(1, "Shake", "Shake")
     fake_lidarr.queue_scan(SHAKE_FOLDER)
@@ -652,6 +686,7 @@ def test_a_song_of_an_artist_added_by_hand_waits_for_the_same_scan(fake_lidarr: 
 
 @pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
 @pytest.mark.unit
+@pytest.mark.proves("A busy lookup is tried three times; an artist that cannot be added fails only its own songs.")
 def test_a_busy_artist_lookup_is_tried_again_and_one_that_stays_busy_fails_only_its_own_songs(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -668,6 +703,9 @@ def test_a_busy_artist_lookup_is_tried_again_and_one_that_stays_busy_fails_only_
 
 @pytest.mark.spec("20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "The song waits as matched, also across a restart, until Lidarr has no manual import queued or running, then goes back in line and is searched as usual."
+)
 def test_a_file_lidarr_guessed_right_is_matched_and_its_album_downloaded_once_lidarr_took_that_in(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -707,6 +745,7 @@ def test_a_file_lidarr_guessed_right_is_matched_and_its_album_downloaded_once_li
 
 @pytest.mark.spec("20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t")
 @pytest.mark.unit
+@pytest.mark.proves("the guess is not confirmed again until songs are sent again")
 def test_a_match_lidarr_did_not_keep_is_not_confirmed_again_until_the_song_is_sent_again(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -747,6 +786,7 @@ def test_a_match_lidarr_did_not_keep_is_not_confirmed_again_until_the_song_is_se
     ],
     ids=["other-song", "other-length", "length-unknown", "second-copy"],
 )
+@pytest.mark.proves("the song's title is the same, and its length is within 5 seconds")
 def test_a_guess_that_is_another_song_or_already_has_a_file_is_not_confirmed(
     fake_lidarr: FakeLidarr,  # noqa: F811
     track: dict[str, Any],
@@ -767,6 +807,7 @@ def test_a_guess_that_is_another_song_or_already_has_a_file_is_not_confirmed(
 
 @pytest.mark.spec("20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t")
 @pytest.mark.unit
+@pytest.mark.proves("A guess is not confirmed when Lidarr has files of that album from another edition")
 def test_a_guess_that_would_switch_the_edition_of_files_lidarr_has_is_not_confirmed(
     fake_lidarr: FakeLidarr,  # noqa: F811
 ) -> None:
@@ -796,6 +837,9 @@ def test_a_guess_that_would_switch_the_edition_of_files_lidarr_has_is_not_confir
         ("Missing U", "Pet a dog", False),
         ("", "", False),
     ],
+)
+@pytest.mark.proves(
+    "Text in brackets, guests ('feat.') and text after a spaced dash don't count in the title comparison"
 )
 def test_guests_and_versions_in_a_title_do_not_make_another_song(ours: str, theirs: str, same: bool) -> None:
     # The pairs are real ones, from 63 folders asked about on 2026-12-24.

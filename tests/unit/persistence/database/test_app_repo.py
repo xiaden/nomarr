@@ -108,6 +108,9 @@ class TestAppRepository:
     # ── Lock ────────────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves(
+        "Takeover and release act on the lock that was read, so a lock renewed or replaced in between is left alone."
+    )
     def test_release_lock_if_held_leaves_a_lock_taken_over_meanwhile(self, pg_session) -> None:
         """A release or takeover that read an older lock must not delete the new holder's lock."""
         repo = AppRepository(pg_session)
@@ -492,6 +495,7 @@ class TestAppRepository:
         assert any(p.worker_id == "worker1" and p.model_path == "/models/test.pt" for p in result)
 
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+    @pytest.mark.proves("the promise is granted while it fits into a fixed share of the GPU")
     def test_a_promise_that_does_not_fit_beside_the_existing_ones_is_not_stored(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         promise = {"pid": 1, "model_path": "/m.onnx", "promised_mb": 600.0, "total_mb": 1000.0, "used_mb": 0.0}
@@ -644,6 +648,7 @@ class TestNavidromeEnrolmentStorage:
 @pytest.mark.spec("20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and")
 @pytest.mark.unit
 @pytest.mark.requires_database
+@pytest.mark.proves("Library data, indexes, settings and Curate's kept results are untouched.")
 def test_clearing_research_removes_each_experiment_and_keeps_curate_and_calibration(pg_session) -> None:
     """See the record this names."""
     repo = AppRepository(pg_session)

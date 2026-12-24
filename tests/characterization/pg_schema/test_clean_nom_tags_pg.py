@@ -19,6 +19,9 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate")
+@pytest.mark.proves(
+    "the mood tiers and head scores are kept; anything else, such as keys left by older versions, is dropped"
+)
 def test_clean_keeps_mood_tiers_and_head_scores_drops_imported_nom_tags_and_queues_rewrite(db, seed_data) -> None:
     """See the record this names."""
     song = seed_data["song_identities"][0]

@@ -149,6 +149,7 @@ def test_create_library_supplies_timestamps_and_returns_domain() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
+@pytest.mark.proves("Each library shall persist and expose explicit watch_mode and file_write_mode settings.")
 def test_create_library_stores_watch_mode() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.add_library = MagicMock(return_value=7)

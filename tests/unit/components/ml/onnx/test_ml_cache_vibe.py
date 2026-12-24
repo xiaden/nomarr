@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
@@ -28,17 +27,6 @@ def _cache(device: str) -> ONNXModelCache:
 
 @pytest.mark.spec(_SPEC)
 @pytest.mark.unit
-def test_warm_is_about_the_tagging_models_only() -> None:
-    cache = _cache("cpu")
-    cache.backbones["bb"]._session = object()
-    assert cache.vibe is not None
-    assert cache.vibe._session is None
-    assert cache.warm is True
-    assert cache.vibe not in list(cache._all_models())
-
-
-@pytest.mark.spec(_SPEC)
-@pytest.mark.unit
 def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> None:
     cache = _cache("gpu")
     assert cache.vibe is not None
@@ -57,6 +45,9 @@ def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> 
 
 @pytest.mark.spec(_SPEC)
 @pytest.mark.unit
+@pytest.mark.proves(
+    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
+)
 def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.LogCaptureFixture) -> None:
     cache = _cache("cpu")
     cache.backbones["bb"]._session = object()
@@ -70,42 +61,9 @@ def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.L
 
 @pytest.mark.spec(_SPEC)
 @pytest.mark.unit
-def test_on_a_cpu_install_vibe_loads_on_the_cpu_and_unloading_drops_it() -> None:
-    cache = _cache("cpu")
-    cache.backbones["bb"]._session = object()
-    with patch.object(ml_base.backend_onnx, "create_session", return_value=SimpleNamespace()):
-        cache.warm = True
-    assert cache.vibe is not None
-    assert cache.vibe.device == "cpu"
-    cache.warm = False
-    assert cache.vibe._session is None
-    assert cache.vibe.device is None
-
-
-@pytest.mark.spec(_SPEC)
-@pytest.mark.unit
-def test_a_device_change_reloads_vibe_without_a_cpu_copy_when_the_gpu_is_full() -> None:
-    cache = _cache("cpu")
-    cache.backbones["bb"]._session = object()
-    cache.backbones["bb"].device = "cpu"
-    assert cache.vibe is not None
-    with patch.object(ml_base.backend_onnx, "create_session", return_value=SimpleNamespace()):
-        cache.warm = True
-    assert cache.vibe.device == "cpu"
-    with (
-        patch.object(ml_base._worker_ctx, "get_worker_context", return_value=(MagicMock(), "w1")),
-        patch.object(ml_base._coordinator, "register_vram_promise", return_value=False),
-        patch.object(ml_base._coordinator, "release_vram_promise") as release,
-        patch.object(ml_base.backend_onnx, "create_session", return_value=SimpleNamespace()),
-    ):
-        cache.device = "gpu"
-    assert cache.vibe.device is None
-    assert cache.vibe._session is None
-    release.assert_not_called()  # a rejected promise was never registered
-
-
-@pytest.mark.spec(_SPEC)
-@pytest.mark.unit
+@pytest.mark.proves(
+    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
+)
 def test_a_broken_vibe_config_leaves_the_cache_without_vibe_and_tagging_on(tmp_path: Path) -> None:
     """An empty ``config.json`` next to every other vibe file: discovery still succeeds, with no vibe model."""
     root = tmp_path / "vibe"

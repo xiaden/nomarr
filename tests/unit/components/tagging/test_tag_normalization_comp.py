@@ -40,6 +40,7 @@ class TestNormalizationIsrc:
     [((3, 12), "3/12"), ((3, 0), "3")],
 )
 @pytest.mark.spec("20261223-194624-track-and-disc-numbers-are-read-from-every-container-as-number-or-number")
+@pytest.mark.proves("the number/total pairs in MP4 files are read as numbers")
 def test_mp4_track_and_disc_pairs_read_as_number_and_total(pair: tuple[int, int], text: str) -> None:
     """mutagen returns MP4 track and disc numbers as a list of (number, total) tuples."""
     tags = normalize_mp4_tags({"trkn": [pair], "disk": [pair]})

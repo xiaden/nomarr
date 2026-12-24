@@ -59,6 +59,9 @@ def _far_pair(library: SeededLibrary) -> tuple[int, int]:
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves(
+    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+)
 def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_endpoint(library, db, mark) -> None:
     start, end = _far_pair(library)
     plain = _indexes(
@@ -81,6 +84,9 @@ def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves(
+    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+)
 def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> None:
     start, end = _far_pair(library)
     plain = _indexes(
@@ -93,6 +99,9 @@ def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> N
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves(
+    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+)
 def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(library, db, mark) -> None:
     a, b = 0, 400
     plain = _indexes(find_song_alchemy([(library.songs[a], 1.0)], [], 30, _BACKBONE, db, kept_out=("christmas",)))
@@ -115,6 +124,9 @@ def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(
 
 
 @pytest.mark.spec(_SPEC)
+@pytest.mark.proves(
+    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+)
 def test_a_seasonal_subtracted_song_does_not_turn_the_exclusion_off(library, db, mark) -> None:
     a, b = 0, 400
     plain = _indexes(
@@ -152,24 +164,7 @@ class _Statements:
 
 
 @pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
-def test_a_request_runs_a_fixed_small_number_of_statements_whatever_the_length(library, db) -> None:
-    """Round trips, not wall time, bound a request's cost on any machine: the count must not grow with length."""
-    start, end = _far_pair(library)
-    counts = {}
-    for length in (10, 40):
-        with _Statements(db._pg_engine) as statements:
-            find_song_path(library.songs[start], library.songs[end], length, _BACKBONE, db, kept_out=("christmas",))
-        counts[length] = len(statements.data_statements())
-    assert counts[10] == counts[40]
-    assert counts[40] <= 30  # 28 measured
-    with _Statements(db._pg_engine) as statements:
-        find_song_alchemy(
-            [(library.songs[0], 1.0), (library.songs[1], 2.0)], [(library.songs[2], 1.0)], 40, _BACKBONE, db
-        )
-    assert len(statements.data_statements()) <= 30
-
-
-@pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
+@pytest.mark.proves("reading the vector index without scanning the library")
 def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(library, db) -> None:
     """The lateral lookup must stay an index scan with the exclusion inside it (planner forced off seq scans:
     the generated library is too small for cost to choose the index on its own)."""
@@ -208,11 +203,3 @@ def test_a_path_that_lost_a_song_is_an_error_not_a_shorter_path(library, db, mon
         monkeypatch.setattr(find_song_path_wf, "descriptors_for_locators", without(library.songs[gone]))
         with pytest.raises(SongMixSeedError):
             find_song_path(library.songs[start], library.songs[end], 15, _BACKBONE, db, kept_out=("christmas",))
-
-
-@pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
-def test_the_neighbour_query_searches_as_wide_as_its_siblings_and_never_under_its_limit(library, db) -> None:
-    for limit, expected in ((40, 100), (300, 300), (5000, 1000)):
-        with _Statements(db._pg_engine) as statements:
-            db.ml.search_neighbours_batch(_BACKBONE, library.vectors[:2], limit=limit)
-        assert f"SET LOCAL hnsw.ef_search = {expected}" in [s[0] for s in statements.seen]

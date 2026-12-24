@@ -211,7 +211,8 @@ class TestFolderCacheHelpers:
 class TestRemoveDeletedFiles:
     """Tests for remove_deleted_files."""
 
-    @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
+    @pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
+    @pytest.mark.proves("with one DELETE per chunk of SONG_DELETE_BATCH paths")
     def test_remove_deleted_files_deletes_the_library_paths_in_chunks(self) -> None:
         """remove_deleted_files hands the scanning library and its paths to one set-based delete per chunk."""
         mock_db = MagicMock()

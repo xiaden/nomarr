@@ -219,6 +219,7 @@ class TestTagRepository:
         assert repo.count_tags_filtered(name="genre", search="100_") == 1
 
     @pytest.mark.spec("20261221-061005-tag-value-lists-are-returned-most-used-first-ordered-before-pagination")
+    @pytest.mark.proves("orders them by how many songs carry each value, most used first")
     def test_tag_value_frequencies_count_songs_most_used_first_per_name(self, pg_session) -> None:
         """Frequencies count songs per value, rank most used first, and cap each name separately."""
         songs = [_create_library_and_song(pg_session)[1] for _ in range(3)]
@@ -737,6 +738,7 @@ class TestTagIdentitySpec:
 @pytest.mark.requires_database
 class TestOrphanDeleteIsCheckedAtDeleteTime:
     @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
+    @pytest.mark.proves("A definition any song still carries is never deleted")
     def test_a_tag_given_to_a_song_after_it_was_found_unused_is_not_deleted(self, pg_session) -> None:
         """Deleting by a stale list of orphan ids would cascade away an assignment made in between."""
         _, song_id = _create_library_and_song(pg_session)
