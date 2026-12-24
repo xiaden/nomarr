@@ -18,6 +18,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_LENGTH_TOLERANCE_S,
     LIDARR_LOSSLESS_QUALITIES,
     LIDARR_MP3_BITRATES,
+    LIDARR_OTHER_ALBUM_REJECTIONS,
     LIDARR_OVERRIDABLE_REJECTIONS,
 )
 
@@ -48,14 +49,30 @@ def _quality(release: dict[str, Any]) -> str | None:
     return ((release.get("quality") or {}).get("quality") or {}).get("name")
 
 
+def _blocking(release: dict[str, Any]) -> list[str]:
+    reasons = [str(r) for r in release.get("rejections", [])]
+    return [r for r in reasons if not r.startswith(LIDARR_OVERRIDABLE_REJECTIONS)]
+
+
+def nothing_lossless_reason(releases: list[dict[str, Any]]) -> str:
+    """Why a search left no lossless release to download, given what it returned."""
+    if not releases:
+        return "Lidarr's search found nothing"
+    refused = [reason for r in releases if _quality(r) in LIDARR_LOSSLESS_QUALITIES for reason in _blocking(r)]
+    if not refused:
+        return f"{len(releases)} releases found, none lossless"
+    if any(reason.startswith(LIDARR_OTHER_ALBUM_REJECTIONS) for reason in refused):
+        return "Lidarr's search found only other albums"
+    return f"Lidarr ruled out the lossless release: {refused[0]}"
+
+
 def lossless_releases(releases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Lossless, not a discography, downloadable, and rejected for nothing a deliberate grab does not override."""
 
     def usable(release: dict[str, Any]) -> bool:
-        blocking = [r for r in release.get("rejections", []) if not str(r).startswith(LIDARR_OVERRIDABLE_REJECTIONS)]
         return (
             _quality(release) in LIDARR_LOSSLESS_QUALITIES
-            and not blocking
+            and not _blocking(release)
             and bool(release.get("downloadAllowed", False))
             and not release.get("discography")
         )

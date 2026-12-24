@@ -74,7 +74,8 @@ def _make_db() -> MagicMock:
 
 
 def _make_service(db: MagicMock) -> VectorSearchFacade:
-    return VectorSearchFacade(db=db, config_svc=MagicMock())
+    settings = {"seasonal_kept_out": "christmas"}
+    return VectorSearchFacade(db=db, config_svc=MagicMock(get=lambda key, default=None: settings.get(key, default)))
 
 
 def _match(path: str, score: float, vector: tuple[float, ...] | None) -> VectorMatch:
@@ -185,7 +186,9 @@ class TestSearchSimilarTracksSuccess:
         assert results == [_match("songs/b.mp3", 0.8, (0.1, 0.9))]
 
     @pytest.mark.spec("20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son")
-    @pytest.mark.parametrize(("source_is_seasonal", "expected"), [(False, SeasonalFilter("exclude")), (True, None)])
+    @pytest.mark.parametrize(
+        ("source_is_seasonal", "expected"), [(False, SeasonalFilter("exclude", ("christmas",))), (True, None)]
+    )
     def test_seasonal_songs_stay_out_unless_the_source_is_one(
         self, source_is_seasonal: bool, expected: SeasonalFilter | None
     ) -> None:

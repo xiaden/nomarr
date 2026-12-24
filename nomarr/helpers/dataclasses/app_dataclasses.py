@@ -3,7 +3,7 @@
 This module defines ADR-041 domain objects produced by the ``AppDb``
 persistence facade. ``ConfigOption`` represents a user configuration value,
 ``LockEntry`` the logical identity and lifecycle of a distributed lock, and the
-resource/worker types (``ModelVramLimit``, ``GpuResourceSnapshot``) are persistence-independent domain values. These
+resource/worker types (such as ``GpuResourceSnapshot``) are persistence-independent domain values. These
 objects deliberately do not expose the physical PostgreSQL key/value
 representation.
 
@@ -12,7 +12,6 @@ Usage:
         ConfigOption,
         GpuResourceSnapshot,
         LockEntry,
-        ModelVramLimit,
     )
 """
 
@@ -37,17 +36,6 @@ class ConfigOption:
 
     key: str
     value: Any
-
-
-@dataclass(frozen=True, slots=True)
-class ModelVramLimit:
-    """GPU memory one model may take, learned by running it.
-
-    ``limit_bytes`` is the arena cap ``model_path`` loads with, in bytes.
-    """
-
-    model_path: str
-    limit_bytes: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +103,6 @@ __all__ = [
     "ConfigOption",
     "GpuResourceSnapshot",
     "LockEntry",
-    "ModelVramLimit",
     "VramPromise",
     "WorkerRestartPolicy",
 ]

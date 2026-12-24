@@ -105,15 +105,6 @@ class MLFacade:
             msg = f"Failed to discover model heads: {e}"
             raise RuntimeError(msg) from e
 
-    def clear_vram_measurements(self) -> None:
-        """Forget how much GPU memory each model needs.
-
-        A model without a stored limit starts small and grows until it runs, so the
-        limits are learned again the next time the workers load their models.
-        """
-        removed = self.db.app.clear_model_vram_limits()
-        logger.info("[MLFacade] Forgot the GPU memory limits of %d model(s); they are learned again", removed)
-
     def list_all_models(self) -> list[RegisteredModel]:
         """Return all registered ML model vertices.
 

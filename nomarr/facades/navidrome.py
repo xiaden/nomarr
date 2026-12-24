@@ -33,6 +33,7 @@ from nomarr.helpers.dto.navidrome_dto import (
     TemplateSummaryItem,
     TrackPlayData,
 )
+from nomarr.helpers.season_windows_helper import kept_out_seasons
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.navidrome import (
     generate_navidrome_config_workflow,
@@ -377,7 +378,7 @@ class NavidromeFacade:
             seed_descriptor: Portable seed descriptor from Navidrome plugin.
             count: Maximum number of similar tracks to return.
             backbone_id: Vector backbone identifier.
-            seasonal_songs: ``exclude`` leaves songs confirmed as seasonal out, unless the seed is one.
+            seasonal_songs: ``exclude`` leaves out songs of the seasons kept out of everyday mixes, unless the seed is one.
 
         Returns:
             List of similar tracks as portable descriptors plus score.
@@ -392,7 +393,7 @@ class NavidromeFacade:
             backbone_id=backbone_id,
             db=self._db,
             artist_repeat_share=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
-            seasonal_songs=seasonal_songs,
+            kept_out=kept_out_seasons(self._config_service.get("seasonal_kept_out"), seasonal_songs),
         )
 
     # ------------------------------------------------------------------
@@ -428,7 +429,7 @@ class NavidromeFacade:
             min_songs: Override for min songs per playlist. Falls back to config.
             max_genre_playlists: Override for max genre playlists (1-25). Falls back to config.
             max_clusters: Override for max clusters (1-25). Falls back to config.
-            seasonal_songs: ``exclude`` keeps songs confirmed as seasonal out of the everyday mixes.
+            seasonal_songs: ``exclude`` leaves songs of the kept-out seasons out of the everyday mixes.
             season: The season of a ``seasonal`` mix.
 
         Returns:
@@ -462,7 +463,7 @@ class NavidromeFacade:
             pp_max_clusters=resolved_max_clusters,
             artist_repeat_step=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
             genre_families=self._config_service.get("pp_genre_families", DEFAULT_GENRE_FAMILIES),
-            seasonal_songs=seasonal_songs,
+            kept_out=kept_out_seasons(self._config_service.get("seasonal_kept_out"), seasonal_songs),
             season=season,
         )
 

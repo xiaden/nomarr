@@ -45,7 +45,7 @@ class LidarrReacquireResponse(BaseModel):
 
 class LidarrRequestResponse(BaseModel):
     song_id: str
-    outcome: str  # searching, grabbed, queued, dropped, no_lossless, other_edition, not_in_lidarr, artist_added, changed, failed
+    outcome: str  # searching, grabbed, queued, dropped, no_lossless, other_edition, not_in_lidarr, artist_added, matched, changed, failed
     detail: str | None
     requested_at: int
 

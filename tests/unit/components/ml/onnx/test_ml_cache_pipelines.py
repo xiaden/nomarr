@@ -108,7 +108,6 @@ def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu
         patch.object(graph, "load", side_effect=VramFitError("no room")) as load,
         patch.object(ml_base, "parse_oom_requested_bytes", return_value=requested),
         patch.object(ml_base, "is_gpu_resource_error", return_value=True),
-        patch.object(ml_base, "update_model_vram_from_oom", return_value=1 << 31),
         patch.object(ml_base._worker_ctx, "get_worker_context", return_value=(MagicMock(), "w1")),
         pytest.raises((RuntimeError, VramFitError)),
     ):
@@ -121,21 +120,18 @@ def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu
 @pytest.mark.unit
 def test_a_graph_that_was_given_up_needs_only_what_its_separate_models_do_not_hold() -> None:
     """Loading anew frees the separate models first; counting them as taken would keep the graph off the GPU."""
-    limits = {"graph": 1700, "backbone": 900, "other": 500}
-    db = MagicMock()
-    db.app.get_model_vram_limit.side_effect = lambda path: limits[path] * 1024 * 1024
 
-    def model(path: str, device: str | None, spilled: bool) -> SimpleNamespace:
-        return SimpleNamespace(_path=path, device=device, spilled=spilled)
+    def model(limit_mb: int, device: str | None, spilled: bool) -> SimpleNamespace:
+        return SimpleNamespace(gpu_limit_bytes=limit_mb * 1024 * 1024, device=device, spilled=spilled)
 
     cache = ml_cache.ONNXModelCache("/models", "gpu")
-    backbone = model("backbone", "gpu", spilled=False)
+    backbone = model(900, "gpu", spilled=False)
     cache.backbones = {"musicnn": backbone}  # type: ignore[dict-item]
-    assert cache.gpu_return_need_mb(db) is None
+    assert cache.gpu_return_need_mb() is None
 
-    cache._spilled_pipelines = {"musicnn": model("graph", None, spilled=True)}  # type: ignore[dict-item]
-    assert cache.gpu_return_need_mb(db) == 1700 - 900
+    cache._spilled_pipelines = {"musicnn": model(1700, None, spilled=True)}  # type: ignore[dict-item]
+    assert cache.gpu_return_need_mb() == 1700 - 900
     backbone.device, backbone.spilled = "cpu", True  # it had no room either; the graph still replaces it
-    assert cache.gpu_return_need_mb(db) == 1700
-    cache.vibe = model("other", None, spilled=True)  # type: ignore[assignment]
-    assert cache.gpu_return_need_mb(db) == 1700 + 500
+    assert cache.gpu_return_need_mb() == 1700
+    cache.vibe = model(500, None, spilled=True)  # type: ignore[assignment]
+    assert cache.gpu_return_need_mb() == 1700 + 500

@@ -125,7 +125,9 @@ export const CLEAN_TAGS_HOW: ReactNode = (
     the like, and iTunes&rsquo; <code>iTunSMPB</code> (gapless timing) and <code>iTunNORM</code> (Sound Check), which
     describe the old encoding, not this one. This removes them from Opus, Ogg, FLAC and MP3 files, plus a{" "}
     <code>language</code> of &ldquo;und&rdquo;, which says nothing. M4A files keep their own fields, MP3s keep the
-    gapless data iTunes writes itself, and every other tag stays. Only files that carry such tags are rewritten; files
+    gapless data iTunes writes itself, and every other tag stays. It also gives the MusicBrainz tags of Opus, Ogg and
+    FLAC files the names those formats use (<code>MUSICBRAINZ_ALBUMID</code>, not <code>MusicBrainz Album Id</code>), so
+    that other programs, such as Lidarr, can read them. Only files with something to put right are rewritten; files
     changed since the last scan are left until it has seen them.
   </>
 );
@@ -159,20 +161,22 @@ export const DUPLICATES_REMOVE_WARNING: ReactNode = (
 
 export const SEASONAL_INTRO: ReactNode = (
   <>
-    Songs that belong to a season, such as Christmas or Halloween, are kept out of every everyday mix all year and
-    appear only in that season&rsquo;s own mix. Nomarr looks for them and suggests; nothing changes a mix until you
-    accept it.
+    Nomarr knows the holidays radio plays music for and looks for their songs in your library. Nothing changes a mix
+    until you accept a suggestion. Each holiday gets its own mix while it is on; its checkbox says whether its songs
+    stay out of everyday mixes the rest of the year.
   </>
 );
 
 export const SEASONAL_HOW: ReactNode = (
   <>
     Nomarr looks for evidence in this order, most trusted first. <b>Your own mark</b> on a song always wins.{" "}
-    <b>Genre tag</b>: a genre such as &ldquo;Christmas Music&rdquo; or &ldquo;Holiday&rdquo;. <b>Title or album</b>: a
-    seasonal word such as &ldquo;Christmas&rdquo; or &ldquo;Halloween&rdquo;; the list of words is short on purpose, so
-    a song called &ldquo;Santa Monica&rdquo; is left alone. <b>Sound</b>: songs that sound like the ones you have
-    already marked, offered once you have marked enough of them. Each suggestion shows its reason. Accepting it marks
-    the song; rejecting it is remembered, so a later look never suggests it again. A marked song can be unmarked at any
-    time. The dates of each season are in Settings.
+    <b>Genre and title or album</b>: a genre such as &ldquo;Christmas Music&rdquo;, and a seasonal word in the title or
+    album too. <b>Well-known song</b>: the song or its album is on a list of each holiday&rsquo;s known songs, made from
+    Wikipedia and radio staples. A cover counts too, unless other songs share the title. <b>Title or album</b>: only the
+    word, such as &ldquo;Christmas&rdquo;; the words are few on purpose, so a song called &ldquo;Santa Monica&rdquo; is
+    left alone. <b>Genre only</b>: just the genre. It comes last because many files carry one genre list for everything
+    an artist made. Each suggestion shows its reason. Accepting it marks the song; rejecting it is remembered, so a
+    later look never suggests it again. A marked song can be unmarked at any time. The dates of each season are in
+    Settings.
   </>
 );

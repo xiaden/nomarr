@@ -316,6 +316,9 @@ class SeasonResponse(BaseModel):
     in_season: bool
     days_until_start: int
     songs: int
+    kept_out: bool = Field(
+        ..., description="Its confirmed songs stay out of everyday mixes; false = they play all year"
+    )
 
 
 class SeasonsResponse(BaseModel):

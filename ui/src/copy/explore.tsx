@@ -124,7 +124,7 @@ export const LIVE_MAP_EMPTY = (needed: number): string =>
 
 /** Under Home's map: how many songs, what is new, and what is going on. */
 export const liveMapCaption = (songs: number, fresh: number, running: string): string => {
-  const base = `${formatCount(songs)} songs. Close together means they sound alike.`;
+  const base = `${formatCount(songs)} songs. Close together means they sound alike; the colour is the strongest mood.`;
   const arrived =
     fresh > 0 ? ` ${formatCount(fresh)} just arrived and show brighter. The others stay where they are.` : "";
   const busy = running === "place" ? " Placing new songs on the map." : running ? " Drawing the map again." : "";
@@ -145,9 +145,11 @@ export const LIBRARY_MAP_WHY: ReactNode = (
 
 export const LIBRARY_MAP_COLOUR: ReactNode = (
   <>
-    <b>Colour by genre family</b> groups the genre tags in your files (the family list is in Settings), so a patch of
-    one colour is where that genre mostly sits. <b>Colour by a mood</b> lights up the songs that carry it: the stronger
-    the mood, the brighter the dot. The other songs fade into the background.
+    <b>Colour by strongest mood</b> gives each song the mood it has most of compared with the rest of your library:
+    happy, party-like, aggressive, sad or relaxed. The more pronounced the mood, the brighter the dot. Tap a mood under
+    the map to see only its songs. <b>Colour by genre family</b> groups the genre tags in your files (the family list is
+    in Settings), so a patch of one colour is where that genre mostly sits. <b>Colour by a mood</b> lights up the songs
+    that carry it: the stronger the mood, the brighter the dot. The other songs fade into the background.
   </>
 );
 

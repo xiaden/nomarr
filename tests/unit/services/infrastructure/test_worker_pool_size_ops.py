@@ -12,7 +12,7 @@ from nomarr.components.ml.resources.ml_worker_pool_size_comp import USUAL_WORKER
 from nomarr.helpers.constants.resource_limits import CUDA_CONTEXT_MB, GPU_BUSY_PERCENT
 from nomarr.helpers.constants.text_search import VIBE_BACKFILL_WORKER_ID
 from nomarr.helpers.constants.worker_limits import POOL_STEADY_CHECKS
-from nomarr.helpers.dataclasses.app_dataclasses import ModelVramLimit, VramPromise
+from nomarr.helpers.dataclasses.app_dataclasses import VramPromise
 from nomarr.helpers.dto.processing_dto import ProcessorConfig
 from nomarr.services.worker_system_svc import WorkerSystemService
 
@@ -87,7 +87,6 @@ def machine() -> Iterator[_Machine]:
     )
     m.service = WorkerSystemService(db=MagicMock(), processor_config=config, pipeline_svc=MagicMock())
     m.service.db.app.list_vram_promises.return_value = []  # type: ignore[attr-defined]
-    m.service.db.app.list_model_vram_limits.return_value = []  # type: ignore[attr-defined]
     with (
         patch(f"{_OPS}.machine") as readings,
         patch(f"{_MAIN}.check_nvidia_gpu_capability", return_value=True),
@@ -175,33 +174,20 @@ def _promise(machine: _Machine, promised_mb: float) -> None:
 
 
 @pytest.mark.spec(_SIZE)
-def test_workers_that_settled_below_the_usual_need_make_room_for_more(machine: _Machine) -> None:
-    machine.gpu_mb = _gpu_for(2)
+def test_the_pool_counts_with_what_a_worker_settled_at_when_that_is_more_than_usual(machine: _Machine) -> None:
+    machine.gpu_mb = _gpu_for(1)
     machine.service.start_all_workers()
-    assert machine.service.get_worker_count() == 2
-    _promise(machine, 1000)
-    assert _check(machine, POOL_STEADY_CHECKS - 1) == 2
-    assert _check(machine, 20) == (2 * USUAL_WORKER.vram_mb + 100) // (1000 + CUDA_CONTEXT_MB)
-    assert _check(machine, 20) == 4  # and it stays there: no worker is removed again
-
-
-@pytest.mark.spec(_SIZE)
-def test_a_worker_whose_promises_still_grow_is_counted_with_the_usual_need(machine: _Machine) -> None:
-    machine.gpu_mb = _gpu_for(2)
-    machine.service.start_all_workers()
-    for step in range(10):
-        _promise(machine, 200 + step)
-        assert _check(machine, POOL_STEADY_CHECKS - 1) == 2
+    machine.gpu_mb = _gpu_for(4)
+    _promise(machine, 2 * USUAL_WORKER.vram_mb - CUDA_CONTEXT_MB)
+    assert _check(machine, 20) == 2
 
 
 @pytest.mark.spec(_SIZE)
 def test_a_worker_with_models_on_the_cpu_does_not_make_the_need_look_small(machine: _Machine) -> None:
-    """Its promises leave out the model that found no room; the stored limit of that model still counts."""
+    """Its promises leave out the models that found no room."""
     machine.gpu_mb = _gpu_for(2)
     machine.service.start_all_workers()
     _promise(machine, 100)
-    limit = ModelVramLimit("big.onnx", (2 * USUAL_WORKER.vram_mb) * 1024 * 1024)
-    machine.service.db.app.list_model_vram_limits.return_value = [limit]  # type: ignore[attr-defined]
     assert _check(machine, 20) == 2
 
 

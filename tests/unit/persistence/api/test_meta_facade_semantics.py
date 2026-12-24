@@ -31,7 +31,7 @@ from nomarr.persistence.database.pipeline_repo import PipelineRepository
 
 # The domain value objects exercised here live at their single authoritative home
 # in ``nomarr/helpers/dataclasses/app_dataclasses.py`` (frozen/slotted):
-# ``CapacityEstimate``, ``ModelVramLimit``, and ``GpuResourceSnapshot``. All 37
+# ``CapacityEstimate`` and ``GpuResourceSnapshot``. All 37
 # tests in this file pin the live semantic surface and pass against the implemented
 # Phase-2 facade; none fabricate stand-in types.
 

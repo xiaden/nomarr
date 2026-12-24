@@ -32,7 +32,8 @@ export function useLidarrLine(enabled: boolean) {
     queryFn: async () => unwrap(await api.GET("/api/web/lidarr/line")),
     refetchInterval: (query) => {
       if (lineIsBusy(query.state.data)) return 3000;
-      return query.state.data?.counts.artist_added ? 60_000 : false; // Lidarr may take hours to scan a new artist's folder
+      const counts = query.state.data?.counts;
+      return counts?.artist_added || counts?.matched ? 60_000 : false; // waiting for Lidarr's own work can take hours
     },
   });
 }

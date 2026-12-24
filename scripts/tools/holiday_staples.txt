@@ -1,0 +1,249 @@
+# Radio staples Wikipedia's holiday categories leave out. One per line: Title | Artist.
+# "*" before a title: any recording of it counts (the title names one song). Each line is checked against
+# Wikipedia by build_holiday_songs.py, which drops and reports a song it cannot find there; "+" before a line
+# says the song is known to have no page of its own there and is kept. A title here goes to its season even when
+# another season's category lists it too.
+# "- Page title | why" leaves out a page of the season's categories that is not a song for the holiday.
+
+[christmas]
+- Amazing Grace | a hymn for any day
+- Arthur McBride | an Irish folk song that only happens at Christmas
+- Chillin' Like a Villain | from Descendants 2
+- Happy Birthday (Loretta Lynn song) | not about a holiday
+- If I Was Your Vampire | names Christmas morning, nothing more
+- It Must Have Been Love | the version everyone knows is not about Christmas
+- Remember December | a summer love song
+
+[new_year]
+- Happy Birthday (Loretta Lynn song) | not about a holiday
+New Year's Day | U2
+Happy New Year | ABBA
+*Auld Lang Syne | Guy Lombardo
+*What Are You Doing New Year's Eve? | Ella Fitzgerald
+Same Old Lang Syne | Dan Fogelberg
+The New Year | Death Cab for Cutie
++This Will Be Our Year | The Zombies
+New Year's Eve | Tom Waits
++Funky New Year | Eagles
++Let's Start the New Year Right | Bing Crosby
+Celebration | Kool & the Gang
+1999 | Prince
+
+[valentines]
+*My Funny Valentine | Chet Baker
+Let's Stay Together | Al Green
+At Last | Etta James
+*Unchained Melody | The Righteous Brothers
+I Will Always Love You | Whitney Houston
+I Will Always Love You | Dolly Parton
+Endless Love | Diana Ross
+*Can't Help Falling in Love | Elvis Presley
+Love Me Tender | Elvis Presley
+Wonderful Tonight | Eric Clapton
+Something | The Beatles
+And I Love Her | The Beatles
+Your Song | Elton John
+Thinking Out Loud | Ed Sheeran
+Perfect | Ed Sheeran
+All of Me | John Legend
+Just the Way You Are | Billy Joel
+Just the Way You Are | Bruno Mars
+Truly Madly Deeply | Savage Garden
+I Don't Want to Miss a Thing | Aerosmith
+Amazed | Lonestar
+From This Moment On | Shania Twain
+You're Still the One | Shania Twain
+I Swear | John Michael Montgomery
+I Swear | All-4-One
+How Deep Is Your Love | Bee Gees
+L-O-V-E | Nat King Cole
+Unforgettable | Nat King Cole
+Let's Get It On | Marvin Gaye
+Stand by Me | Ben E. King
+My Girl | The Temptations
+I Got You Babe | Sonny & Cher
+Time After Time | Cyndi Lauper
+The Lady in Red | Chris de Burgh
+(Everything I Do) I Do It for You | Bryan Adams
+Faithfully | Journey
+Open Arms | Journey
+Kiss Me | Sixpence None the Richer
+*Make You Feel My Love | Bob Dylan
+A Thousand Years | Christina Perri
+Lover | Taylor Swift
+Love Story | Taylor Swift
+I Cross My Heart | George Strait
+Remember When | Alan Jackson
+We've Only Just Begun | The Carpenters
+(They Long to Be) Close to You | The Carpenters
+My Heart Will Go On | Celine Dion
+Because You Loved Me | Celine Dion
+Crazy Little Thing Called Love | Queen
+Is This Love | Bob Marley and the Wailers
+I'm Yours | Jason Mraz
+Marry Me | Train
+Hey, Soul Sister | Train
+God Only Knows | The Beach Boys
+Maybe I'm Amazed | Paul McCartney
+I Just Called to Say I Love You | Stevie Wonder
+You Are the Sunshine of My Life | Stevie Wonder
+Let Me Love You | Mario
+Un-Break My Heart | Toni Braxton
+When a Man Loves a Woman | Percy Sledge
+Just the Two of Us | Grover Washington Jr.
+Then | Brad Paisley
+Bless the Broken Road | Rascal Flatts
+Tennessee Whiskey | Chris Stapleton
+Speechless | Dan + Shay
+Die with a Smile | Lady Gaga
+
+[mardi_gras]
+*Iko Iko | The Dixie Cups
+*Mardi Gras Mambo | The Hawketts
+*Go to the Mardi Gras | Professor Longhair
+Tipitina | Professor Longhair
+*When the Saints Go Marching In | Louis Armstrong
+*Big Chief | Professor Longhair
+Carnival Time | Al Johnson
+Right Place, Wrong Time | Dr. John
+Such a Night | Dr. John
+*Jock-A-Mo | Sugar Boy Crawford
++Hey Pocky A-Way | The Meters
+Cissy Strut | The Meters
+Lady Marmalade | Labelle
++They All Ask'd for You | The Meters
+*Jambalaya (On the Bayou) | Hank Williams
+*Walking to New Orleans | Fats Domino
+The House of the Rising Sun | The Animals
+*Do You Know What It Means to Miss New Orleans? | Louis Armstrong
+Working in the Coal Mine | Lee Dorsey
+Mother-in-Law | Ernie K-Doe
+
+[st_patricks]
+- Cherry Wine (Hozier song) | an Irish song, about an abusive partner
+- Falling Slowly | an Irish film's love song
+*Danny Boy | Bing Crosby
+*Whiskey in the Jar | Thin Lizzy
+The Boys Are Back in Town | Thin Lizzy
+I'm Shipping Up to Boston | Dropkick Murphys
+*The Wild Rover | The Dubliners
+*When Irish Eyes Are Smiling | Bing Crosby
+*Molly Malone | The Dubliners
+*The Irish Rover | The Pogues
+*Seven Drunken Nights | The Dubliners
+*Black Velvet Band | The Dubliners
+*Finnegan's Wake | The Clancy Brothers
+*The Fields of Athenry | Paddy Reilly
+*Star of the County Down | Van Morrison
+*Galway Girl | Steve Earle
+Galway Girl | Ed Sheeran
+Drunken Lullabies | Flogging Molly
+If I Should Fall from Grace with God | The Pogues
++Sunnyside of the Street | The Pogues
+Zombie | The Cranberries
+Linger | The Cranberries
+Dreams | The Cranberries
+Brown Eyed Girl | Van Morrison
+Where the Streets Have No Name | U2
+*Too Ra Loo Ra Loo Ral | Bing Crosby
+The Rocky Road to Dublin | The Dubliners
+Come On Eileen | Dexys Midnight Runners
+The Rose of Tralee | John McCormack
+
+[fourth_of_july]
+- Amazing Grace | a hymn for any day
+- Home! Sweet Home! | shares its title with many other songs
+- My Sacrifice | not a patriotic song
+Born in the U.S.A. | Bruce Springsteen
+American Girl | Tom Petty and the Heartbreakers
+Party in the U.S.A. | Miley Cyrus
+Firework | Katy Perry
+R.O.C.K. in the U.S.A. | John Mellencamp
+Pink Houses | John Mellencamp
+Living in America | James Brown
+*God Bless America | Kate Smith
+*God Bless the U.S.A. | Lee Greenwood
+*America the Beautiful | Ray Charles
+*This Land Is Your Land | Woody Guthrie
+*The Star-Spangled Banner | Whitney Houston
+American Pie | Don McLean
+American Woman | The Guess Who
+Kids in America | Kim Wilde
+Only in America | Brooks & Dunn
+Courtesy of the Red, White and Blue (The Angry American) | Toby Keith
+Made in America | Toby Keith
+American Soldier | Toby Keith
+4th of July, Asbury Park (Sandy) | Bruce Springsteen
+Independence Day | Martina McBride
+Fourth of July | Fall Out Boy
+American Saturday Night | Brad Paisley
+Chicken Fried | Zac Brown Band
+Surfin' U.S.A. | The Beach Boys
+America | Neil Diamond
+Saturday in the Park | Chicago
+*Yankee Doodle | James Cagney
+*The Stars and Stripes Forever | John Philip Sousa
+
+[oktoberfest]
++*Ein Prosit | Bernhard Dietrich
+*Beer Barrel Polka | Frankie Yankovic
+*In Heaven There Is No Beer | Frankie Yankovic
+*Pennsylvania Polka | Frankie Yankovic
+*Too Fat Polka | Arthur Godfrey
++*Fliegerlied | Tim Toupet
+Hey Baby | DJ Ötzi
+Hey! Baby | Bruce Channel
+*Take Me Home, Country Roads | John Denver
++*Schnaps, das war sein letztes Wort | Willy Millowitsch
++*Trink, trink, Brüderlein trink | Willy Schneider
+99 Luftballons | Nena
+Live Is Life | Opus
+Major Tom (Coming Home) | Peter Schilling
+Rock Me Amadeus | Falco
+*The Chicken Dance | Werner Thomas
+Friends in Low Places | Garth Brooks
+
+[halloween]
+- Super Gremlin | not about Halloween
+Thriller | Michael Jackson
+*Monster Mash | Bobby Pickett
+*Ghostbusters | Ray Parker Jr.
+Somebody's Watching Me | Rockwell
+Werewolves of London | Warren Zevon
+*I Put a Spell on You | Screamin' Jay Hawkins
+Superstition | Stevie Wonder
+*Time Warp | Richard O'Brien
+Time Warp | The Rocky Horror Picture Show
+(Don't Fear) The Reaper | Blue Öyster Cult
+Highway to Hell | AC/DC
+Dead Man's Party | Oingo Boingo
+*This Is Halloween | Danny Elfman
+Welcome to My Nightmare | Alice Cooper
+Feed My Frankenstein | Alice Cooper
+Bark at the Moon | Ozzy Osbourne
+Dragula | Rob Zombie
+Living Dead Girl | Rob Zombie
+Pet Sematary | Ramones
+Season of the Witch | Donovan
+Witchy Woman | Eagles
+People Are Strange | The Doors
+Cry Little Sister | Gerard McMahon
+Bela Lugosi's Dead | Bauhaus
+*The Addams Family Theme | Vic Mizzy
+The Purple People Eater | Sheb Wooley
+Frankenstein | The Edgar Winter Group
+Zombie | The Cranberries
+Disturbia | Rihanna
+Monster | Lady Gaga
+Everyday Is Halloween | Ministry
+Halloween | Misfits
+Black Magic Woman | Santana
+Evil Woman | Electric Light Orchestra
+Tubular Bells | Mike Oldfield
+Spirit in the Sky | Norman Greenbaum
+*Spooky Scary Skeletons | Andrew Gold
+Boris the Spider | The Who
+Pumpkin Soup | Kate Nash
+Hells Bells | AC/DC
+Psycho Killer | Talking Heads
+Every Breath You Take | The Police

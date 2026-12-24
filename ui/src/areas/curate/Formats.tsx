@@ -348,6 +348,9 @@ function CleanResultView({ result }: { result: CleanResult }) {
             .join(", ")}
         </p>
       )}
+      {result.renamed > 0 && (
+        <p className="mt-1 text-muted">MusicBrainz tags renamed in {plural(result.renamed, "file")}.</p>
+      )}
       {result.failures.length > 0 && (
         <Advanced id="curate.formats.clean-failures" title={`Failures (${formatCount(result.failed)})`}>
           <ul className="max-h-64 overflow-y-auto">
@@ -730,7 +733,7 @@ function LidarrLineCard({ line }: { line: LidarrLine }) {
   const stop = useStopLidarrLine();
   const counted = OUTCOME_COUNTS.filter(([outcome]) => line.counts[outcome]);
   if (!lineIsBusy(line) && counted.length === 0) return null;
-  const canStop = line.waiting_songs > 0 || Boolean(line.counts.artist_added);
+  const canStop = line.waiting_songs > 0 || Boolean(line.counts.artist_added || line.counts.matched);
   return (
     <Card>
       <CardTitle

@@ -42,11 +42,15 @@ Genres with the fewest songs first, to catch near-duplicates and typos. For each
 
 ## Seasonal
 
-Songs that belong to a season (Christmas, Halloween) are kept out of everyday mixes and appear only in that season's own mix. Nomarr suggests them; nothing changes a mix until you accept a song. Press **Look for seasonal songs** to scan, then use **Songs to show** to switch between **To review**, **Marked** and **Rejected**. The **Season** and **Evidence** menus narrow the list.
+Nomarr knows the holidays radio plays music for: New Year's, Valentine's Day, Mardi Gras, St. Patrick's Day, the Fourth of July, Oktoberfest, Halloween and Christmas. It looks for their songs in your library and suggests them; nothing changes a mix until you accept a song. Each holiday gets its own mix while it is on.
 
-Each suggestion shows why it was suggested, most trusted first: **Your mark** (always wins), **Genre tag** (a genre such as Christmas Music or Holiday), **Title or album** (a short list of seasonal words, so "Santa Monica" is left alone) and **Sound** (songs that sound like ones you marked, offered once you have marked enough). Mark or reject a song with its buttons, or, with one season chosen, **Mark all** to accept every suggestion for it (narrowed by the evidence you chose). A rejected song is never suggested again until you put it back to review, and a marked song can be unmarked. **Mark a song yourself** adds one the scan missed. The dates of each season are set in **Settings**, under Playlists and Navidrome (**Season dates**).
+Each holiday has a checkbox, such as **Keep Halloween out of everyday mixes**. On, its songs play only in its own mix, and plays of them do not shape anyone's taste. Off, they also play the rest of the year. Christmas and Halloween start on; the others start off, since love songs and Irish songs are good songs in any month.
 
-Mixes leave marked songs out by default and have a **Seasonal songs** choice; see [Playlists](playlists.md#make-a-mix).
+Press **Look for seasonal songs** to scan, then use **Songs to show** to switch between **To review**, **Marked** and **Rejected**. The **Season** and **Evidence** menus narrow the list.
+
+Each suggestion shows why it was suggested, most trusted first: **Your mark** (always wins), **Genre and title or album** (a genre such as Christmas Music or Holiday, and a seasonal word in the title or album too), **Well-known song** (the song or its album is on a list of the holiday's known songs, made from Wikipedia and radio staples; a cover counts too, unless other songs share the title), **Title or album** (only the word; the words are few, so "Santa Monica" is left alone) and **Genre only** (just the genre; it comes last because many files carry one genre list for everything an artist made). Mark or reject a song with its buttons, or, with one season chosen, **Mark all** to accept every suggestion for it (narrowed by the evidence you chose). A rejected song is never suggested again until you put it back to review, and a marked song can be unmarked. **Mark a song yourself** adds one the scan missed. The dates of each season are set in **Settings**, under Playlists and Navidrome (**Season dates**).
+
+Mixes leave songs of the kept-out holidays out by default and have a **Seasonal songs** choice; see [Playlists](playlists.md#make-a-mix).
 
 ## All values
 
@@ -81,7 +85,7 @@ New tags for converted songs are written on the next tag write, which starts by 
 
 ### Clean format-specific tags
 
-Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `vendor_id`, `media_type`, `handler_name`, `creation_time`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. Only files that carry such tags are rewritten.
+Converted files can carry fields from the old container as if they were tags: an M4A's `major_brand`, `minor_version`, `compatible_brands`, `vendor_id`, `media_type`, `handler_name`, `creation_time`, and iTunes' `iTunSMPB` and `iTunNORM`, plus a `language` of "und". The **Clean format-specific tags** button on the Formats tab removes them from Opus, Ogg, FLAC and MP3 files in the chosen library and folder. M4A files keep their own fields, MP3s keep the gapless data iTunes writes, and every other tag stays. It also gives the MusicBrainz tags of Opus, Ogg and FLAC files the names those formats use (`MUSICBRAINZ_ALBUMID`, not `MusicBrainz Album Id`), so that other programs, such as Lidarr, can read them. Only files with something to put right are rewritten.
 
 ## Duplicates
 

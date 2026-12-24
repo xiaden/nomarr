@@ -993,8 +993,14 @@
     "properties": {
      "season": {
       "enum": [
-       "christmas",
-       "halloween"
+       "new_year",
+       "valentines",
+       "mardi_gras",
+       "st_patricks",
+       "fourth_of_july",
+       "oktoberfest",
+       "halloween",
+       "christmas"
       ],
       "title": "Season",
       "type": "string"
@@ -1005,8 +1011,9 @@
         "enum": [
          "user",
          "tag",
+         "list",
          "text",
-         "sound"
+         "genre"
         ],
         "type": "string"
        },
@@ -1739,8 +1746,14 @@
       "anyOf": [
        {
         "enum": [
-         "christmas",
-         "halloween"
+         "new_year",
+         "valentines",
+         "mardi_gras",
+         "st_patricks",
+         "fourth_of_july",
+         "oktoberfest",
+         "halloween",
+         "christmas"
         ],
         "type": "string"
        },
@@ -2785,8 +2798,14 @@
       "anyOf": [
        {
         "enum": [
-         "christmas",
-         "halloween"
+         "new_year",
+         "valentines",
+         "mardi_gras",
+         "st_patricks",
+         "fourth_of_july",
+         "oktoberfest",
+         "halloween",
+         "christmas"
         ],
         "type": "string"
        },
@@ -2799,7 +2818,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in. Plays of seasonal songs also leave out of the taste profile.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in. Plays of seasonal songs also leave out of the taste profile.",
       "enum": [
        "exclude",
        "include"
@@ -3496,6 +3515,20 @@
     "title": "KeepBothResponse",
     "type": "object"
    },
+   "KeepOutRequest": {
+    "description": "Whether a season's confirmed songs stay out of everyday mixes.",
+    "properties": {
+     "kept_out": {
+      "title": "Kept Out",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kept_out"
+    ],
+    "title": "KeepOutRequest",
+    "type": "object"
+   },
    "KeepRequest": {
     "description": "Keep a small genre value as it is (``kept``), or list it again.",
     "properties": {
@@ -4123,6 +4156,41 @@
     "title": "LibraryMapSongsRequest",
     "type": "object"
    },
+   "LibraryMapSpace": {
+    "description": "Every point's place in 3-D: base64 little-endian uint16 over the unit cube, in the order of the flat points.",
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "token": {
+      "description": "The same token as the flat points when both show the same map",
+      "title": "Token",
+      "type": "string"
+     },
+     "x": {
+      "title": "X",
+      "type": "string"
+     },
+     "y": {
+      "title": "Y",
+      "type": "string"
+     },
+     "z": {
+      "title": "Z",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "count",
+     "x",
+     "y",
+     "z"
+    ],
+    "title": "LibraryMapSpace",
+    "type": "object"
+   },
    "LibraryMapStatus": {
     "description": "Whether a map exists for a backbone, how current it is, and the state of its build.",
     "properties": {
@@ -4272,6 +4340,40 @@
      "algorithms"
     ],
     "title": "LibraryMapStatus",
+    "type": "object"
+   },
+   "LibraryMapStrongestMood": {
+    "description": "Strongest mood of every point: base64 uint8 codes indexing ``moods``, 255 for a song with no mood score.",
+    "properties": {
+     "codes": {
+      "title": "Codes",
+      "type": "string"
+     },
+     "moods": {
+      "description": "In a fixed order, with how many songs each one is strongest in",
+      "items": {
+       "$ref": "#/components/schemas/LibraryMapMood"
+      },
+      "title": "Moods",
+      "type": "array"
+     },
+     "strength": {
+      "description": "Base64 uint8: 0 the least pronounced song of the library, 255 the most",
+      "title": "Strength",
+      "type": "string"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "moods",
+     "codes",
+     "strength"
+    ],
+    "title": "LibraryMapStrongestMood",
     "type": "object"
    },
    "LibraryPipelineInfoResponse": {
@@ -6567,7 +6669,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -6616,7 +6718,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -7326,6 +7428,10 @@
       "title": "In Season",
       "type": "boolean"
      },
+     "kept_out": {
+      "title": "Kept Out",
+      "type": "boolean"
+     },
      "label": {
       "title": "Label",
       "type": "string"
@@ -7350,7 +7456,8 @@
      "end",
      "in_season",
      "days_until_start",
-     "songs"
+     "songs",
+     "kept_out"
     ],
     "title": "SeasonInfoResponse",
     "type": "object"
@@ -7409,6 +7516,11 @@
       "title": "In Season",
       "type": "boolean"
      },
+     "kept_out": {
+      "description": "Its confirmed songs stay out of everyday mixes; false = they play all year",
+      "title": "Kept Out",
+      "type": "boolean"
+     },
      "label": {
       "title": "Label",
       "type": "string"
@@ -7433,7 +7545,8 @@
      "end",
      "in_season",
      "days_until_start",
-     "songs"
+     "songs",
+     "kept_out"
     ],
     "title": "SeasonResponse",
     "type": "object"
@@ -7490,10 +7603,6 @@
       "title": "Songs Read",
       "type": "integer"
      },
-     "sound_note": {
-      "title": "Sound Note",
-      "type": "string"
-     },
      "suggested": {
       "items": {
        "$ref": "#/components/schemas/SeasonOverviewResponse"
@@ -7504,8 +7613,7 @@
     },
     "required": [
      "songs_read",
-     "suggested",
-     "sound_note"
+     "suggested"
     ],
     "title": "SeasonalScanResponse",
     "type": "object"
@@ -7814,7 +7922,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -8019,7 +8127,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -8351,7 +8459,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -8786,6 +8894,10 @@
       "title": "Removed",
       "type": "object"
      },
+     "renamed": {
+      "title": "Renamed",
+      "type": "integer"
+     },
      "skipped": {
       "title": "Skipped",
       "type": "integer"
@@ -8798,6 +8910,7 @@
      "failed",
      "busy",
      "removed",
+     "renamed",
      "failures",
      "cancelled"
     ],
@@ -10221,20 +10334,6 @@
     "title": "VoteCountResponse",
     "type": "object"
    },
-   "VramProbeResponse": {
-    "description": "Response for forgetting the models' GPU memory limits.",
-    "properties": {
-     "status": {
-      "title": "Status",
-      "type": "string"
-     }
-    },
-    "required": [
-     "status"
-    ],
-    "title": "VramProbeResponse",
-    "type": "object"
-   },
    "WeightedSong": {
     "description": "A song to add to or subtract from an alchemy mix, with its weight.",
     "properties": {
@@ -10535,7 +10634,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -10617,7 +10716,7 @@
      },
      "seasonal_songs": {
       "default": "exclude",
-      "description": "'exclude' (the default) leaves songs confirmed as seasonal out of the result; 'include' lets them in.",
+      "description": "'exclude' (the default) leaves out songs confirmed for a season the admin keeps out of everyday mixes; 'include' lets them in.",
       "enum": [
        "exclude",
        "include"
@@ -13586,6 +13685,63 @@
     ]
    }
   },
+  "/api/web/library-map/colours/strongest-mood": {
+   "get": {
+    "description": "The mood each point has most of compared with the rest of the library, and how pronounced it is.",
+    "operationId": "library_map_strongest_mood_api_web_library_map_colours_strongest_mood_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapStrongestMood"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Strongest Mood",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
   "/api/web/library-map/moods": {
    "get": {
     "description": "The moods songs carry, most common first.",
@@ -13742,6 +13898,63 @@
      }
     ],
     "summary": "Library Map Songs",
+    "tags": [
+     "Library map"
+    ]
+   }
+  },
+  "/api/web/library-map/space": {
+   "get": {
+    "description": "Every point's place in the map that can be turned (columns of base64 uint16), in the order of ``/points``.",
+    "operationId": "library_map_space_api_web_library_map_space_get",
+    "parameters": [
+     {
+      "description": "Defaults to the backbone the similarity features use",
+      "in": "query",
+      "name": "backbone",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Defaults to the backbone the similarity features use",
+       "title": "Backbone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryMapSpace"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Library Map Space",
     "tags": [
      "Library map"
     ]
@@ -15810,33 +16023,6 @@
     ]
    }
   },
-  "/api/web/machine-learning/vram-probe": {
-   "post": {
-    "description": "Forget how much GPU memory each model needs.\n\nThe limits are learned again, from small ones that grow, the next time the\nanalysis workers load their models.",
-    "operationId": "ml_trigger_vram_probe_api_web_machine_learning_vram_probe_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/VramProbeResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Ml Trigger Vram Probe",
-    "tags": [
-     "Machine Learning"
-    ]
-   }
-  },
   "/api/web/machine-learning/work-status": {
    "get": {
     "description": "Get unified work status for the system.\n\nThe response includes scanning and ML-processing totals plus a\n``pipeline_libraries`` projection for each library. Each projection\nexposes scan, hydration, and tag-write state together with recovery\nmetadata: ``requested_mode``, ``selected_run_counts`` for the selected\nwrite run (not global pending work), ``outcome``, ``evidence_class``,\n``resumable``, ``recovery_action``, and the machine-readable\n``message_code``. These fields allow clients to distinguish active,\ncompleted, partial, cancelled, failed, or otherwise recoverable write\noutcomes without inferring them from the compatibility state fields.\n\nThis endpoint is designed for frontend polling to show activity and\nrecovery status. Poll at 1s intervals when busy, 30s when idle.",
@@ -17682,7 +17868,7 @@
   },
   "/api/web/seasonal/scan": {
    "post": {
-    "description": "Look for evidence in the library's tags and sound; the result replaces the earlier suggestions.",
+    "description": "Look for evidence in the library's tags; the result replaces the earlier suggestions.",
     "operationId": "seasonal_scan_api_web_seasonal_scan_post",
     "responses": {
      "200": {
@@ -17702,6 +17888,74 @@
      }
     ],
     "summary": "Seasonal Scan",
+    "tags": [
+     "Seasonal"
+    ]
+   }
+  },
+  "/api/web/seasonal/seasons/{season}": {
+   "put": {
+    "description": "Say whether a season's confirmed songs stay out of everyday mixes, or play all year.",
+    "operationId": "seasonal_keep_out_api_web_seasonal_seasons__season__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "enum": [
+        "new_year",
+        "valentines",
+        "mardi_gras",
+        "st_patricks",
+        "fourth_of_july",
+        "oktoberfest",
+        "halloween",
+        "christmas"
+       ],
+       "title": "Season",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepOutRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonInfoResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Seasonal Keep Out",
     "tags": [
      "Seasonal"
     ]
@@ -17735,8 +17989,14 @@
        "anyOf": [
         {
          "enum": [
-          "christmas",
-          "halloween"
+          "new_year",
+          "valentines",
+          "mardi_gras",
+          "st_patricks",
+          "fourth_of_july",
+          "oktoberfest",
+          "halloween",
+          "christmas"
          ],
          "type": "string"
         },
@@ -17757,8 +18017,9 @@
          "enum": [
           "user",
           "tag",
+          "list",
           "text",
-          "sound"
+          "genre"
          ],
          "type": "string"
         },

@@ -9,6 +9,7 @@ import { formatCount } from "@/lib/format";
 import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Button, IconButton } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
+import { Checkbox } from "@/ui/Checkbox";
 import { Select } from "@/ui/Field";
 import { Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
@@ -20,19 +21,27 @@ import { useUndo } from "./undo";
 
 type SeasonalSong = components["schemas"]["SeasonalSongResponse"];
 type SeasonInfo = components["schemas"]["SeasonInfoResponse"];
-type SeasonName = "christmas" | "halloween";
+type SeasonName = components["schemas"]["ConfirmAllRequest"]["season"];
 type View = "suggested" | "confirmed" | "rejected";
-type Source = "user" | "tag" | "text" | "sound";
+type Source = NonNullable<components["schemas"]["ConfirmAllRequest"]["source"]>;
 
 const VIEWS: readonly View[] = ["suggested", "confirmed", "rejected"];
 const VIEW_LABELS: Record<View, string> = { suggested: "To review", confirmed: "Marked", rejected: "Rejected" };
-const SOURCE_LABELS: Record<string, string> = {
+const SOURCE_LABELS: Record<Source, string> = {
   user: "your mark",
-  tag: "genre tag",
+  tag: "genre and title or album",
+  list: "well-known song",
   text: "title or album",
-  sound: "sound",
+  genre: "genre only",
 };
 const PAGE = 50;
+
+function useSeasons() {
+  return useQuery({
+    queryKey: ["curate", "seasonal", "overview"],
+    queryFn: async () => unwrap(await api.GET("/api/web/seasonal")),
+  });
+}
 
 function useRefresh() {
   const queryClient = useQueryClient();
@@ -51,9 +60,11 @@ function when(season: SeasonInfo) {
 /** Each season: its dates, whether it is on now, and what is marked for it. */
 function Seasons() {
   const refresh = useRefresh();
-  const overview = useQuery({
-    queryKey: ["curate", "seasonal", "overview"],
-    queryFn: async () => unwrap(await api.GET("/api/web/seasonal")),
+  const overview = useSeasons();
+  const keepOut = useMutation({
+    mutationFn: async ({ season, kept_out }: { season: SeasonName; kept_out: boolean }) =>
+      unwrap(await api.PUT("/api/web/seasonal/seasons/{season}", { params: { path: { season } }, body: { kept_out } })),
+    onSettled: refresh,
   });
   const scan = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/web/seasonal/scan")),
@@ -76,7 +87,7 @@ function Seasons() {
       </Explain>
       {scan.isPending && (
         <Status kind="loading" className="mt-2">
-          Reading every song&rsquo;s genre, title and album…
+          Reading every song&rsquo;s genre, title, album and artist…
         </Status>
       )}
       {scan.isError && (
@@ -87,12 +98,16 @@ function Seasons() {
       {scan.isSuccess && (
         <Status kind="done" className="mt-2">
           Read {formatCount(scan.data.songs_read)} songs; the suggestions below are up to date.
-          {scan.data.sound_note && <span className="text-muted"> {scan.data.sound_note}</span>}
         </Status>
       )}
       {overview.isError && (
         <Status kind="error" className="mt-2">
           {overview.error.message}
+        </Status>
+      )}
+      {keepOut.isError && (
+        <Status kind="error" className="mt-2">
+          {keepOut.error.message}
         </Status>
       )}
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -109,6 +124,20 @@ function Seasons() {
                 {formatCount(season.songs)} marked · {formatCount(suggested)} to review ·{" "}
                 {formatCount(marks?.rejected ?? 0)} rejected
               </p>
+              <Checkbox
+                id={`keep-out-${season.season}`}
+                className="mt-1 text-sm"
+                label={`Keep ${season.label} out of everyday mixes`}
+                checked={
+                  keepOut.variables?.season === season.season && keepOut.isPending
+                    ? keepOut.variables.kept_out
+                    : season.kept_out
+                }
+                disabled={keepOut.isPending}
+                onChange={(event) =>
+                  keepOut.mutate({ season: season.season as SeasonName, kept_out: event.target.checked })
+                }
+              />
             </li>
           );
         })}
@@ -119,10 +148,12 @@ function Seasons() {
 
 function SongRow({
   song,
+  label,
   view,
   onDecide,
 }: {
   song: SeasonalSong;
+  label: string;
   view: View;
   onDecide: (song: SeasonalSong, decision: "confirm" | "reject" | "suggest") => void;
 }) {
@@ -136,14 +167,13 @@ function SongRow({
           {songLabel(song)} <span className="text-muted">· {song.artist}</span>
         </p>
         <p className="truncate text-xs text-muted">
-          {song.season} · {SOURCE_LABELS[song.source] ?? song.source}
+          {label} · {SOURCE_LABELS[song.source as Source] ?? song.source}
           {song.reason && ` · ${song.reason}`}
-          {song.source === "sound" && song.score !== null && song.score !== undefined && ` · ${song.score.toFixed(2)}`}
         </p>
       </div>
       {view === "suggested" && (
         <>
-          <IconButton label={`Mark ${songLabel(song)} as ${song.season}`} onClick={() => onDecide(song, "confirm")}>
+          <IconButton label={`Mark ${songLabel(song)} as ${label}`} onClick={() => onDecide(song, "confirm")}>
             <Check className="size-4" />
           </IconButton>
           <IconButton label={`Reject ${songLabel(song)}`} tone="ghostDanger" onClick={() => onDecide(song, "reject")}>
@@ -169,6 +199,8 @@ function SongRow({
 function Queue() {
   const [view, setView] = useState<View>("suggested");
   const [season, setSeason] = useState<"all" | SeasonName>("all");
+  const seasons = useSeasons();
+  const labelOf = (name: string) => seasons.data?.seasons.find((s) => s.season === name)?.label ?? name;
   const [source, setSource] = useState<"all" | Source>("all");
   const [page, setPage] = useState(0);
   const refresh = useRefresh();
@@ -228,8 +260,11 @@ function Queue() {
           }}
         >
           <option value="all">Every season</option>
-          <option value="christmas">Christmas</option>
-          <option value="halloween">Halloween</option>
+          {seasons.data?.seasons.map((s) => (
+            <option key={s.season} value={s.season}>
+              {s.label}
+            </option>
+          ))}
         </Select>
         <Select
           className="w-44"
@@ -241,9 +276,10 @@ function Queue() {
           }}
         >
           <option value="all">Any evidence</option>
-          <option value="tag">Genre tag</option>
+          <option value="tag">Genre and title or album</option>
+          <option value="list">Well-known song</option>
           <option value="text">Title or album</option>
-          <option value="sound">Sound</option>
+          <option value="genre">Genre only</option>
           <option value="user">Your mark</option>
         </Select>
         {acceptable && (
@@ -252,8 +288,10 @@ function Queue() {
             tone="action"
             disabled={confirmAll.isPending}
             onClick={() =>
-              undo.schedule(`seasonal:all:${season}:${source}`, `Marked ${formatCount(total)} songs as ${season}`, () =>
-                confirmAll.mutateAsync({ season, source: source === "all" ? undefined : source }),
+              undo.schedule(
+                `seasonal:all:${season}:${source}`,
+                `Marked ${formatCount(total)} songs as ${labelOf(season)}`,
+                () => confirmAll.mutateAsync({ season, source: source === "all" ? undefined : source }),
               )
             }
           >
@@ -282,7 +320,7 @@ function Queue() {
       )}
       <ul className="divide-y divide-line">
         {list.data?.songs.map((song) => (
-          <SongRow key={song.file_id} song={song} view={view} onDecide={onDecide} />
+          <SongRow key={song.file_id} song={song} label={labelOf(song.season)} view={view} onDecide={onDecide} />
         ))}
       </ul>
       {total > PAGE && (
@@ -309,6 +347,8 @@ function MarkYourself() {
   const [text, setText] = useState("");
   const deferred = useDeferredValue(text);
   const songs = useSongSearch(deferred, 0);
+  const [season, setSeason] = useState<SeasonName>("christmas");
+  const seasons = useSeasons();
   const refresh = useRefresh();
   const mark = useMutation({
     mutationFn: async (body: { song_ids: string[]; season: SeasonName }) =>
@@ -318,6 +358,18 @@ function MarkYourself() {
   return (
     <Card>
       <CardTitle>Mark a song yourself</CardTitle>
+      <Select
+        className="mb-2 w-44"
+        aria-label="Season to mark for"
+        value={season}
+        onChange={(event) => setSeason(event.target.value as SeasonName)}
+      >
+        {seasons.data?.seasons.map((s) => (
+          <option key={s.season} value={s.season}>
+            {s.label}
+          </option>
+        ))}
+      </Select>
       <SearchField
         label="Find a song to mark"
         value={text}
@@ -333,18 +385,15 @@ function MarkYourself() {
               <span className="min-w-0 flex-1 truncate px-2 py-1">
                 {songLabel(song)} <span className="text-muted">· {song.artist}</span>
               </span>
-              {(["christmas", "halloween"] as const).map((name) => (
-                <Button
-                  key={name}
-                  size="sm"
-                  tone="ghost"
-                  disabled={mark.isPending}
-                  aria-label={`Mark ${songLabel(song)} as ${name}`}
-                  onClick={() => mark.mutate({ song_ids: [song.file_id], season: name })}
-                >
-                  {name === "christmas" ? "Christmas" : "Halloween"}
-                </Button>
-              ))}
+              <Button
+                size="sm"
+                tone="ghost"
+                disabled={mark.isPending}
+                aria-label={`Mark ${songLabel(song)}`}
+                onClick={() => mark.mutate({ song_ids: [song.file_id], season })}
+              >
+                Mark
+              </Button>
             </li>
           ))}
         </ul>

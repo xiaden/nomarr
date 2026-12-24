@@ -9,6 +9,12 @@
 
 **The interesting part between raw audio files and actually usable discovery data.**
 
+<p align="center">
+  <img src="docs/screenshots/map.gif" alt="A library of 46,668 songs as a cloud of coloured dots, turning slowly in space" width="720" />
+  <br />
+  <sub>A library of 46,668 songs, as Home shows it. Every dot is a song, songs that sound alike sit together, and the colour is the strongest mood.</sub>
+</p>
+
 Nomarr analyzes your music library with ML models and writes the results back into your files as tags. Not into some proprietary database that disappears when you switch tools. Your files. Your metadata. Portable forever.
 
 > **Alpha software** — breaking changes happen, forward-only migrations, back up before upgrading.
@@ -52,10 +58,10 @@ GPU inference isn't optional if you value your time.
 
 The web UI has five areas, plus Settings behind the gear at the right end of the top bar:
 
-- **Home** — the pipeline: what is happening, what needs you, and the controls of each step (read files, analyse, calibrate, write tags, prepare search), with your library map filling in as songs arrive; the first-run setup lives here until you add a library
-- **Explore** — get to know your library: a zoomable map where songs that sound alike sit together, with playlists from a box or a line you draw on it; search by name or by describing the sound in words; charts of moods, genres and years
+- **Home** — the pipeline: what is happening, what needs you, and the controls of each step (read files, analyse, calibrate, write tags, prepare search), with your library turning in 3D beside it, filling in as songs arrive; the first-run setup lives here until you add a library
+- **Explore** — get to know your library: a zoomable map where songs that sound alike sit together, coloured by mood or genre, with playlists from a box or a line you draw on it; search by name or by describing the sound in words; charts of moods, genres and years
 - **Playlists** — make a mix from a song, a mood, song to song (a playlist that walks from one to the other) or a blend (toward songs to add and away from songs to subtract), smart playlists, playlist import (Spotify/Deezer)
-- **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags, review seasonal songs (Christmas, Halloween) that Nomarr suggests and keep the ones you confirm out of everyday mixes
+- **Curate** — check genres against how songs sound (songs that don't sound like their genre, genres a song probably has, small genres that could fold into bigger ones), rename/merge/split/remove any tag value, edit one song, convert the library to one format and bitrate (e.g. Opus 160k; deletes the originals and flags low-quality songs on a Re-acquire list), clean format-specific tags, review the holiday songs Nomarr suggests (Christmas, Halloween and six more) and choose, per holiday, whether the ones you confirm stay out of everyday mixes
 - **Research** — blind experiments that compare ways of matching songs, score charts, models: how the tagging works under the hood
 - **Settings** — every setting and all maintenance in one place, with a search: libraries, analysis, Navidrome, connections, indexes, licences. A switch in the top bar toggles Simple and Expert mode; every area is reachable in both.
 

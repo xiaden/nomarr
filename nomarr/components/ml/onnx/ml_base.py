@@ -16,11 +16,11 @@ import nomarr.components.ml.resources.ml_vram_coordinator_comp as _coordinator
 import nomarr.components.ml.resources.ml_worker_context_comp as _worker_ctx
 from nomarr.components.ml.onnx import ml_session_comp as backend_onnx
 from nomarr.components.ml.resources.ml_vram_oom_helper_comp import (
+    grown_limit,
     is_gpu_resource_error,
     parse_oom_requested_bytes,
-    starting_vram_limit,
-    update_model_vram_from_oom,
 )
+from nomarr.helpers.constants.resource_limits import OTHER_MODEL_GPU_MB
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+_MB = 1024 * 1024
 
 DevicePlacement = Literal["cpu", "gpu"]
 """Device on which an ONNX session is loaded.  Matches Essentia C++ values."""
@@ -68,6 +70,19 @@ class BaseONNXModel(ABC):
         """Keyword arguments for ``create_session``: the model's CUDA options, when it has any."""
         return {"cuda_options": self.cuda_options} if self.cuda_options else {}
 
+    def _start_limit_mb(self) -> int:
+        """The GPU memory limit this model starts with."""
+        return OTHER_MODEL_GPU_MB
+
+    def _full_block(self) -> np.ndarray | None:
+        """An input of the largest size the model is ever given (values do not matter); None to skip the first run."""
+        return None
+
+    @property
+    def gpu_limit_bytes(self) -> int:
+        """The GPU memory limit of this model's sessions."""
+        return self._raised_limit or self._start_limit_mb() * _MB
+
     def __init__(self, path: str) -> None:
         """Store the model path; does not load a session.
 
@@ -78,7 +93,7 @@ class BaseONNXModel(ABC):
         self._path: str = path
         self._session: ort.InferenceSession | None = None
         self._device: DevicePlacement | None = None
-        self._vram_limit = 0  # arena cap of the last GPU session, in bytes
+        self._raised_limit = 0  # GPU limit in bytes, when this model turned out to need more than it starts with
         #: Whether the GPU had no room for this model the last time it was to load or run there.
         self.spilled = False
 
@@ -89,21 +104,17 @@ class BaseONNXModel(ABC):
     def load(self, device: DevicePlacement) -> None:
         """Create and store an ONNX session for *device*.
 
-        When *device* is ``"gpu"``, retrieves the worker context from
-        the process-local registry and:
+        On the GPU, with a worker context registered:
 
-        1. Starts from the model's settled arena cap
-           (``db.app.get_model_vram_limit``), or a small starting reservation
-           when none has settled yet, so a session never runs uncapped.
-        2. Registers that cap as a fleet promise; the coordinator checks it
-           against actual GPU usage and committed promises.  Raises
-           :exc:`VramFitError` when there is no room.
-        3. Creates the session with that cap.  An arena OOM during creation
-           grows and stores the cap and retries; any other CUDA resource
-           failure raises :exc:`VramFitError` so the caller uses CPU.
+        1. The model's limit is registered as a promise; the coordinator checks it against
+           what the GPU has left.
+        2. The session is created with that limit and runs one full-size block, twice (ONNX
+           Runtime plans its memory in the first run and uses the plan from the second). So
+           the largest need is met first, and smaller blocks fit into what it left.
+        3. If that runs out of the limit, the model really needs more on this GPU: the limit is
+           raised for as long as this process lives, and the load starts again.
 
-        If no worker context is registered (tests), both the DB read and the
-        coordinator check are skipped.
+        Without a worker context (tests), there is no limit, promise or first run.
 
         Args:
             device: Target execution device (``"cpu"`` or ``"gpu"``).
@@ -116,37 +127,51 @@ class BaseONNXModel(ABC):
         """
         ctx = _worker_ctx.get_worker_context() if device == "gpu" else None
         if ctx is None:
-            # CPU, or a GPU load outside a worker (tests): no cap, no promise.
             self._session = backend_onnx.create_session(self._path, device, None, **self._session_options())
             self._device = device
             return
         db, worker_id = ctx
         self.spilled = False
-        limit = starting_vram_limit(db.app.get_model_vram_limit(self._path))
         while True:
-            logger.debug("[model] load(%s) gpu: arena cap %d bytes", self._path, limit)
-            if not _coordinator.register_vram_promise(db, worker_id, os.getpid(), self._path, limit / (1024 * 1024)):
+            limit = self.gpu_limit_bytes
+            if not _coordinator.register_vram_promise(db, worker_id, os.getpid(), self._path, limit / _MB):
                 self.spilled = True
                 raise VramFitError(f"VRAM coordinator rejected GPU placement for {self._path}: no room on the GPU")
             try:
                 self._session = backend_onnx.create_session(self._path, "gpu", limit, **self._session_options())
-            except backend_onnx.CudaUnavailableError as error:
-                _coordinator.release_vram_promise(db, worker_id, self._path)
-                raise VramFitError(f"{self._path} cannot run on the GPU: {error}") from error
+                self._device = "gpu"
+                block = self._full_block()
+                if block is not None:
+                    self._run(block)
+                    self._run(block)
+                return
             except Exception as error:
+                self._session = None
+                self._device = None
                 _coordinator.release_vram_promise(db, worker_id, self._path)
                 requested = parse_oom_requested_bytes(error)
                 if requested is not None:
-                    # The cap was too small to even initialise: grow it and retry.
-                    limit = update_model_vram_from_oom(db, self._path, limit, requested)
+                    self._raise_limit(requested, "to load")
                     continue
+                if isinstance(error, backend_onnx.CudaUnavailableError):
+                    raise VramFitError(f"{self._path} cannot run on the GPU: {error}") from error
                 if is_gpu_resource_error(error):
                     self.spilled = True
                     raise VramFitError(f"GPU has no room for {self._path}: {error}") from error
                 raise
-            self._device = "gpu"
-            self._vram_limit = limit
-            return
+
+    def _raise_limit(self, requested_bytes: int, why: str) -> None:
+        """Raise this model's GPU limit after a new session ran out of it."""
+        before = self.gpu_limit_bytes
+        self._raised_limit = grown_limit(before, requested_bytes)
+        logger.warning(
+            "[gpu] %s needs more than %d MB %s (it asked for %.1f MB more): its limit is now %d MB",
+            self._path,
+            before // _MB,
+            why,
+            requested_bytes / _MB,
+            self._raised_limit // _MB,
+        )
 
     def unload(self) -> None:
         """Release the ONNX session and free associated memory.
@@ -176,8 +201,7 @@ class BaseONNXModel(ABC):
     def device(self, value: DevicePlacement) -> None:
         """Transition to *value*, unloading then reloading if needed.
 
-        No-op if already loaded on the requested device.  VRAM limit is
-        re-fetched from the DB on reload so OOM-updated values are respected.
+        No-op if already loaded on the requested device.
 
         If *value* is ``"gpu"`` and the VRAM coordinator rejects the request,
         the model is loaded on CPU instead and :exc:`VramFitError` is re-raised
@@ -216,18 +240,18 @@ class BaseONNXModel(ABC):
         """
 
     def run(self, inputs: np.ndarray) -> np.ndarray:
-        """Run inference, self-healing and falls back to CPU when needed.
+        """Run inference; recover when the GPU limit or the GPU itself runs out.
 
-        The loop repeats until either:
-        - inference succeeds, or
-        - the model is running on CPU (no further VRAM adjustments possible),
-          in which case the error propagates.
+        Blocks of many sizes leave unused pieces in a session's memory, so it can run out of a
+        limit that is large enough. The model is then loaded again with the same limit, which
+        starts from clean memory, and the block is tried again. Only if a new session runs out
+        too does the block need more, and the limit is raised.
 
-        A :attr:`gpu_only` model never moves to the CPU: when the GPU has no room
-        it is unloaded and the error propagates.
+        When the GPU itself is full, the model moves to the CPU. A :attr:`gpu_only` model is
+        unloaded instead, and the error propagates.
 
-        Non-BFC errors (wrong shapes, missing session, etc.) are re-raised
-        immediately on the first occurrence.
+        Any other error propagates at once, and so does every error on the CPU or without a
+        worker context (tests).
 
         Args:
             inputs: Input tensor for the model.
@@ -236,54 +260,46 @@ class BaseONNXModel(ABC):
             Float32 output array from the model.
 
         Raises:
-            RuntimeError: If the model is not loaded, inputs are invalid, or
-                the error is not a recoverable BFC arena OOM.
+            RuntimeError: If the model is not loaded, or running it failed for
+                another reason than memory.
 
         """
+        new_session = False
         while True:
             try:
                 return self._run(inputs)
-            except Exception as e:
-                if self._device != "gpu":
-                    raise  # already on CPU — nothing to heal
-                requested = parse_oom_requested_bytes(e)
-                ctx = _worker_ctx.get_worker_context()
-                if requested is None and ctx is not None and is_gpu_resource_error(e):
+            except Exception as error:
+                if self._device != "gpu" or _worker_ctx.get_worker_context() is None:
+                    raise
+                requested = parse_oom_requested_bytes(error)
+                if requested is None:
+                    if not is_gpu_resource_error(error):
+                        raise
                     self.spilled = True
                     if self.gpu_only:
                         self.unload()
                         raise
-                    # The device itself is full (not this session's cap): this
-                    # model runs on CPU from here on.
-                    logger.warning("[model] GPU has no room for %s (%s) — moving it to CPU", self._path, e)
-                    self.unload()
-                    self.load("cpu")
-                    continue
-                if requested is None:
-                    raise  # not a BFC arena OOM — propagate unchanged
-                if ctx is None:
-                    raise  # test context — no DB, cannot self-heal
-                db, _ = ctx
-                new_limit = update_model_vram_from_oom(db, self._path, self._vram_limit, requested)
+                    logger.warning("[gpu] No room for %s (%s): it moves to the CPU", self._path, error)
+            # Outside the except block: until it ends, the error's traceback can keep the old session in memory.
+            self.unload()
+            if requested is None:
+                self.load("cpu")
+                continue
+            block = f"for a block of shape {inputs.shape} of {_worker_ctx.get_current_song() or 'an unnamed song'}"
+            if new_session:
+                self._raise_limit(requested, block)
+            else:
                 logger.warning(
-                    "[model] BFC OOM on %s (requested=%d bytes) — "
-                    "updated DB limit to %d bytes; reloading (will fall to CPU if still too large)",
+                    "[gpu] %s ran out of its %d MB %s (it asked for %.1f MB more): loading it again, same limit",
                     self._path,
-                    requested,
-                    new_limit,
+                    self.gpu_limit_bytes // _MB,
+                    block,
+                    requested / _MB,
                 )
-                # Force a reload to pick up the updated VRAM limit from DB.
-                # Cannot use self.device = "gpu" here — the setter is a no-op
-                # when _device is already "gpu" (session failed at inference
-                # time, not at load time).
-                self.unload()
-                try:
-                    self.load("gpu")
-                except VramFitError:
-                    if self.gpu_only:
-                        raise
-                    # Coordinator rejected the larger limit — not enough free
-                    # VRAM in the fleet.  Model is already on CPU after the
-                    # VramFitError path in load().  Loop will see
-                    # self._device == "cpu" and raise on next iteration.
-                    self.load("cpu")
+            new_session = True
+            try:
+                self.load("gpu")
+            except VramFitError:
+                if self.gpu_only:
+                    raise
+                self.load("cpu")

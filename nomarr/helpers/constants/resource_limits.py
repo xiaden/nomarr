@@ -12,12 +12,21 @@ GPU_MEMORY_SHARE = 0.90
 #: GPU memory (MB) a process holds for its CUDA context, on top of what its models reserve.
 CUDA_CONTEXT_MB = 350
 
-#: What one analysis worker is taken to need (MB): GPU memory until running workers have settled at their
-#: real need, RAM until one is measured to hold more.
-#: Production stores caps of 1,643 MB for the musicnn graph, 100 MB for effnet's and 513 MB for the
-#: vibe model, about 2,600 MB with the CUDA context; two busy workers and the server together held
-#: 3.7 to 4.7 GB of RAM.
-WORKER_VRAM_MB = 3072
+#: GPU memory limit (MB) each kind of model starts with, by backbone where that matters. Songs reach the
+#: models in blocks of bounded size, so a model's need is that of its largest block, whatever the song.
+#: Measured 2026-12-24 on an RTX 2080 Ti as the smallest limit a full block runs in: fused musicnn 456,
+#: fused effnet 100, vibe 480; separately musicnn 840 and effnet 80. A model that needs more on another
+#: GPU raises its own limit when it loads.
+FUSED_MODEL_GPU_MB = {"musicnn": 480, "effnet": 112}
+BACKBONE_GPU_MB = {"musicnn": 864, "effnet": 96}
+VIBE_GPU_MB = 512
+HEAD_GPU_MB = 32
+OTHER_MODEL_GPU_MB = 64
+
+#: The least one analysis worker is taken to need (MB); more once a running one settles at or holds more.
+#: GPU: the fused graphs, the vibe model and the CUDA context. RAM: two busy workers and the server
+#: together held 3.7 to 4.7 GB.
+WORKER_VRAM_MB = 1536
 WORKER_RAM_MB = 2048
 
 #: RAM (MB) left free when a worker is added: long songs need more than the usual song for a moment.

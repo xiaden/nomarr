@@ -145,11 +145,11 @@ class PoolSizeOpsMixin:
         return size
 
     def _settled_need_mb(self, promises: list[VramPromise]) -> int:
-        """GPU memory a worker needs, going by what running ones settled at; the usual need until one has settled.
+        """GPU memory a worker needs, going by what running ones settled at.
 
-        Limits grow while a worker meets longer songs, so its promises count once they stayed the same for
-        several checks. The highest is kept: a worker with models on the CPU promises less than it needs, and
-        for the same reason the largest single model always counts.
+        A model can raise its limit after it has loaded, so a worker's promises count once they stayed the
+        same for several checks. The highest is kept, and never less than the usual need: a worker with
+        models on the CPU promises less than it needs.
         """
         totals: dict[int, float] = {worker.pid: 0.0 for worker in self._working() if worker.pid and worker.is_alive()}
         for promise in promises:
@@ -162,10 +162,7 @@ class PoolSizeOpsMixin:
             self._promised[pid] = (total, checks)
             if total and checks >= POOL_STEADY_CHECKS:
                 self._settled_vram_mb = max(self._settled_vram_mb, int(total) + CUDA_CONTEXT_MB)
-        if not self._settled_vram_mb:
-            return USUAL_WORKER.vram_mb
-        largest = max((limit.limit_bytes for limit in self.db.app.list_model_vram_limits()), default=0)
-        return max(self._settled_vram_mb, largest // (1024 * 1024) + CUDA_CONTEXT_MB)
+        return max(self._settled_vram_mb, USUAL_WORKER.vram_mb)
 
     def _another_worker_would_help(self) -> bool:
         """Whether every working worker runs and has songs to analyse, and neither the GPU nor the CPU is saturated."""

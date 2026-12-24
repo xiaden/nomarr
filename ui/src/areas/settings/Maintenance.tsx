@@ -194,7 +194,7 @@ export function Maintenance() {
           </section>
         </div>
       </Card>
-      {/* Clearing, restarting and re-measuring are never in Simple's way: they sit behind Advanced. */}
+      {/* Clearing and restarting are never in Simple's way: they sit behind Advanced. */}
       <Advanced id={DANGER_FOLD} title="Danger zone">
         <p className="mb-2 text-sm text-muted">{DANGER_ZONE_INTRO}</p>
         <div className="divide-y divide-line rounded-lg border border-alert/40 px-4">

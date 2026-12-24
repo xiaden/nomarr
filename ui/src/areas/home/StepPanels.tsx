@@ -17,7 +17,6 @@ import {
   RepairTagsControl,
   ScanControl,
   ThresholdsControl,
-  VramControl,
   WatchControl,
   WorkersControl,
   WriteModeControl,
@@ -76,9 +75,6 @@ export function StepPanel({ step, libraries }: { step: PipelineStep; libraries: 
       {key === "analyse" && (
         <>
           <WorkersControl />
-          <Advanced id="home.analyse" title="More controls">
-            <VramControl />
-          </Advanced>
         </>
       )}
       {key === "calibrate" && (

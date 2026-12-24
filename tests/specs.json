@@ -71,13 +71,13 @@
  },
  "20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields": {
   "kind": "SPEC",
-  "title": "Container metadata cleanup removes only known foreign-container fields",
-  "version": "4"
+  "title": "Container metadata cleanup removes only known foreign-container fields and gives MusicBrainz tags the names of the file's own format",
+  "version": "5"
  },
  "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv": {
   "kind": "SPEC",
   "title": "Format conversion follows a probe-verified, loss-aware policy and preserves library safety",
-  "version": "7"
+  "version": "8"
  },
  "20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co": {
   "kind": "SPEC",
@@ -1527,7 +1527,7 @@
  "20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram": {
   "kind": "SPEC",
   "title": "ML workers load a model on the GPU only after its memory is promised to them",
-  "version": "2"
+  "version": "3"
  },
  "20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st": {
   "kind": "SPEC",
@@ -1722,7 +1722,7 @@
  "20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-": {
   "kind": "SPEC",
   "title": "Map colours follow the genre family list setting and the strongest mood tier a song carries",
-  "version": "3"
+  "version": "4"
  },
  "20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild": {
   "kind": "SPEC",
@@ -1732,17 +1732,17 @@
  "20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co": {
   "kind": "SPEC",
   "title": "The library map layout is a stored cache computed from one backbone's cold vectors by a replaceable algorithm",
-  "version": "3"
+  "version": "4"
  },
  "20261223-055500-the-library-map-screen-draws-on-a-canvas-and-discloses-its-layers-map-pl": {
   "kind": "SPEC",
   "title": "The Library map screen draws on a canvas and discloses its layers: map, plain explanation, power tools",
-  "version": "3"
+  "version": "4"
  },
  "20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click": {
   "kind": "SPEC",
   "title": "The map's points are served as compact columnar data and hover and click details are resolved against the layout revision",
-  "version": "2"
+  "version": "3"
  },
  "20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an": {
   "kind": "SPEC",
@@ -1762,7 +1762,7 @@
  "20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a": {
   "kind": "SPEC",
   "title": "Re-acquire asks Lidarr for the song's album, grabs one lossless release, and leaves quality profiles alone",
-  "version": "6"
+  "version": "7"
  },
  "20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub": {
   "kind": "SPEC",
@@ -1801,28 +1801,28 @@
  },
  "20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se": {
   "kind": "SPEC",
-  "title": "Confirmed seasonal songs are left out of every list that is not their season's own mix, applied in one place per route",
-  "version": "1"
+  "title": "Confirmed songs of a kept-out season are left out of every list that is not their season's own mix, applied in one place per route",
+  "version": "2"
  },
  "20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr": {
   "kind": "SPEC",
-  "title": "Evidence for a season is read in a fixed order of trust and only ever produces suggestions: genre tag, then title and album words, then sound similarity to confirmed songs",
-  "version": "1"
+  "title": "Evidence for a season is read in a fixed order of trust and only ever produces suggestions: a genre the title or album backs, the list of well-known songs, title and album words, and last a genre alone",
+  "version": "3"
  },
  "20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b": {
   "kind": "SPEC",
-  "title": "Season dates are one setting of season, start and end per season; an end before the start runs over New Year and an unreadable value falls back to the defaults",
-  "version": "1"
+  "title": "Season dates are one setting of season, start and end per season; a date may move with Easter, an end before the start runs over New Year, and an unreadable value falls back to the defaults",
+  "version": "2"
  },
  "20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-": {
   "kind": "SPEC",
   "title": "Seasonal suggestions are reviewed in Curate: accept, reject, mark yourself or mark all, and nothing affects a mix until a mark is confirmed",
-  "version": "1"
+  "version": "2"
  },
  "20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-": {
   "kind": "SPEC",
   "title": "The Navidrome API takes seasonal_songs (exclude by default, or include) on similar-track, mood-mix and playlist/generate, and a season for seasonal playlists",
-  "version": "1"
+  "version": "2"
  },
  "20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths": {
   "kind": "SPEC",
@@ -1967,7 +1967,7 @@
  "20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone": {
   "kind": "SPEC",
   "title": "A folder that lists empty is not proof that its songs are gone",
-  "version": "1"
+  "version": "2"
  },
  "20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait": {
   "kind": "SPEC",
@@ -2037,7 +2037,7 @@
  "20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son": {
   "kind": "SPEC",
   "title": "Similar songs leave out confirmed seasonal songs unless the starting song is seasonal",
-  "version": "1"
+  "version": "2"
  },
  "20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t": {
   "kind": "SPEC",
@@ -2067,7 +2067,7 @@
  "20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor": {
   "kind": "SPEC",
   "title": "The number of analysis workers is as many as fit into free RAM, GPU memory and CPU cores",
-  "version": "2"
+  "version": "3"
  },
  "20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on": {
   "kind": "SPEC",
@@ -2107,7 +2107,7 @@
  "20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive": {
   "kind": "SPEC",
   "title": "The live map on Home shows songs as they arrive",
-  "version": "1"
+  "version": "3"
  },
  "20261224-001016-an-area-with-no-songs-to-work-with-says-why-it-is-empty-and-links-to-hom": {
   "kind": "SPEC",
@@ -2117,11 +2117,21 @@
  "20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e": {
   "kind": "SPEC",
   "title": "Sending a song to Lidarr can add its missing artist, unmonitored, on one exact name match",
-  "version": "2"
+  "version": "3"
  },
  "20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-": {
   "kind": "SPEC",
   "title": "Songs sent to Lidarr wait in a stored line that is worked off one album at a time, with its state shown and a stop",
-  "version": "2"
+  "version": "4"
+ },
+ "20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t": {
+  "kind": "SPEC",
+  "title": "Sending a song Lidarr has not matched confirms Lidarr's own guess when title and length say it is the same song",
+  "version": "1"
+ },
+ "20261224-080632-each-season-has-a-switch-in-curate-that-says-whether-its-confirmed-songs": {
+  "kind": "SPEC",
+  "title": "Each season has a switch in Curate that says whether its confirmed songs stay out of everyday mixes",
+  "version": "1"
  }
 }

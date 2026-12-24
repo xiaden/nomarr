@@ -570,7 +570,7 @@ class DiscoveryWorker(multiprocessing.Process):
         from nomarr.components.ml.resources.ml_vram_coordinator_comp import gpu_has_room
 
         try:
-            needed_mb = onnx_cache.gpu_return_need_mb(db)
+            needed_mb = onnx_cache.gpu_return_need_mb()
             return needed_mb is not None and gpu_has_room(db, needed_mb)
         except Exception:
             logger.warning("[%s] Could not check for room on the GPU", self.worker_id, exc_info=True)
@@ -590,6 +590,7 @@ class DiscoveryWorker(multiprocessing.Process):
         import sys
 
         from nomarr.components.library.library_song_state_comp import transition_song_state
+        from nomarr.components.ml.resources.ml_worker_context_comp import set_current_song
         from nomarr.components.workers.worker_discovery_comp import release_claim
         from nomarr.workflows.processing.process_file_wf import process_file_workflow
 
@@ -613,6 +614,7 @@ class DiscoveryWorker(multiprocessing.Process):
             futures_wait([audio])  # never raises; the workflow handles a failed decode
             self._record_time("decode_wait", internal_ms().value - started)
         started = internal_ms().value
+        set_current_song(file_path)
         result = process_file_workflow(path=file_path, config=config, db=db, song=song, cache=onnx_cache, audio=audio)
         self._record_time("workflow", internal_ms().value - started)
         logger.debug("[%s] Workflow returned for %s", self.worker_id, file_path)

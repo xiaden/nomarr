@@ -11,6 +11,7 @@ from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT
 from nomarr.components.navidrome.descriptor_match_comp import resolve_seed_descriptor_to_file
 from nomarr.helpers.constants.song_mix import SONG_ALCHEMY_DEFAULT_COUNT, SONG_PATH_DEFAULT_LENGTH
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.season_windows_helper import kept_out_seasons
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.song_mix import SongMixResult, SongMixSeedError, find_song_alchemy, find_song_path
 
@@ -104,7 +105,7 @@ class SongMixFacade:
             self._backbone(backbone_id),
             self._db,
             self._share(),
-            seasonal_songs,
+            kept_out_seasons(self._config.get("seasonal_kept_out"), seasonal_songs),
         )
 
     def alchemy(
@@ -123,7 +124,7 @@ class SongMixFacade:
             self._backbone(backbone_id),
             self._db,
             self._share(),
-            seasonal_songs,
+            kept_out_seasons(self._config.get("seasonal_kept_out"), seasonal_songs),
         )
 
     def _locate(self, descriptor: dict[str, object]) -> SongIdentity:

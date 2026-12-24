@@ -9,7 +9,7 @@ out, each recording once and the shared artist rule applied.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from nomarr.components.ml.vectors.ml_song_alchemy_comp import alchemy_target
 from nomarr.components.navidrome.artist_rerank_comp import (
@@ -64,11 +64,11 @@ def find_song_alchemy(
     backbone_id: str,
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
-    seasonal_songs: Literal["exclude", "include"] = "exclude",
+    kept_out: tuple[str, ...] = (),
 ) -> list[SongMixResult]:
     """Up to *count* songs nearest the target of *added* minus *subtracted* ``(song, weight)``; score is cosine to it.
 
-    ``seasonal_songs="exclude"`` keeps songs confirmed as seasonal out of the mix, unless an added song is one
+    Songs confirmed for a season in *kept_out* stay out of the mix, unless an added song is one
     (subtracted songs do not count).
 
     Raises:
@@ -87,8 +87,8 @@ def find_song_alchemy(
         _vectors(db, backbone_id, added, "added"), _vectors(db, backbone_id, subtracted, "subtracted")
     )
     seasonal = (
-        SeasonalFilter("exclude")
-        if seasonal_songs == "exclude" and not {song for song, _ in added} & set(db.seasonal.list_confirmed())
+        SeasonalFilter("exclude", kept_out)
+        if kept_out and not {song for song, _ in added} & set(db.seasonal.list_confirmed(kept_out))
         else None
     )
     inputs = list(dict.fromkeys(song for song, _ in [*added, *subtracted]))

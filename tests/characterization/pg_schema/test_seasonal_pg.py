@@ -43,7 +43,7 @@ def test_suggestions_wait_for_review_and_decisions_are_remembered(db, seed_data)
 
     # Spec: the user's own mark replaces whatever the song had, and clearing forgets it.
     assert db.seasonal.set_marks([second], season="christmas", status=MARK_CONFIRMED, source="user") == 1
-    assert db.seasonal.list_confirmed("christmas").keys() == {first, second}
+    assert db.seasonal.list_confirmed(["christmas"]).keys() == {first, second}
     assert db.seasonal.set_marks([first, second], season=None, status=None, source=None) == 2
     assert db.seasonal.list_confirmed() == {}
     db.seasonal.replace_suggestions([])
@@ -104,16 +104,20 @@ def test_searches_leave_out_confirmed_seasonal_songs_and_a_season_mix_keeps_only
         # Spec: a suggested or rejected song is not seasonal; it stays in everyday mixes.
         db.seasonal.set_marks([first], season="christmas", status=MARK_SUGGESTED, source="tag")
         db.seasonal.set_marks([second], season="halloween", status=MARK_REJECTED, source="user")
-        assert songs(seasonal=SeasonalFilter("exclude")) == [first, second, third]
+        everywhere = SeasonalFilter("exclude", ("halloween", "christmas"))
+        assert songs(seasonal=everywhere) == [first, second, third]
 
         db.seasonal.set_marks([first], season="christmas", status=MARK_CONFIRMED, source="user")
         db.seasonal.set_marks([third], season="halloween", status=MARK_CONFIRMED, source="user")
-        assert songs(seasonal=SeasonalFilter("exclude")) == [second]
+        assert songs(seasonal=everywhere) == [second]
+        # Spec: only the seasons the user keeps out are left out; Halloween's songs play all year here.
+        assert songs(seasonal=SeasonalFilter("exclude", ("christmas",))) == [second, third]
+        assert db.seasonal.list_confirmed(["christmas"]) == {first: "christmas"}
         assert songs(seasonal=None) == [first, second, third]
         # Spec: a season's mix holds that season's songs only, ranked by closeness.
-        assert songs(seasonal=SeasonalFilter("only", "christmas")) == [first]
-        assert songs(seasonal=SeasonalFilter("only", "halloween")) == [third]
-        assert songs(seasonal=SeasonalFilter("only", "nonesuch")) == []
+        assert songs(seasonal=SeasonalFilter("only", ("christmas",))) == [first]
+        assert songs(seasonal=SeasonalFilter("only", ("halloween",))) == [third]
+        assert songs(seasonal=SeasonalFilter("only", ("nonesuch",))) == []
     finally:
         db.seasonal.set_marks(list(seed_data["song_identities"]), season=None, status=None, source=None)
         _cleanup_embeddings(db, backbone)
@@ -121,7 +125,7 @@ def test_searches_leave_out_confirmed_seasonal_songs_and_a_season_mix_keeps_only
 
 @pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
 def test_scan_suggests_from_tags_and_text_and_lists_them_by_strength(db, seed_data) -> None:
-    """Spec: a scan reads genre, title and album tags and stores suggestions, strongest evidence first."""
+    """Spec: a scan reads genre, title, album and artist tags and stores suggestions, strongest evidence first."""
     from nomarr.facades.seasonal import SeasonalFacade
 
     class Config:
@@ -144,12 +148,12 @@ def test_scan_suggests_from_tags_and_text_and_lists_them_by_strength(db, seed_da
     result = facade.scan()
     assert result["songs_read"] >= 3
     page = facade.list_songs(status="suggested", season=None, source=None, limit=10)
-    assert [(s["title"], s["source"]) for s in page["songs"]] == [("", "tag"), ("Last Christmas", "text")]
+    assert [(s["title"], s["source"]) for s in page["songs"]] == [("Last Christmas", "list"), ("", "genre")]
     # Spec: nothing is a mark until accepted.
     assert db.seasonal.list_confirmed() == {}
     facade.decide([s["file_id"] for s in page["songs"]], "confirm")
     assert set(db.seasonal.list_confirmed().values()) == {"christmas"}
-    assert facade.seasons()[0]["songs"] == 2
+    assert {s["season"]: s["songs"] for s in facade.seasons() if s["songs"]} == {"christmas": 2}
     facade.decide([s["file_id"] for s in page["songs"]], "clear")
 
 
@@ -177,7 +181,7 @@ def test_a_kept_song_takes_over_a_removed_copys_decision_only_when_it_has_none(d
     db.seasonal.replace_suggestions([_suggestion(keep, "halloween"), _suggestion(other)])
     assert db.seasonal.carry_decision(keep, [other]) is False
     assert db.seasonal.carry_decision(keep, [copy]) is True
-    assert db.seasonal.list_confirmed("christmas").keys() == {keep, copy}
+    assert db.seasonal.list_confirmed(["christmas"]).keys() == {keep, copy}
 
     db.seasonal.set_marks([keep, copy, other], season=None, status=None, source=None)
     db.seasonal.replace_suggestions([])

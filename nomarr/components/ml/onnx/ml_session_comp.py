@@ -7,8 +7,7 @@ used by the ML component layer.
 VRAM budgeting
 --------------
 Each GPU session accepts an explicit ``vram_limit_bytes`` at creation time.
-The value comes from per-model VRAM limits read via
-  ``db.app.get_model_vram_limit``. When
+The value is the model's own limit (``BaseONNXModel.gpu_limit_bytes``). When
 not provided, no explicit ``gpu_mem_limit`` is set and ONNX Runtime allocates
 as needed.
 """

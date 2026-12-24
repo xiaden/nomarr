@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 import numpy as np
 
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
-from nomarr.helpers.constants.resource_limits import ONNX_INTRA_OP_THREADS
+from nomarr.helpers.constants.resource_limits import ONNX_INTRA_OP_THREADS, VIBE_GPU_MB
 from nomarr.helpers.constants.text_search import (
     VIBE_AUDIO_BATCH,
     VIBE_MIN_LAST_WINDOW_SAMPLES,
@@ -99,6 +99,12 @@ class VibeAudioModel(BaseONNXModel):
 
     def _session_options(self) -> dict[str, Any]:
         return {**super()._session_options(), "intra_op_threads": self._intra_op_threads}
+
+    def _start_limit_mb(self) -> int:
+        return VIBE_GPU_MB
+
+    def _full_block(self) -> np.ndarray:
+        return np.zeros((VIBE_AUDIO_BATCH, VIBE_WINDOW_SAMPLES), dtype=np.float32)
 
     def _run(self, inputs: np.ndarray) -> np.ndarray:
         if self._session is None:

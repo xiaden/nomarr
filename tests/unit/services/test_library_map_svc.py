@@ -53,6 +53,8 @@ def _record(built: int = 100, placed: int = 0) -> LayoutRecord:
         origin_x=fitted.origin[0],
         origin_y=fitted.origin[1],
         scale=fitted.scale,
+        space_origin=fitted.space_origin,
+        space_scale=fitted.space_scale,
         built_count=built,
         placed_count=placed,
         vector_count=built,
@@ -187,11 +189,11 @@ def test_a_build_stores_the_vector_signature_read_before_it_started_and_places_e
     service.start_build()
     bts.start_task.call_args.args[0].fn()
 
-    record, basis, stored_songs, coordinates = db.ml.library_map.replace_layout.call_args.args
+    record, basis, stored_songs, places = db.ml.library_map.replace_layout.call_args.args
     assert (record.built_count, record.vector_count, record.vector_updated_ms) == (30, 30, 77)
     assert stored_songs == songs
     assert basis  # what placing later songs needs
-    assert coordinates.shape == (30, 2)
+    assert (places.plane.shape, places.space.shape) == ((30, 2), (30, 3))
     assert service.status()["build"]["running"] is False
 
 
@@ -210,9 +212,11 @@ def test_placement_adds_only_the_new_songs_and_never_rebuilds() -> None:
     bts.start_task.call_args.args[0].fn()
 
     assert db.ml.library_map.replace_layout.call_count == 0
-    backbone, songs, coordinates = db.ml.library_map.add_points.call_args.args
+    backbone, songs, places = db.ml.library_map.add_points.call_args.args
     assert (backbone, songs) == ("effnet", new.songs)
-    np.testing.assert_allclose(coordinates, place_vectors(fitted, new.vectors), atol=1e-6)
+    expected = place_vectors(fitted, new.vectors)
+    np.testing.assert_allclose(places.plane, expected.plane, atol=1e-6)
+    np.testing.assert_allclose(places.space, expected.space, atol=1e-6)
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")

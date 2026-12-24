@@ -45,7 +45,7 @@ class Song(Base):
     # (Curate > Formats). Nomarr's own record: never written into the file.
     conversion_source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reacquire_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    # Which season the song belongs to (christmas, halloween), whether that is confirmed, suggested
+    # Which season the song belongs to (a name in constants/seasons.py), whether that is confirmed, suggested
     # by evidence or rejected, and where it came from. Nomarr's own record: never written into the file.
     season: Mapped[str | None] = mapped_column(String(32), nullable=True)
     season_status: Mapped[str | None] = mapped_column(String(16), nullable=True)

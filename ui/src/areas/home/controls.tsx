@@ -10,7 +10,6 @@ import {
   FULL_WRITE_PENDING,
   SAVED,
   SAVING,
-  VRAM_STATUS,
   WATCH_HELP,
   WRITE_MODE_HINTS,
   WRITE_MODE_LABELS,
@@ -19,7 +18,6 @@ import {
   writeLabel,
   writeNowHelp,
 } from "@/copy/pipeline";
-import { api, unwrap } from "@/lib/api";
 import { useCalibration } from "@/lib/calibration";
 import { useConfig, useSetConfig } from "@/lib/config";
 import { type Library, type LibraryChanges, useLibraryActions, type WriteAuthority } from "@/lib/libraries";
@@ -27,7 +25,6 @@ import { describeLibrary } from "@/lib/stage";
 import { useStatus } from "@/lib/status";
 import { textSearchState, useTextSearchStatus, useTextSearchWork } from "@/lib/textSearch";
 import { useWriteNow } from "@/lib/writeNow";
-import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/ui/Button";
 import { Checkbox } from "@/ui/Checkbox";
 import { ConfirmButton } from "@/ui/Confirm";
@@ -316,19 +313,6 @@ export function WorkersControl() {
         ))}
       </Select>
       <Failure error={config.error ?? save.error} />
-    </Control>
-  );
-}
-
-export function VramControl() {
-  const probe = useMutation({ mutationFn: async () => unwrap(await api.POST("/api/web/machine-learning/vram-probe")) });
-  const copy = CONTROLS.vram;
-  return (
-    <Control id="vram" title={copy.title} help={`${copy.help} ${probe.data ? VRAM_STATUS.done : VRAM_STATUS.idle}`}>
-      <Button disabled={probe.isPending || !!probe.data} onClick={() => probe.mutate()}>
-        Re-measure
-      </Button>
-      <Failure error={probe.error} />
     </Control>
   );
 }

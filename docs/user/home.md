@@ -20,6 +20,10 @@ Press a step to open it. An open step explains what it does, shows live progress
 
 With several libraries, each step lists them one by one.
 
+### Your library
+
+Beside the steps, your library turns slowly in 3D. Every dot is a song, songs that sound alike sit together, and the colour is the song's strongest mood. Drag to turn it yourself, tap a mood under it to single that mood out, or stop it with the button in its corner. If your system asks for less motion, it stands still until you start it. **Explore the map** opens the flat map in [Explore](explore.md), where you can pick songs and draw playlists.
+
 ### First run
 
 With no libraries, Home is titled **Welcome to Nomarr** and shows a three-question setup: your music folder, whether Nomarr may write into your files, and whether to keep watching. Then it starts the first scan. You can add more libraries later in [Settings](settings.md), under Libraries.
@@ -36,7 +40,7 @@ The first time any library is calibrated, a box appears at the top: **Your moods
 
 ## Power tools
 
-In Simple mode the power tools of each step (full rescan, repair tags, worker count, GPU memory, cut-offs, write authority) are folded under **More controls**; Expert shows them open. Destructive actions stay behind a confirm.
+In Simple mode the power tools of each step (full rescan, repair tags, cut-offs, write authority) are folded under **More controls**; Expert shows them open. Destructive actions stay behind a confirm.
 
 ## Auto-write setting
 

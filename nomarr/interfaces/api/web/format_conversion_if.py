@@ -121,6 +121,7 @@ class TagCleanResultResponse(BaseModel):
     failed: int
     busy: int
     removed: dict[str, int]
+    renamed: int
     failures: list[ConversionFailureResponse]
     cancelled: bool
 

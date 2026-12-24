@@ -17,6 +17,7 @@ import pytest
 
 import nomarr.components.library.folder_analysis_comp as comp
 from nomarr.components.library.folder_analysis_comp import FolderDiscovery, discover_library_folders
+from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryFolder
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -396,3 +397,65 @@ def test_a_folder_that_lists_empty_is_uninspected_not_gone(tmp_path: Path) -> No
 
     assert {f.rel_path for f in result.folders} == {"album"}
     assert result.uninspected_rel_paths == {"unmounted share"}
+
+
+EMPTIED_SPEC = "20261223-194624-a-folder-that-lists-empty-is-not-proof-that-its-songs-are-gone"
+RECORDED_MS = 1_700_000_000_000
+
+
+def _empty_folder(root: Path, rel_path: str, mtime_ms: int) -> None:
+    folder = root / rel_path
+    folder.mkdir(parents=True, exist_ok=True)
+    os.utime(folder, (mtime_ms / 1000, mtime_ms / 1000))
+
+
+@pytest.mark.unit
+@pytest.mark.spec(EMPTIED_SPEC)
+@pytest.mark.parametrize(
+    ("folder_mtime", "uninspected"),
+    [
+        pytest.param(RECORDED_MS + 60_000, set(), id="changed-after-its-last-record"),
+        pytest.param(RECORDED_MS, {"Artist/Album"}, id="unchanged-since-its-last-record"),
+        pytest.param(RECORDED_MS - 60_000, {"Artist/Album"}, id="bare-directory-under-an-unmounted-share"),
+    ],
+)
+def test_an_empty_folder_was_emptied_only_when_it_changed_after_its_last_record(
+    tmp_path: Path, folder_mtime: int, uninspected: set[str]
+) -> None:
+    root = _make_library(tmp_path)
+    _empty_folder(root, "Artist/Album", folder_mtime)
+    recorded = {"Artist/Album": LibraryFolder(path="Artist/Album", mtime=RECORDED_MS, file_count=12)}
+
+    result = discover_library_folders(root, [root], recorded_folders=recorded)
+
+    assert result.uninspected_rel_paths == uninspected
+
+
+@pytest.mark.unit
+@pytest.mark.spec(EMPTIED_SPEC)
+def test_an_artist_folder_whose_albums_were_all_removed_was_emptied(tmp_path: Path) -> None:
+    root = _make_library(tmp_path)
+    _empty_folder(root, "Moved", RECORDED_MS + 60_000)
+    _empty_folder(root, "Unmounted", RECORDED_MS - 60_000)
+    recorded = {
+        path: LibraryFolder(path=path, mtime=RECORDED_MS - 90_000, last_scanned_at=RECORDED_MS)
+        for path in ("Moved/Album", "Unmounted/Album")
+    }
+
+    result = discover_library_folders(root, [root], recorded_folders=recorded)
+
+    assert result.uninspected_rel_paths == {"Unmounted"}
+
+
+@pytest.mark.unit
+@pytest.mark.spec(EMPTIED_SPEC)
+def test_an_empty_mount_point_and_an_empty_root_never_count_as_emptied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _make_library(tmp_path)
+    recorded = {"share": LibraryFolder(path="share", mtime=RECORDED_MS, file_count=3)}
+    assert discover_library_folders(root, [root], recorded_folders=recorded).uninspected_rel_paths == {""}
+
+    _empty_folder(root, "share", RECORDED_MS + 60_000)
+    monkeypatch.setattr(os.path, "ismount", lambda path: str(path) == str(root / "share"))
+    assert discover_library_folders(root, [root], recorded_folders=recorded).uninspected_rel_paths == {"share"}

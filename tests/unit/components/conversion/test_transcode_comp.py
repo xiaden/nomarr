@@ -149,6 +149,7 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
     mp4_tags["\xa9nam"] = ["M4a Song"]
     mp4_tags["----:com.apple.iTunes:iTunSMPB"] = [MP4FreeForm(b" 00000000 00000840 000001C0 0000000000000000")]
     mp4_tags["----:com.apple.iTunes:iTunNORM"] = [MP4FreeForm(b" 00000000 00000000")]
+    mp4_tags["----:com.apple.iTunes:MusicBrainz Album Id"] = [MP4FreeForm(b"album-1")]
     mp4.save()
     dest = tmp_path / ".song.m4a.nomarr-convert"
 
@@ -160,6 +161,8 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
     keys = {key.lower() for key, _ in tags}
     assert not keys & {"major_brand", "minor_version", "compatible_brands", "itunsmpb", "itunnorm"}
     assert "language" not in keys  # the stream's "und" says nothing
+    assert tags["MUSICBRAINZ_ALBUMID"] == ["album-1"]  # Vorbis comments' name for it, the one other programs read
+    assert "musicbrainz album id" not in keys
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")

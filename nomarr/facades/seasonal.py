@@ -1,4 +1,4 @@
-"""Seasonal songs: which songs belong to Christmas, Halloween and so on, and the seasons' dates.
+"""Seasonal songs: which songs belong to Christmas, Halloween and so on, the seasons' dates, and which stay apart.
 
 Seasonal songs are kept out of the everyday mixes; a toggle per holiday says whether its songs stay in the
 everyday pool. A song counts as seasonal only when it is confirmed; evidence (a genre tag, a list of
@@ -14,17 +14,11 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Literal
 
-from nomarr.components.seasonal.season_evidence_comp import (
-    EVIDENCE_TAGS,
-    sound_suggestions,
-    tag_and_text_suggestions,
-)
+from nomarr.components.seasonal.season_evidence_comp import EVIDENCE_TAGS, season_suggestions
 from nomarr.helpers.constants.seasons import (
-    DEFAULT_SEASON_WINDOWS,
     MARK_CONFIRMED,
     MARK_REJECTED,
     MARK_SUGGESTED,
-    SEASON_LABELS,
     SEASONAL_BULK_MAX,
     SEASONAL_MARK_MAX,
     SEASONS,
@@ -40,14 +34,13 @@ from nomarr.helpers.dto.seasonal_dto import (
     SeasonOverview,
     SourceCount,
 )
-from nomarr.helpers.season_windows_helper import season_windows_or_default
+from nomarr.helpers.season_windows_helper import kept_out_seasons, season_windows_or_default
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator, encode_song_locator
 from nomarr.helpers.time_helper import format_wall_timestamp_local, now_ms
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from nomarr.helpers.dataclasses.season_dataclass import SeasonSuggestion
     from nomarr.helpers.season_windows_helper import SeasonWindow
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
@@ -68,34 +61,51 @@ class SeasonalFacade:
         self._db = db
         self._config = config_service
         self._scan_lock = threading.Lock()
+        self._setting_lock = threading.Lock()
 
     # ── dates ────────────────────────────────────────────────────
 
     def windows(self) -> dict[str, SeasonWindow]:
         """Every season's window from the ``seasonal_windows`` setting (defaults where it is unreadable)."""
-        return season_windows_or_default(str(self._config.get("seasonal_windows", DEFAULT_SEASON_WINDOWS)))
+        return season_windows_or_default(str(self._config.get("seasonal_windows", "")))
 
     def seasons(self, today: dt.date | None = None) -> list[SeasonInfo]:
-        """Each season with its dates, whether it is in season today and its confirmed songs."""
+        """Each season with its dates this time round, whether it is in season today, and its confirmed songs."""
         day = today or dt.date.fromisoformat(format_wall_timestamp_local(now_ms(), "%Y-%m-%d"))
         confirmed = self._confirmed_counts()
         windows = self.windows()
+        kept_out = kept_out_seasons(self._config.get("seasonal_kept_out"))
         out: list[SeasonInfo] = []
-        for season in SEASONS:
-            window = windows[season]
-            in_season = window.contains(day)
+        for key, season in SEASONS.items():
+            start, end = windows[key].occurrence(day)
             out.append(
                 SeasonInfo(
-                    season=season,
-                    label=SEASON_LABELS[season],
-                    start=window.start_text(),
-                    end=window.end_text(),
-                    in_season=in_season,
-                    days_until_start=0 if in_season else (window.next_start(day) - day).days,
-                    songs=confirmed.get(season, 0),
+                    season=key,
+                    label=season.label,
+                    start=start.strftime("%m-%d"),
+                    end=end.strftime("%m-%d"),
+                    in_season=start <= day,
+                    days_until_start=max(0, (start - day).days),
+                    songs=confirmed.get(key, 0),
+                    kept_out=key in kept_out,
                 )
             )
         return out
+
+    def keep_out(self, season: str, kept_out: bool) -> None:
+        """Say whether *season*'s confirmed songs stay out of everyday mixes.
+
+        Raises:
+            ValueError: unknown season.
+
+        """
+        if season not in SEASONS:
+            msg = f"Unknown season {season!r}; expected one of {', '.join(SEASONS)}."
+            raise ValueError(msg)
+        with self._setting_lock:  # two switches flipped at once must not undo each other
+            now = set(kept_out_seasons(self._config.get("seasonal_kept_out")))
+            now = now | {season} if kept_out else now - {season}
+            self._config.set("seasonal_kept_out", " | ".join(s for s in SEASONS if s in now))
 
     def _confirmed_counts(self) -> dict[str, int]:
         counts: dict[str, int] = {}
@@ -110,7 +120,7 @@ class SeasonalFacade:
         """What is marked for every season, by status and source."""
         entries = self._db.seasonal.count_marks()
         out: list[SeasonOverview] = []
-        for season in SEASONS:
+        for season, known in SEASONS.items():
             mine = [e for e in entries if e.season == season]
 
             def sources(status: str, season_entries: Sequence = mine) -> list[SourceCount]:
@@ -123,7 +133,7 @@ class SeasonalFacade:
             out.append(
                 SeasonOverview(
                     season=season,
-                    label=SEASON_LABELS[season],
+                    label=known.label,
                     confirmed=sources(MARK_CONFIRMED),
                     suggested=sources(MARK_SUGGESTED),
                     rejected=sum(e.songs for e in mine if e.status == MARK_REJECTED),
@@ -233,8 +243,7 @@ class SeasonalFacade:
     def scan(self) -> SeasonalScanResult:
         """Look for evidence and make it the list of suggestions (marked songs keep their marks).
 
-        Reads every song's genre, title and album tags; with enough songs marked for a season, adds the
-        songs nearest to them in sound. A new scan replaces the earlier suggestions.
+        Reads every song's genre, title, album and artist tags. A new scan replaces the earlier suggestions.
 
         Raises:
             SeasonalScanRunningError: a scan is already running.
@@ -245,33 +254,9 @@ class SeasonalFacade:
             raise SeasonalScanRunningError(msg)
         try:
             values = self._db.library.list_tag_values_by_song(EVIDENCE_TAGS)
-            found = tag_and_text_suggestions(values)
-            sound, note = self._sound(found)
-            stored = self._db.seasonal.replace_suggestions([*found, *sound])
-            logger.info(
-                "[seasonal] scan read %d songs: %d tag/text, %d sound suggestions, %d stored",
-                len(values),
-                len(found),
-                len(sound),
-                stored,
-            )
-            return SeasonalScanResult(songs_read=len(values), suggested=self.overview(), sound_note=note)
+            found = season_suggestions(values)
+            stored = self._db.seasonal.replace_suggestions(found)
+            logger.info("[seasonal] scan read %d songs: %d with evidence, %d stored", len(values), len(found), stored)
+            return SeasonalScanResult(songs_read=len(values), suggested=self.overview())
         finally:
             self._scan_lock.release()
-
-    def _sound(self, found: Sequence[SeasonSuggestion]) -> tuple[list[SeasonSuggestion], str]:
-        """Sound-alike suggestions per season, leaving out songs the tag and text evidence already named."""
-        backbone = str(self._config.get("pp_backbone_id", "effnet"))
-        if self._db.ml.embedding_counts(backbone).cold_count == 0:
-            return [], "Sound similarity needs analysed songs; none have a stored sound fingerprint yet."
-        named = {s.song for s in found}
-        out: list[SeasonSuggestion] = []
-        short: list[str] = []
-        for season in SEASONS:
-            marked = self._db.seasonal.list_confirmed(season)
-            suggestions = sound_suggestions(self._db, season=season, marked=list(marked), backbone_id=backbone)
-            if not suggestions and marked:
-                short.append(SEASON_LABELS[season])
-            out.extend(s for s in suggestions if s.song not in named)
-        note = f"Too few songs are marked yet for sound similarity: {', '.join(short)}." if short else ""
-        return out, note

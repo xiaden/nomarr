@@ -392,13 +392,19 @@ class LibraryTagsDb:
         or root), the same keys ``db.ml.list_cold_vectors`` uses, so the two
         line up. Songs carrying none of *names* are absent.
         """
-        libraries: dict[str, LibraryIdentity] = {}
-        found: dict[SongIdentity, dict[str, list[str]]] = {}
-        for library_uuid, path, name, value in self._song_tag_repo.list_values_by_song(names, namespace=namespace):
-            library = libraries.setdefault(library_uuid, LibraryIdentity(library_uuid=library_uuid))
-            song = SongIdentity(library=library, normalized_path=path)
-            found.setdefault(song, {}).setdefault(name, []).append(value)
-        return {song: {name: tuple(values) for name, values in by_name.items()} for song, by_name in found.items()}
+        songs, tags, song_ids, tag_ids = self._song_tag_repo.list_values_by_song(names, namespace=namespace)
+        by_id: dict[int, dict[str, list[str]]] = {}
+        for song_id, tag_id in zip(song_ids, tag_ids, strict=True):
+            name, value = tags[tag_id]
+            by_id.setdefault(song_id, {}).setdefault(name, []).append(value)
+        libraries = {uuid: LibraryIdentity(library_uuid=uuid) for uuid in {uuid for uuid, _ in songs.values()}}
+        return {
+            SongIdentity(library=libraries[songs[song_id][0]], normalized_path=songs[song_id][1]): {
+                name: tuple(values) for name, values in by_name.items()
+            }
+            for song_id, by_name in by_id.items()
+            if song_id in songs  # removed between the two reads
+        }
 
     def tag_incidence(self, names: Collection[str], *, library: LibraryIdentity | None = None) -> TagIncidence:
         """Which songs carry tags named *names* (any namespace), optionally within one library."""

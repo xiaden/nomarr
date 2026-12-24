@@ -19,6 +19,10 @@ class LibraryMapLayout(Base):
     origin_x: Mapped[float] = mapped_column(Float, nullable=False)
     origin_y: Mapped[float] = mapped_column(Float, nullable=False)
     scale: Mapped[float] = mapped_column(Float, nullable=False)
+    space_origin_x: Mapped[float] = mapped_column(Float, nullable=False)
+    space_origin_y: Mapped[float] = mapped_column(Float, nullable=False)
+    space_origin_z: Mapped[float] = mapped_column(Float, nullable=False)
+    space_scale: Mapped[float] = mapped_column(Float, nullable=False)
     built_count: Mapped[int] = mapped_column(Integer, nullable=False)
     placed_count: Mapped[int] = mapped_column(Integer, nullable=False)
     vector_count: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -28,7 +32,7 @@ class LibraryMapLayout(Base):
 
 
 class LibraryMapPoint(Base):
-    """One song's place on a backbone's map (unit square)."""
+    """One song's place on a backbone's map: flat (``x``, ``y``; unit square) and in 3-D (``space_*``; unit cube)."""
 
     __tablename__ = "library_map_points"
 
@@ -38,3 +42,6 @@ class LibraryMapPoint(Base):
     )
     x: Mapped[float] = mapped_column(Float, nullable=False)
     y: Mapped[float] = mapped_column(Float, nullable=False)
+    space_x: Mapped[float] = mapped_column(Float, nullable=False)
+    space_y: Mapped[float] = mapped_column(Float, nullable=False)
+    space_z: Mapped[float] = mapped_column(Float, nullable=False)

@@ -22,6 +22,7 @@ from nomarr.components.ml.audio.ml_preprocess_comp import get_params
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel
 from nomarr.components.ml.onnx.ml_pipeline_manifest import head_output_name
 from nomarr.components.ml.onnx.ml_session_comp import _BACKBONE_BATCH_SIZE
+from nomarr.helpers.constants.resource_limits import FUSED_MODEL_GPU_MB
 
 if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_pipeline_manifest import PipelineManifest
@@ -53,6 +54,17 @@ class ONNXPipelineModel(BaseONNXModel):
         self.params = get_params(manifest.backbone)
         self.block_patches = _BACKBONE_BATCH_SIZE
 
+    def _start_limit_mb(self) -> int:
+        return FUSED_MODEL_GPU_MB.get(self.manifest.backbone, super()._start_limit_mb())
+
+    def _block_samples(self, patches: int) -> int:
+        """Samples that hold exactly *patches* patches: the last frame of the last one needs n_fft samples."""
+        params = self.params
+        return ((patches - 1) * params.patch_hop + params.patch_frames - 1) * params.hop_length + params.n_fft
+
+    def _full_block(self) -> np.ndarray:
+        return np.zeros(self._block_samples(self.block_patches), dtype=np.float32)
+
     def _run(self, inputs: np.ndarray) -> np.ndarray:  # returns dict[str, np.ndarray]; see run_song
         if self._session is None:
             msg = "ONNXPipelineModel is not loaded — call load() first"
@@ -77,17 +89,15 @@ class ONNXPipelineModel(BaseONNXModel):
         if total == 0:
             return None
         hop = params.patch_hop * params.hop_length  # samples between patch starts
-        # A patch spans patch_frames frames; its last frame needs n_fft samples.
-        patch_samples = (params.patch_frames - 1) * params.hop_length + params.n_fft
         blocks: list[dict[str, np.ndarray]] = []
         for first in range(0, total, self.block_patches):
             count = min(self.block_patches, total - first)
             start = first * hop
-            segment = audio[start : start + (count - 1) * hop + patch_samples]
+            segment = audio[start : start + self._block_samples(count)]
             if self.manifest.pad_last_block and count < self.block_patches:
                 # Silence to a full block: one input shape, so cuDNN's algorithm search runs once.
-                full = (self.block_patches - 1) * hop + patch_samples
-                segment = np.concatenate([segment, np.zeros(full - segment.size, dtype=np.float32)])
+                rest = self._block_samples(self.block_patches) - segment.size
+                segment = np.concatenate([segment, np.zeros(rest, dtype=np.float32)])
                 outputs = {k: v[:count] for k, v in cast("dict[str, np.ndarray]", self.run(segment)).items()}
             else:
                 outputs = cast("dict[str, np.ndarray]", self.run(segment))

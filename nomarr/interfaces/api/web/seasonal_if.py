@@ -11,21 +11,20 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from nomarr.facades.seasonal import SeasonalFacade, SeasonalScanRunningError
-from nomarr.helpers.constants.seasons import SEASONAL_PAGE_SIZE
+from nomarr.helpers.constants.seasons import SEASONAL_PAGE_SIZE, EvidenceSource, SeasonName
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.seasonal_types import (
     ConfirmAllRequest,
     ConfirmAllResponse,
     DecideRequest,
     DecisionResponse,
-    Season,
+    KeepOutRequest,
     SeasonalOverviewResponse,
     SeasonalPageResponse,
     SeasonalScanResponse,
     SeasonalSongResponse,
     SeasonInfoResponse,
     SeasonOverviewResponse,
-    Source,
 )
 from nomarr.interfaces.api.web.dependencies import get_seasonal_service
 
@@ -45,12 +44,20 @@ async def seasonal_overview(service: Service) -> SeasonalOverviewResponse:
     )
 
 
+@router.put("/seasons/{season}", dependencies=[Depends(verify_session)])
+async def seasonal_keep_out(season: SeasonName, body: KeepOutRequest, service: Service) -> SeasonInfoResponse:
+    """Say whether a season's confirmed songs stay out of everyday mixes, or play all year."""
+    await asyncio.to_thread(service.keep_out, season, body.kept_out)
+    seasons = await asyncio.to_thread(service.seasons)
+    return SeasonInfoResponse(**next(s for s in seasons if s["season"] == season))
+
+
 @router.get("/songs", dependencies=[Depends(verify_session)])
 async def seasonal_songs(
     service: Service,
     status: Annotated[Status, Query()] = "suggested",
-    season: Annotated[Season | None, Query()] = None,
-    source: Annotated[Source | None, Query()] = None,
+    season: Annotated[SeasonName | None, Query()] = None,
+    source: Annotated[EvidenceSource | None, Query()] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = SEASONAL_PAGE_SIZE,
 ) -> SeasonalPageResponse:
@@ -63,7 +70,7 @@ async def seasonal_songs(
 
 @router.post("/scan", dependencies=[Depends(verify_session)])
 async def seasonal_scan(service: Service) -> SeasonalScanResponse:
-    """Look for evidence in the library's tags and sound; the result replaces the earlier suggestions."""
+    """Look for evidence in the library's tags; the result replaces the earlier suggestions."""
     try:
         result = await asyncio.to_thread(service.scan)
     except SeasonalScanRunningError as exc:
@@ -71,7 +78,6 @@ async def seasonal_scan(service: Service) -> SeasonalScanResponse:
     return SeasonalScanResponse(
         songs_read=result["songs_read"],
         suggested=[SeasonOverviewResponse.model_validate(m) for m in result["suggested"]],
-        sound_note=result["sound_note"],
     )
 
 

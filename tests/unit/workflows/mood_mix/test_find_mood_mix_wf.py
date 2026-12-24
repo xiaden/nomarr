@@ -63,7 +63,7 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     monkeypatch.setattr(
         wf, "songs_with_mood", lambda _db, _mood, *, strongest=False: state["strongest" if strongest else "carriers"]
     )
-    monkeypatch.setattr(wf, "_seasonal_songs", lambda _db: state["seasonal"])
+    monkeypatch.setattr(wf, "_seasonal_songs", lambda _db, _seasons: state["seasonal"])
     return state
 
 
@@ -218,8 +218,8 @@ def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dic
     library["carriers"] = {_song(n) for n in ("a", "carol", "b")}
     library["seasonal"] = {_song("carol")}
 
-    default = find_mood_mix(_song("seed"), "happy", 10, index, db=None)  # type: ignore[arg-type]
-    asked = find_mood_mix(_song("seed"), "happy", 10, index, db=None, seasonal_songs="include")  # type: ignore[arg-type]
+    default = find_mood_mix(_song("seed"), "happy", 10, index, db=None, kept_out=("christmas",))  # type: ignore[arg-type]
+    asked = find_mood_mix(_song("seed"), "happy", 10, index, db=None, kept_out=())  # type: ignore[arg-type]
 
     assert _names(default) == ["a", "b"]
     assert _names(asked) == ["a", "carol", "b"]
@@ -255,8 +255,8 @@ def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_fo
     library["carriers"] = library["strongest"] = {_song(n) for n in ("x1", "x2", "carol")}
     library["seasonal"] = {_song("carol")}
 
-    default = _names(find_strongest_mood_songs("happy", 10, db=None))  # type: ignore[arg-type]
-    asked = _names(find_strongest_mood_songs("happy", 10, db=None, seasonal_songs="include"))  # type: ignore[arg-type]
+    default = _names(find_strongest_mood_songs("happy", 10, db=None, kept_out=("christmas",)))  # type: ignore[arg-type]
+    asked = _names(find_strongest_mood_songs("happy", 10, db=None, kept_out=()))  # type: ignore[arg-type]
 
     assert len(default) == 1
     assert default[0] in ("x1", "x2")

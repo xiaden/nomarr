@@ -33,7 +33,7 @@ from nomarr.facades.song_mix import (
 )
 from nomarr.helpers.constants import PLAYLIST_TOP_PLAYS
 from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_MAX
-from nomarr.helpers.constants.seasons import SEASONAL_SONGS_DESCRIPTION
+from nomarr.helpers.constants.seasons import SEASONAL_SONGS_DESCRIPTION, SeasonName
 from nomarr.helpers.constants.song_mix import (
     SONG_ALCHEMY_DEFAULT_COUNT,
     SONG_ALCHEMY_DEFAULT_WEIGHT,
@@ -63,8 +63,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["navidrome"], prefix="/v1/navidrome")
-
-SeasonName = Literal["christmas", "halloween"]
 
 
 class SimilarTracksRequest(BaseModel):

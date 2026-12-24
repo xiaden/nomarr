@@ -8,11 +8,13 @@ among its artist's track files.
 from __future__ import annotations
 
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from nomarr.components.lidarr.lidarr_artist_comp import ArtistFolder, artist_folder
 from nomarr.components.lidarr.lidarr_paths_comp import lidarr_paths_for
+from nomarr.helpers.constants.lidarr_limits import LIDARR_CONTROL_ARTISTS, LIDARR_SHARED_FOLDERS
 
 if TYPE_CHECKING:
     from nomarr.components.lidarr.lidarr_client_comp import LidarrClient
@@ -27,6 +29,10 @@ class FoundTrack:
     album_id: int
 
 
+def _files_held(artist: dict[str, Any]) -> int:
+    return int((artist.get("statistics") or {}).get("trackFileCount") or 0)
+
+
 class LidarrCatalog:
     """Lidarr's artists, and per artist its track files, read once and kept for as long as the catalog is."""
 
@@ -36,6 +42,9 @@ class LidarrCatalog:
         self.root_folders = client.root_folders()
         self._root_folders = [str(r["path"]) for r in self.root_folders]
         artists = client.artists()
+        artists_proper = [a for a in artists if str(a.get("artistName", "")).casefold() not in LIDARR_SHARED_FOLDERS]
+        by_size = sorted((a for a in artists_proper if _files_held(a)), key=_files_held, reverse=True)
+        self._biggest = [int(a["id"]) for a in by_size[:LIDARR_CONTROL_ARTISTS]]
         self._artist_ids = {str(a["foreignArtistId"]) for a in artists if a.get("foreignArtistId")}
         found = [
             (unicodedata.normalize("NFC", str(a["path"]).rstrip("/")), int(a["id"]), str(a.get("artistName", "")))
@@ -62,15 +71,31 @@ class LidarrCatalog:
             if artist is None:
                 continue
             artist_id, name = artist
-            if artist_id not in self._files:
-                self._files[artist_id] = {
-                    unicodedata.normalize("NFC", str(f["path"])): int(f["albumId"])
-                    for f in self._client.track_files(artist_id)
-                    if f.get("path") and f.get("albumId") is not None
-                }
-            album_id = self._files[artist_id].get(candidate)
+            album_id = self._files_of(artist_id).get(candidate)
             if album_id is not None:
                 return FoundTrack(artist_id=artist_id, artist_name=name, album_id=album_id)
+        return None
+
+    def _files_of(self, artist_id: int) -> dict[str, int]:
+        if artist_id not in self._files:
+            self._files[artist_id] = {
+                unicodedata.normalize("NFC", str(f["path"])): int(f["albumId"])
+                for f in self._client.track_files(artist_id)
+                if f.get("path") and f.get("albumId") is not None
+            }
+        return self._files[artist_id]
+
+    def control_albums(self) -> list[int]:
+        """The biggest album of each artist with the most files: albums a working search should find."""
+        albums = (Counter(self._files_of(artist_id).values()).most_common(1) for artist_id in self._biggest)
+        return [top[0][0] for top in albums if top]
+
+    def artist_file(self, nomarr_path: str, library_root: str) -> tuple[int, str] | None:
+        """The Lidarr artist whose folder *nomarr_path* lies in, and its path there in the file's own spelling."""
+        for candidate in lidarr_paths_for(nomarr_path, library_root, self._path_map, self._root_folders, nfc=False):
+            artist = self._artist_for(unicodedata.normalize("NFC", candidate))
+            if artist is not None:
+                return artist[0], candidate
         return None
 
     def artist_path(self, nomarr_path: str, library_root: str) -> str | None:

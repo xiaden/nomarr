@@ -145,6 +145,3 @@ export const FAMILY_COLOURS = [
   "#b5a042",
   "#a3a3b8",
 ] as const;
-
-/** Mood tiers (0 none .. 3 strict) as opacity of the accent colour. */
-export const TIER_ALPHA = [0.14, 0.4, 0.7, 1] as const;

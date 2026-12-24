@@ -50,9 +50,14 @@ class SeasonCount:
 class SeasonalFilter:
     """Which songs a search may return by their season mark.
 
-    ``exclude`` leaves out every song confirmed as seasonal (everyday mixes); ``only`` keeps just the
-    songs confirmed for *season* (that season's mix).
+    ``exclude`` leaves out every song confirmed for one of *seasons* (everyday mixes); ``only`` keeps just the
+    songs confirmed for them (a season's mix).
     """
 
     mode: Literal["exclude", "only"]
-    season: str | None = None
+    seasons: tuple[str, ...]
+
+    @classmethod
+    def leaving_out(cls, seasons: tuple[str, ...]) -> SeasonalFilter | None:
+        """The filter of an everyday mix: ``None`` (nothing to leave out) when no season is kept out."""
+        return cls("exclude", seasons) if seasons else None

@@ -71,8 +71,14 @@ def _seasonal_conditions(seasonal: SeasonalFilter | None) -> list[Any]:
         return []
     songs = Song.__table__.c
     if seasonal.mode == "only":
-        return [songs.season == seasonal.season, songs.season_status == MARK_CONFIRMED]
-    return [songs.season_status.is_distinct_from(MARK_CONFIRMED)]
+        return [songs.season.in_(seasonal.seasons), songs.season_status == MARK_CONFIRMED]
+    return [
+        or_(
+            songs.season_status.is_distinct_from(MARK_CONFIRMED),
+            songs.season.is_(None),
+            songs.season.not_in(seasonal.seasons),
+        )
+    ]
 
 
 def _distance(query: Sequence[float]) -> Any:
@@ -568,7 +574,7 @@ class VectorRepo:
         dim = int(queries.shape[1])
         conditions = _seasonal_conditions(seasonal)
         season_sql = "".join(
-            f" AND {c.compile(dialect=postgresql.dialect(), compile_kwargs={'literal_binds': True})}"
+            f" AND ({c.compile(dialect=postgresql.dialect(), compile_kwargs={'literal_binds': True})})"
             for c in conditions
         )
         join_sql = " JOIN songs ON songs.id = e.song_id" if conditions else ""

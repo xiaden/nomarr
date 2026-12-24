@@ -1,4 +1,6 @@
-"""Remove other containers' fields from a library's file tags (Curate → Formats).
+"""Put right the tags conversion copied from another container (Curate → Formats).
+
+Other containers' fields are removed, and MusicBrainz tags get the names the file's own format uses.
 
 Only Opus, Ogg, FLAC and MP3 files are looked at, picked by extension before
 anything is opened: an MP4's fields are its own, and on a library that is
@@ -8,7 +10,7 @@ again against the database's record of it, and rewritten through the tag
 writer's safe write (copy, change, verify, swap), so a crash or a network
 hiccup mid-save cannot corrupt it. Its new size and modified time are stored,
 so the next scan does not treat it as changed. Nothing in the database's tags
-changes: these fields were never imported.
+changes: those fields were never imported, and the MusicBrainz tags are read under either name.
 
 Files run ``CLEAN_CONCURRENCY`` at a time, because each is a few network round
 trips on a NAS-backed library; the counts are kept on the job's thread.
@@ -50,6 +52,7 @@ class _Outcome:
     kind: Literal["clean", "cleaned", "skipped", "busy", "failed"]
     reason: str = ""
     removed: tuple[str, ...] = field(default_factory=tuple)
+    renamed: bool = False
 
 
 def clean_container_tags_workflow(
@@ -114,6 +117,7 @@ def _count(result: TagCleanResult, song: Song, future: Future[_Outcome]) -> None
         outcome = _Outcome("failed", reason=f"unexpected error: {exc}")
     if outcome.kind == "cleaned":
         result.cleaned += 1
+        result.renamed += outcome.renamed
         for name in outcome.removed:
             key = name.lower()
             result.removed[key] = result.removed.get(key, 0) + 1
@@ -144,7 +148,7 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
         found = clean_file(path, dry_run=True)
     except Exception as exc:
         return _Outcome("failed", reason=f"unreadable: {exc}")
-    if not found.removed:
+    if not found.dirty:
         return _Outcome("clean")
 
     identity = song_identity_for(library, song.normalized_path)
@@ -154,10 +158,9 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
         if changed_on_disk(path, song):  # it changed between the read and the claim
             return _Outcome("skipped")
         library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
-        removed: list[str] = []
 
         def write_fn(temp: Path) -> None:
-            removed.extend(clean_file(temp).removed)
+            clean_file(temp)
 
         written = safe_write_tags(library_path, library_root, write_fn, song.modified_time)
         if not written.success:
@@ -172,6 +175,6 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
             modified_time=int(stat.st_mtime * 1000),
             duration_seconds=song.duration_seconds,
         )
-        return _Outcome("cleaned", removed=tuple(removed))
+        return _Outcome("cleaned", removed=found.removed, renamed=bool(found.renamed))
     finally:
         release_claim(db, identity, worker_id)

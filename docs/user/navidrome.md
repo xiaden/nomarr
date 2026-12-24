@@ -94,7 +94,7 @@ Click **Back to the builder** to return to the rule builder (this discards the h
 
 No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix.
 
-**Seasonal songs.** Songs you confirmed as seasonal in Curate (Seasonal tab) are left out by default. The exception: if the start or end song of a path, or any song you add to a mix, is itself a confirmed seasonal song, the result may contain seasonal songs anyway. A song you subtract does not count. Choose to include them to allow them every time.
+**Seasonal songs.** Songs you confirmed for a holiday that is kept out of everyday mixes (Curate, Seasonal tab) are left out by default. Songs of the other holidays count as ordinary songs. The exception: if the start or end song of a path, or any song you add to a mix, is itself such a song, the result may contain seasonal songs anyway. A song you subtract does not count. Choose to include them to allow them every time.
 
 #### Asking for the same lists from a client
 
@@ -176,8 +176,8 @@ Request body:
  | `plays` | object[] | Up to 200 plays, most played first (required). Each has `track` (`title` and `artist` required; `album`, `album_artist`, `duration_ms`, `track_number`, `disc_number` optional), `playcount` (int >= 3) and `last_played` (Unix seconds). Nomarr resolves each track to a song; plays that match no song are counted in `missing_songs` |
  | `max_songs` | int or null | Override max songs per playlist; `null` uses config |
  | `min_songs` | int or null | Override min songs per playlist; `null` uses config |
- | `season` | string | `christmas` or `halloween`; required with `playlist_type` `seasonal` and refused (HTTP 422) with any other type |
- | `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`: confirmed seasonal songs stay out of the playlist and out of the taste profile |
+ | `season` | string | `new_year`, `valentines`, `mardi_gras`, `st_patricks`, `fourth_of_july`, `oktoberfest`, `halloween` or `christmas`; required with `playlist_type` `seasonal` and refused (HTTP 422) with any other type |
+ | `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`: confirmed songs of the kept-out holidays stay out of the playlist and out of the taste profile |
  | `max_genre_playlists` | int or null | Override max genre playlists (1-25); only with `playlist_type` `genre`, else HTTP 422; `null` uses config |
 
 Returns `status: "ok"` with a list of generated playlists and `missing_songs`, the number of plays that matched no song (0 when all matched), or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
@@ -253,7 +253,7 @@ For programmatic access, Nomarr provides a REST API. Visit `http://localhost:835
  | `/api/v1/navidrome/song-path` | POST | A path from one descriptor to another (see song to song above) |
  | `/api/v1/navidrome/song-alchemy` | POST | A mix from weighted songs to add and subtract (see blend above) |
  | `/api/v1/navidrome/playlist/generate` | POST | Plugin: personal playlists (see above) |
- | `/api/v1/navidrome/seasons` | GET | Plugin: each season's dates, whether it is in season now, and its song count |
+ | `/api/v1/navidrome/seasons` | GET | Plugin: each season's dates, whether it is in season now, its song count, and whether it is kept out of everyday mixes |
  | `/api/v1/navidrome/enroll` | POST | Plugin: trade a one-time enrolment code for a credential |
 
 ---

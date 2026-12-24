@@ -1,4 +1,4 @@
-"""Library map (Explore): the whole library as points on a plane, coloured by genre family or mood.
+"""Library map (Explore): the whole library as points on a plane or in space, coloured by mood or genre family.
 
 Auth: session token (verify_session).
 """
@@ -29,7 +29,9 @@ from nomarr.interfaces.api.types.library_map_types import (
     LibraryMapSong,
     LibraryMapSongs,
     LibraryMapSongsRequest,
+    LibraryMapSpace,
     LibraryMapStatus,
+    LibraryMapStrongestMood,
 )
 from nomarr.interfaces.api.web.dependencies import get_library_map_service
 
@@ -68,6 +70,17 @@ async def library_map_points(service: Service, backbone: Backbone = None) -> Lib
     )
 
 
+@router.get("/space", dependencies=[Depends(verify_session)])
+async def library_map_space(service: Service, backbone: Backbone = None) -> LibraryMapSpace:
+    """Every point's place in the map that can be turned (columns of base64 uint16), in the order of ``/points``."""
+    try:
+        space = await asyncio.to_thread(service.space, backbone)
+    except MapNotReadyError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    x, y, z = (quantise_column(column) for column in space.places.T)
+    return LibraryMapSpace(token=space.token, count=len(space.places), x=x, y=y, z=z)
+
+
 @router.get("/moods", dependencies=[Depends(verify_session)])
 async def library_map_moods(service: Service, backbone: Backbone = None) -> LibraryMapMoods:
     """The moods songs carry, most common first."""
@@ -76,6 +89,21 @@ async def library_map_moods(service: Service, backbone: Backbone = None) -> Libr
     except MapNotReadyError as e:
         raise HTTPException(status_code=503, detail=str(e)) from None
     return LibraryMapMoods(moods=[LibraryMapMood(name=name, count=count) for name, count in moods])
+
+
+@router.get("/colours/strongest-mood", dependencies=[Depends(verify_session)])
+async def library_map_strongest_mood(service: Service, backbone: Backbone = None) -> LibraryMapStrongestMood:
+    """The mood each point has most of compared with the rest of the library, and how pronounced it is."""
+    try:
+        token, colours = await asyncio.to_thread(service.strongest_mood_colours, backbone)
+    except MapNotReadyError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    return LibraryMapStrongestMood(
+        token=token,
+        moods=[LibraryMapMood(name=n, count=c) for n, c in zip(colours.moods, colours.counts, strict=True)],
+        codes=encode_bytes(colours.codes),
+        strength=encode_bytes(colours.strength),
+    )
 
 
 @router.get("/colours/genre", dependencies=[Depends(verify_session)])

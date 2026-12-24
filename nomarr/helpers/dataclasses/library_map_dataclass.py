@@ -12,12 +12,24 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
+class MapPlaces:
+    """Where songs sit in both drawings of a map, one row per song (float32).
+
+    The two are drawn apart from the same neighbours: ``space`` is not ``plane`` with a height added.
+    """
+
+    plane: np.ndarray  # [songs, 2]: the flat map
+    space: np.ndarray  # [songs, 3]: the map that can be turned
+
+
+@dataclass(frozen=True, slots=True)
 class LayoutRecord:
     """What is stored about one backbone's layout, besides the points.
 
     The algorithm's basis for placing new songs is stored with it but read separately (it is megabytes, and most
     readers only ask how current the layout is).
-    ``origin_x``, ``origin_y`` and ``scale`` map the algorithm's raw coordinates onto the unit square;
+    ``origin_x``, ``origin_y`` and ``scale`` map the algorithm's raw flat coordinates onto the unit square, and
+    ``space_origin`` and ``space_scale`` its raw 3-D ones onto the unit cube;
     ``built_count`` the songs it was fitted on, ``placed_count`` the songs placed on it since,
     and ``vector_signature`` the cold vectors' count and newest write time when it was fitted.
     ``revision`` changes whenever the set or position of points changes.
@@ -29,6 +41,8 @@ class LayoutRecord:
     origin_x: float
     origin_y: float
     scale: float
+    space_origin: tuple[float, float, float]
+    space_scale: float
     built_count: int
     placed_count: int
     vector_count: int
@@ -39,10 +53,10 @@ class LayoutRecord:
 
 @dataclass(frozen=True, slots=True)
 class LayoutPoints:
-    """Every point of one layout: ``coordinates[i]`` (unit square, float32 [songs, 2]) is ``songs[i]``'s."""
+    """Every point of one layout: row ``i`` of ``places`` (unit square, unit cube) is ``songs[i]``'s."""
 
     songs: tuple[SongIdentity, ...]
-    coordinates: np.ndarray
+    places: MapPlaces
     revision: int
 
 
@@ -68,7 +82,7 @@ class MapSnapshot:
 
     revision: int
     songs: tuple[SongIdentity, ...]
-    coordinates: np.ndarray
+    places: MapPlaces
     position: dict[SongIdentity, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

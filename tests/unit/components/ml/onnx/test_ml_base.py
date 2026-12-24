@@ -1,7 +1,10 @@
-"""Tests for ``nomarr.components.ml.onnx.ml_base``."""
+"""Tests for ``nomarr.components.ml.onnx.ml_base``: how a model gets, keeps and gives back its GPU memory."""
 
 from __future__ import annotations
 
+import logging
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -10,259 +13,230 @@ import pytest
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel, VramFitError
 from nomarr.components.ml.onnx.ml_session_comp import CudaUnavailableError
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
-class _ConcreteModel(BaseONNXModel):
-    """Minimal concrete subclass for testing the abstract base."""
+_BASE = "nomarr.components.ml.onnx.ml_base"
+_PATH = "/models/effnet/model.onnx"
+_MB = 1024 * 1024
+_START_MB = 100
+_FULL = np.zeros(32, dtype=np.float32)
+_SHORT = np.zeros(3, dtype=np.float32)
+_ARENA_FULL = RuntimeError(f"bfc_arena.cc:358 Available memory of 768 is smaller than requested bytes of {_MB}")
+_GPU_FULL = RuntimeError("CUDNN failure 4000: CUDNN_STATUS_INTERNAL_ERROR ; expr=cudnnCreate(&cudnn_handle_);")
+
+
+class _Model(BaseONNXModel):
+    """Answers with the device it ran on; the errors in ``fail`` come first, None standing for a run that works."""
+
+    def __init__(self) -> None:
+        super().__init__(_PATH)
+        self.fail: list[Exception | None] = []
+        self.ran: list[tuple[str | None, int]] = []
+
+    def _start_limit_mb(self) -> int:
+        return _START_MB
+
+    def _full_block(self) -> np.ndarray:
+        return _FULL
 
     def _run(self, inputs: np.ndarray) -> np.ndarray:
-        return np.array([[1.0, 2.0]], dtype=np.float32)
+        self.ran.append((self.device, len(inputs)))
+        error = self.fail.pop(0) if self.fail else None
+        if error is not None:
+            raise error
+        return np.array([self.device])
 
 
+class _GpuOnlyModel(_Model):
+    gpu_only = True
+
+
+@pytest.fixture
+def gpu() -> Iterator[SimpleNamespace]:
+    """A worker on a GPU with room: the mocks of the session factory and of the coordinator."""
+    with (
+        patch(f"{_BASE}._worker_ctx.get_worker_context", return_value=("db", "worker:1")),
+        patch(f"{_BASE}._worker_ctx.get_current_song", return_value="/music/song.flac"),
+        patch(f"{_BASE}._coordinator.register_vram_promise", return_value=True) as promise,
+        patch(f"{_BASE}._coordinator.release_vram_promise") as release,
+        patch(f"{_BASE}.backend_onnx.create_session") as create,
+    ):
+        yield SimpleNamespace(promise=promise, release=release, create=create)
+
+
+def _limits(gpu: SimpleNamespace) -> list[int]:
+    """The limit in MB of every GPU session created, checked against what was promised."""
+    sessions = [call.args[2] / _MB for call in gpu.create.call_args_list if call.args[1] == "gpu"]
+    assert sessions == [call.args[4] for call in gpu.promise.call_args_list]
+    return sessions
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-class TestBaseONNXModelLoadWithWorkerContext:
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session")
-    @patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True)
-    def test_load_gpu_with_worker_context_reads_vram_and_registers_promise(
-        self, mock_register: MagicMock, mock_create_session: MagicMock
-    ) -> None:
-        db = MagicMock()
-        db.app.get_model_vram_limit.return_value = 1048576  # 1MB
-        ctx = (db, "worker:1")
-
-        mock_session = MagicMock()
-        mock_create_session.return_value = mock_session
-
-        model = _ConcreteModel("/models/effnet/model.onnx")
-        with patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=ctx):
-            model.load("gpu")
-
-        assert model._device == "gpu"
-        mock_register.assert_called_once()
-        mock_create_session.assert_called_once_with("/models/effnet/model.onnx", "gpu", 1048576)
-
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session")
-    @patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=False)
-    def test_load_gpu_raises_vram_fit_error_when_coordinator_rejects(
-        self, mock_register: MagicMock, mock_create_session: MagicMock
-    ) -> None:
-        db = MagicMock()
-        db.app.get_model_vram_limit.return_value = 1048576
-        ctx = (db, "worker:1")
-
-        model = _ConcreteModel("/models/effnet/model.onnx")
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=ctx),
-            pytest.raises(VramFitError, match="rejected GPU placement"),
-        ):
-            model.load("gpu")
-
-        mock_create_session.assert_not_called()
-
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_a_model_that_cannot_run_on_cuda_gives_its_promise_back_and_is_not_tried_again(self) -> None:
-        """ONNX Runtime would silently run it on the CPU with the GPU memory still promised."""
-        db = MagicMock()
-        db.app.get_model_vram_limit.return_value = 1048576
-        model = _ConcreteModel("/models/effnet/model.onnx")
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=(db, "worker:1")),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise") as release,
-            patch(
-                "nomarr.components.ml.onnx.ml_base.backend_onnx.create_session",
-                side_effect=CudaUnavailableError("no CUDA here"),
-            ),
-            pytest.raises(VramFitError, match="cannot run on the GPU"),
-        ):
-            model.load("gpu")
-
-        release.assert_called_once_with(db, "worker:1", "/models/effnet/model.onnx")
-        assert model.spilled is False  # more GPU memory would not help
+def test_a_model_loads_at_its_starting_limit_and_meets_its_largest_need_first(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.load("gpu")
+    assert _limits(gpu) == [_START_MB]
+    assert model.ran == [("gpu", 32), ("gpu", 32)]
+    gpu.release.assert_not_called()
 
 
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-class TestBaseONNXModelUnload:
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise")
-    def test_unload_on_gpu_releases_vram_promise(self, mock_release: MagicMock) -> None:
-        db = MagicMock()
-        ctx = (db, "worker:1")
-
-        model = _ConcreteModel("/models/effnet/model.onnx")
-        model._session = MagicMock()
-        model._device = "gpu"
-
-        with patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=ctx):
-            model.unload()
-
-        assert model._session is None
-        assert model._device is None
-        mock_release.assert_called_once_with(db, "worker:1", "/models/effnet/model.onnx")
+@pytest.mark.parametrize("at", ["creating the session", "first block", "second block"])
+def test_a_model_that_needs_more_on_this_gpu_gets_it_while_loading(gpu: SimpleNamespace, at: str) -> None:
+    model = _Model()
+    if at == "creating the session":
+        gpu.create.side_effect = [_ARENA_FULL, MagicMock(), MagicMock()]
+    else:
+        model.fail = [_ARENA_FULL] if at == "first block" else [None, _ARENA_FULL]
+    model.load("gpu")
+    assert _limits(gpu) == [100, 125]
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)  # the smaller promise goes back first
+    assert (model.device, model.spilled) == ("gpu", False)
+    model.unload()
+    model.load("gpu")
+    assert _limits(gpu) == [100, 125, 125]  # what it learned lasts
 
 
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-class TestBaseONNXModelRunBfcOom:
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_bfc_oom_self_heals_and_succeeds_on_second_attempt(self) -> None:
-        class FailingOnceModel(BaseONNXModel):
-            call_count = 0
-
-            def _run(self, inputs: np.ndarray) -> np.ndarray:
-                FailingOnceModel.call_count += 1
-                if FailingOnceModel.call_count == 1:
-                    raise RuntimeError("Resource exhausted: requested bytes of 1048576")
-                return np.array([[42.0]], dtype=np.float32)
-
-        db = MagicMock()
-        db.app.get_model_vram_limit.return_value = None  # no stored VRAM limit
-        ctx = (db, "worker:1")
-
-        model = FailingOnceModel("/models/effnet/model.onnx")
-        model._vram_limit = 500_000
-        model._device = "gpu"
-        model._session = MagicMock()
-
-        inputs = np.array([[1.0]], dtype=np.float32)
-
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=ctx),
-            patch(
-                "nomarr.components.ml.onnx.ml_base.update_model_vram_from_oom",
-                return_value=2097152,
-            ) as mock_update,
-            patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session") as mock_create,
-        ):
-            mock_create.return_value = MagicMock()
-            result = model.run(inputs)
-
-        np.testing.assert_array_equal(result, np.array([[42.0]], dtype=np.float32))
-        mock_update.assert_called_once_with(db, "/models/effnet/model.onnx", 500_000, 1048576)
-        # The run was retried exactly once, on a freshly created GPU session (unload + load).
-        assert FailingOnceModel.call_count == 2
-        mock_create.assert_called_once()
-        assert mock_create.call_args.args[:2] == ("/models/effnet/model.onnx", "gpu")
-        assert model._session is mock_create.return_value
+def test_running_out_during_a_song_first_starts_from_clean_memory_at_the_same_limit(
+    gpu: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    model = _Model()
+    model.load("gpu")
+    model.fail = [_ARENA_FULL]
+    with caplog.at_level(logging.WARNING):
+        assert model.run(_SHORT)[0] == "gpu"
+    assert _limits(gpu) == [100, 100]
+    assert "/music/song.flac" in caplog.text
+    assert "(3,)" in caplog.text
 
 
-# ---------------------------------------------------------------------------
-# GPU placement: start small, grow on the model's own OOM, CPU when the GPU is full
-#
-# Spec (the maintainer, 2026-11-16): reserve a small space, let the model fail on its own arena cap and retry
-# until it settles, so it never OOMs the whole GPU; parts that do not fit fall to CPU. Each case below is one
-# rule of that design. ---------------------------------------------------------------------------
-
-_PATH = "/models/effnet/model.onnx"
-_BFC = RuntimeError("bfc_arena.cc:358 Available memory of 768 is smaller than requested bytes of 1048576")
-_CUDNN_FULL = RuntimeError("CUDNN failure 4000: CUDNN_STATUS_INTERNAL_ERROR ; expr=cudnnCreate(&cudnn_handle_);")
-
-
-def _ctx(stored: int | None) -> tuple[MagicMock, str]:
-    db = MagicMock()
-    db.app.get_model_vram_limit.return_value = stored
-    return db, "worker:1"
-
-
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
 @pytest.mark.unit
-class TestGpuPlacementDesign:
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @pytest.mark.parametrize("stored", [None, 0])
-    def test_an_unsettled_model_loads_with_the_small_reservation_not_uncapped(self, stored: int | None) -> None:
-        from nomarr.components.ml.resources.ml_vram_oom_helper_comp import MIN_GPU_RESERVATION_BYTES
+def test_a_block_that_runs_out_of_clean_memory_too_raises_the_limit(
+    gpu: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    model = _Model()
+    model.load("gpu")
+    model.fail = [_ARENA_FULL, None, None, _ARENA_FULL]  # the song, two blocks of the new load, the song again
+    with caplog.at_level(logging.WARNING):
+        assert model.run(_SHORT)[0] == "gpu"
+    assert _limits(gpu) == [100, 100, 125]
+    assert "needs more than 100 MB for a block of shape (3,) of /music/song.flac" in caplog.text
 
-        model = _ConcreteModel(_PATH)
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=_ctx(stored)),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True) as promise,
-            patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session") as create,
-        ):
-            model.load("gpu")
 
-        create.assert_called_once_with(_PATH, "gpu", MIN_GPU_RESERVATION_BYTES)
-        assert promise.call_args.args[4] == MIN_GPU_RESERVATION_BYTES / (1024 * 1024)
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_the_old_session_is_gone_before_a_new_one_is_made(gpu: SimpleNamespace) -> None:
+    """Two sessions at once would take the memory twice."""
+    model = _Model()
+    model.load("gpu")
+    model.fail = [_ARENA_FULL]
+    held: list[object] = []
 
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_a_cap_too_small_to_initialise_grows_and_retries(self) -> None:
-        from nomarr.components.ml.resources.ml_vram_oom_helper_comp import MIN_GPU_RESERVATION_BYTES
+    def create(*_: object, **__: object) -> MagicMock:
+        held.append((model._session, gpu.release.call_count))
+        return MagicMock()
 
-        db, worker = _ctx(None)
-        model = _ConcreteModel(_PATH)
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=(db, worker)),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True) as promise,
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise") as release,
-            patch("nomarr.components.ml.onnx.ml_base.update_model_vram_from_oom", return_value=200_000_000) as grow,
-            patch(
-                "nomarr.components.ml.onnx.ml_base.backend_onnx.create_session", side_effect=[_BFC, MagicMock()]
-            ) as create,
-        ):
-            model.load("gpu")
+    gpu.create.side_effect = create
+    model.run(_SHORT)
+    assert held == [(None, 1)]
 
-        grow.assert_called_once_with(db, _PATH, MIN_GPU_RESERVATION_BYTES, 1048576)
-        release.assert_called_once_with(db, worker, _PATH)  # the small promise is returned first
-        assert create.call_args_list[-1].args == (_PATH, "gpu", 200_000_000)
-        assert promise.call_count == 2
-        assert model.device == "gpu"
-        assert model.spilled is False
 
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_a_full_gpu_at_load_releases_the_promise_and_asks_for_cpu(self) -> None:
-        db, worker = _ctx(500_000_000)
-        model = _ConcreteModel(_PATH)
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=(db, worker)),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=True),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise") as release,
-            patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session", side_effect=_CUDNN_FULL),
-            pytest.raises(VramFitError, match="no room"),
-        ):
-            model.load("gpu")
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_a_model_without_a_promise_is_not_loaded_on_the_gpu(gpu: SimpleNamespace) -> None:
+    gpu.promise.return_value = False
+    model = _Model()
+    with pytest.raises(VramFitError, match="no room"):
+        model.load("gpu")
+    gpu.create.assert_not_called()
+    assert model.spilled is True
 
-        release.assert_called_once_with(db, worker, _PATH)
-        db.app.set_model_vram_limit.assert_not_called()  # not this model's cap: do not grow it
-        assert model.spilled is True
 
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_the_device_setter_puts_a_model_that_does_not_fit_on_cpu(self) -> None:
-        model = _ConcreteModel(_PATH)
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=_ctx(None)),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.register_vram_promise", return_value=False),
-            patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session") as create,
-            pytest.raises(VramFitError),
-        ):
-            model.device = "gpu"
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_a_raised_limit_that_finds_no_room_puts_the_model_on_the_cpu(gpu: SimpleNamespace) -> None:
+    gpu.promise.side_effect = [True, False]
+    model = _Model()
+    model.fail = [_ARENA_FULL]
+    with pytest.raises(VramFitError):
+        model.device = "gpu"
+    assert (model.device, model.spilled) == ("cpu", True)
 
-        assert model.device == "cpu"
-        assert model.spilled is True  # worth another try when the GPU has room
-        create.assert_called_once_with(_PATH, "cpu", None)
 
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_a_full_gpu_during_inference_moves_the_model_to_cpu_and_answers(self) -> None:
-        class FullGpuOnce(BaseONNXModel):
-            calls = 0
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_a_model_that_cannot_run_on_cuda_gives_its_promise_back_and_is_not_tried_again(gpu: SimpleNamespace) -> None:
+    """ONNX Runtime would silently run it on the CPU with the GPU memory still promised."""
+    gpu.create.side_effect = CudaUnavailableError("no CUDA here")
+    model = _Model()
+    with pytest.raises(VramFitError, match="cannot run on the GPU"):
+        model.load("gpu")
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert model.spilled is False  # more GPU memory would not help
 
-            def _run(self, inputs: np.ndarray) -> np.ndarray:
-                FullGpuOnce.calls += 1
-                if self._device == "gpu":
-                    raise _CUDNN_FULL
-                return np.array([[7.0]], dtype=np.float32)
 
-        db, worker = _ctx(500_000_000)
-        model = FullGpuOnce(_PATH)
-        model._device = "gpu"
-        model._session = MagicMock()
-        with (
-            patch("nomarr.components.ml.onnx.ml_base._worker_ctx.get_worker_context", return_value=(db, worker)),
-            patch("nomarr.components.ml.onnx.ml_base._coordinator.release_vram_promise") as release,
-            patch("nomarr.components.ml.onnx.ml_base.backend_onnx.create_session") as create,
-        ):
-            result = model.run(np.zeros((1, 1), dtype=np.float32))
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+@pytest.mark.parametrize("at", ["creating the session", "first block"])
+def test_a_full_gpu_at_load_gives_the_promise_back_and_raises_no_limit(gpu: SimpleNamespace, at: str) -> None:
+    model = _Model()
+    if at == "first block":
+        model.fail = [_GPU_FULL]
+    else:
+        gpu.create.side_effect = _GPU_FULL
+    with pytest.raises(VramFitError, match="no room"):
+        model.load("gpu")
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert (model.device, model.spilled, model.gpu_limit_bytes) == (None, True, _START_MB * _MB)
 
-        np.testing.assert_array_equal(result, np.array([[7.0]], dtype=np.float32))
-        assert model.device == "cpu"
-        assert model.spilled is True
-        release.assert_called_once_with(db, worker, _PATH)
-        create.assert_called_once_with(_PATH, "cpu", None)
-        db.app.set_model_vram_limit.assert_not_called()
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_any_other_error_at_load_leaves_no_session_and_no_promise(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.fail = [ValueError("wrong input")]
+    with pytest.raises(ValueError, match="wrong input"):
+        model.load("gpu")
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert (model.device, model._session) == (None, None)
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_unloading_gives_the_promise_back(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.load("gpu")
+    model.unload()
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert (model.device, model._session) == (None, None)
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_a_full_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.load("gpu")
+    model.fail = [_GPU_FULL]
+    assert model.run(_SHORT)[0] == "cpu"
+    assert (model.spilled, model.gpu_limit_bytes) == (True, _START_MB * _MB)
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    gpu.create.assert_called_with(_PATH, "cpu", None)
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+@pytest.mark.parametrize("error", [_GPU_FULL, _ARENA_FULL])
+def test_a_gpu_only_model_that_finds_no_room_during_a_song_is_unloaded(gpu: SimpleNamespace, error: Exception) -> None:
+    model = _GpuOnlyModel()
+    model.load("gpu")
+    model.fail = [error]
+    gpu.promise.return_value = False
+    with pytest.raises(RuntimeError):
+        model.run(_SHORT)
+    assert (model.device, model.spilled) == (None, True)

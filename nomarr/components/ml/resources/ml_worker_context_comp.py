@@ -25,6 +25,7 @@ from typing import Any
 # Process-local context: set once at worker startup, never in parent process.
 _worker_db: Any = None
 _worker_id: str | None = None
+_song: str | None = None
 
 
 def register_worker_context(db: Any, worker_id: str) -> None:
@@ -53,3 +54,14 @@ def get_worker_context() -> tuple[Any, str] | None:
     if _worker_db is None or _worker_id is None:
         return None
     return (_worker_db, _worker_id)
+
+
+def set_current_song(song: str | None) -> None:
+    """Name the song this process analyses now, so that a model's trouble can be reported with it."""
+    global _song
+    _song = song
+
+
+def get_current_song() -> str | None:
+    """The song set by :func:`set_current_song`."""
+    return _song

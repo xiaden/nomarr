@@ -6,10 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from nomarr.helpers.constants.seasons import SEASONAL_BULK_MAX
-
-Season = Literal["christmas", "halloween"]
-Source = Literal["user", "tag", "text", "sound"]
+from nomarr.helpers.constants.seasons import SEASONAL_BULK_MAX, EvidenceSource, SeasonName
 
 
 class SeasonInfoResponse(BaseModel):
@@ -20,6 +17,7 @@ class SeasonInfoResponse(BaseModel):
     in_season: bool
     days_until_start: int
     songs: int
+    kept_out: bool
 
 
 class SourceCountResponse(BaseModel):
@@ -63,7 +61,6 @@ class SeasonalPageResponse(BaseModel):
 class SeasonalScanResponse(BaseModel):
     songs_read: int
     suggested: list[SeasonOverviewResponse]
-    sound_note: str
 
 
 class DecideRequest(BaseModel):
@@ -71,7 +68,7 @@ class DecideRequest(BaseModel):
 
     song_ids: list[str] = Field(min_length=1, max_length=SEASONAL_BULK_MAX)
     decision: Literal["mark", "confirm", "reject", "suggest", "clear"]
-    season: Season | None = None
+    season: SeasonName | None = None
 
 
 class DecisionResponse(BaseModel):
@@ -80,9 +77,15 @@ class DecisionResponse(BaseModel):
 
 
 class ConfirmAllRequest(BaseModel):
-    season: Season
-    source: Source | None = None
+    season: SeasonName
+    source: EvidenceSource | None = None
 
 
 class ConfirmAllResponse(BaseModel):
     changed_songs: int
+
+
+class KeepOutRequest(BaseModel):
+    """Whether a season's confirmed songs stay out of everyday mixes."""
+
+    kept_out: bool

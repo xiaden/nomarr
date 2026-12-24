@@ -6,7 +6,7 @@ import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import type { MapStatus } from "@/lib/indexes";
 
-import { decodeCoordinates } from "./libraryMap";
+import { decodeBytes, decodeCoordinates } from "./libraryMap";
 import { chunk } from "./mapPick";
 
 export type MapSong = components["schemas"]["LibraryMapSong"];
@@ -30,42 +30,80 @@ export async function fetchMapPoints(backbone?: string): Promise<MapPoints> {
   return { token: data.token, x: decodeCoordinates(data.x), y: decodeCoordinates(data.y) };
 }
 
+/** Every point of the map in space. */
+export interface SpacePoints extends MapPoints {
+  z: Float32Array;
+}
+
+export async function fetchMapSpace(): Promise<SpacePoints> {
+  const data = unwrap(await api.GET("/api/web/library-map/space", { params: { query: {} } }));
+  return {
+    token: data.token,
+    x: decodeCoordinates(data.x),
+    y: decodeCoordinates(data.y),
+    z: decodeCoordinates(data.z),
+  };
+}
+
+/** The mood each song has most of compared with the rest of the library. */
+export interface StrongestMoods {
+  token: string;
+  moods: components["schemas"]["LibraryMapMood"][];
+  /** Index into `moods` per point; `NO_MOOD` for a song with no mood score. */
+  codes: Uint8Array;
+  /** 0 the least pronounced song of the library, 255 the most. */
+  strength: Uint8Array;
+}
+
+/** nomarr/helpers/constants/library_map.py: NO_MOOD_CODE. */
+export const NO_MOOD = 255;
+
+export async function fetchStrongestMoods(backbone?: string): Promise<StrongestMoods> {
+  const data = unwrap(
+    await api.GET("/api/web/library-map/colours/strongest-mood", { params: { query: { backbone } } }),
+  );
+  return {
+    token: data.token,
+    moods: data.moods,
+    codes: decodeBytes(data.codes),
+    strength: decodeBytes(data.strength),
+  };
+}
+
+const WHOLE_MAP_TRIES = 3;
+
+/** The points in space and their colours, of one and the same map: read again when it changed between the two. */
+export async function fetchWholeMap(): Promise<{ points: SpacePoints; moods: StrongestMoods }> {
+  for (let tried = 0; tried < WHOLE_MAP_TRIES; tried++) {
+    const [points, moods] = await Promise.all([fetchMapSpace(), fetchStrongestMoods()]);
+    if (points.token === moods.token) return { points, moods };
+  }
+  throw new Error("The map kept changing while it was read. It is read again when the next songs arrive.");
+}
+
 /** A point's exact place: the server sends 16-bit coordinates, so equal places compare equal. */
-const placeOf = (points: MapPoints, i: number) =>
-  Math.round(points.x[i]! * 65535) * 65536 + Math.round(points.y[i]! * 65535);
+const placeOf = ({ x, y, z }: SpacePoints, i: number) =>
+  (Math.round(x[i]! * 65535) * 65536 + Math.round(y[i]! * 65535)) * 65536 + Math.round(z[i]! * 65535);
 
 /**
- * The points as they are now, with the songs that arrived since `before` last, and how many those are. Null when the
- * layout was drawn again, so nothing on it is "new".
+ * For each point of `now`, which point of `before` it is, or -1 for a song that arrived since. Null when the layout was
+ * drawn again, so nothing on it is "new".
  *
  * Told from the dots alone: placing songs never moves an old one, and drawing the map again moves nearly all of them.
  * The token cannot tell, because it changes for both, and new songs sit anywhere in the list, which is in path order.
  */
-export function withArrivalsLast(before: MapPoints, now: MapPoints): { points: MapPoints; arrived: number } | null {
-  const places = new Map<number, number>();
+export function matchPoints(before: SpacePoints, now: SpacePoints): Int32Array | null {
+  const places = new Map<number, number[]>();
   for (let i = 0; i < before.x.length; i++) {
     const place = placeOf(before, i);
-    places.set(place, (places.get(place) ?? 0) + 1);
+    const here = places.get(place);
+    if (here) here.push(i);
+    else places.set(place, [i]);
   }
-  const old: number[] = [];
-  const fresh: number[] = [];
-  for (let i = 0; i < now.x.length; i++) {
-    const place = placeOf(now, i);
-    const left = places.get(place) ?? 0;
-    if (left > 0) places.set(place, left - 1);
-    (left > 0 ? old : fresh).push(i);
-  }
+  const from = Int32Array.from(now.x, (_, i) => places.get(placeOf(now, i))?.shift() ?? -1);
+  const kept = from.reduce((n, i) => (i < 0 ? n : n + 1), 0);
   // Songs can be removed too, so a few old dots may be missing; after a redraw almost none are left.
-  if (old.length * 2 < before.x.length) return null;
-  const order = [...old, ...fresh];
-  return {
-    points: {
-      token: now.token,
-      x: Float32Array.from(order, (i) => now.x[i]!),
-      y: Float32Array.from(order, (i) => now.y[i]!),
-    },
-    arrived: fresh.length,
-  };
+  return kept * 2 < before.x.length ? null : from;
 }
 
 /** How long to wait before reading the points again: nothing when long enough has passed, else the rest of the gap. */

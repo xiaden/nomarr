@@ -68,6 +68,16 @@ class LibraryMapPoints(BaseModel):
     y: str
 
 
+class LibraryMapSpace(BaseModel):
+    """Every point's place in 3-D: base64 little-endian uint16 over the unit cube, in the order of the flat points."""
+
+    token: str = Field(description="The same token as the flat points when both show the same map")
+    count: int
+    x: str
+    y: str
+    z: str
+
+
 class LibraryMapFamily(BaseModel):
     """One genre family of the legend."""
 
@@ -103,6 +113,15 @@ class LibraryMapMoods(BaseModel):
     """Moods that can colour the map, most common first."""
 
     moods: list[LibraryMapMood]
+
+
+class LibraryMapStrongestMood(BaseModel):
+    """Strongest mood of every point: base64 uint8 codes indexing ``moods``, 255 for a song with no mood score."""
+
+    token: str
+    moods: list[LibraryMapMood] = Field(description="In a fixed order, with how many songs each one is strongest in")
+    codes: str
+    strength: str = Field(description="Base64 uint8: 0 the least pronounced song of the library, 255 the most")
 
 
 class LibraryMapSongsRequest(BaseModel):

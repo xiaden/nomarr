@@ -75,6 +75,20 @@ frame, which upstream leaked. Source of the modified version:
 https://github.com/xiaden/essentia (branch "nomarr"), at the commit this repository pins.
 
 ================================================================================
+Holiday song list (Wikipedia)
+================================================================================
+
+nomarr/components/seasonal/holiday_songs.json, the list of well-known holiday songs, is
+built from English Wikipedia's categories and short page descriptions, by Wikipedia's
+contributors: https://en.wikipedia.org/wiki/Category:Holiday_songs
+
+Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: only titles and artists are kept, sorted by season, and radio staples were added by
+hand (scripts/tools/holiday_staples.txt). The list is under the same CC BY-SA 4.0 licence.
+
+================================================================================
 Other components in the Nomarr image
 ================================================================================
 

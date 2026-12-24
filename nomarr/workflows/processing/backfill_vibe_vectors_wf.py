@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.infrastructure.path_comp import any_library_folder_unavailable, build_library_path_from_db
 from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
+from nomarr.components.ml.resources.ml_worker_context_comp import set_current_song
 from nomarr.components.ml.text_search.ml_vibe_embed_comp import embed_song_vibe
 from nomarr.helpers.constants.text_search import (
     VIBE_BACKBONE,
@@ -182,6 +183,7 @@ class _Run:
             self._settle(item, self._embed_and_store(item, waveform))
 
     def _embed_and_store(self, item: SongToEmbed, waveform: np.ndarray) -> VibeOutcome:
+        set_current_song(item.path)
         command = embed_song_vibe(self._model, waveform, item.path)
         if command is None:
             if waveform.size == 0:
