@@ -285,57 +285,30 @@ class TestSet:
         callback.assert_not_called()
 
 
-class TestGetWorkerCount:
-    """Tests for ``ConfigService.get_worker_count()``."""
+class TestGetWorkerLimit:
+    """Tests for ``ConfigService.get_worker_limit()``."""
 
     @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
     @pytest.mark.unit
     @pytest.mark.mocked
-    def test_returns_configured_count(self) -> None:
-        """get_worker_count() returns the configured value when present."""
+    @pytest.mark.parametrize(
+        ("config", "limit"),
+        [
+            ({"tagger_worker_count": 4}, 4),
+            ({"tagger_worker_count": 20}, 8),
+            ({"tagger_worker_count": 0}, 1),
+            ({"tagger_worker_count": ""}, None),
+            ({"tagger_worker_count": None}, None),
+            ({}, None),
+        ],
+    )
+    def test_a_number_is_clamped_and_an_empty_setting_means_automatic(
+        self, config: dict[str, object], limit: int | None
+    ) -> None:
         service = _make_service()
-        service._cache = {"tagger_worker_count": 4}
+        service._cache = config
 
-        assert service.get_worker_count("tagger") == 4
-
-    @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_clamps_to_max_8(self) -> None:
-        """get_worker_count() clamps to 8 when value exceeds maximum."""
-        service = _make_service()
-        service._cache = {"tagger_worker_count": 20}
-
-        assert service.get_worker_count("tagger") == 8
-
-    @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_clamps_to_min_1(self) -> None:
-        """get_worker_count() clamps to 1 when value is below minimum."""
-        service = _make_service()
-        service._cache = {"tagger_worker_count": 0}
-
-        assert service.get_worker_count("tagger") == 1
-
-    @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_defaults_to_1_when_not_configured(self) -> None:
-        """get_worker_count() defaults to 1 when key is missing from cache."""
-        service = _make_service()
-
-        assert service.get_worker_count("tagger") == 1
-
-    @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_handles_empty_string_as_default(self) -> None:
-        """get_worker_count() defaults to 1 when value is an empty string."""
-        service = _make_service()
-        service._cache = {"tagger_worker_count": ""}
-
-        assert service.get_worker_count("tagger") == 1
+        assert service.get_worker_limit() == limit
 
 
 class TestGetConfigForWeb:
@@ -471,7 +444,7 @@ class TestSeededAndLoadedValuesAreTyped:
             service._bootstrap_and_load()
 
         assert service._cache["tagger_worker_count"] is None
-        assert service.get_worker_count() == 1
+        assert service.get_worker_limit() is None
 
     @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
     @pytest.mark.unit

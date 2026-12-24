@@ -22,7 +22,8 @@ export function SearchField({
       )}
     >
       <Icon className="size-4 shrink-0 text-faint" />
-      <input aria-label={label} className="h-10 w-full bg-transparent outline-none" {...props} />
+      {/* The box around it shows the focus, so the input does not draw a second ring. */}
+      <input aria-label={label} className="h-10 w-full bg-transparent outline-none!" {...props} />
     </label>
   );
 }

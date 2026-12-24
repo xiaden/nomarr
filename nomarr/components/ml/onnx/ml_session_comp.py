@@ -69,6 +69,10 @@ def get_version() -> str:
     return str(_ort.__version__)
 
 
+class CudaUnavailableError(RuntimeError):
+    """A GPU session was asked for and ONNX Runtime cannot run it on CUDA."""
+
+
 def create_session(
     model_path: str,
     device: str = "cpu",
@@ -78,9 +82,8 @@ def create_session(
 ) -> ort.InferenceSession:
     """Create an ONNX Runtime InferenceSession for the given model file.
 
-    Selects CUDAExecutionProvider when device=="gpu" (falls back to CPU if
-    CUDA is unavailable on this machine).  Always appends
-    CPUExecutionProvider as the final fallback.
+    Selects CUDAExecutionProvider when device=="gpu".  Always appends
+    CPUExecutionProvider, for the operators CUDA does not run.
 
     When creating a GPU session with *vram_limit_bytes* provided, the CUDA
     provider is given an explicit ``gpu_mem_limit`` equal to that value.
@@ -101,6 +104,8 @@ def create_session(
 
     Raises:
         RuntimeError: If onnxruntime is not installed.
+        CudaUnavailableError: If *device* is ``"gpu"`` and CUDA does not run the session. ONNX Runtime
+            would silently use the CPU, and the model would keep GPU memory promised for nothing.
         FileNotFoundError: If *model_path* does not exist.
 
     """
@@ -115,21 +120,16 @@ def create_session(
 
     if device == "gpu":
         available = _ort.get_available_providers()
-        if "CUDAExecutionProvider" in available:
-            cuda_opts = {**_build_cuda_provider_options(vram_limit_bytes), **(cuda_options or {})}
-            providers.append(("CUDAExecutionProvider", cuda_opts))
-            logger.info(
-                "[onnx] CUDAExecutionProvider selected for %s (gpu_mem_limit=%s)",
-                model_path,
-                f"{vram_limit_bytes // (1024 * 1024)}MB" if vram_limit_bytes is not None else "unlimited",
-            )
-        else:
-            logger.error(
-                "[onnx] GPU requested but CUDAExecutionProvider not available "
-                "(available: %s); falling back to CPU for %s",
-                available,
-                model_path,
-            )
+        if "CUDAExecutionProvider" not in available:
+            msg = f"ONNX Runtime offers no CUDA here (it has {available})"
+            raise CudaUnavailableError(msg)
+        cuda_opts = {**_build_cuda_provider_options(vram_limit_bytes), **(cuda_options or {})}
+        providers.append(("CUDAExecutionProvider", cuda_opts))
+        logger.info(
+            "[onnx] CUDAExecutionProvider selected for %s (gpu_mem_limit=%s)",
+            model_path,
+            f"{vram_limit_bytes // (1024 * 1024)}MB" if vram_limit_bytes is not None else "unlimited",
+        )
 
     providers.append("CPUExecutionProvider")
 
@@ -155,12 +155,11 @@ def create_session(
         active_providers,
     )
     if device == "gpu" and "CUDAExecutionProvider" not in active_providers:
-        logger.error(
-            "[onnx] CUDA EP was requested but is NOT active for %s — running on CPU. "
-            "Check CUDA/cuDNN versions match onnxruntime-gpu %s.",
-            Path(model_path).name,
-            get_version(),
+        msg = (
+            f"CUDA did not start for {Path(model_path).name}: "
+            f"check that the CUDA and cuDNN versions match onnxruntime-gpu {get_version()}"
         )
+        raise CudaUnavailableError(msg)
     return session
 
 
@@ -172,14 +171,8 @@ def create_session(
 def _build_cuda_provider_options(vram_limit_bytes: int | None) -> dict[str, object]:
     """Build CUDA provider options dict.
 
-    When *vram_limit_bytes* is provided (normal warmup): caps the arena and
-    uses ``kSameAsRequested`` so the arena only holds what is currently live.
-
-    When *vram_limit_bytes* is None (probe mode): returns an empty dict so ORT
-    uses its default ``kNextPowerOfTwo`` arena strategy, which retains all peak
-    allocations after ``run()`` returns.  This makes the post-run nvidia-smi
-    snapshot reflect the true inference peak (weights + max activation workspace)
-    rather than just the settled weight footprint.
+    With *vram_limit_bytes* the arena is capped and uses ``kSameAsRequested``, so it only
+    holds what is currently live. Without it ONNX Runtime's defaults apply.
 
     Args:
         vram_limit_bytes: Optional explicit GPU memory limit in bytes.
@@ -189,7 +182,6 @@ def _build_cuda_provider_options(vram_limit_bytes: int | None) -> dict[str, obje
 
     """
     if vram_limit_bytes is None:
-        # Probe mode: let ORT use default kNextPowerOfTwo so peak is retained
         return {}
     return {
         # Don't double the arena on each extension — only take what we need

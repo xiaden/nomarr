@@ -27,7 +27,7 @@ const button = cva(
         danger: "bg-alert/10 text-alert hover:bg-alert/20",
         ghostDanger: "text-muted hover:bg-alert/10 hover:text-alert focus-visible:bg-alert/10 focus-visible:text-alert",
       },
-      size: { sm: "h-8 px-3", md: "h-10 px-4" },
+      size: { sm: "h-8 px-3 pointer-coarse:h-11", md: "h-10 px-4 pointer-coarse:h-11" },
     },
     defaultVariants: { tone: "quiet", size: "md" },
   },
@@ -59,7 +59,7 @@ export function IconButton({
       type={type}
       aria-label={label}
       title={label}
-      className={cn(button({ tone }), "size-8 shrink-0 px-0", className)}
+      className={cn(button({ tone }), "size-8 shrink-0 px-0 pointer-coarse:size-11", className)}
       {...props}
     >
       {children}

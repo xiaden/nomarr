@@ -37,8 +37,17 @@ def _db(stored: int | None) -> MagicMock:
 @pytest.mark.unit
 def test_the_cap_grows_to_hold_what_the_arena_asked_for() -> None:
     db = _db(1000)
-    assert update_model_vram_from_oom(db, "model.onnx", 800) == 1800
+    assert update_model_vram_from_oom(db, "model.onnx", 1000, 800) == 1800
     db.app.set_model_vram_limit.assert_called_once_with("model.onnx", 1800)
+
+
+@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.unit
+def test_workers_that_run_out_together_do_not_add_up_their_growth() -> None:
+    """The second worker ran with 1000 too, but the first has already stored 1800: it uses that."""
+    db = _db(1800)
+    assert update_model_vram_from_oom(db, "model.onnx", 1000, 800) == 1800
+    db.app.set_model_vram_limit.assert_not_called()
 
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")

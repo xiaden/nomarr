@@ -54,21 +54,23 @@ def starting_vram_limit(stored_bytes: int | None) -> int:
     return stored_bytes or MIN_GPU_RESERVATION_BYTES
 
 
-def update_model_vram_from_oom(db: Database, model_path: str, requested_bytes: int) -> int:
-    """Grow a model's arena cap after a BFC arena OOM and store it.
+def update_model_vram_from_oom(db: Database, model_path: str, session_limit: int, requested_bytes: int) -> int:
+    """Grow a model's arena cap after a BFC arena OOM, store it and return it.
 
-    The arena was full at ``base`` and asked for ``requested_bytes`` more, so the
-    new cap is at least ``base + requested``, and at least 25% larger, so a
-    model settles in a few steps rather than one small step per allocation.
+    The session's arena was full at ``session_limit`` and asked for ``requested_bytes`` more, so the
+    new cap is at least their sum, and at least 25% larger, so a model settles in a few steps rather
+    than one small step per allocation. When another worker has already stored a larger cap than this
+    session ran with, that cap is used as it is: workers that run out at the same time do not add up.
     """
-    base = starting_vram_limit(db.app.get_model_vram_limit(model_path))
-    new_limit = max(int(base * 1.25), base + requested_bytes)
+    stored = starting_vram_limit(db.app.get_model_vram_limit(model_path))
+    if stored > session_limit:
+        return stored
+    new_limit = max(int(session_limit * 1.25), session_limit + requested_bytes)
     db.app.set_model_vram_limit(model_path, new_limit)
     logger.warning(
-        "[vram_probe] OOM self-heal: grew %s from %s to %s (%d bytes)",
+        "[vram] %s needs more GPU memory: its limit grows from %s to %s",
         model_path,
-        _fmt_bytes(base),
+        _fmt_bytes(session_limit),
         _fmt_bytes(new_limit),
-        new_limit,
     )
     return new_limit

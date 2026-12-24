@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
-from vibe_backfill_fakes import Children, FakeChild, wait_until_told_to_stop, work_through
+from vibe_backfill_fakes import Children, FakeChild, missing_counter, wait_until_told_to_stop, work_through
 
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
 from nomarr.helpers.constants.text_search import (
@@ -52,8 +52,7 @@ def _service(
 ) -> tuple[TextSearchService, MagicMock, MagicMock]:
     db, bts = MagicMock(), MagicMock()
     db.app.get_text_search_mode.return_value = "on"
-    db.ml.count_songs_missing_vector.side_effect = lambda *_: len(pending)
-    db.ml.count_songs_missing_vector_among.return_value = 0
+    db.ml.count_songs_missing_vector.side_effect = missing_counter(pending)
     db.app.release_all_for_worker.side_effect = lambda **_k: children.events.append("released") or 0
     service = TextSearchService(
         db, bts, lambda: "models", child_factory=children, is_analysis_active=analysis or _Analysis()
@@ -324,10 +323,7 @@ def test_startup_clears_the_promise_a_crashed_process_left_behind() -> None:
     """A previous crash may have left the backfill's GPU memory promised: the startup check releases it first."""
     service, db, _ = _service([], Children(work_through([])))
     with patch.object(TextSearchService, "files", return_value=FILES):
-        service.start_maintenance()
-        for thread in threading.enumerate():
-            if thread.name == "text-search-startup":
-                thread.join(10)
+        service.maintain_once(at_startup=True)
     db.app.release_all_for_worker.assert_called_with(worker_id=VIBE_BACKFILL_WORKER_ID)
 
 

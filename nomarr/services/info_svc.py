@@ -55,7 +55,6 @@ class InfoConfig:
     api_host: str | None = None
     api_port: int | None = None
     worker_enabled_default: bool = True
-    tagger_worker_count: int = 1
     poll_interval: float = 1.0
 
 
@@ -263,11 +262,13 @@ class InfoService:
         worker_enabled = self.workers_coordinator.is_worker_system_enabled() if self.workers_coordinator else False
         worker_alive = False
         last_hb = None
+        worker_count = 0
 
-        if self.workers_coordinator and worker_enabled:
+        if self.workers_coordinator:
             status = self.workers_coordinator.get_workers_status()
+            worker_count = status.get("worker_count", 0)
             # Check if any workers are running
-            worker_alive = status.get("running", 0) > 0
+            worker_alive = worker_enabled and status.get("running", 0) > 0
 
         # Queue info - deprecated in discovery worker model
         # TODO: Replace with needs_tagging count from songs
@@ -288,7 +289,7 @@ class InfoService:
             api_port=self.cfg.api_port,
             worker_enabled=worker_enabled,
             worker_enabled_default=self.cfg.worker_enabled_default,
-            worker_count=self.cfg.tagger_worker_count,
+            worker_count=worker_count,
             poll_interval=self.cfg.poll_interval,
         )
 

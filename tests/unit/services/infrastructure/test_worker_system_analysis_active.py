@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -38,7 +37,7 @@ def service() -> WorkerSystemService:
         tagger_version="test",
     )
     return WorkerSystemService(
-        db=MagicMock(), processor_config=config, pipeline_svc=MagicMock(), health_monitor=None, worker_count=2
+        db=MagicMock(), processor_config=config, pipeline_svc=MagicMock(), health_monitor=None, worker_limit=2
     )
 
 
@@ -98,7 +97,7 @@ def test_starting_or_removing_a_worker_forgets_what_its_id_reported(service: Wor
     replacement = _Worker(0)
     with patch("nomarr.services.worker_system_svc.main.create_discovery_worker", return_value=replacement):
         service._workers = []
-        service._spawn_worker(0, SimpleNamespace(tier=0, config=SimpleNamespace(prefer_gpu=True)))  # type: ignore[arg-type]
+        service._spawn_worker(0)
     assert service._idle_workers == {}
     assert service.is_analysis_active() is True
 

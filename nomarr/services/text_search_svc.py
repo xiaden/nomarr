@@ -9,19 +9,17 @@ and the CPU are theirs; the run is then "waiting for analysis" and goes on by it
 kept. The service supervises the process in its background task: it starts it, counts what it reports,
 ends it, and moves the new vectors to the searchable tier as it goes.
 
-Nothing starts by itself until a person has pressed Build once. The backfill has three modes, kept
-as one stored value (see ``BackfillMode``): *not started* (nothing stored: a fresh install, or nobody
-pressed Build), *on* (Build was pressed) and *stopped* (Stop was pressed). Only in *on* is it
-self-maintained: a background task starts at startup and whenever a request finds songs missing,
-and one that fails is retried by the policy in ``constants/retry_policy.py``, never in a tight loop.
-Pressing Build always runs one, starts the retry count again and turns the mode on. Pressing Stop
-ends the run and keeps automatic runs off until the next Build. The mode is stored, so a restart
-keeps it. A stored value that cannot be read, or is not a known mode, counts as *not started*: a
-job of days must not start on a doubt.
+It is a step of the pipeline ("Prepare search"), so it starts by itself: at startup, every
+``VIBE_MAINTENANCE_SECONDS`` while the analysis workers are idle, and whenever a request finds songs
+missing. A run that fails is retried by the policy in ``constants/retry_policy.py``, never in a tight
+loop. Pressing Stop ends the run and keeps automatic runs off until a person presses Continue, which
+also starts the retry count again. That choice (``BackfillMode``) is stored, so a restart keeps it.
+While the stored value cannot be read nothing starts by itself, since a person may have stopped it;
+the next look reads it again.
 
 Songs whose file cannot be read are remembered by path, so they are not tried again at once and
 are not counted as missing; they are tried again after ``VIBE_UNREADABLE_RETRY_SECONDS`` and by
-every Build. A run that made no vector and could not read songs whose library folder is really
+every Continue. A run that made no vector and could not read songs whose library folder is really
 unavailable (missing, cannot be listed, or empty, as an unmounted disk leaves it) is a failure that goes
 through the retry policy, and its songs are not remembered; any number of unreadable songs in an available
 library is remembered, not a failure.
@@ -36,7 +34,7 @@ import logging
 import multiprocessing
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -53,6 +51,7 @@ from nomarr.helpers.constants.text_search import (
     VIBE_BACKFILL_QUIET_SECONDS,
     VIBE_BACKFILL_STOP_GRACE_SECONDS,
     VIBE_BACKFILL_WORKER_ID,
+    VIBE_MAINTENANCE_SECONDS,
     VIBE_TEXT_THREADS,
     VIBE_UNREADABLE_RETRY_SECONDS,
     BackfillMode,
@@ -70,6 +69,7 @@ if TYPE_CHECKING:
     import numpy as np
 
     from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
+    from nomarr.helpers.dataclasses.vector_dataclass import MissingVectors
     from nomarr.persistence.db import Database
     from nomarr.services.background_tasks_svc import BackgroundTaskService
 
@@ -195,7 +195,9 @@ class TextSearchService:
         self._models_dir = models_dir
         self._backfill = _Backfill()
         self._stop = threading.Event()
-        self._mode = BackfillMode.NOT_STARTED  # changed under ``self._backfill.lock``; automatic starts need ON
+        self._mode = BackfillMode.ON  # changed under ``self._backfill.lock``; automatic starts need ON
+        self._mode_known = False  # the stored choice was read, or a person made one: automatic starts need it
+        self._closing = threading.Event()  # set once, when the application shuts down
         # Serializes the database writes of the mode: each write stores the in-memory mode as it is when the
         # write holds this lock, so the last write always matches the last in-memory change.
         self._mode_write_lock = threading.Lock()
@@ -260,46 +262,55 @@ class TextSearchService:
     # ── self-maintenance ──────────────────────────────────────
 
     def start_maintenance(self) -> None:
-        """At startup, read the stored mode, then look for songs without a current vector in the background.
+        """Keep every song's vector current in the background, from startup until the application shuts down."""
 
-        The mode is read first, so the check starts a run only when a person pressed Build before. A backfill
-        process of a previous crash may have left its GPU memory promise behind: it is cleared before a run starts.
+        def maintain() -> None:
+            self.maintain_once(at_startup=True)
+            while not self._closing.wait(VIBE_MAINTENANCE_SECONDS):
+                self.maintain_once()
+
+        threading.Thread(target=maintain, name="text-search-maintenance", daemon=True).start()
+
+    def maintain_once(self, *, at_startup: bool = False) -> None:
+        """Look once for songs without a current vector and start a run when it may; never raises.
+
+        A backfill process of a previous crash may have left its GPU memory promise behind: at startup it is
+        cleared before a run starts, and vectors of an older model go. While songs are analysed nothing is
+        looked for: they get their vector in the analysis.
         """
-        self._load_mode()
-
-        def check() -> None:
-            try:
+        try:
+            if not self._mode_known:
+                self._load_mode()
+            if at_startup:
                 release_worker_promises(self._db, VIBE_BACKFILL_WORKER_ID)
                 self._drop_other_model_vectors()
+            if not self._is_analysis_active():
                 self.ensure_fresh()
-            except Exception:  # a background convenience: never take the app down
-                logger.warning("[text-search] Checking vibe vectors at startup failed", exc_info=True)
-
-        threading.Thread(target=check, name="text-search-startup", daemon=True).start()
+        except Exception:  # a background convenience: never take the app down
+            logger.warning("[text-search] Looking for songs without a vibe vector failed", exc_info=True)
 
     def _load_mode(self) -> None:
-        """Read the stored mode; nothing stored, an unreadable store or an unknown value all mean not started."""
+        """Read the stored choice; nothing stored or an unknown value is the default, on."""
         try:
             stored = self._db.app.get_text_search_mode()
         except Exception:
-            logger.warning("[text-search] Could not read the backfill mode; treating it as not started", exc_info=True)
-            stored = None
-        mode = BackfillMode.NOT_STARTED
-        if stored is not None:
-            if isinstance(stored, str) and stored in STORED_BACKFILL_MODES:
-                mode = BackfillMode(stored)
-            else:
-                logger.warning(
-                    "[text-search] The stored backfill mode %r is not known; treating it as not started", stored
-                )
+            logger.warning("[text-search] Could not read whether text search was stopped", exc_info=True)
+            return
+        mode = BackfillMode.ON
+        if isinstance(stored, str) and stored in STORED_BACKFILL_MODES:
+            mode = BackfillMode(stored)
+        elif stored is not None:
+            logger.warning("[text-search] The stored backfill mode %r is not known; using the default", stored)
         with self._backfill.lock:
-            self._mode = mode
+            if not self._mode_known:  # a person's choice made meanwhile stands
+                self._mode = mode
+                self._mode_known = True
 
     def _store_mode(self) -> None:
         """Keep the in-memory mode across restarts; a failed write is logged and the in-memory mode stands.
 
         Writes are serialized and each stores the mode current at write time, so two requests that
-        overlap (Build and Stop) cannot leave the database different from memory.
+        overlap (Continue and Stop) cannot leave the database different from memory.
         """
         with self._mode_write_lock:
             mode = self._mode
@@ -323,7 +334,7 @@ class TextSearchService:
         files = self.files()
         if files is None:
             return 0
-        missing, _unreadable = self._count(files.tag)
+        missing = sum(library.missing for library in self._count(files.tag))
         self._nudge(missing)
         return missing
 
@@ -335,14 +346,9 @@ class TextSearchService:
                 del self._unreadable[path]
             return list(self._unreadable)
 
-    def _count(self, model_tag: str) -> tuple[int, int]:
-        """``(missing, unreadable)``: songs an automatic run will still try, and remembered ones still without a vector."""
-        total = self._db.ml.count_songs_missing_vector(VIBE_BACKBONE, model_tag)
-        remembered = self._remembered_paths()
-        unreadable = (
-            self._db.ml.count_songs_missing_vector_among(VIBE_BACKBONE, model_tag, remembered) if remembered else 0
-        )
-        return total - unreadable, unreadable
+    def _count(self, model_tag: str) -> tuple[MissingVectors, ...]:
+        """Per library that lacks any: songs an automatic run will still try, and those remembered as unreadable."""
+        return self._db.ml.count_songs_missing_vector(VIBE_BACKBONE, model_tag, self._remembered_paths())
 
     def _nudge(self, missing: int) -> None:
         if missing > 0 and self._retry.allowed():
@@ -368,15 +374,14 @@ class TextSearchService:
         """Whether text search is installed, how many songs lack a vector, and the backfill's progress.
 
         ``missing`` counts songs without a current vector that an automatic run will still try;
-        ``unreadable`` counts those whose file could not be read (not in ``missing``). The songs are
-        counted once per call; with *nudge* the backfill is started when it may run.
+        ``unreadable`` counts those whose file could not be read (not in ``missing``). ``libraries`` has
+        both for each library that lacks any. The songs are counted once per call; with *nudge* the backfill is started when it may run.
         """
         files = self.files()
-        missing = unreadable = 0
-        if files is not None:
-            missing, unreadable = self._count(files.tag)
-            if nudge:
-                self._nudge(missing)
+        libraries = self._count(files.tag) if files is not None else ()
+        missing = sum(library.missing for library in libraries)
+        if nudge and files is not None:
+            self._nudge(missing)
         with self._backfill.lock:
             build: dict[str, Any] = {
                 "running": self._backfill.running,
@@ -388,7 +393,7 @@ class TextSearchService:
             }
         mode = self._mode
         build["mode"] = mode.value
-        # Automatic runs and retries exist only in mode ON; in the other modes none is waiting or given up on.
+        # Automatic runs and retries exist only in mode ON; after a Stop none is waiting or given up on.
         build["gave_up"] = mode is BackfillMode.ON and self._retry.exhausted
         # Nothing missing means no retry will start (a run starts only for missing songs).
         build["waiting_retry"] = (
@@ -401,6 +406,7 @@ class TextSearchService:
                 "missing": 0,
                 "unreadable": 0,
                 "with_vector": 0,
+                "libraries": [],
                 "build": build,
             }
         counts = self._db.ml.embedding_counts(VIBE_BACKBONE)
@@ -408,32 +414,31 @@ class TextSearchService:
             "installed": True,
             "ready": counts.cold_count > 0,
             "missing": missing,
-            "unreadable": unreadable,
+            "unreadable": sum(library.unreadable for library in libraries),
             "with_vector": counts.cold_count + counts.hot_count,
+            "libraries": [asdict(library) for library in libraries],
             "build": build,
         }
 
     def start_backfill(self, *, automatic: bool = False) -> bool:
         """Make the missing vectors in the background; False if it is already running or the model is not installed.
 
-        A run someone asked for (not ``automatic``) is a Build: it starts the retry count again, turns the
-        mode on and stores it. An automatic start is refused unless the mode is on (not before a first Build,
-        not after a Stop). No start is accepted while paused, and a refused Build leaves the mode alone.
+        A run someone asked for (not ``automatic``) is a Continue: it starts the retry count again, turns the
+        mode on and stores it. An automatic start is refused after a Stop, and while the stored choice is not
+        known. No start is accepted while paused or once the application shuts down, and a refused Continue
+        leaves the mode alone.
         """
-        if self._paused:
-            return False
-        if automatic and self._mode is not BackfillMode.ON:
-            return False
-        if self.files() is None:
+        if self._refuses(automatic=automatic) or self.files() is None:
             return False
         # The mode, the flag, the stop event and the task's registration change under one hold of the lock,
         # so pause() and stop_by_person() either come first (no start) or after the task exists (they stop it).
         with self._backfill.lock:
-            if self._paused or (automatic and self._mode is not BackfillMode.ON):
+            if self._refuses(automatic=automatic):
                 return False
             if not automatic:
                 self._mode = BackfillMode.ON
-                # A Build pressed while a stopping run is still ending starts no run here, but the mode is on and
+                self._mode_known = True
+                # A Continue pressed while a stopping run is still ending starts no run here, but the mode is on and
                 # the retry count fresh, so the next status poll starts one as soon as that run has ended.
                 self._retry.reset()
             started = False
@@ -457,13 +462,21 @@ class TextSearchService:
             self._store_mode()  # outside the lock; a failed write does not undo the run
         return started
 
+    def _refuses(self, *, automatic: bool) -> bool:
+        """Whether no run may start now."""
+        if self._paused or self._closing.is_set():
+            return True
+        return automatic and not (self._mode_known and self._mode is BackfillMode.ON)
+
     def signal_stop(self) -> None:
         """Tell a running backfill to stop, without waiting (the application is shutting down).
 
         The application calls this first, so the process ends while the analysis workers are being stopped, and
-        :meth:`stop` last, to wait for it.
+        :meth:`stop` last, to wait for it. No run starts after it.
         """
-        self._stop.set()
+        with self._backfill.lock:
+            self._closing.set()
+            self._stop.set()
 
     def stop(self) -> None:
         """Stop a running backfill and wait for its process to end (the application is shutting down).
@@ -475,12 +488,13 @@ class TextSearchService:
         self._bts.cancel_and_join(BACKFILL_TASK_ID, VIBE_BACKFILL_STOP_GRACE_SECONDS + 5.0)
 
     def stop_by_person(self) -> None:
-        """A person pressed Stop: stop the run now, keep automatic runs off until the next Build, then store it.
+        """A person pressed Stop: stop the run now, keep automatic runs off until Continue, then store it.
 
         The mode and the stop signal change before the database write, so a slow database delays neither.
         """
         with self._backfill.lock:
             self._mode = BackfillMode.STOPPED
+            self._mode_known = True
             self._stop.set()
         self._store_mode()
 
@@ -518,7 +532,7 @@ class TextSearchService:
                 return
             self._drop_other_model_vectors()
             with self._backfill.lock:
-                self._backfill.total = self._db.ml.count_songs_missing_vector(VIBE_BACKBONE, files.tag)
+                self._backfill.total = sum(library.missing for library in self._count(files.tag))
             skip = set(self._remembered_paths())  # not tried again in this run
             unreadable: set[str] = set()  # this run's songs whose file could not be read
             failure = self._supervise(skip, unreadable, promoter)
@@ -695,7 +709,7 @@ class TextSearchService:
     def _fail(self, message: str, *, log_traceback: bool = False) -> None:
         """A run failed: the retry policy decides when the next automatic one may start."""
         self._retry.record_failure()
-        outcome = "giving up until someone presses Build" if self._retry.exhausted else "it will be retried"
+        outcome = "giving up until someone presses Try again" if self._retry.exhausted else "it will be retried"
         log = logger.exception if log_traceback else logger.error
         log("[text-search] Vibe backfill failed; %s: %s", outcome, message)
         with self._backfill.lock:

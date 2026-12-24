@@ -189,7 +189,7 @@
 
     You should see your music directories.
 
-3. **Check the library path** in the Web UI (Pipeline, **Add library**) — it must be a folder inside `library_root` (default `/media`).
+3. **Check the library path** in the Web UI (Settings, Libraries, **Add library**) — it must be a folder inside `library_root` (default `/media`).
 
 ### Lifecycle Conflict While Scanning or Writing
 
@@ -239,7 +239,7 @@
 
 **Solution:**
 
-Switch the library to polling: open **Pipeline**, then **Library controls** on the library's card, and set **Watch for changes** to **Poll**.
+Switch the library to polling: open **Settings**, then **Libraries**, and set **Watch for changes** to **Poll**.
 
 Polling mode checks for changes every 5 minutes, which is slower than event mode but works on any filesystem. If you prefer to scan by hand, set it to **Off** and use **Scan for changes**.
 
@@ -255,7 +255,7 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 **Solution:**
 
-1. In **Curate**, click **Write Nomarr's tags over them** to overwrite the files, or **Keep the files' tags** to take what the files have now (unwritten edits to those songs are lost). Or, in **Pipeline**, **Library controls**, **Write now, with authority**: **Trust Nomarr** writes Nomarr's tags over the files, **Trust files** takes the files' tags.
+1. In **Curate**, click **Write Nomarr's tags over them** to overwrite the files, or **Keep the files' tags** to take what the files have now (unwritten edits to those songs are lost). Or, on **Home**, in the Write tags step, **Write now, with authority**: **Trust Nomarr** writes Nomarr's tags over the files, **Trust files** takes the files' tags.
 2. For `fingerprint_same`, those choices work as described. For `fingerprint_different`, review the external edit; Nomarr replaces the database record for re-import when the replacement path is available.
 3. For `fingerprint_indeterminate`, or a `raced` retry, leave the file pending and retry after the file is stable. Pending work is resumable.
 
@@ -263,7 +263,7 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 ### Ping Fails
 
-**Symptoms:** **Test connection** on the Playlists, **Navidrome** tab shows an error instead of "Connected".
+**Symptoms:** **Test connection** in **Settings**, under Playlists and Navidrome, shows an error instead of "Connected".
 
 **Cause:** Wrong URL, network issue, or incorrect credentials.
 
@@ -302,15 +302,15 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 ### Calibration Won't Run
 
-**Symptoms:** Calibration never starts, or the Research, **Calibration** tab says "Calibration hasn't been generated yet."
+**Symptoms:** Calibration never starts, or Research, **Score charts** says "Calibration hasn't been generated yet."
 
 **Cause:** Calibration starts by itself once a library has at least 100 tagged files, after analysis finishes.
 
 **Solution:**
 
 1. Add and analyse more tracks: at least 100
-2. Check **Pipeline** to see how far analysis has got
-3. To run it by hand, open **Research**, then the **Calibration** tab, then **Run by hand**: **Measure again**, then **Apply to songs**
+2. Check **Home** to see how far analysis has got
+3. To run it by hand, open **Calibrate** on **Home** and press **Measure again**, then **Apply to songs**
 
 ### When to Recalibrate
 
@@ -320,7 +320,7 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 **Solution:**
 
-- Nomarr regenerates and applies calibration on its own once a library finishes analysis. To see the effect straight away, or after changing models, use **Run by hand** on the Research, **Calibration** tab
+- Nomarr regenerates and applies calibration on its own once a library finishes analysis. To see the effect straight away, or after changing models, use **Measure again** and **Apply to songs** on Home, under **Calibrate**
 - See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md) for advanced details
 
 ---

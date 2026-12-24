@@ -12,10 +12,11 @@ import { PlayButton } from "@/ui/PlayButton";
 import { Status } from "@/ui/Status";
 import { SearchField } from "@/ui/SearchField";
 
-const COMMON = ["title", "artist", "album_artist", "album", "genre", "year", "composer", "label"];
+/** The tags a tag write puts into the files, in the order shown; an edit to any other would never get there. */
+const EDITABLE = ["title", "artist", "artists", "album", "genre"];
 
 /** Tags that hold one value: a ";" inside one is part of the text, not a separator. */
-const SINGLE_VALUED = ["title", "album", "year"];
+const SINGLE_VALUED = ["title", "album"];
 
 /**
  * The values a field's text stands for. Several values are shown joined by "; ", so
@@ -41,13 +42,14 @@ function TagEditor({ fileId }: { fileId: string }) {
   const current = useMemo(() => {
     const byKey = new Map<string, string[]>();
     for (const tag of tags.data?.tags ?? []) {
-      if (tag.is_nomarr || tag.key.startsWith("nom:")) continue;
+      if (tag.is_nomarr || !EDITABLE.includes(tag.key)) continue;
       byKey.set(tag.key, [...(byKey.get(tag.key) ?? []), tag.value]);
     }
-    for (const key of COMMON) if (!byKey.has(key)) byKey.set(key, []);
-    return [...byKey.entries()].sort(
-      ([a], [b]) => (COMMON.indexOf(a) + 1 || 99) - (COMMON.indexOf(b) + 1 || 99) || a.localeCompare(b),
-    );
+    // "artists" is shown only for a file that has it: a write fills it in from the artist.
+    return EDITABLE.filter((key) => key !== "artists" || byKey.has(key)).map((key): [string, string[]] => [
+      key,
+      byKey.get(key) ?? [],
+    ]);
   }, [tags.data]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const save = useMutation({
@@ -78,7 +80,7 @@ function TagEditor({ fileId }: { fileId: string }) {
       <div className="grid gap-2">
         {current.map(([key, values]) => (
           <label key={key} className="grid items-center gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
-            <span className="text-sm text-muted">{key.replace("_", " ")}</span>
+            <span className="text-sm text-muted">{key}</span>
             <Input
               className="h-9"
               value={draft[key] ?? values.join("; ")}

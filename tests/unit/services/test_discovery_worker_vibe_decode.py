@@ -195,7 +195,6 @@ def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_g
     worker._wait_for_backfill_to_leave_gpu = order.wait
     with (
         patch("nomarr.components.ml.onnx.ml_cache.ONNXModelCache.create", order.create),
-        patch("nomarr.components.platform.resource_monitor_comp.check_nvidia_gpu_capability", return_value=False),
         patch("nomarr.components.ml.resources.ml_vram_coordinator_comp.get_fleet_vram_state"),
     ):
         DiscoveryWorker._warm_onnx_cache(worker, MagicMock(), MagicMock())
@@ -213,9 +212,10 @@ def test_a_worker_that_went_idle_reports_not_idle_before_it_warms_its_models() -
     worker._warm_onnx_cache = events.warm
     events.warm.return_value = _cache()
     worker._evict_idle_cache.return_value = (None, False)
-    worker._check_resource_headroom.return_value = None
+    worker._too_little_ram_to_load_models.return_value = False
+    worker._can_return_to_gpu.return_value = False
     worker._process_claimed_file.return_value = (None, True)
-    worker._preflight_and_connect.return_value = (MagicMock(), MagicMock(), None)
+    worker._preflight_and_connect.return_value = (MagicMock(), MagicMock())
     worker._stop_event.is_set.side_effect = [False] * 4 + [True] * 5
     claims = iter([None, None, None, _SONG])
     with (

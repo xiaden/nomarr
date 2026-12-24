@@ -230,7 +230,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `calibration/` — Per-label calibration computation and state
 - `inference/` — Backbone embedding, head pipeline, segment stats
 - `onnx/` — ONNX Runtime session management, model discovery, caching
-- `resources/` — VRAM coordination, capacity probing, tier selection, timing
+- `resources/` — VRAM promises and limits, worker pool size, timing
 - `vectors/` — Vector persistence, retrieval, idle promotion, maintenance
 
 **Invariants:**
@@ -337,7 +337,7 @@ Season dates live in the `seasonal_windows` setting (`helpers/season_windows_hel
 
 **Owns:**
 
-- App bookkeeping & operational state (schema version, worker_enabled flag, VRAM limits, capacity estimates, GPU snapshots) — exposed through the semantic `db.app` intents
+- App bookkeeping & operational state (schema version, worker_enabled flag, VRAM limits, GPU snapshots) — exposed through the semantic `db.app` intents
 - `worker_health` — Latest health status per component (history-only, written by `HealthMonitorService`)
 - `locks` and `meta` — Operational locks and key/value bookkeeping
 - `sessions` — API session data

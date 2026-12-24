@@ -85,6 +85,15 @@ class EmbeddingCounts:
     cold_count: int
 
 
+@dataclass(frozen=True, slots=True)
+class MissingVectors:
+    """How many analysed songs of one library have no current vector of a backbone."""
+
+    library_uuid: str
+    missing: int  # an automatic run will still try these
+    unreadable: int  # their file could not be read; not counted in ``missing``
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BackboneVectorWrite:
     """Command to replace one backbone's stored embedding for a song.

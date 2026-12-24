@@ -56,6 +56,27 @@ export const INSIGHTS: ReactNode = (
   </>
 );
 
+/** Under the tier switch of the mood chart: what the picked tier counts. */
+export const TIER_COUNTS = {
+  strict: "Counts a mood only where it is strongest.",
+  regular: "Counts the strong and the clear moods of each song.",
+  loose: "Counts every mood a song has, also the faint ones.",
+} as const;
+
+export const RELATIONS_HOW: ReactNode = (
+  <>
+    Each cell counts songs that carry both tags. Use it to see which moods your genres lean towards, or to sanity-check
+    the models: if every metal song came out “Relaxed”, something is off.
+  </>
+);
+
+export const MOOD_PAIRS_HOW: ReactNode = (
+  <>
+    Read across a row: of the songs with that mood, the share that also have the mood in each column. It isn't symmetric
+    — most “Party-like” songs may be “Easy dancing” without most “Easy dancing” songs being party-like.
+  </>
+);
+
 export const MUSICBRAINZ_IDS: ReactNode = (
   <>
     These identifiers come from the file's own tags (taggers such as MusicBrainz Picard write them). Nomarr only reads
@@ -65,34 +86,80 @@ export const MUSICBRAINZ_IDS: ReactNode = (
 );
 
 export const LIBRARY_MAP_INTRO: ReactNode = (
-  <>Every analysed song is a dot. Dots that sit close together sound alike. Scroll to zoom, drag to move.</>
+  <>
+    Every analysed song is a dot. Dots that sit close together sound alike. Look shows one song at a time; Area and Line
+    turn part of the map into a playlist.
+  </>
 );
+
+export const MAP_LOOK_HELP = "Tap a dot to see the song. Drag to move, scroll or use the buttons to zoom.";
+
+export const MAP_AREA_HELP =
+  "Drag a box over part of the map. You get the songs inside it, and a playlist spread across them.";
+
+export const MAP_LINE_HELP =
+  "Drag from one place to another, or tap where the playlist should start and then where it should end.";
+
+/** Read out by screen readers for the focused map: the keyboard does what the pointer does. */
+export const MAP_KEYS =
+  "Arrow keys move the map in Look, or a cross in Area and Line (hold Shift for bigger steps). Plus and minus zoom, 0 shows the whole map. In Area and Line, Enter sets a corner or an end and Escape clears.";
+
+export const AREA_NONE = "Drag a bigger box, or start where there are dots.";
+
+/** How many songs a box holds, how many the playlist takes, and what most of them are. */
+export const areaTaken = (holds: number, taken: number, family?: string): string =>
+  `${family ? `Mostly ${family}. ` : ""}${
+    taken < holds
+      ? `The playlist takes ${formatCount(taken)}, spread across the area.`
+      : "The playlist takes all of them."
+  }`;
+
+export const lineTrip = (from: string, to: string): string => `From ${from} to ${to}, following your line.`;
+
+export const mapListCap = (max: number): string => `A playlist file holds at most ${formatCount(max)} songs.`;
+
+/** On Home before the map exists: what the dots will be, and how many songs it takes. */
+export const LIVE_MAP_EMPTY = (needed: number): string =>
+  `Each song becomes a dot when Nomarr has listened to it. Songs that sound alike land close together. The map appears once at least ${needed} songs are analysed.`;
+
+/** Under Home's map: how many songs, what is new, and what is going on. */
+export const liveMapCaption = (songs: number, fresh: number, running: string): string => {
+  const base = `${formatCount(songs)} songs. Close together means they sound alike.`;
+  const arrived =
+    fresh > 0 ? ` ${formatCount(fresh)} just arrived and show brighter. The others stay where they are.` : "";
+  const busy = running === "place" ? " Placing new songs on the map." : running ? " Drawing the map again." : "";
+  return base + arrived + busy;
+};
+
+export const MAP_STALE = "The map was drawn again while you worked. Pick the place again.";
 
 export const LIBRARY_MAP_WHY: ReactNode = (
   <>
-    Each song has an embedding: a long list of numbers a backbone model produces from the sound. The map flattens those
-    lists onto a plane so that songs with similar embeddings land near each other. <b>Distances are approximate</b>: a
-    flat sheet cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart,
-    and a crowded area may hide several sounds in one place. Colours come from your tags and moods, not from the layout:
-    the layout uses only the sound. New songs are placed by themselves; when enough of the library has changed the whole
-    map is rebuilt.
+    Nomarr listened to each song and noted how it sounds. The map puts songs that sound alike close together, using the
+    sound only: not the artist, the genre or the moods. <b>Close together means similar; far apart says less.</b> A flat
+    map cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart, and a
+    crowded spot can hold more than one sound. The directions mean nothing: up is not louder, right is not faster. New
+    songs are placed by themselves, and the whole map is drawn again when enough of the library has changed.
   </>
 );
 
 export const LIBRARY_MAP_COLOUR: ReactNode = (
   <>
-    <b>Genre family</b> groups each song's genre tags the way genre mixes do (the family list is in Settings). A mood
-    colours every song that carries it: the stronger the tier (loose, regular, strict) the brighter the dot, and songs
-    without that mood fade into the background.
+    <b>Colour by genre family</b> groups the genre tags in your files (the family list is in Settings), so a patch of
+    one colour is where that genre mostly sits. <b>Colour by a mood</b> lights up the songs that carry it: the stronger
+    the mood, the brighter the dot. The other songs fade into the background.
   </>
 );
+
+/** Under the map, before the link to the redraw in Settings. */
+export const MAP_LOOKS_WRONG = "Does the map look wrong?";
+export const MAP_REDRAW_LINK = "Draw it again in Settings";
 
 export const LIBRARY_MAP_BUILD: ReactNode = (
   <>
     The map is built from the stored embeddings of one backbone, with no models running, and kept in the database. It
     builds itself when it is missing, places songs analysed later without moving the others, and rebuilds once about a
-    tenth of the library has been added or removed since the last build. Change the settings here only to compare
-    layouts; the defaults suit most libraries.
+    tenth of the library has been added or removed since the last build.
   </>
 );
 
@@ -120,54 +187,15 @@ export const TEXT_SEARCH_NEEDS_MODEL: ReactNode = (
   </>
 );
 
-export const TEXT_SEARCH_VECTORS: ReactNode = (
-  <>
-    Each song needs its numbers made once. A song Nomarr analyses gets its numbers during the analysis. For songs
-    analysed earlier the work is long and runs in the background, and it starts only after you press Build once. From
-    then on Nomarr keeps it up to date by itself, also after a restart. It waits while songs are being analysed, and
-    goes on when the analysis is done. While it works the search can only find the songs done so far. Stop ends it after
-    the song it is on, and nothing starts again until you press Build. It never changes your files or tags.
-  </>
-);
+/** Under the search box while no song can be found yet. Home has the progress and the controls. */
+export const TEXT_SEARCH_NOT_READY = "No song can be found by description yet. Nomarr is preparing them.";
 
-/** A run that waits for the analysis of new songs to finish: no work is going on, so no spinner; the progress so far. */
-export const textSearchWaitingForAnalysis = (done: number, total: number): string =>
-  `Waiting for the analysis of new songs to finish; ${formatCount(done)} of ${formatCount(total)} song vectors made.`;
-
-/** Shown while nothing was started yet and songs lack a vector; it asks for Build and promises no duration. */
-export const textSearchNotStarted = (missing: number): string =>
-  `${missing} ${missing === 1 ? "song is" : "songs are"} not prepared for this search yet. Nomarr does not start this by itself: it is long background work, so press Build to begin.`;
-
-/** Under the search box when nothing is making vectors and only some songs have one, so results cover part of the library. */
+/** Under the search box when only some songs have a vector, so results cover part of the library. */
 export const textSearchPartial = (withVector: number, missing: number): string =>
-  `Results cover only part of the library: ${formatCount(withVector)} of ${formatCount(withVector + missing)} songs have a vector.`;
+  `Results cover only part of the library: ${formatCount(withVector)} of ${formatCount(withVector + missing)} songs can be found by description.`;
 
-/** Shown when a person stopped the making of song vectors and none are ready yet. */
-export const textSearchStoppedNone = (missing: number): string =>
-  `The making of song vectors was stopped. ${missing} songs still have no vector. Build continues it.`;
-
-/** Shown in the Song vectors panel after a person stopped the making of vectors. */
-export const textSearchStoppedPanel = (missing: number): string =>
-  `The making of song vectors was stopped. ${missing} songs are still missing. Build continues it.`;
-
-export const TEXT_SEARCH_NO_ANALYSED =
-  "No song can be found yet: no song has been analysed. Nomarr makes the song vectors once songs are analysed.";
-
-export const TEXT_SEARCH_ABOUT_TO_START = "No song can be found yet; Nomarr is about to start making the song vectors.";
-
-export const textSearchFailed = (error: string): string => `Making the song vectors failed: ${error}`;
-
-export const TEXT_SEARCH_RETRY_WAITING = "Nomarr tries again on its own.";
-
-export const TEXT_SEARCH_GAVE_UP = "Nomarr gave up retrying.";
-
-/** Songs whose file could not be read; they are not counted as missing: an automatic run tries them again after a day, and Build at once. */
-export const textSearchUnreadable = (unreadable: number): string =>
-  `${unreadable} ${unreadable === 1 ? "song" : "songs"} could not be read; Build tries ${unreadable === 1 ? "it" : "them"} again.`;
-
-/** Some songs still lack a vector and an automatic run will make them (only after a person pressed Build). */
-export const textSearchUpdatesByItself = (missing: number): string =>
-  `${missing} ${missing === 1 ? "song has" : "songs have"} no vector yet; Nomarr makes them by itself.`;
+/** The link text after either sentence above; it goes to Prepare search on Home. */
+export const TEXT_SEARCH_HOME_LINK = "See Prepare search on Home";
 
 /** Which search the results on screen belong to. */
 export const textSearchResultsFor = (query: string, mood: string | null): string =>

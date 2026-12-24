@@ -219,7 +219,7 @@ function Queue() {
           }}
         />
         <Select
-          className="w-36"
+          className="w-44"
           aria-label="Season"
           value={season}
           onChange={(event) => {
@@ -232,7 +232,7 @@ function Queue() {
           <option value="halloween">Halloween</option>
         </Select>
         <Select
-          className="w-40"
+          className="w-44"
           aria-label="Evidence"
           value={source}
           onChange={(event) => {

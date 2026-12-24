@@ -51,7 +51,7 @@ def worker_service(mock_db, mock_health_monitor, mock_pipeline_svc):
         pipeline_svc=mock_pipeline_svc,
         health_monitor=mock_health_monitor,
         default_enabled=True,
-        worker_count=2,
+        worker_limit=2,
     )
 
 
@@ -216,11 +216,14 @@ class TestRestartWorkerHelper:
     def test_restart_worker_skips_when_disabled(self, worker_service, mock_db):
         """When worker system disabled during backoff, skips restart."""
         worker_service._worker_enabled = False  # disabled
+        dead = MagicMock()
+        dead.worker_id = "worker:tag:0"
+        worker_service._workers = [dead]
 
-        worker_service._restart_worker("worker_0")
+        worker_service._restart_worker("worker:tag:0")
 
         # Verify no worker created
-        assert len(worker_service._workers) == 0
+        assert worker_service._workers == [dead]
 
     @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
     @patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
@@ -228,11 +231,17 @@ class TestRestartWorkerHelper:
         """When enabled, spawns replacement worker and registers with health monitor."""
         worker_service._worker_enabled = True  # enabled
         mock_worker = MagicMock()
-        mock_worker.worker_id = "worker_1"
-        mock_worker.health_pipe = MagicMock()
+        mock_worker.worker_id = "worker:tag:1"
         mock_create_worker.return_value = mock_worker
+        # The pool was scaled down and up, so worker 1 is not at position 1.
+        dead = MagicMock()
+        dead.worker_id = "worker:tag:1"
+        dead.is_alive.return_value = False
+        worker_service._workers = [dead]
 
-        worker_service._restart_worker("discovery_worker:1")
+        worker_service._restart_worker("worker:tag:1")
+
+        assert worker_service._workers == [mock_worker]
 
         # Verify worker created
         mock_create_worker.assert_called_once()
@@ -247,8 +256,17 @@ class TestRestartWorkerHelper:
         # Verify registered with health monitor (component_id, handler, pipe_conn)
         worker_service.health_monitor.register_component.assert_called_once()
         args = worker_service.health_monitor.register_component.call_args[0]
-        assert args[0] == "worker_1"  # component_id
-        assert args[1] == worker_service  # handler  # handler
+        assert args[0] == "worker:tag:1"  # component_id
+        assert args[1] == worker_service  # handler
+
+    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
+    def test_a_worker_that_left_the_pool_is_not_restarted(self, mock_create_worker, worker_service):
+        """Its restart timer had already fired when it was scaled down."""
+        worker_service._restart_worker("worker:tag:1")
+
+        mock_create_worker.assert_not_called()
+        assert worker_service._workers == []
 
 
 class TestStopAllWorkersTimerCleanup:
@@ -336,17 +354,14 @@ class TestAddRemoveWorkers:
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_add_workers_normal(self, worker_service):
         """Normal path spawns workers and adds to pool."""
-        worker_service._tier_selection = MagicMock()
-        worker_service._tier_selection.tier = 1
-        worker_service._tier_selection.config.prefer_gpu = True
+        with (
+            patch.object(worker_service, "_spawn_worker") as mock_spawn,
+            patch("nomarr.services.worker_system_svc.main.time.sleep"),
+        ):
 
-        with patch.object(worker_service, "_spawn_worker") as mock_spawn:
-            workers = []
-
-            def side_effect(index, tier):
+            def side_effect(index):
                 w = MagicMock()
-                w.worker_id = f"worker:{index}"
-                workers.append(w)
+                w.worker_id = f"worker:tag:{index}"
                 worker_service._workers.append(w)
                 return w
 
@@ -356,6 +371,10 @@ class TestAddRemoveWorkers:
 
             assert mock_spawn.call_count == 3
             assert len(worker_service._workers) == 3
+
+            worker_service._workers.pop(1)  # worker:tag:1 was scaled down
+            worker_service.add_workers(1)
+            assert mock_spawn.call_args.args == (1,)  # the free number, never one that is in use
 
     @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
     def test_scaling_down_does_not_bring_the_removed_workers_back(self, worker_service):
@@ -429,7 +448,7 @@ class TestAddRemoveWorkers:
         mock_workers = [MagicMock() for _ in range(2)]
         for i, worker in enumerate(mock_workers):
             worker.worker_id = f"worker_{i}"
-            worker.is_alive.return_value = i == 1
+            worker.is_alive.return_value = True
         worker_service._workers = list(mock_workers)
 
         worker_service.remove_workers(1)
@@ -482,14 +501,21 @@ class TestAddRemoveWorkers:
     def test_shutting_down_gates_restart_in_restart_worker(self, worker_service):
         """When _shutting_down is True, _restart_worker skips restart."""
         worker_service._shutting_down = True
-        worker_service._restart_worker("discovery_worker:0")
+        dead = MagicMock()
+        dead.worker_id = "worker:tag:0"
+        worker_service._workers = [dead]
+        worker_service._restart_worker("worker:tag:0")
         # Verify no worker was created
-        assert len(worker_service._workers) == 0
+        assert worker_service._workers == [dead]
 
 
 @pytest.mark.spec("20261221-073411-a-worker-death-schedules-a-restart-after-a-backoff-or-marks-the-worker-f")
 def test_a_restart_that_fails_is_handled_as_another_death(worker_service):
     """A worker whose restart fails gets the restart policy again: a retry after backoff, or a failed state."""
+    dead = MagicMock()
+    dead.worker_id = "worker:tag:1"
+    dead.is_alive.return_value = False
+    worker_service._workers = [dead]
     with (
         patch.object(worker_service, "is_worker_system_enabled", return_value=True),
         patch(

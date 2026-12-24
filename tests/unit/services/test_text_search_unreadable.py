@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from vibe_backfill_fakes import Children, FakeChild, work_through
+from vibe_backfill_fakes import Children, FakeChild, missing_counter, work_through
 
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
 from nomarr.facades.text_search import TextSearchFacade, TextSearchUnavailableError
@@ -37,11 +37,8 @@ def _service(songs: list[SongToEmbed]) -> tuple[TextSearchService, MagicMock, Ma
     db, bts, clock = MagicMock(), MagicMock(), _Clock()
     pending = list(songs)
     unreadable: set[str] = set()
-    db.ml.count_songs_missing_vector.side_effect = lambda *_: len(pending)
-    db.ml.count_songs_missing_vector_among.side_effect = lambda _b, _t, paths: len(
-        [p for p in pending if p.path in paths]
-    )
-    db.app.get_text_search_mode.return_value = "on"  # a person pressed Build before the restart
+    db.ml.count_songs_missing_vector.side_effect = missing_counter(pending)
+    db.app.get_text_search_mode.return_value = None
     children = Children(work_through(pending, unreadable))
     service = TextSearchService(db, bts, lambda: "models", clock, child_factory=children)
     service._load_mode()
@@ -351,9 +348,6 @@ def test_the_503_message_is_true_in_each_state_of_the_backfill() -> None:
     }
     base = {"missing": 0, "unreadable": 0}
     assert "stopped" in _unavailable({**base, "build": {**idle, "mode": "stopped"}})
-    not_started = _unavailable({**base, "missing": 9, "build": {**idle, "mode": "not_started"}})
-    assert "9 songs" in not_started
-    assert "press Build" in not_started
     assert "background" in _unavailable({**base, "missing": 5, "build": {**idle, "running": True}})
     waiting = _unavailable({**base, "missing": 5, "build": {**idle, "running": True, "waiting_for_analysis": True}})
     assert "analysis of songs to finish" in waiting

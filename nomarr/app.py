@@ -468,13 +468,12 @@ class Application:
         self.register_service("vector_maintenance", vector_maintenance_service)
         logger.debug("[Application] Initializing discovery-based worker system...")
         processor_config = self._config_service.make_processor_config()
-        worker_count = self._config_service.get_worker_count("tagger")
         self.worker_system = WorkerSystemService(
             db=self.db,
             processor_config=processor_config,
             pipeline_svc=pipeline_svc,
             health_monitor=self.health_monitor,
-            worker_count=worker_count,
+            worker_limit=self._config_service.get_worker_limit(),
             default_enabled=self.worker_enabled_default,
         )
         self.register_service("worker_system", self.worker_system)
@@ -505,7 +504,6 @@ class Application:
             api_host=self.api_host,
             api_port=self.api_port,
             worker_enabled_default=self.worker_enabled_default,
-            tagger_worker_count=self._config_service.get_worker_count("tagger"),
             poll_interval=float(self.worker_poll_interval),
         )
         info_service = InfoService(cfg=info_cfg, workers_coordinator=self.worker_system)
@@ -536,44 +534,9 @@ class Application:
         logger.debug("[Application] Started successfully")
 
     def _on_tagger_worker_count_changed(self, _config_key: str, _config_value: Any) -> None:
-        """Handle live changes to tagger_worker_count config.
-
-        Computes the delta between desired and current worker count, then
-        delegates to WorkerSystemService to add or remove workers.
-
-        Args:
-            key: The config key that changed (always "tagger_worker_count").
-            value: The new config value.
-
-        """
-        if self.worker_system is None:
-            logger.debug("[Application] _on_tagger_worker_count_changed: no worker_system, ignoring")
-            return
-        new_count = self._config_service.get_worker_count("tagger")
-        asked_for = self.worker_system.worker_count
-        self.worker_system.worker_count = new_count  # later starts and the status use the new setting
-        current_count = self.worker_system.get_worker_count()
-        # A pool that is short (dead workers, a refused tier) must not turn a lower setting into added
-        # workers, so only a raised setting adds and only a lowered one removes.
-        delta = max(new_count - current_count, 0) if new_count > asked_for else min(new_count - current_count, 0)
-        if delta > 0:
-            logger.info(
-                "[Application] tagger_worker_count changed: %d → %d, adding %d worker(s)",
-                current_count,
-                new_count,
-                delta,
-            )
-            self.worker_system.add_workers(delta)
-        elif delta < 0:
-            logger.info(
-                "[Application] tagger_worker_count changed: %d → %d, removing %d worker(s)",
-                current_count,
-                new_count,
-                abs(delta),
-            )
-            self.worker_system.remove_workers(abs(delta))
-        else:
-            logger.debug("[Application] tagger_worker_count unchanged at %d", new_count)
+        """Use a changed ``tagger_worker_count`` now."""
+        if self.worker_system is not None:
+            self.worker_system.set_worker_limit(self._config_service.get_worker_limit())
 
     def stop(self) -> None:
         """Stop the application - clean shutdown of all services and workers."""

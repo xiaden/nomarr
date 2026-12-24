@@ -34,13 +34,13 @@ async def text_search_status(service: Service) -> TextSearchStatus:
 
 @router.post("/backfill", dependencies=[Depends(verify_session)])
 async def text_search_backfill(service: Service) -> TextSearchBackfillStarted:
-    """Build: make the missing song vectors now, and from then on keep them up to date by itself (mode on)."""
+    """Continue: make the missing song vectors now, and keep them up to date by itself again (mode on)."""
     return TextSearchBackfillStarted(started=await asyncio.to_thread(service.start_backfill))
 
 
 @router.post("/backfill/stop", dependencies=[Depends(verify_session)])
 async def text_search_backfill_stop(service: Service) -> TextSearchBackfillStarted:
-    """Stop: end the running backfill after the song it is on; nothing starts by itself until the next Build."""
+    """Stop: end the running backfill after the song it is on; nothing starts by itself until it is continued."""
     await asyncio.to_thread(service.stop_backfill)
     return TextSearchBackfillStarted(started=False)
 

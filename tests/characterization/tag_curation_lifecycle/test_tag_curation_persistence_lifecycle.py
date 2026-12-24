@@ -476,28 +476,28 @@ def test_concurrent_disjoint_merges_into_one_canonical_are_consistent(
     duplicates an edge; every source edge lands at the canonical exactly once."""
     _lib, identities, song_paths = _seed(curation_db)
     for idx, value in enumerate(["happy", "sad", "calm"]):
-        _tag(curation_db, identities[idx], [("mood", value)])
+        _tag(curation_db, identities[idx], [("genre", value)])
     # Canonical must pre-exist (merge_tags requires it).
-    curation_db.library.ensure_tag(TagRef(name="mood", value="mellow", namespace="default"))
+    curation_db.library.ensure_tag(TagRef(name="genre", value="mellow", namespace="default"))
     engine = _storage_engine(curation_db_url)
     try:
         outcomes = _run_jobs_concurrently(
             curation_db_url,
             3,
             lambda db, idx: _svc(db).merge_tags(
-                [TagRef(name="mood", value=["happy", "sad", "calm"][idx], namespace="default")],
-                TagRef(name="mood", value="mellow", namespace="default"),
+                [TagRef(name="genre", value=["happy", "sad", "calm"][idx], namespace="default")],
+                TagRef(name="genre", value="mellow", namespace="default"),
             ),
         )
         assert all(e is None for e in outcomes), outcomes
 
-        canonical = TagRef(name="mood", value="mellow", namespace="default")
+        canonical = TagRef(name="genre", value="mellow", namespace="default")
         assert _songs_with(curation_db, canonical) == set(song_paths)
         can_id = _tag_row_required(engine, canonical)[0]
         edges = _edges_of_tag(engine, can_id)
         assert len(edges) == len(set(edges)) == len(song_paths)  # unique constraint holds
         for value in ("happy", "sad", "calm"):
-            row = _tag_row(engine, TagRef(name="mood", value=value, namespace="default"))
+            row = _tag_row(engine, TagRef(name="genre", value=value, namespace="default"))
             if row is not None:
                 assert _edges_of_tag(engine, row[0]) == []
     finally:

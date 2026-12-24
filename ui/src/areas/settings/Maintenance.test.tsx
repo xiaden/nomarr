@@ -36,15 +36,15 @@ beforeEach(() => Object.assign(server, { mode: "simple", seen_intros: [], open_l
 afterEach(cleanup);
 
 describe("Settings Danger zone", () => {
-  it("keeps Clear library data, Restart and Re-measure out of Simple until Advanced is opened", async () => {
+  it("keeps Clear library data, Clear research data and Restart out of Simple until Advanced is opened", async () => {
     mount();
     await screen.findByText(/Danger zone/);
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Re-measure" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear research data" })).toBeNull();
     fireEvent.click(screen.getByText(/Danger zone/));
     await waitFor(() => expect(screen.getByRole("button", { name: "Clear" })).toBeTruthy());
     expect(screen.getByRole("button", { name: "Restart" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Re-measure" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clear research data" })).toBeTruthy();
   });
 });

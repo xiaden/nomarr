@@ -7,7 +7,7 @@ two high-level controls:
 
 - ``cache.warm = True`` — load all sessions.  Worker identity and database are
   retrieved from the process-local registry (see :mod:`nomarr.components.ml.resources.ml_worker_context_comp`);
-  if no context is registered (probe processes, tests), the coordinator check
+  if no context is registered (tests), the coordinator check
   is skipped and models are loaded directly.  GPU models that don't fit are
   automatically retried on CPU.
 - ``cache.warm = False`` — unload all sessions immediately.
@@ -36,6 +36,7 @@ from nomarr.components.ml.onnx.ml_discovery_comp import (
 )
 from nomarr.components.ml.onnx.ml_pipeline import ONNXPipelineModel
 from nomarr.components.ml.onnx.ml_pipeline_manifest import load_pipeline_manifest
+from nomarr.components.ml.resources.ml_vram_oom_helper_comp import starting_vram_limit
 from nomarr.components.ml.text_search.ml_vibe_audio_comp import VibeAudioModel
 from nomarr.components.ml.text_search.ml_vibe_text_comp import find_vibe_model
 
@@ -88,6 +89,8 @@ class ONNXModelCache:
         # Text search's audio graph, when the vibe model is installed. It is not a backbone: it has
         # no heads and makes no tags, only a vector per song.
         self.vibe: VibeAudioModel | None = None
+        # Fused graphs given up because the GPU had no room for them, by backbone; see gpu_return_need_mb.
+        self._spilled_pipelines: dict[str, ONNXPipelineModel] = {}
 
     def _discover(self) -> None:
         """Shared discovery logic. Discovers backbone models from filesystem and head models from database. Called by the create() factory."""
@@ -187,6 +190,8 @@ class ONNXModelCache:
         if pipeline is None:
             return
         pipeline.unload()
+        if pipeline.spilled:
+            self._spilled_pipelines[backbone] = pipeline
         for m in [self.backbones[backbone], *self.heads.get(backbone, [])]:
             if m._session is None:
                 try:
@@ -194,6 +199,26 @@ class ONNXModelCache:
                 except VramFitError:
                     logger.info("[cache] VRAM coordinator rejected GPU for %s — loaded on CPU instead", m._path)
         logger.warning("[cache] %s fell back to separate models", backbone)
+
+    def gpu_return_need_mb(self, db: Database) -> float | None:
+        """GPU memory it would take, beside what this cache holds now, to load every model where it belongs.
+
+        None when no model had to leave the GPU for lack of room. A fused graph that was given up comes back
+        in place of its separate models, so what those hold on the GPU is taken off.
+        """
+
+        def limit(model: BaseONNXModel) -> int:
+            return starting_vram_limit(db.app.get_model_vram_limit(model._path))
+
+        need: list[int] = []
+        replaced: list[BaseONNXModel] = []
+        for backbone, pipeline in self._spilled_pipelines.items():
+            separate = [self.backbones[backbone], *self.heads.get(backbone, [])]
+            replaced += separate
+            need.append(limit(pipeline) - sum(limit(m) for m in separate if m.device == "gpu"))
+        others = [*self._all_models(), *([self.vibe] if self.vibe is not None else [])]
+        need += [limit(m) for m in others if m.spilled and m not in replaced]
+        return sum(need) / (1024 * 1024) if need else None
 
     # ------------------------------------------------------------------
     # warm

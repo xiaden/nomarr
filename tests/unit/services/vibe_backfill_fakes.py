@@ -11,6 +11,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.dataclasses.vector_dataclass import MissingVectors
 from nomarr.helpers.time_helper import internal_s
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
@@ -19,6 +20,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
     from nomarr.helpers.dataclasses.vector_dataclass import SongToEmbed
+
+
+def missing_counter(pending: list[SongToEmbed]) -> Callable[..., tuple[MissingVectors, ...]]:
+    """Counts *pending* the way the repository does: per library, with the unreadable paths apart."""
+
+    def count(_backbone: str, _tag: str, unreadable_paths: Collection[str] = ()) -> tuple[MissingVectors, ...]:
+        by_library: dict[str, list[bool]] = {}
+        for item in pending:
+            by_library.setdefault(str(item.song.library.library_uuid), []).append(item.path in unreadable_paths)
+        return tuple(MissingVectors(uuid, flags.count(False), flags.count(True)) for uuid, flags in by_library.items())
+
+    return count
 
 
 class FakeChild:

@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
-from vibe_backfill_fakes import Children, FakeChild, work_through
+from vibe_backfill_fakes import Children, FakeChild, missing_counter, work_through
 
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
 from nomarr.helpers.constants.text_search import VIBE_BACKFILL_STOP_GRACE_SECONDS, BackfillMode
@@ -35,12 +35,9 @@ def _service(
 ) -> tuple[TextSearchService, MagicMock, MagicMock]:
     """A service as it is after a restart in *mode*; its backfill process works through *missing* (or runs *scripts*)."""
     db, bts = MagicMock(), MagicMock()
-    db.app.get_text_search_mode.return_value = None if mode is BackfillMode.NOT_STARTED else mode.value
+    db.app.get_text_search_mode.return_value = mode.value
     pending = list(missing)
-    db.ml.count_songs_missing_vector.side_effect = lambda *_: len(pending)
-    db.ml.count_songs_missing_vector_among.side_effect = lambda _b, _t, paths: len(
-        [p for p in pending if p.path in paths]
-    )
+    db.ml.count_songs_missing_vector.side_effect = missing_counter(pending)
     children = Children(*(scripts or (work_through(pending, unreadable),)))
     service = TextSearchService(db, bts, lambda: "models", child_factory=children)
     service._load_mode()
@@ -183,12 +180,12 @@ def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None
 
 @pytest.mark.spec(SPEC)
 @pytest.mark.unit
-def test_a_stop_by_a_person_blocks_automatic_starts_until_the_next_build() -> None:
+def test_a_stop_by_a_person_blocks_automatic_starts_until_a_continue() -> None:
     """Stop shows in the status, automatic starts are refused, a Build lifts it; plain stop (shutdown) does not set it."""
     service, db, bts = _service([_item(0)])
     db.ml.embedding_counts.return_value = SimpleNamespace(cold_count=0, hot_count=0)
     with patch.object(TextSearchService, "files", return_value=FILES):
-        service.stop()
+        service.stop_and_wait(5)
         assert service.status()["build"]["mode"] == "on"
         service.stop_by_person()
         assert service.status()["build"]["mode"] == "stopped"

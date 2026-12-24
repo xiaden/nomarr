@@ -23,8 +23,8 @@ export const SMART_HOW: ReactNode = (
 export const NSP: ReactNode = (
   <>
     Navidrome reads smart playlists from <code>.nsp</code> files (JSON rules) in its playlists folder. Download the file
-    and drop it there; Navidrome picks it up on its next scan. Nomarr's tags need to be readable by Navidrome — the
-    Navidrome tab has the configuration for that.
+    and drop it there; Navidrome picks it up on its next scan. Nomarr's tags need to be readable by Navidrome; the
+    Navidrome section of Settings has the configuration for that.
   </>
 );
 
@@ -75,45 +75,52 @@ export const PLUGIN_ENROL: ReactNode = (
   </>
 );
 
-export const PERSONAL: ReactNode = (
+export const MIX_START_LABELS: Record<"song" | "mood" | "path" | "blend", { name: string; help: string }> = {
+  song: { name: "A song", help: "More that sound like it" },
+  mood: { name: "A mood", help: "The songs with most of it" },
+  path: { name: "Song to song", help: "A smooth trip between two" },
+  blend: { name: "A blend", help: "More like these, less like those" },
+};
+
+export const MAKE_MIX_HOW: ReactNode = (
   <>
-    Personal mixes are built from what you actually play, so they come from the Navidrome plugin, which knows your
-    listening history; Nomarr finds songs near your favourites and groups them into mixes.
+    Every analysed song has a fingerprint of its sound, and a mix lists the songs whose fingerprints are closest to what
+    you pick. <b>A song</b> lists songs that sound like it; keep it to one mood and Nomarr lists only songs that carry
+    that mood, closest first, comparing the signals behind the mood rather than the score. <b>A mood</b> draws at random
+    from the songs where that mood is strongest, so it needs no song and changes each time. <b>Song to song</b> marks
+    evenly spaced points on a straight line between the fingerprints of two songs, one per song in the playlist, and
+    takes the closest song to each, so no step is much bigger than the others. <b>A blend</b> adds up the songs you want
+    more of, subtracts the songs you want less of, and lists the songs closest to the result; a song with a higher
+    weight pulls harder. A song is used once, the songs you picked never appear in the mix, and each artist&rsquo;s next
+    song is pushed further down, the same rule every Nomarr mix follows.
   </>
 );
 
-export const MOOD_MIX_INTRO: ReactNode = (
+export const MIX_MOOD_NOTE = "With a mood the mix uses the mood index, not the sound model. It holds up to 100 songs.";
+
+/** Under the moods of a mix that starts from one. */
+export const MIX_MOOD_START_NOTE =
+  "Picks at random from the songs where this mood is strongest, up to 100. Press Make mix again for another set.";
+
+/** Under a made mix when the form says something else than the mix was made with. */
+export const MIX_FORM_CHANGED = "The songs or options changed. Press Make mix to update the result below.";
+
+export const DOWNLOAD_PLAYLIST_NOTE: ReactNode = (
   <>
-    A mood mix finds songs with the same <i>kind</i> of a mood as your seed: &ldquo;happy, but the same happy&rdquo;.
-    Pick a song and a mood, and Nomarr lists the songs tagged with that mood whose reasons for it are closest to the
-    seed's, best first.
+    Saves a playlist file (<code>.m3u</code>) to this device, for a player that can reach your music folder. Nomarr
+    sends nothing to Navidrome. To have a copy land there too, set a playlist folder that Navidrome reads in
   </>
 );
 
-export const MOOD_MIX_HOW: ReactNode = (
-  <>
-    Each mood has its own detector that scores a song by weighing about a hundred small signals. A mood mix compares
-    which signals drove the score, not the score itself, using the most typical moment of each song. Only songs that
-    carry the mood in their <code>mood regular</code> tags (or stronger) are offered, and the seed needn't carry it.
-    Nomarr builds the index by itself when it is missing or songs have changed; you can also rebuild it here.
-  </>
-);
+/** After the browser has taken the file. */
+export const downloadedPlaylist = (name: string): string => `Downloaded ${name}.m3u to this device.`;
 
-export const SONG_PATH_INTRO: ReactNode = (
-  <>
-    Pick a song to start from and a song to end on. Nomarr makes a playlist that moves from one to the other in small,
-    even steps of sound, without repeating a song and without bunching one artist together.
-  </>
-);
+/** The note beside a song in a made list: how close it sounds, from 0 to 1. */
+export const matchNote = (score: number): string => `match ${score.toFixed(2)}`;
 
-export const SONG_PATH_HOW: ReactNode = (
-  <>
-    Every analysed song has a fingerprint of its sound. Nomarr draws a straight line between the fingerprints of your
-    two songs and marks evenly spaced points along it, one per song in the playlist. For each point it looks at the
-    songs that sound closest, then tidies the choice so no step is a much bigger jump than the others. A song is used
-    once, and each artist's next song is pushed further down, the same rule every Nomarr mix follows.
-  </>
-);
+/** Under a list longer than one playlist file holds. */
+export const downloadPlaylistCut = (listed: number, max: number): string =>
+  `A playlist file holds at most ${max} songs. The first ${max} of ${listed} go in.`;
 
 export const SONG_MIX_BACKBONE: ReactNode = (
   <>
@@ -125,28 +132,14 @@ export const SONG_MIX_BACKBONE: ReactNode = (
 
 export const SONG_MIX_SEASONAL_LABEL = "Seasonal songs";
 
+/** Under the choice; the exceptions are in "How does it work?". */
+export const SONG_MIX_SEASONAL_HELP = "Christmas and Halloween songs you marked in Curate.";
+
 export const SONG_MIX_SEASONAL: ReactNode = (
   <>
     Songs you confirmed as seasonal (Christmas, Halloween) stay out of the result by default. The exception: when the
     start or end song of a path, or a song you add to a mix, is itself seasonal, seasonal songs are allowed in the
     result. A song you subtract does not count. Choose to include them to allow them every time.
-  </>
-);
-
-export const SONG_PATH_ADVANCED: ReactNode = <>A longer path takes smaller steps between songs.</>;
-
-export const ALCHEMY_INTRO: ReactNode = (
-  <>
-    Pick songs you want more of and, if you like, songs you want less of. Nomarr makes a mix that sounds like the first
-    group and steers away from the second.
-  </>
-);
-
-export const ALCHEMY_HOW: ReactNode = (
-  <>
-    Each song becomes a point in the sound space. Nomarr adds up the songs you want more of, subtracts the songs you
-    want less of, and looks for the songs closest to the result. A song with a higher weight pulls harder. The songs you
-    picked never appear in the mix, and each artist's next song is pushed further down, as in every Nomarr mix.
   </>
 );
 
@@ -156,12 +149,3 @@ export const ALCHEMY_ADVANCED: ReactNode = (
     is no direction to search and Nomarr says so.
   </>
 );
-
-export const SONG_MIX_SAVE: ReactNode = (
-  <>
-    Download the playlist as an <code>.m3u</code> file for Navidrome&rsquo;s playlists folder.
-  </>
-);
-
-/** Under a mood mix when the mood or seed song selected now is not the ones the list was made with. */
-export const MOOD_MIX_FORM_CHANGED = "The mood or seed song changed. Press Make mix to update this list.";

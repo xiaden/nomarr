@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PreferencesProvider } from "@/lib/preferences";
 
-import { ConfigGroups } from "./Config";
+import { ConfigDrafts, ConfigGroup } from "./Config";
 
 const state = {
   status: { enabled: false, configured: false, queued_folders: 0, last_error: null as string | null },
@@ -38,7 +38,9 @@ function mount() {
   return render(
     <QueryClientProvider client={client}>
       <PreferencesProvider>
-        <ConfigGroups />
+        <ConfigDrafts>
+          <ConfigGroup id="lidarr" />
+        </ConfigDrafts>
       </PreferencesProvider>
     </QueryClientProvider>,
   );

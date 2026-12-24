@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import delete, select
 
 from nomarr.helpers.dataclasses.app_dataclasses import (
-    CapacityEstimate,
     GpuResourceSnapshot,
+    VramPromise,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.worker_claim_dataclass import (
@@ -21,6 +21,10 @@ from nomarr.helpers.dataclasses.worker_claim_dataclass import (
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.models.worker_claim import WorkerClaim as WorkerClaimModel
 from nomarr.persistence.models.worker_restart_policy import WorkerRestartPolicy
+
+
+def _always(_promises: list[VramPromise]) -> bool:
+    return True
 
 
 def _make_identity(song_id: int) -> SongIdentity:
@@ -152,45 +156,6 @@ class TestAppRepository:
         assert repo.get_calibration_version() == "abc123"
 
     # ── VRAM limits ─────────────────────────────────────────────
-
-    # ── Capacity estimates ──────────────────────────────────────
-
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_get_capacity_estimate_nonexistent(self, pg_session) -> None:
-        """get_capacity_estimate should return None when absent."""
-        repo = AppRepository(pg_session)
-        assert repo.get_capacity_estimate("hash1") is None
-
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_set_and_get_capacity_estimate(self, pg_session) -> None:
-        """capacity estimate round-trips under the ``capacity_estimate:`` prefix."""
-        repo = AppRepository(pg_session)
-        estimate = CapacityEstimate(
-            model_set_hash="hash1",
-            measured_backbone_vram_mb=1024,
-            estimated_worker_ram_mb=2048,
-            gpu_capable=True,
-            is_conservative=False,
-        )
-        repo.set_capacity_estimate(estimate)
-
-        result = repo.get_capacity_estimate("hash1")
-        assert result == estimate
-
-    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    def test_remove_capacity_estimate(self, pg_session) -> None:
-        """remove_capacity_estimate should delete the row."""
-        repo = AppRepository(pg_session)
-        repo.set_capacity_estimate(
-            CapacityEstimate(
-                model_set_hash="hash1",
-                measured_backbone_vram_mb=512,
-                estimated_worker_ram_mb=1024,
-                gpu_capable=False,
-            )
-        )
-        repo.remove_capacity_estimate("hash1")
-        assert repo.get_capacity_estimate("hash1") is None
 
     # ── GPU resource snapshot ───────────────────────────────────
 
@@ -513,7 +478,8 @@ class TestAppRepository:
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_insert_vram_promise(self, pg_session) -> None:
         repo = AppRepository(pg_session)
-        repo.insert_vram_promise(
+        repo.insert_vram_promise_if(
+            _always,
             worker_id="worker1",
             pid=12345,
             model_path="/models/test.pt",
@@ -526,9 +492,22 @@ class TestAppRepository:
         assert any(p.worker_id == "worker1" and p.model_path == "/models/test.pt" for p in result)
 
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+    def test_a_promise_that_does_not_fit_beside_the_existing_ones_is_not_stored(self, pg_session) -> None:
+        repo = AppRepository(pg_session)
+        promise = {"pid": 1, "model_path": "/m.onnx", "promised_mb": 600.0, "total_mb": 1000.0, "used_mb": 0.0}
+
+        def fits(promises: list[VramPromise]) -> bool:
+            return sum(p.promised_mb for p in promises) + 600 <= 1000
+
+        assert repo.insert_vram_promise_if(fits, worker_id="worker1", **promise) is True
+        assert repo.insert_vram_promise_if(fits, worker_id="worker2", **promise) is False
+        assert [p.worker_id for p in repo.get_vram_promises()] == ["worker1"]
+
+    @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
     def test_get_vram_promises(self, pg_session) -> None:
         repo = AppRepository(pg_session)
-        repo.insert_vram_promise(
+        repo.insert_vram_promise_if(
+            _always,
             worker_id="worker1",
             pid=12345,
             model_path="/models/test.pt",
@@ -549,7 +528,8 @@ class TestAppRepository:
             ("worker1", "/models/test.pt"),
             ("worker2", "/models/test.pt"),
         ):
-            repo.insert_vram_promise(
+            repo.insert_vram_promise_if(
+                _always,
                 worker_id=worker_id,
                 pid=12345,
                 model_path=model_path,
@@ -569,7 +549,8 @@ class TestAppRepository:
     def test_delete_vram_promises_by_worker(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         for worker_id in ("worker1", "worker1", "worker2"):
-            repo.insert_vram_promise(
+            repo.insert_vram_promise_if(
+                _always,
                 worker_id=worker_id,
                 pid=12345,
                 model_path="/models/test.pt",

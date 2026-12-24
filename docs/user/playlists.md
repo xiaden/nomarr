@@ -1,10 +1,32 @@
 # Playlists
 
-**Smart playlists from your tags, mood mixes, imports, and the Navidrome connection**
+**Mixes, smart playlists from your tags, and imports**
 
 ![Playlists](../screenshots/playlists.png)
 
-The **Playlists** area has six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** and **Navidrome**. The Navidrome side is covered in more depth in [Navidrome Integration](navidrome.md). Importing a Spotify or Deezer link is covered in [Playlist Import](playlist_import.md).
+The **Playlists** area has three tabs: **Make a mix** (first), **Smart playlists** and **Import**. The Navidrome side is in Settings and is covered in [Navidrome Integration](navidrome.md). Importing a Spotify or Deezer link is covered in [Playlist Import](playlist_import.md).
+
+## Make a mix
+
+One screen makes every kind of mix. Choose where the mix **starts** and the list appears under the form.
+
+- **A song** (alone): the songs that sound most like it. With **Keep to one mood** chosen it becomes a mood mix: songs that carry that mood the same way the start song does ("happy, but the same happy"), up to 100, best first. The start song does not need to carry the mood.
+- **A song, then another**: a path that moves from one song to the other in small, even steps of sound. Both songs must be analysed and must be different. Choose 3 to 200 songs (25 by default).
+- **A blend**: songs to add under **More like these** and songs to steer away from under **Less like these** (up to 20 each). The songs you picked never appear in the mix. If what you add and subtract cancel out exactly, there is no direction to search and Nomarr says so. Choose 1 to 200 songs (50 by default).
+
+**Quick path.** Pick a start, search and click the songs it asks for, press **Make mix**. Each song in the list shows how close it is to the target (a similarity score, not a probability).
+
+**Download playlist.** Under every list: a name and one button that saves an `.m3u` file on your device. Nothing is sent to Navidrome. A file holds at most 200 songs; a longer list says so and sends the first 200. See [Navidrome Integration](navidrome.md) for where to put the file.
+
+**Links fill the form.** The choices live in the address, so a link can prefill the screen: `start`, `song`, `end`, `plus`, `minus`, `mood`, `len`, `seasonal` and `model`. A link that also carries `auto=1` makes the mix once on arrival. **Make a mix like this** in the Explore song panel is such a link.
+
+**Why there is no mood-only start.** A mood mix needs a seed song, and the playlist preview used by Smart playlists returns the first matches in storage order, not the best. Nomarr cannot rank a mood without a song to compare with, so it does not offer one. To get every song with a mood, use a rule in **Smart playlists**.
+
+**The mood index.** A mix with a mood uses an index that Nomarr builds by itself. While it is not ready the screen says so and links to Settings, where every index is shown and can be rebuilt (**Settings - Indexes**). A mix with a mood takes at most 100 songs and takes neither a model nor the seasonal choice.
+
+**Advanced.** A weight per song in a blend (0.1 to 10, default 1; a higher weight pulls harder), the sound model, and **Seasonal songs**: songs you confirmed as seasonal in Curate stay out by default, unless the start song is itself seasonal (for a blend, unless a song you add is). Choose to include them to allow them every time.
+
+**How it works.** Every analysed song has a fingerprint of its sound. A path draws a straight line between two fingerprints, marks evenly spaced points on it, one per song, and takes the songs closest to each point, tidied so no step is much bigger than the others. A blend adds the songs to add, subtracts the songs to subtract, and lists the songs closest to the result. A song is used once and each artist's next song is pushed further down, as in every Nomarr mix.
 
 ## Smart playlists
 
@@ -43,68 +65,10 @@ Mood rules use tiers. **Mood strict** holds each song's strongest moods. **Mood 
 
 Once you edit the text, the builder no longer drives the query. Press **Back to the builder** to return to it.
 
-## Mood mix
-
-A mood mix finds songs with the same kind of a mood as your seed: "happy, but the same happy".
-
-### The quick path
-
-1. Type in **Find a seed song** and click a result. The line below shows "Seed: ...".
-2. Choose a mood from the **Mood** menu.
-3. Press **Make mix**. A card titled **Same kind of *mood*** lists up to 50 songs, best first, with a score.
-
-If no other song carries the mood, the card says "No other songs carry this mood." The button is disabled until you have a seed and the index is ready.
-
-### What is happening underneath
-
-Each mood has its own detector. A mood mix compares which signals drove the score, not the score itself. Only songs that carry the mood in their `mood regular` tags (or stronger) are offered. The seed does not need to carry it.
-
-The mix uses an index. If it is missing, Nomarr builds it by itself and the page shows progress. If songs have changed since, it updates itself.
-
-### Power tools
-
-**Advanced - Mood mix index** shows the index state and a **Rebuild** button (**Build it now** if it was never built, **Try again** if Nomarr gave up retrying after a failure).
-
-## Song path
-
-A playlist that moves from one song to another in small, even steps of sound.
-
-1. Under **Find a start song** and **Find an end song**, search and click a song for each.
-2. Press **Make path**. The list shows the songs in order, each with its similarity to the song before it.
-3. Press **Download playlist** for an `.m3u` file for Navidrome's playlists folder.
-
-Both songs must be analysed and must be different songs. A song is used once and each artist's next song is pushed further down, as in every Nomarr mix.
-
-**How it works.** Every analysed song has a fingerprint of its sound. Nomarr draws a straight line between the fingerprints of the two songs, marks evenly spaced points on it, one per song, looks at the songs closest to each point and tidies the choice so no step is much bigger than the others. If the two songs are exact opposites in sound there is no line to follow and Nomarr says so.
-
-**Advanced - Song path options.** The number of songs (3 to 200, default 25), the sound model, and **Seasonal songs**: songs you confirmed as seasonal in Curate stay out by default, unless the start or end song is itself seasonal, in which case seasonal songs may appear in the path. Choose to include them to allow them every time.
-
-## Song alchemy
-
-A mix steered toward songs you want more of and away from songs you want less of.
-
-1. Under **More like these**, search and add one or more songs. Under **Less like these**, optionally add songs to steer away from.
-2. Press **Make mix**. A list of songs appears, each with its similarity to the target.
-3. Press **Download playlist** for an `.m3u` file.
-
-**How it works.** Each song is a point in the sound space. Nomarr adds up the songs to add, subtracts the songs to subtract, and lists the songs closest to the result. The songs you picked never appear in the mix. If what you add and subtract cancel out exactly, there is no direction to search and Nomarr says so.
-
-**Advanced - Song alchemy options.** A weight per song (0.1 to 10, default 1; a higher weight pulls harder), how many songs (1 to 200, default 50), the sound model, and **Seasonal songs**, which works as in Song path: the exception applies when a song you add is seasonal (a song you subtract does not count).
-
-Each side takes up to 20 songs.
-
 ## Import
 
 Paste a Spotify or Deezer link under **Bring in a playlist**, optionally choose a library (**All libraries** by default), and download an `.m3u` of the tracks you own. Tracks that did not match are listed under **Not in your library**. The match types (exact, fuzzy, ambiguous, not found) and Spotify setup are described in [Playlist Import](playlist_import.md).
 
 ## Navidrome
 
-Four cards.
-
-**Connect to Navidrome.** Enter **Navidrome address**, **User** and **Password**, then press **Save**. Saving also tests the connection. **Test connection** tests without saving. The result is **Connected** or the error text. Leave **Password** empty to keep the saved one. With a connection, Nomarr can trigger a Navidrome rescan after tags are written, and the Navidrome plugin can ask Nomarr for similar tracks, mood mixes and personal mixes. Song path and Song alchemy can also be asked for through the plugin API (see [Navidrome Integration](navidrome.md#song-path)), but the plugin does not use them yet.
-
-**Navidrome plugin.** Press **Create enrolment code**. Paste the code into the plugin's Enrolment Code setting and save. The code works once and expires after 15 minutes; the page shows the time. Pressing the button again makes **New enrolment code**. Plugins that have signed in are listed under **Signed-in plugins** with the date. **Sign out** (confirmed first) stops that plugin working until it gets a new code.
-
-**Personal mixes.** A note: personal mixes come from the Navidrome plugin, which knows your listening history. Nomarr finds songs near your favourites and groups them into mixes. Their settings are in [Settings](settings.md) under **Personal mixes**.
-
-**Show Nomarr's tags in Navidrome.** Navidrome only shows tags it has been told about. The card has a `navidrome.toml` snippet that maps Nomarr's `nom:` tags to fields Navidrome can filter and sort on. Add it, restart Navidrome, and rescan. The snippet is under **Advanced - navidrome.toml** with a **Copy** button.
+The Navidrome connection, the plugin enrolment code, personal mixes and the `navidrome.toml` snippet are in **Settings - Navidrome**. See [Navidrome Integration](navidrome.md).

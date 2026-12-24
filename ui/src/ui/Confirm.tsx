@@ -14,6 +14,7 @@ export function ConfirmButton({
   tone = "danger",
   disabled,
   label,
+  size = "sm",
 }: {
   title: string;
   body: ReactNode;
@@ -24,6 +25,8 @@ export function ConfirmButton({
   disabled?: boolean;
   /** Makes the trigger an icon-only button with this accessible name (children are the icon). */
   label?: string;
+  /** "md" when it stands beside plain buttons of the default size. */
+  size?: "sm" | "md";
 }) {
   return (
     <AlertDialog.Root>
@@ -33,7 +36,7 @@ export function ConfirmButton({
             {children}
           </IconButton>
         ) : (
-          <Button tone={tone} size="sm" disabled={disabled}>
+          <Button tone={tone} size={size} disabled={disabled}>
             {children}
           </Button>
         )}

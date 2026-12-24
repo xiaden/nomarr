@@ -71,14 +71,14 @@ export function useBackbones() {
   });
 }
 
-/** Similar tracks with their song details, best match first (the seed itself excluded). */
-export function useSimilar(fileId: string | undefined, backbone: string | undefined) {
+/** Similar tracks with their song details, best match first (the seed itself excluded; one more is asked for to make room). */
+export function useSimilar(fileId: string | undefined, backbone: string | undefined, limit = 13) {
   return useQuery({
-    queryKey: ["songs", "similar", fileId, backbone],
+    queryKey: ["songs", "similar", fileId, backbone, limit],
     enabled: Boolean(fileId && backbone),
     queryFn: async () => {
       const found = unwrap(
-        await api.POST("/api/web/vector/search", { body: { file_id: fileId!, backbone_id: backbone!, limit: 13 } }),
+        await api.POST("/api/web/vector/search", { body: { file_id: fileId!, backbone_id: backbone!, limit } }),
       ).results.filter((result) => result.file_id !== fileId);
       if (!found.length) return [];
       const songs = unwrap(
@@ -116,4 +116,17 @@ export function toPlayable(song: {
   artist?: string | null;
 }): PlayableSong {
   return { fileId: song.file_id, title: songLabel(song), artist: song.artist };
+}
+
+/** Songs by their ids, as a map; ids not in the library are left out. Used to name songs a link or a list carries only as ids. */
+export function useSongsByIds(fileIds: readonly string[]) {
+  return useQuery({
+    queryKey: ["songs", "by-ids", fileIds],
+    enabled: fileIds.length > 0,
+    queryFn: async () => {
+      const songs = unwrap(await api.POST("/api/web/library/file/by-ids", { body: { file_ids: [...fileIds] } })).files;
+      return new Map(songs.map((song) => [song.file_id, song]));
+    },
+    staleTime: 60_000,
+  });
 }

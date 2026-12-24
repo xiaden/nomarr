@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { COMPARE_HOW } from "@/copy/research";
+import { COMPARE_HOW, NEEDS_INDEX } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { Button } from "@/ui/Button";
@@ -11,7 +11,6 @@ import { Input, Label } from "@/ui/Field";
 import { Advanced, Explain } from "@/ui/Layers";
 import { PlayButton } from "@/ui/PlayButton";
 import { ProgressBar } from "@/ui/Progress";
-import { formatCount } from "@/lib/format";
 import { Status } from "@/ui/Status";
 
 type State = components["schemas"]["CompareState"];
@@ -29,62 +28,6 @@ export function SongRow({ song }: { song: Song }) {
         {song.artist && <span className="text-muted"> — {song.artist}</span>}
       </span>
     </li>
-  );
-}
-
-function IndexCard({ state }: { state: State }) {
-  const queryClient = useQueryClient();
-  const build = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/web/research/compare/index")),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
-  });
-  const { backbones, build: progress } = state.index;
-  return (
-    <Card>
-      <CardTitle>Section index</CardTitle>
-      <ul className="divide-y divide-line text-sm">
-        {backbones.map((b) => (
-          <li key={b.backbone} className="flex flex-wrap justify-between gap-2 py-1.5">
-            <span className="font-medium">{b.backbone}</span>
-            <span className={b.ready ? "text-calm" : "text-accent"}>
-              {b.ready
-                ? `ready at ${b.threshold}${b.songs ? ` · ${formatCount(b.songs)} songs, ${formatCount(b.sections)} sections` : ""}`
-                : `not built for threshold ${b.threshold}`}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {progress.running ? (
-        <div className="mt-3 text-sm text-muted" role="status" aria-live="polite">
-          Building {progress.backbone}… {formatCount(progress.done)} / {formatCount(progress.total)} songs
-          <ProgressBar done={progress.done} total={progress.total} />
-        </div>
-      ) : backbones.some((b) => b.ready) ? (
-        <Advanced id="research.compare.index" title="Rebuild the index">
-          <p className="text-sm text-muted">
-            Reads every song's stored sections again. Nomarr keeps the index current on its own; rebuild it after
-            changing the threshold or the models.
-          </p>
-          <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-            Rebuild the index
-          </Button>
-        </Advanced>
-      ) : (
-        <Button className="mt-3" size="sm" disabled={build.isPending} onClick={() => build.mutate()}>
-          Build the index
-        </Button>
-      )}
-      {build.isError && (
-        <Status kind="error" className="mt-2">
-          {build.error.message}
-        </Status>
-      )}
-      {progress.error && (
-        <Status kind="error" className="mt-2">
-          Last build failed: {progress.error}
-        </Status>
-      )}
-    </Card>
   );
 }
 
@@ -267,7 +210,7 @@ export function CompareTab() {
         ) : anyReady ? (
           <TrialCard />
         ) : (
-          <p className="text-sm text-muted">Build the section index below to start comparing.</p>
+          <p className="text-sm text-muted">{NEEDS_INDEX("section index")}</p>
         )}
         {!experiment.finished && experiment.votes > 0 && (
           <div className="mt-4">
@@ -292,7 +235,6 @@ export function CompareTab() {
           <NewExperiment key={experiment.id} current={experiment} />
         </Advanced>
       </Card>
-      <IndexCard state={state.data} />
       {history.length > 0 && (
         <Card>
           <CardTitle>Earlier experiments</CardTitle>

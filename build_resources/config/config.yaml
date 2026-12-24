@@ -25,9 +25,9 @@ library_root: /media # Path to music library root
 # ----------------------------------------------------------------------
 # Worker Settings
 # ----------------------------------------------------------------------
-# ML tagging worker count (1-8 recommended, controls VRAM usage)
-# Defaults to 1 if not specified
-tagger_worker_count: 1
+# Nomarr runs as many analysis workers as the GPU memory, RAM and CPU have room for.
+# Set a number (1-8) to run at most that many.
+# tagger_worker_count: 2
 
 # ----------------------------------------------------------------------
 # Calibration (Developer Feature)

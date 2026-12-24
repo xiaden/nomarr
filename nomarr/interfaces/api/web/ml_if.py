@@ -133,7 +133,7 @@ async def ml_mark_model_configured(
 
 
 class VramProbeResponse(BaseModel):
-    """Response for scheduling a VRAM probe."""
+    """Response for forgetting the models' GPU memory limits."""
 
     status: str
 
@@ -142,19 +142,19 @@ class VramProbeResponse(BaseModel):
 async def ml_trigger_vram_probe(
     ml_service: Annotated[MLFacade, Depends(get_ml_service)],
 ) -> VramProbeResponse:
-    """Clear per-model VRAM measurements so the next worker startup re-probes.
+    """Forget how much GPU memory each model needs.
 
-    The probe runs automatically on the next discovery worker GPU warmup cycle.
-    This endpoint only schedules the re-probe by clearing the existing measurements.
+    The limits are learned again, from small ones that grow, the next time the
+    analysis workers load their models.
     """
     try:
         await asyncio.to_thread(ml_service.clear_vram_measurements)
-        return VramProbeResponse(status="probe_scheduled")
+        return VramProbeResponse(status="cleared")
     except Exception as e:
         logger.exception("[ml_if] Failed to clear VRAM measurements")
         raise HTTPException(
             status_code=500,
-            detail=sanitize_exception_message(e, "Failed to schedule VRAM probe"),
+            detail=sanitize_exception_message(e, "Failed to clear GPU memory limits"),
         ) from e
 
 

@@ -15,6 +15,7 @@ export function SongPicker({
   blocked,
   none = "Nothing picked yet.",
   pickedPrefix = "",
+  closeOnPick = false,
   listClassName = "max-h-56",
 }: {
   label: string;
@@ -27,6 +28,8 @@ export function SongPicker({
   /** What shows while nothing is picked. */
   none?: ReactNode;
   pickedPrefix?: string;
+  /** For a picker that takes one song: the result list closes once it has it. */
+  closeOnPick?: boolean;
   listClassName?: string;
 }) {
   const [text, setText] = useState("");
@@ -72,7 +75,10 @@ export function SongPicker({
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => onPick({ fileId: song.file_id, title: songLabel(song), artist: song.artist ?? "" })}
+                  onClick={() => {
+                    onPick({ fileId: song.file_id, title: songLabel(song), artist: song.artist ?? "" });
+                    if (closeOnPick) setText("");
+                  }}
                   className={`flex w-full min-w-0 items-center gap-2 rounded px-2 py-1 text-left hover:bg-raised disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${song.file_id === picked?.fileId ? "text-accent" : ""}`}
                 >
                   <span className="min-w-0 flex-1 truncate">
@@ -93,7 +99,7 @@ export function SongPicker({
       <p className="mt-2 break-words text-sm">
         {picked ? (
           <>
-            {pickedPrefix}
+            {pickedPrefix && <span className="text-muted">{pickedPrefix}</span>}
             {picked.title} · {picked.artist}
           </>
         ) : (

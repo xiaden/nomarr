@@ -133,6 +133,7 @@ def test_a_stored_layout_reads_back_exactly(db, embedded) -> None:
     stored = db.ml.library_map.get_layout(BACKBONE)
 
     assert isinstance(stored, LayoutRecord)
-    assert (stored.algorithm, stored.backbone) == ("pca", BACKBONE)
+    assert (stored.algorithm, stored.backbone) == ("umap", BACKBONE)
     assert stored.scale > 0
-    assert len(stored.basis) > 0
+    assert db.ml.library_map.get_basis(BACKBONE)
+    assert db.ml.library_map.get_basis("another") is None

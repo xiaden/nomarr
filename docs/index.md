@@ -30,8 +30,7 @@ Get started with installation, configuration, and day-to-day usage:
 
 - **[Getting Started](user/getting_started.md)** — Installation, configuration, and first-time setup
 - **[Deployment Guide](user/deployment.md)** — Docker deployment, GPU setup, production configuration
-- **[Home](user/home.md)** — What Nomarr is doing now, and the next step
-- **[The Pipeline](user/pipeline.md)** — How files move through reading, analysis, calibration and tag writing
+- **[Home](user/home.md)** — The pipeline: how files move through reading, analysis, calibration, tag writing and search preparation
 - **[Explore](user/explore.md)** — Search your songs, see why they got their moods, find similar sounds
 - **[Playlists](user/playlists.md)** — Smart playlists, mood mixes, and the Navidrome tab
 - **[Curate](user/curate.md)** — Fix tags, check genres against the sound, convert formats, re-acquire list

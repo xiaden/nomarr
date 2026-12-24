@@ -11,6 +11,7 @@ Proves the requirements of a mood mix:
 
 from __future__ import annotations
 
+import random
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,6 +25,7 @@ from nomarr.workflows.mood_mix import (
     MoodMixUnavailableError,
     find_mood_mix,
     find_mood_mix_from_history,
+    find_strongest_mood_songs,
 )
 from nomarr.workflows.mood_mix import find_mood_mix_wf as wf
 
@@ -46,7 +48,7 @@ def _index(angles: dict[str, float]) -> MoodSubspaceIndex:
 @pytest.fixture
 def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     """Titles/artists by song name, and the set of songs carrying the mood (patched into the workflow)."""
-    state: dict[str, object] = {"titles": {}, "carriers": set(), "seasonal": set()}
+    state: dict[str, object] = {"titles": {}, "carriers": set(), "strongest": set(), "seasonal": set()}
 
     def descriptor(_db: object, locator: SongIdentity) -> dict[str, object]:
         name = locator.normalized_path.removesuffix(".flac")
@@ -58,7 +60,9 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         }  # fmt: skip
 
     monkeypatch.setattr(wf, "descriptor_for_locator", descriptor)
-    monkeypatch.setattr(wf, "songs_with_mood", lambda _db, _mood: state["carriers"])
+    monkeypatch.setattr(
+        wf, "songs_with_mood", lambda _db, _mood, *, strongest=False: state["strongest" if strongest else "carriers"]
+    )
     monkeypatch.setattr(wf, "_seasonal_songs", lambda _db: state["seasonal"])
     return state
 
@@ -219,3 +223,48 @@ def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dic
 
     assert _names(default) == ["a", "b"]
     assert _names(asked) == ["a", "carol", "b"]
+
+
+@pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
+@pytest.mark.unit
+def test_without_a_seed_the_strongest_tier_comes_first_and_the_rest_only_fills_up(library: dict[str, object]) -> None:
+    library["carriers"] = {_song(n) for n in "abcdef"}
+    library["strongest"] = {_song(n) for n in "ab"}
+
+    names = _names(find_strongest_mood_songs("happy", 5, db=None))  # type: ignore[arg-type]
+
+    assert set(names[:2]) == {"a", "b"}
+    assert len(names) == 5
+
+
+@pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
+@pytest.mark.unit
+def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]) -> None:
+    library["carriers"] = library["strongest"] = {_song(str(n)) for n in range(200)}
+
+    first, second = (find_strongest_mood_songs("happy", 20, db=None, rng=random.Random(n)) for n in (1, 2))  # type: ignore[arg-type]
+
+    assert set(_names(first)) != set(_names(second))
+
+
+@pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.unit
+def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_for(library: dict[str, object]) -> None:
+    library["titles"] = {"x1": ("Other", "Someone"), "x2": ("Other (Remastered)", "Someone")}
+    library["carriers"] = library["strongest"] = {_song(n) for n in ("x1", "x2", "carol")}
+    library["seasonal"] = {_song("carol")}
+
+    default = _names(find_strongest_mood_songs("happy", 10, db=None))  # type: ignore[arg-type]
+    asked = _names(find_strongest_mood_songs("happy", 10, db=None, seasonal_songs="include"))  # type: ignore[arg-type]
+
+    assert len(default) == 1
+    assert default[0] in ("x1", "x2")
+    assert "carol" in asked
+
+
+@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
+@pytest.mark.unit
+def test_without_a_seed_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="Unknown mood"):
+        find_strongest_mood_songs("gloomy", 5, db=None)  # type: ignore[arg-type]

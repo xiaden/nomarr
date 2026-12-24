@@ -32,6 +32,9 @@ _.WriteEvidenceClass  # cast(...) in work_status_comp
 _.WriteOutcomeStatus  # cast(...) in work_status_comp
 _.WriteRequestedMode  # cast(...) in work_status_comp
 
+# Read by key only.
+_.busy_percent  # VramTelemetry["busy_percent"] in pool_size_ops
+
 # Callbacks and attributes read by libraries.
 _.should_sample  # OpenTelemetry calls the sampler in helpers/telemetry
 _.get_description  # OpenTelemetry calls the sampler in helpers/telemetry

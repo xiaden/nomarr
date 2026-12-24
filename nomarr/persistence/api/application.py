@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any, cast
 from nomarr.helpers import time_helper
 from nomarr.helpers.constants.text_search import STORED_BACKFILL_MODES, TEXT_SEARCH_MODE_KEY
 from nomarr.helpers.dataclasses.app_dataclasses import (
-    CapacityEstimate,
     ConfigOption,
     GpuResourceSnapshot,
     LockEntry,
@@ -24,7 +23,7 @@ from nomarr.helpers.dto.health_dto import WorkerHealth
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
@@ -293,8 +292,9 @@ class AppDb:
         """Create or replace a worker's health status."""
         self._app_repo.upsert_health(worker_id, {"status": status, "last_seen": last_seen})
 
-    def promise_vram(
+    def promise_vram_if(
         self,
+        fits: Callable[[list[VramPromise]], bool],
         *,
         worker_id: str,
         pid: int,
@@ -302,9 +302,13 @@ class AppDb:
         promised_mb: float,
         total_mb: float,
         used_mb: float,
-    ) -> None:
-        """Record a VRAM promise from a worker (plain insert, id autoincrements)."""
-        self._app_repo.insert_vram_promise(
+    ) -> bool:
+        """Record a VRAM promise if ``fits`` accepts the promises that exist; return whether it did.
+
+        Check and insert are one step for all processes. ``fits`` must only compute.
+        """
+        return self._app_repo.insert_vram_promise_if(
+            fits,
             worker_id=worker_id,
             pid=pid,
             model_path=model_path,
@@ -544,12 +548,12 @@ class AppDb:
         self._app_repo.remove_config_option(self._config_storage_key(key))
 
     def get_text_search_mode(self) -> Any:
-        """The stored text search backfill mode as it was written, or ``None`` when nobody pressed Build or Stop."""
+        """The stored text search backfill mode as it was written, or ``None`` when nobody ever stopped it."""
         option = self._app_repo.get_config_option(TEXT_SEARCH_MODE_KEY)
         return None if option is None else option.value
 
     def set_text_search_mode(self, mode: str) -> None:
-        """Keep the text search backfill mode (``on`` after Build, ``stopped`` after Stop) across restarts.
+        """Keep the text search backfill mode (``stopped`` after Stop, ``on`` after Continue) across restarts.
 
         Stored under its own key, outside the ``config_`` settings: it is not a setting, so it is
         neither listed among them nor removed with the stored settings this version does not know.
@@ -670,22 +674,6 @@ class AppDb:
     def clear_model_vram_limits(self) -> int:
         """Atomically clear all stored VRAM limits; return how many were removed."""
         return self._app_repo.clear_model_vram_limits()
-
-    # ------------------------------------------------------------------
-    # Capacity estimates
-    # ------------------------------------------------------------------
-
-    def get_capacity_estimate(self, model_set_hash: str) -> CapacityEstimate | None:
-        """Return the stored capacity estimate for a model set, or ``None``."""
-        return self._app_repo.get_capacity_estimate(model_set_hash)
-
-    def set_capacity_estimate(self, estimate: CapacityEstimate) -> None:
-        """Persist a capacity estimate for its model set."""
-        self._app_repo.set_capacity_estimate(estimate)
-
-    def remove_capacity_estimate(self, model_set_hash: str) -> None:
-        """Remove the stored capacity estimate for a model set."""
-        self._app_repo.remove_capacity_estimate(model_set_hash)
 
     # ------------------------------------------------------------------
     # GPU resource snapshots

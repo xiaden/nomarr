@@ -179,7 +179,7 @@ If you missed it, set a new one with `docker exec -it nomarr nom manage-password
 
 ### 2. Add Your Music Library
 
-On a fresh install the **Home** area shows a three-step setup; later, use **Pipeline → Add library**.
+On a fresh install the **Home** area shows a three-step setup; later, use **Settings → Libraries → Add library**.
 
 1. **Your music** — pick the folder (the picker browses inside the container, under `library_root`) and name the library.
 2. **Your files** — choose whether Nomarr may write results into your files as `nom:` tags (mood tiers). "No" keeps your files untouched; you can change it later.
@@ -192,28 +192,29 @@ Click **Start**: the library is created and a full scan begins.
 
 ### 3. Scan, Analysis and Tag Writing
 
-Each library card on **Pipeline** shows four steps: read files, listen (ML analysis), calibrate, write. They run in order on their own. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis (**Settings → Analysis** can turn that off).
+**Home** shows five steps: read files, analyse, calibrate, write tags, prepare search. They run in order on their own. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis.
 
-- **Scan for changes** — incremental scan
-- **Library controls** (expand) — **Full rescan**, **Cancel scan**, **Repair tags** (re-read every file's tags), the per-library write mode, and removing the library
+Open **Read files** for **Scan now** (new and changed files only). **More controls** there has **Full rescan** and **Repair tags** (re-read every file's tags). Whether tags are written is under **Write tags**. Removing a library is in **Settings → Libraries**.
 
 ### 4. File Watching
 
-Each library has a watch mode, set at creation or in **Library controls**:
+Each library has a watch mode, set at creation, and later under **Home → Read files** or **Settings → Libraries**:
 
  | Mode | How it works | Best for |
  | ------ | ------------- | ---------- |
  | **Poll** (setup default) | Checks for changes every few minutes | Any drive, including NFS/SMB |
  | **Event** | Reacts instantly to filesystem events | Local disks only |
- | **Off** | Nothing; scan by hand | |
+ | **Off** | Nothing; scan by hand | Libraries you also edit in another app |
+
+A scan takes the tags of every file that changed since the last one, and Curate edits not yet written to those files are lost. With **Off**, you decide when that happens; see [Files another app changed](curate.md#files-another-app-changed).
 
 ### 5. Pausing and Monitoring
 
-Analysis runs automatically; there is no pause switch in the UI. Watch progress on **Home** and **Pipeline**. To stop work, use **Cancel scan** or stop the container. To free the GPU, set analysis workers in **Settings → Workers** (Advanced) or stop Nomarr.
+Analysis runs automatically; there is no pause switch in the UI. Watch progress on **Home**. To stop work, use **Cancel scan** or stop the container. To use less of the GPU, set a low number under **Home → Analyse → Songs analysed at once**. To free it, stop Nomarr.
 
 ### 6. Calibration
 
-Calibration places each model head's scores on one scale based on your whole library, and is what produces the mood tiers. It runs automatically once at least 100 songs are analysed. **Research → Calibration** shows its state; see [Calibration Troubleshooting](../dev/calibration-troubleshooting.md).
+Calibration places each model head's scores on one scale based on your whole library, and is what produces the mood tiers. It runs automatically once at least 100 songs are analysed. **Home → Calibrate** shows its state; see [Calibration Troubleshooting](../dev/calibration-troubleshooting.md).
 
 ---
 
@@ -221,11 +222,11 @@ Calibration places each model head's scores on one scale based on your whole lib
 
 ### Adding New Music Files
 
-Copy files into the library folder. With watching on, they are found and analysed on their own; otherwise click **Scan for changes** on **Pipeline**.
+Copy files into the library folder. With watching on, they are found and analysed on their own; otherwise open **Read files** on **Home** and press **Scan now**.
 
 ### Export to Navidrome
 
-Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Song path**, **Song alchemy**, **Import** (Spotify/Deezer to M3U) and **Navidrome** (connection settings). See [Navidrome Integration](navidrome.md).
+**Playlists** has **Make a mix** (from a song, a mood, song to song or a blend), **Smart playlists** (tag-based rules) and **Import** (Spotify/Deezer to M3U). The connection to Navidrome is in **Settings**, under Playlists and Navidrome. See [Navidrome Integration](navidrome.md).
 
 ### Fix Tags and Convert Formats
 
@@ -236,7 +237,7 @@ Go to **Playlists**: **Smart playlists** (tag-based rules), **Mood mix**, **Song
 
 ### Explore and Research
 
-**Explore** searches your music, finds songs from a description of the sound (**By sound**), finds similar tracks and shows the whole library as a zoomable map where songs that sound alike sit close together (distances on it are approximate; colour it by genre family or by a mood, click a song to open it or start a mix from it); **Research** shows calibration, moods, embeddings and models.
+**Explore** is for getting to know your library. **Map** shows it as a zoomable map where songs that sound alike sit close together (distances are approximate): colour it by genre family or by a mood, tap a song, or make a playlist from a box or a line you draw. **Find songs** searches by name, or by a description of the sound. **Charts** counts what you have. **Research** has blind experiments, score charts and the models.
 
 ---
 
@@ -316,7 +317,7 @@ docker exec -it nomarr nom manage-password reset
 
     Look for worker startup errors.
 
-2. **Check the library card on Pipeline:** make sure a step is not waiting on an earlier one (for example a scan still running).
+2. **Check Home:** make sure a step is not waiting on an earlier one (for example a scan still running).
 
 3. **Restart Nomarr:**
 
@@ -358,7 +359,7 @@ The container runs as `1000:1000`. Make `./config` and your music folder writabl
 ### Calibration
 
 - Needs at least 100 analysed songs to run
-- **Research → Calibration** shows status
+- **Home → Calibrate** shows status
 - See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md)
 
 ---
@@ -378,7 +379,7 @@ The container runs as `1000:1000`. Make `./config` and your music folder writabl
 **Before asking for help:**
 
 1. Check logs: `docker compose logs -f nomarr | grep -i error`
-2. Check the **Home** and **Pipeline** areas in the Web UI
+2. Check **Home** in the Web UI
 3. Verify GPU status: `docker exec -it nomarr nvidia-smi`
 4. Check the [Troubleshooting](troubleshooting.md) guide
 

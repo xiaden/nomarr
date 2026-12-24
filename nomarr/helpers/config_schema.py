@@ -54,7 +54,7 @@ class DynamicConfig:
     """
 
     calibrate_heads: bool = False
-    tagger_worker_count: int | None = None  # 1-8, None = auto (default 1)
+    tagger_worker_count: int | None = None  # most workers (1-8); None = as many as the machine has room for
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
     navidrome_api_url: str | None = None
@@ -111,8 +111,8 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "ui_type": "boolean",
     },
     "tagger_worker_count": {
-        "label": "Worker Threads",
-        "description": "Number of parallel worker processes for tagging (1-8)",
+        "label": "Analysis workers",
+        "description": "The most worker processes that analyse songs at once (1-8); empty: chosen automatically",
         "ui_type": "text",
     },
     "spotify_client_id": {

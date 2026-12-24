@@ -29,6 +29,10 @@ class LibraryMapDb:
         """The stored layout of *backbone*, or ``None`` if none was built."""
         return self._repo.get_layout(backbone)
 
+    def get_basis(self, backbone: str) -> bytes | None:
+        """What the layout's algorithm needs to place new songs (megabytes), or ``None`` if no layout was built."""
+        return self._repo.get_basis(backbone)
+
     def stamp(self, backbone: str) -> tuple[int, int] | None:
         """``(revision, points)``: changes whenever the layout's set of points changes; ``None`` if no layout."""
         return self._repo.stamp(backbone)
@@ -46,10 +50,10 @@ class LibraryMapDb:
         return self._repo.pending_vectors(backbone, limit)
 
     def replace_layout(
-        self, record: LayoutRecord, songs: Sequence[SongIdentity], coordinates: np.ndarray
+        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], coordinates: np.ndarray
     ) -> LayoutRecord:
         """Store a freshly built layout and its points, replacing the old one in one transaction."""
-        return self._repo.replace_layout(record, songs, coordinates)
+        return self._repo.replace_layout(record, basis, songs, coordinates)
 
     def add_points(
         self,

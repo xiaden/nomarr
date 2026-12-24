@@ -129,7 +129,7 @@ library_root: "/media"
  | Setting | Default | Description |
  | --------- | --------- | ------------- |
  | `library_root` | `/media` | Base path of the library folder picker, inside the container |
- | `tagger_worker_count` | auto (1) | Number of ML worker processes (1–8) |
+ | `tagger_worker_count` | automatic | The most ML worker processes that may run (1–8). Unset: as many as GPU memory, RAM and CPU have room for |
  | `calibrate_heads` | `false` | Development calibration bundles; leave off |
  | `admin_password` | unset | Initial admin password (at most 72 bytes); only used on first start. Otherwise one is generated and logged once |
 
@@ -292,23 +292,21 @@ sudo apt install nvtop
 nvtop
 ```
 
-### Multi-GPU Setup
+### More Than One GPU
+
+Nomarr uses one GPU, the first one it sees. To choose another, give the container only that one:
 
 ```yaml
 services:
   nomarr:
-    environment:
-      - CUDA_VISIBLE_DEVICES=0,1
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              count: 2
+              device_ids: ["1"]
               capabilities: [gpu]
 ```
-
-Increase `tagger_worker_count` (Settings → Workers or `config/config.yaml`) to take advantage of multiple GPUs.
 
 ---
 
@@ -439,20 +437,11 @@ For large libraries, put the `pg_data` volume on fast storage (SSD/NVMe).
 
 Keep the music library on fast storage; slow network mounts bottleneck scanning. Use the Poll watch mode on network shares.
 
-### Worker Tuning
+### Analysis Workers
 
-Start with the default worker count (1) and increase in **Settings → Workers** (Advanced section):
+Nomarr chooses the number of analysis workers itself. It runs as many as the free GPU memory, RAM and CPU cores have room for, adds one when there is room for more, and stops one when another program needs the memory. One GPU worker is counted with about 3 GB of GPU memory, 2 GB of RAM and two CPU cores. After some minutes of analysis Nomarr knows how much GPU memory a worker really takes and counts with that instead.
 
-- **Increase if:** GPU memory usage < 80%, GPU utilization < 90%
-- **Decrease if:** Out of memory errors or instability
-
-**Typical configurations:**
-
- | GPU | Workers | Notes |
- | ----- | --------- | ------- |
- | 6 GB (GTX 1660) | 1 | Default is fine |
- | 12 GB (RTX 3060) | 1–2 | Monitor GPU memory |
- | 24 GB (RTX 4090) | 2–4 | Can handle more parallel work |
+To leave more of the machine to other programs, set a number under **Home → Analyse → Songs analysed at once** (also in Settings → Analysis): Nomarr then runs at most that many. Choose **Automatic** to go back. A container memory limit (`mem_limit`) is respected.
 
 ---
 
@@ -546,9 +535,9 @@ docker stats nomarr
 nvidia-smi  # GPU memory
 ```
 
-**Common causes:** Too many workers, scanning a very large library
+**Common causes:** Analysis of many new songs, scanning a very large library
 
-**Solutions:** Reduce analysis workers in Settings → Workers, restart
+**Solutions:** Set a lower number of **Songs analysed at once** (Home → Analyse). It takes effect at once
 
 ### Slow Processing
 
@@ -558,7 +547,7 @@ nvidia-smi  # GPU memory
 
 1. Verify GPU: `docker exec -it nomarr nvidia-smi`
 2. Move the database volume to fast SSD
-3. Reduce worker count if seeing errors
+3. Close other programs that use the GPU: models that find no room there run on the CPU until there is some
 
 ### Connection Refused
 

@@ -12,7 +12,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Float, case, cast, delete, exists, func, literal, select, update
+from sqlalchemy import ARRAY, BigInteger, Float, Integer, case, cast, delete, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import TAG_READ_SONG_BATCH
@@ -836,17 +836,29 @@ class SongTagRepository:
         if not names:
             return []
         with map_persistence_exceptions(self._session):
+            tags = self._tags_named(names, namespace=namespace)
+            if not tags:
+                return []
             stmt = (
-                select(Library.__table__.c.library_uuid, _S.c.normalized_path, _T.c.name, _T.c.value)
+                select(Library.__table__.c.library_uuid, _S.c.normalized_path, _ST.c.tag_id)
                 .select_from(
-                    _ST.join(_T, _T.c.id == _ST.c.tag_id)
-                    .join(_S, _S.c.id == _ST.c.song_id)
-                    .join(Library.__table__, Library.__table__.c.id == _S.c.library_id)
+                    _ST.join(_S, _S.c.id == _ST.c.song_id).join(
+                        Library.__table__, Library.__table__.c.id == _S.c.library_id
+                    )
                 )
-                .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+                .where(_ST.c.tag_id == func.any(cast(list(tags), ARRAY(Integer))))
                 .order_by(_ST.c.id)  # a song's values in the order they were stored, which is the file's order
             )
-            return [(str(r[0]), str(r[1]), str(r[2]), str(r[3])) for r in self._session.execute(stmt)]
+            return [(str(r[0]), str(r[1]), *tags[r[2]]) for r in self._session.execute(stmt)]
+
+    def _tags_named(self, names: Collection[str], *, namespace: str) -> dict[int, tuple[str, str]]:
+        """``{tag id: (name, value)}`` of the tags named *names* in *namespace*.
+
+        Reading a common tag's songs by these ids, not by a join with ``tags``, lets PostgreSQL know how many
+        rows to expect. With the join it expected 268 of 480,000 and looked every song up on its own.
+        """
+        stmt = select(_T.c.id, _T.c.name, _T.c.value).where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+        return {int(r[0]): (str(r[1]), str(r[2])) for r in self._session.execute(stmt)}
 
     def tag_incidence(
         self, names: Collection[str], *, library_uuid: str | None = None
@@ -941,6 +953,7 @@ class SongTagRepository:
             return (0, 0)
         sep = func.chr(31)
         with map_persistence_exceptions(self._session):
+            tags = self._tags_named(names, namespace=namespace)
             stmt = (
                 select(
                     func.count(),
@@ -957,7 +970,7 @@ class SongTagRepository:
                     ),
                 )
                 .select_from(_ST.join(_T, _T.c.id == _ST.c.tag_id).join(_S, _S.c.id == _ST.c.song_id))
-                .where(_T.c.namespace == namespace, _T.c.name.in_(list(names)))
+                .where(_ST.c.tag_id == func.any(cast(list(tags), ARRAY(Integer))))
             )
             count, total = self._session.execute(stmt).one()
             return (int(count), int(total))

@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from "react";
 
+import { CONTROLS, type ControlId } from "./pipeline";
 import { LIDARR_INTRO, LIDARR_KEY_HELP, LIDARR_TITLE } from "./lidarr";
 
 export type FieldKind = "text" | "secret" | "number" | "boolean";
@@ -16,6 +17,8 @@ export interface SettingField {
 }
 export interface SettingGroup {
   id: string;
+  /** The Settings section the group is shown in. */
+  section: SectionId;
   title: string;
   /** Power settings sit behind an Advanced layer. */
   advanced?: boolean;
@@ -25,8 +28,9 @@ export interface SettingGroup {
 
 export const SETTING_GROUPS: SettingGroup[] = [
   {
-    id: "playlists",
-    title: "Playlists and imports",
+    id: "playlist-files",
+    section: "navidrome",
+    title: "Playlist files",
     fields: [
       {
         key: "m3u_output_path",
@@ -35,6 +39,13 @@ export const SETTING_GROUPS: SettingGroup[] = [
         kind: "text",
         placeholder: "Playlists",
       },
+    ],
+  },
+  {
+    id: "spotify",
+    section: "connections",
+    title: "Spotify",
+    fields: [
       {
         key: "spotify_client_id",
         label: "Spotify client ID",
@@ -51,6 +62,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   },
   {
     id: "lidarr",
+    section: "connections",
     title: LIDARR_TITLE,
     intro: LIDARR_INTRO,
     fields: [
@@ -77,24 +89,12 @@ export const SETTING_GROUPS: SettingGroup[] = [
     ],
   },
   {
-    id: "workers",
-    title: "Workers",
-    advanced: true,
-    fields: [
-      {
-        key: "tagger_worker_count",
-        label: "Analysis workers",
-        help: "How many songs are analysed in parallel (1–8). More workers need more GPU memory.",
-        kind: "number",
-      },
-    ],
-  },
-  {
     id: "personal",
+    section: "navidrome",
     title: "Personal mixes",
     advanced: true,
     intro:
-      "Personal mixes are built from a Navidrome user's play history: Nomarr finds what they play most and fills playlists with songs that sound like it.",
+      "The Navidrome plugin makes these every day for each listener. It knows what they play; Nomarr fills the mixes with songs that sound like it.",
     fields: [
       {
         key: "pp_backbone_id",
@@ -155,6 +155,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   },
   {
     id: "developer",
+    section: "analysis",
     title: "Calibration development",
     advanced: true,
     fields: [
@@ -198,16 +199,18 @@ export const CLEAN_NOM_HOW: ReactNode = (
 
 export const VRAM_HOW: ReactNode = (
   <>
-    Nomarr measures how much GPU memory each model needs and uses that to decide how many run at once. Re-measuring is
-    worth doing after changing GPU or drivers; it happens the next time analysis starts.
+    Nomarr learns how much GPU memory each model needs: a model starts with a small amount and gets more until it runs.
+    Forgetting what it learned is worth doing after changing GPU or drivers. It learns the amounts again the next time
+    the models load.
   </>
 );
 
 export const CLEAR_LIBRARY_HOW: ReactNode = (
   <>
     Removes every song, tag, vector, scan and the calibration from Nomarr, for a full re-import. Your libraries and
-    settings stay, and so do research votes and Curate's kept results. Nothing is deleted from your music files. Running
-    work stops first; the next scan starts again from scratch. This can't be undone.
+    settings stay, and so do research votes and the genres you chose to keep. Season marks, duplicates you kept and
+    re-acquire flags go with the songs. Nothing is deleted from your music files. Running work stops first; the next
+    scan starts again from scratch. This can't be undone.
   </>
 );
 
@@ -285,4 +288,226 @@ export const LICENSES: { title: string; body: ReactNode }[] = [
       </>
     ),
   },
+];
+
+/** The Settings sections. The id is the `?section=` in the address; Navidrome and Indexes are linked from other areas. */
+export const SECTIONS = [
+  { id: "libraries", label: "Libraries" },
+  { id: "analysis", label: "Analysis" },
+  { id: "navidrome", label: "Playlists and Navidrome" },
+  { id: "connections", label: "Connections" },
+  { id: "indexes", label: "Indexes" },
+  { id: "app", label: "App" },
+  { id: "maintenance", label: "Maintenance" },
+] as const;
+export type SectionId = (typeof SECTIONS)[number]["id"];
+export const DEFAULT_SECTION: SectionId = "libraries";
+
+export const SETTINGS_SEARCH_LABEL = "Search settings";
+export const SETTINGS_SEARCH_PLACEHOLDER = "Search settings, such as “write” or “rebuild”";
+export const SAME_AS_HOME = "The same controls as on Home. Change them in either place.";
+export const settingsFound = (count: number) => (count === 1 ? "1 found" : `${count} found`);
+export const SETTINGS_NOTHING_FOUND = "Nothing has that word. Try another, such as “map” or “tags”.";
+
+/** Everything Settings-only a person can press or set, once: the sections render from it and search reads it. */
+export interface SettingsEntry {
+  id: string;
+  section: SectionId;
+  title: string;
+  help: string;
+  /** Button texts, so a search for "rebuild" or "restart" finds the row. */
+  words?: readonly string[];
+  /** In Simple it sits folded behind Advanced; `fold` is that Advanced layer, opened when a search leads there. */
+  fold?: string;
+  expert?: boolean;
+}
+
+export const LIBRARY_FOLD = "settings.library";
+export const ANALYSIS_FOLD = "settings.analysis";
+export const INDEXES_FOLD = "settings.indexes";
+export const DANGER_FOLD = "settings.danger";
+
+export const LIBRARY_COPY = {
+  rename: { title: "Name", help: "What this library is called in Nomarr." },
+  remove: {
+    title: "Remove this library",
+    help: "Forgets the songs and their analysis. Your files stay.",
+    confirmTitle: (name: string) => `Remove ${name}?`,
+    confirmBody:
+      "Nomarr forgets this library, its analysis, and its season marks, kept duplicates and re-acquire flags. Your music files are not touched.",
+  },
+  add: { title: "Add a library", help: "Another music folder." },
+} as const;
+
+export const INDEXES_COPY = {
+  intro:
+    "Lookup tables that make search and mixes fast. Nomarr builds and updates them by itself. Rebuild one only if its results look wrong.",
+  rows: {
+    map: { title: "Library map", help: "Where each song sits on the map. Drawn again by itself as songs are added." },
+    mood: { title: "Mood mixes", help: "Used by mixes that start from a song and a mood." },
+    sound: { title: "Sounds like its genre", help: "Used by the genre check in Curate." },
+    sections: { title: "Song sections", help: "Used by Compare in Research." },
+    subspaces: { title: "Mood subspaces", help: "Used by the mood experiments in Research." },
+    vectors: { title: "Similar songs", help: "Used by Find similar, Song to song and Blend." },
+    vibeVectors: { title: "Song descriptions", help: "Used by search by description to find songs quickly." },
+    textSearch: {
+      title: "Search by description",
+      help: "Makes the vectors for text search. Same as Prepare search on Home.",
+    },
+  },
+  states: { current: "Current", building: "Building", missing: "Not built", error: "Failed" },
+  promote: {
+    title: "Move new vectors into the index",
+    help: "Normally happens by itself. Moves every newly made vector into the stored set and its index.",
+    nothing: "Nothing is waiting.",
+  },
+  layout: {
+    title: "Library map layout",
+    help: "Which sound model the map is drawn from, and how far the edges are clipped.",
+    words: ["Rebuild with these settings"],
+  },
+  map: { model: "Sound model", layout: "Layout", clip: "Edge clip", clipHelp: "0 to 0.2. Empty keeps the default." },
+} as const;
+
+export const NAVIDROME_COPY = {
+  connection: {
+    title: "Connect to Navidrome",
+    help: "Address, user and password.",
+    words: ["Save", "Test connection"],
+  },
+  plugin: {
+    title: "Navidrome plugin",
+    help: "Signs the plugin in with a one-time code, and lists the plugins signed in.",
+    words: ["Create enrolment code", "Sign out"],
+  },
+  toml: {
+    title: "Show Nomarr's tags in Navidrome",
+    help: "A few lines to paste into navidrome.toml.",
+    words: ["Copy"],
+  },
+} as const;
+
+export const APP_COPY = {
+  mode: {
+    title: "Simple or Expert",
+    help: "Expert also shows the controls folded under Advanced. Everyday controls are in both.",
+  },
+  intros: { title: "Introductions", help: "Shows the one-time explanations again.", words: ["Replay introductions"] },
+  licences: { title: "Licences", help: "Nomarr is free software under the AGPL. The models have their own licence." },
+} as const;
+
+export const MAINTENANCE_COPY = {
+  clean: {
+    title: "Clean up old nom: tags",
+    help: "Removes leftovers from other tools. Those files are written again.",
+    words: ["Clean up"],
+  },
+  restart: { title: "Restart Nomarr", help: "Running work stops and goes on afterwards.", words: ["Restart"] },
+  clear: {
+    title: "Clear library data",
+    help: "Removes every song, tag, vector and the calibration. Your files stay. Cannot be undone.",
+    words: ["Clear"],
+  },
+  research: {
+    title: "Clear research data",
+    help: "Removes every vote and experiment. Library data stays. Cannot be undone.",
+    words: ["Clear research data"],
+  },
+} as const;
+
+export const CONNECTIONS_COPY = {
+  apiKey: {
+    title: "API key",
+    help: "For scripts and other tools. Anyone with it can control Nomarr. A new key stops the old one.",
+    words: ["Make a key", "New key"],
+  },
+} as const;
+
+const sharedControls = (section: SectionId, ids: readonly ControlId[], fold?: string): SettingsEntry[] =>
+  ids.map((id) => ({
+    id,
+    section,
+    title: CONTROLS[id].title,
+    help: CONTROLS[id].help,
+    words: CONTROLS[id].words,
+    expert: "expert" in CONTROLS[id] ? true : undefined,
+    fold: "expert" in CONTROLS[id] ? fold : undefined,
+  }));
+
+/** Every row Settings search can find: shared controls, Settings-only controls, config fields and the indexes. */
+export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
+  ...sharedControls("libraries", ["writeMode", "autoWrite", "watch", "scan"]),
+  ...sharedControls("libraries", ["rescan", "repair"], LIBRARY_FOLD),
+  {
+    id: "rename",
+    section: "libraries",
+    title: LIBRARY_COPY.rename.title,
+    help: LIBRARY_COPY.rename.help,
+    words: ["Rename"],
+    fold: LIBRARY_FOLD,
+  },
+  {
+    id: "remove",
+    section: "libraries",
+    title: LIBRARY_COPY.remove.title,
+    help: LIBRARY_COPY.remove.help,
+    words: ["Remove…"],
+    fold: LIBRARY_FOLD,
+  },
+  {
+    id: "add",
+    section: "libraries",
+    title: LIBRARY_COPY.add.title,
+    help: LIBRARY_COPY.add.help,
+    words: ["Add library"],
+  },
+  ...sharedControls("analysis", ["workers", "calibrate", "apply", "search"]),
+  ...sharedControls("analysis", ["vram", "thresholds"], ANALYSIS_FOLD),
+  { id: "navidrome", section: "navidrome", ...NAVIDROME_COPY.connection },
+  { id: "plugin", section: "navidrome", ...NAVIDROME_COPY.plugin },
+  { id: "toml", section: "navidrome", ...NAVIDROME_COPY.toml },
+  { id: "apiKey", section: "connections", ...CONNECTIONS_COPY.apiKey },
+  ...Object.entries(INDEXES_COPY.rows).map(([id, row]) => ({
+    id: `index-${id}`,
+    section: "indexes" as const,
+    title: row.title,
+    help: row.help,
+    words: ["Rebuild", "Index"],
+  })),
+  {
+    id: "promote",
+    section: "indexes",
+    title: INDEXES_COPY.promote.title,
+    help: INDEXES_COPY.promote.help,
+    words: ["Move"],
+    fold: INDEXES_FOLD,
+    expert: true,
+  },
+  {
+    id: "map-layout",
+    section: "indexes",
+    title: INDEXES_COPY.layout.title,
+    help: INDEXES_COPY.layout.help,
+    words: INDEXES_COPY.layout.words,
+    fold: INDEXES_FOLD,
+    expert: true,
+  },
+  { id: "mode", section: "app", ...APP_COPY.mode, words: ["Simple", "Expert"] },
+  { id: "intros", section: "app", ...APP_COPY.intros },
+  { id: "licences", section: "app", ...APP_COPY.licences, words: ["Licence", "AGPL"] },
+  { id: "clean", section: "maintenance", ...MAINTENANCE_COPY.clean },
+  { id: "restart", section: "maintenance", ...MAINTENANCE_COPY.restart, fold: DANGER_FOLD },
+  { id: "clear", section: "maintenance", ...MAINTENANCE_COPY.clear, fold: DANGER_FOLD },
+  { id: "research", section: "maintenance", ...MAINTENANCE_COPY.research, fold: DANGER_FOLD },
+  ...SETTING_GROUPS.flatMap((group) =>
+    group.fields.map((field) => ({
+      id: field.key,
+      section: group.section,
+      title: field.label,
+      help: typeof field.help === "string" ? field.help : group.title,
+      words: [group.title],
+      fold: group.advanced ? `settings.${group.id}` : undefined,
+      expert: group.advanced ? true : undefined,
+    })),
+  ),
 ];

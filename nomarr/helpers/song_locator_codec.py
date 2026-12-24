@@ -159,7 +159,7 @@ def decode_song_locator(token: str | int) -> SongLocatorPayload:
 
     try:
         raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         msg = "SongLocator token has invalid base64url encoding"
         raise SongLocatorFormatError(msg) from None
 

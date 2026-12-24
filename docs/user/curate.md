@@ -6,7 +6,7 @@ The **Curate** area of the web UI has eight tabs: **Genres**, **Small genres**, 
 
 ## How edits reach your files
 
-Every edit in Curate changes Nomarr's record of your tags straight away, so search, playlists and Explore see it immediately. Your files change only when the tags are written. When edits are waiting, a card at the top of the area reads "N files have edits not yet written into the file" with a **Write them now** button. Otherwise they are written the next time tags are written for the library (see [Pipeline Automation](pipeline.md)).
+Every edit in Curate changes Nomarr's record of your tags straight away, so search, playlists and Explore see it immediately. Your files change only when the tags are written. When edits are waiting, a card at the top of the area reads "N files have edits not yet written into the file" with a **Write them now** button. Otherwise they are written the next time tags are written for the library (see [Home](home.md)).
 
 Nomarr's own `nom:` tags are not editable here. They come from the models, and your edits would be overwritten by the next analysis.
 
@@ -16,6 +16,8 @@ If a tag editor, or something like Lidarr retagging, changed a file after Nomarr
 
 - **Write Nomarr's tags over them** - Nomarr's tags replace what is in those files.
 - **Keep the files' tags** (asks for confirmation) - Nomarr takes the tags the files have now. Edits you made to those songs here and have not written yet are lost.
+
+> **A scan decides for the file.** You only get this choice until the next scan. A scan reads every changed file again, so its tags replace Nomarr's, and edits to that song you have not written yet are lost. If you edit your music in more than one app, set **Watch for changes** to **Off** and scan by hand, after you have written your Curate edits.
 
 ## Genres
 
@@ -42,13 +44,13 @@ Genres with the fewest songs first, to catch near-duplicates and typos. For each
 
 Songs that belong to a season (Christmas, Halloween) are kept out of everyday mixes and appear only in that season's own mix. Nomarr suggests them; nothing changes a mix until you accept a song. Press **Look for seasonal songs** to scan, then use **Songs to show** to switch between **To review**, **Marked** and **Rejected**. The **Season** and **Evidence** menus narrow the list.
 
-Each suggestion shows why it was suggested, most trusted first: **Your mark** (always wins), **Genre tag** (a genre such as Christmas Music or Holiday), **Title or album** (a short list of seasonal words, so "Santa Monica" is left alone) and **Sound** (songs that sound like ones you marked, offered once you have marked enough). Mark or reject a song with its buttons, or, with one season chosen, **Mark all** to accept every suggestion for it (narrowed by the evidence you chose). A rejected song is never suggested again until you put it back to review, and a marked song can be unmarked. **Mark a song yourself** adds one the scan missed. The dates of each season are set in **Settings**, under **Season dates**.
+Each suggestion shows why it was suggested, most trusted first: **Your mark** (always wins), **Genre tag** (a genre such as Christmas Music or Holiday), **Title or album** (a short list of seasonal words, so "Santa Monica" is left alone) and **Sound** (songs that sound like ones you marked, offered once you have marked enough). Mark or reject a song with its buttons, or, with one season chosen, **Mark all** to accept every suggestion for it (narrowed by the evidence you chose). A rejected song is never suggested again until you put it back to review, and a marked song can be unmarked. **Mark a song yourself** adds one the scan missed. The dates of each season are set in **Settings**, under Playlists and Navidrome (**Season dates**).
 
-Song path and Song alchemy leave marked songs out by default and have a **Seasonal songs** choice; see [Navidrome Integration](navidrome.md#song-path).
+Mixes leave marked songs out by default and have a **Seasonal songs** choice; see [Playlists](playlists.md#make-a-mix).
 
 ## All values
 
-Every value of one tag, most used first: choose the tag (artist, album artist, album, genre, composer, label or year) and search by prefix.
+Every value of one tag, most used first: choose the tag (artist, album or genre) and search by prefix.
 
 - **Rename** changes a value everywhere it is used; if the new value already exists, the two become one.
 - **Merge**: tick two or more values, pick the one to keep, and click **Merge**. Every song moves onto it.
@@ -57,7 +59,7 @@ Every value of one tag, most used first: choose the tag (artist, album artist, a
 
 ## Edit one song
 
-Search for a song, then edit any of its tags. Separate several values with a semicolon (`Rock; Pop`); clear a box to remove that tag. Click **Save** (or **Discard**).
+Search for a song, then edit its title, artist, album or genre. Other tags are not offered, because Nomarr doesn't write them into files. Separate several values with a semicolon (`Rock; Pop`); clear a box to remove that tag. Click **Save** (or **Discard**).
 
 ## Formats
 

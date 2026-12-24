@@ -263,6 +263,7 @@ known-first-party = ["nomarr"]
 extend_exclude = [
     "build_resources/**",
     ".opencode/**",
+    "scripts/diagnostics/**",
     "scripts/embedding_research/**",
     "scripts/human-scripts/**",
     "scripts/tools/**",

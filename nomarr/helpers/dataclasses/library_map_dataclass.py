@@ -15,9 +15,10 @@ if TYPE_CHECKING:
 class LayoutRecord:
     """What is stored about one backbone's layout, besides the points.
 
-    ``basis`` is the algorithm's fitted projection (opaque bytes to everyone but the algorithm);
-    ``origin_x``, ``origin_y`` and ``scale`` map its raw coordinates onto the unit square;
-    ``built_count`` the songs it was fitted on, ``placed_count`` the songs placed through it since,
+    The algorithm's basis for placing new songs is stored with it but read separately (it is megabytes, and most
+    readers only ask how current the layout is).
+    ``origin_x``, ``origin_y`` and ``scale`` map the algorithm's raw coordinates onto the unit square;
+    ``built_count`` the songs it was fitted on, ``placed_count`` the songs placed on it since,
     and ``vector_signature`` the cold vectors' count and newest write time when it was fitted.
     ``revision`` changes whenever the set or position of points changes.
     """
@@ -25,7 +26,6 @@ class LayoutRecord:
     backbone: str
     algorithm: str
     params: dict[str, float]
-    basis: bytes
     origin_x: float
     origin_y: float
     scale: float

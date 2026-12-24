@@ -17,6 +17,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_PROCESSED,
     STATE_VECTORS_EXTRACTED,
 )
+from nomarr.helpers.constants.resource_limits import MIN_RAM_TO_LOAD_MODELS_MB
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite, BackboneVectorWrite
@@ -189,82 +190,32 @@ class TestHandleProcessError:
 
 
 # ---------------------------------------------------------------------------
-# _check_resource_headroom
+# RAM before loading the models, and the way back to the GPU
 # ---------------------------------------------------------------------------
 
 
-class TestCheckResourceHeadroom:
-    """Tests for DiscoveryWorker._check_resource_headroom."""
+@pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
+@pytest.mark.parametrize(
+    ("available_mb", "too_little"), [(MIN_RAM_TO_LOAD_MODELS_MB - 1, True), (4096, False), (None, False)]
+)
+def test_only_a_ram_reading_below_the_minimum_keeps_the_models_from_loading(available_mb, too_little):
+    from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
-    _PATCH_CHECK = "nomarr.components.platform.resource_monitor_comp.check_resource_headroom"
-    _PATCH_RELEASE = "nomarr.components.workers.worker_discovery_comp.release_claim"
+    with patch("nomarr.components.platform.resource_monitor_comp.get_available_ram_mb", return_value=available_mb):
+        assert DiscoveryWorker._too_little_ram_to_load_models(_make_worker_self()) is too_little
 
-    def _call(self, mock_self, db, song, rm_config):
-        from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
-        return DiscoveryWorker._check_resource_headroom(mock_self, db, song, rm_config)
+@pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
+@pytest.mark.parametrize(
+    ("needed_mb", "room", "expected"), [(500.0, True, True), (500.0, False, False), (None, True, False)]
+)
+def test_models_return_to_the_gpu_when_the_spilled_ones_fit(needed_mb, room, expected):
+    from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
-    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
-    @pytest.mark.unit
-    @patch(f"{_MODULE}.internal_s")
-    @patch(_PATCH_RELEASE)
-    @patch(_PATCH_CHECK)
-    def test_releases_claim_and_enters_recovery_when_vram_and_ram_exhausted(
-        self, mock_check_headroom, mock_release_claim, mock_internal_s
-    ):
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_rm = MagicMock()
-        mock_rm.enabled = True
-        mock_rm.vram_budget_mb = 8192
-        mock_rm.ram_budget_mb = 16384
-        mock_rm.ram_detection_mode = "rss"
-        mock_check_headroom.return_value = MagicMock(
-            vram_ok=False,
-            ram_ok=False,
-            vram_used_mb=9000,
-            ram_used_mb=17000,
-        )
-        mock_internal_s.return_value = MagicMock(value=100.0)
-
-        result = self._call(mock_self, mock_db, _song(), mock_rm)
-
-        assert result == 130.0
-        assert mock_self._current_status == "recovering"
-        mock_check_headroom.assert_called_once_with(
-            vram_budget_mb=8192,
-            ram_budget_mb=16384,
-            vram_estimate_mb=8192,
-            ram_estimate_mb=2048,
-            ram_detection_mode="rss",
-        )
-        mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
-
-    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
-    @pytest.mark.unit
-    @patch(_PATCH_RELEASE)
-    @patch(_PATCH_CHECK)
-    def test_returns_none_without_releasing_claim_when_only_vram_under_pressure(
-        self, mock_check_headroom, mock_release_claim
-    ):
-        mock_self = _make_worker_self()
-        mock_db = MagicMock()
-        mock_rm = MagicMock()
-        mock_rm.enabled = True
-        mock_rm.vram_budget_mb = 8192
-        mock_rm.ram_budget_mb = 16384
-        mock_rm.ram_detection_mode = "rss"
-        mock_check_headroom.return_value = MagicMock(
-            vram_ok=False,
-            ram_ok=True,
-            vram_used_mb=9000,
-            ram_used_mb=12000,
-        )
-
-        result = self._call(mock_self, mock_db, _song(), mock_rm)
-
-        assert result is None
-        mock_release_claim.assert_not_called()
+    cache = MagicMock()
+    cache.gpu_return_need_mb.return_value = needed_mb
+    with patch("nomarr.components.ml.resources.ml_vram_coordinator_comp.gpu_has_room", return_value=room):
+        assert DiscoveryWorker._can_return_to_gpu(_make_worker_self(), MagicMock(), cache) is expected
 
 
 # ---------------------------------------------------------------------------
@@ -848,9 +799,7 @@ class TestRunShutdownLifecycle:
         mock_self._stop_event.is_set.return_value = True
         db = MagicMock()
 
-        mock_executor_cls, mock_discover, _release_promises, _shutdown_heads = self._run(
-            mock_self, (db, MagicMock(), None)
-        )
+        mock_executor_cls, mock_discover, _release_promises, _shutdown_heads = self._run(mock_self, (db, MagicMock()))
 
         mock_discover.assert_not_called()
         mock_self._drop_prefetched.assert_not_called()  # nothing was claimed ahead
@@ -864,14 +813,15 @@ class TestRunShutdownLifecycle:
         """An in-flight deferred write is awaited (bounded) before exit."""
         mock_self = _make_worker_self()
         mock_self._stop_event.is_set.side_effect = [False, True]
-        mock_self._check_resource_headroom.return_value = None
+        mock_self._too_little_ram_to_load_models.return_value = False
+        mock_self._can_return_to_gpu.return_value = False
         mock_self._warm_onnx_cache.return_value = MagicMock()
         pending_write = MagicMock()
         mock_self._process_claimed_file.return_value = (pending_write, True)
         db = MagicMock()
 
         mock_executor_cls, mock_discover, _release_promises, _shutdown_heads = self._run(
-            mock_self, (db, MagicMock(), None), discover_result=_song()
+            mock_self, (db, MagicMock()), discover_result=_song()
         )
 
         mock_discover.assert_called_once_with(db, "worker:tag:0")
@@ -888,7 +838,8 @@ class TestRunShutdownLifecycle:
         promise release, and audio/head teardown without propagating."""
         mock_self = _make_worker_self()
         mock_self._stop_event.is_set.side_effect = [False, True]
-        mock_self._check_resource_headroom.return_value = None
+        mock_self._too_little_ram_to_load_models.return_value = False
+        mock_self._can_return_to_gpu.return_value = False
         mock_self._warm_onnx_cache.return_value = MagicMock()
         pending_write = MagicMock()
         pending_write.result.side_effect = RuntimeError("deferred write failed")
@@ -896,7 +847,7 @@ class TestRunShutdownLifecycle:
         db = MagicMock()
 
         mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_heads = self._run(
-            mock_self, (db, MagicMock(), None), discover_result=_song()
+            mock_self, (db, MagicMock()), discover_result=_song()
         )
 
         mock_discover.assert_called_once_with(db, "worker:tag:0")
@@ -907,6 +858,45 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         mock_release_promises.assert_called_once_with(db, "worker:tag:0")
         mock_shutdown_heads.assert_called_once_with()
+
+    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
+    @pytest.mark.unit
+    def test_too_little_ram_releases_the_song_and_backs_off(self):
+        """The song goes back to the queue, no model is loaded, and nothing is claimed during the back-off."""
+        mock_self = _make_worker_self()
+        mock_self._stop_event.is_set.side_effect = [False, False, False, True, True]
+        mock_self._too_little_ram_to_load_models.return_value = True
+        db = MagicMock()
+
+        with patch(_PATCH_RELEASE_CLAIM) as release, patch(f"{_MODULE}.time.sleep"):
+            _executors, discover, _release_promises, _shutdown_heads = self._run(
+                mock_self, (db, MagicMock()), discover_result=_song()
+            )
+
+        release.assert_called_once_with(db, _song(), "worker:tag:0")
+        discover.assert_called_once()
+        mock_self._warm_onnx_cache.assert_not_called()
+        mock_self._process_claimed_file.assert_not_called()
+        assert mock_self._current_status == "recovering"
+
+    @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
+    @pytest.mark.unit
+    def test_models_are_loaded_anew_once_the_gpu_has_room(self):
+        """Checked at an interval, not for every song: with the interval at 0 every song after the first checks."""
+        mock_self = _make_worker_self()
+        mock_self._stop_event.is_set.side_effect = [False, False, False, True, True]
+        mock_self._too_little_ram_to_load_models.return_value = False
+        mock_self._can_return_to_gpu.side_effect = [True, False]
+        mock_self._fill_lookahead.side_effect = lambda *_a: None
+        first, second = _warm_cache(), _warm_cache()
+        mock_self._warm_onnx_cache.side_effect = [first, second]
+        mock_self._process_claimed_file.return_value = (None, True)
+
+        with patch(f"{_MODULE}.GPU_RETURN_CHECK_S", 0):
+            self._run(mock_self, (MagicMock(), MagicMock()), discover_result=_song())
+
+        assert mock_self._warm_onnx_cache.call_count == 2
+        assert first.warm is False  # its GPU memory and promises are given back before the new load
 
 
 # ---------------------------------------------------------------------------
@@ -934,13 +924,14 @@ class TestPrefetch:
         from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
         mock_self._stop_event.is_set.side_effect = [False] * stops_after + [True] * 5
-        mock_self._check_resource_headroom.return_value = None
+        mock_self._too_little_ram_to_load_models.return_value = False
+        mock_self._can_return_to_gpu.return_value = False
         mock_self._warm_onnx_cache.return_value = _warm_cache()
         mock_self._process_claimed_file.return_value = (None, True)
         batches = iter(fills)
         mock_self._fill_lookahead.side_effect = lambda _db, _ex, _cache, ahead: ahead.extend(next(batches, []))
         db = MagicMock()
-        mock_self._preflight_and_connect.return_value = (db, MagicMock(), None)
+        mock_self._preflight_and_connect.return_value = (db, MagicMock())
         with (
             patch(f"{_MODULE}.ThreadPoolExecutor") as executor_cls,
             patch("nomarr.components.ml.inference.ml_head_pipeline_comp.shutdown_head_pool"),

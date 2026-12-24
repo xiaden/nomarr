@@ -27,7 +27,7 @@ def read_npz_meta(path: Path) -> dict[str, Any] | None:
     try:
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+    except OSError, ValueError, KeyError, zipfile.BadZipFile:
         return None
     return meta if isinstance(meta, dict) else None
 

@@ -55,7 +55,7 @@ def parse_tag_values(tags: dict[str, str | TagValue | list[TagValue]]) -> dict[s
                 if isinstance(parsed_value, tuple):
                     parsed[key] = list(parsed_value)
                     continue
-            except (ValueError, SyntaxError):
+            except ValueError, SyntaxError:
                 pass
 
         # Handle semicolon-delimited multi-value tags

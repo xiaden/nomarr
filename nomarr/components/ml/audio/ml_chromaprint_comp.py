@@ -56,6 +56,6 @@ def compute_chromaprint(waveform: np.ndarray, sample_rate: int) -> str:
         fingerprint = acoustid.fingerprint(sample_rate, 1, iter((pcm_bytes,)))
         return fingerprint.decode("utf-8") if isinstance(fingerprint, bytes) else str(fingerprint)
 
-    except (ValueError, RuntimeError, acoustid.AcoustidError):
+    except ValueError, RuntimeError, acoustid.AcoustidError:
         logger.exception("[chromaprint] Failed to compute chromaprint")
         return ""

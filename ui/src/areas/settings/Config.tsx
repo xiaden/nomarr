@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { SETTING_GROUPS, type SettingField, type SettingGroup } from "@/copy/settings";
 import { useConfig, useSetConfig } from "@/lib/config";
@@ -25,18 +25,26 @@ function FieldRow({
   if (field.kind === "boolean") {
     const checked = draft !== undefined ? draft === "true" : value === true;
     return (
-      <Checkbox
-        id={id}
-        label={field.label}
-        hint={field.help}
-        checked={checked}
-        onChange={(event) => onDraft(String(event.target.checked))}
-      />
+      <div
+        data-control={field.key}
+        className="data-[hit=true]:rounded-lg data-[hit=true]:bg-raised data-[hit=true]:px-3"
+      >
+        <Checkbox
+          id={id}
+          label={field.label}
+          hint={field.help}
+          checked={checked}
+          onChange={(event) => onDraft(String(event.target.checked))}
+        />
+      </div>
     );
   }
   const shown = draft ?? (field.kind === "secret" || value == null ? "" : String(value));
   return (
-    <div className="grid gap-1 py-2 sm:grid-cols-[16rem_1fr] sm:gap-4">
+    <div
+      data-control={field.key}
+      className="grid gap-1 py-2 data-[hit=true]:rounded-lg data-[hit=true]:bg-raised data-[hit=true]:px-3 sm:grid-cols-[16rem_1fr] sm:gap-4"
+    >
       <label htmlFor={id} className="pt-2">
         {field.label}
       </label>
@@ -56,16 +64,9 @@ function FieldRow({
 
 type Drafts = Record<string, string>;
 
-function Group({
-  group,
-  draft,
-  onDraft,
-}: {
-  group: SettingGroup;
-  draft: Drafts;
-  onDraft: (key: string, value: string) => void;
-}) {
+function Group({ group }: { group: SettingGroup }) {
   const config = useConfig();
+  const { draft, edit: onDraft } = useDrafts();
   const body = (
     <>
       {group.intro && <p className="mb-2 text-sm text-muted">{group.intro}</p>}
@@ -102,8 +103,30 @@ function Group({
   );
 }
 
-/** Every settings group, with one Save for all edits so the page never has two primary buttons. */
-export function ConfigGroups() {
+interface DraftsApi {
+  draft: Drafts;
+  edit: (key: string, value: string) => void;
+}
+const DraftsContext = createContext<DraftsApi | null>(null);
+
+function useDrafts(): DraftsApi {
+  const value = useContext(DraftsContext);
+  if (!value) throw new Error("A settings group must be inside ConfigDrafts");
+  return value;
+}
+
+/** One settings group (a card, or an Advanced fold), by its id in copy/settings.tsx. */
+export function ConfigGroup({ id }: { id: string }) {
+  const group = SETTING_GROUPS.find((candidate) => candidate.id === id);
+  if (!group) throw new Error(`unknown settings group ${id}`);
+  return <Group group={group} />;
+}
+
+/**
+ * Holds the edits of every group on the Settings page, with one Save for all of them, so the page never has
+ * two primary buttons and a section change does not lose what was typed.
+ */
+export function ConfigDrafts({ children }: { children: ReactNode }) {
   const save = useSetConfig();
   const [draft, setDraft] = useState<Drafts>({});
   const [saved, setSaved] = useState(false);
@@ -128,12 +151,10 @@ export function ConfigGroups() {
   };
 
   return (
-    <>
-      {SETTING_GROUPS.map((group) => (
-        <Group key={group.id} group={group} draft={draft} onDraft={edit} />
-      ))}
+    <DraftsContext.Provider value={{ draft, edit }}>
+      {children}
       {(dirty > 0 || save.isError) && (
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3 md:bottom-0">
           {dirty > 0 && (
             <>
               <Button tone="primary" size="sm" disabled={save.isPending} onClick={saveAll}>
@@ -148,6 +169,6 @@ export function ConfigGroups() {
         </div>
       )}
       {saved && dirty === 0 && <Status kind="done">Saved.</Status>}
-    </>
+    </DraftsContext.Provider>
   );
 }

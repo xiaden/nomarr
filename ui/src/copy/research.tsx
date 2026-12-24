@@ -4,13 +4,49 @@
  */
 import type { ReactNode } from "react";
 
-export const RESEARCH_INTRO: ReactNode = (
-  <>
-    The workbench behind the moods. Everything Nomarr decides comes from numbers you can look at here: what each model
-    head scored, how calibration rescales those scores, how songs sit in embedding space, and which tags turn up
-    together.
-  </>
-);
+/** What each landing row says, and where it opens. Cut-offs is Expert only, as in the mock-up. */
+export interface ResearchRow {
+  tab: string;
+  title: string;
+  help: string;
+  expert?: boolean;
+}
+export const RESEARCH_GROUPS: { title: string; rows: ResearchRow[] }[] = [
+  {
+    title: "Experiments",
+    rows: [
+      { tab: "compare", title: "Compare", help: "Listen to two answers and vote without knowing which is which." },
+      { tab: "duels", title: "Duels", help: "Which song fits better?" },
+      { tab: "moods", title: "Moods", help: "Votes on what a mood sounds like." },
+    ],
+  },
+  {
+    title: "Under the hood",
+    rows: [
+      {
+        tab: "calibration",
+        title: "Score charts",
+        help: "How each model spreads its scores, and what calibration changed.",
+      },
+      {
+        tab: "thresholds",
+        title: "Cut-offs",
+        help: "Set the strict, regular and loose limits by hand.",
+        expert: true,
+      },
+      { tab: "models", title: "Models", help: "What each model listens for, and its labels." },
+      { tab: "inspect", title: "Inspect a song", help: "Every tag and score of one song." },
+    ],
+  },
+];
+
+export const NEEDS_INDEX = (name: string): string =>
+  `The ${name} is not built yet. Build it under Indexes in Settings, then come back.`;
+
+/** Under the landing's lists; the link to the control follows. */
+export const CLEAR_RESEARCH_NOTE = "To remove every vote and experiment, use Clear research data in";
+
+export const CALIBRATION_MOVED = "Measure again and Apply to songs are on Home, under Calibrate.";
 
 export const CLEAR_RESEARCH_BODY: ReactNode = (
   <>
@@ -50,29 +86,6 @@ export const MOOD_CHANGES_HOW: ReactNode = (
   </>
 );
 
-export const VECTORS_HOW: ReactNode = (
-  <>
-    A backbone turns each song into an embedding: a long list of numbers where similar-sounding songs land close
-    together. Nomarr keeps one per backbone. New embeddings arrive in the <b>hot</b> store; <b>promote</b> moves them
-    into the <b>cold</b> store, which has a search index (HNSW) so “similar tracks” stays fast. <b>Rebuild index</b>{" "}
-    recreates that index from scratch — useful after a large import.
-  </>
-);
-
-export const RELATIONS_HOW: ReactNode = (
-  <>
-    Each cell counts songs that carry both tags. Use it to see which moods your genres lean towards, or to sanity-check
-    the models: if every metal song came out “Relaxed”, something is off.
-  </>
-);
-
-export const MOOD_PAIRS_HOW: ReactNode = (
-  <>
-    Read across a row: of the songs with that mood, the share that also have the mood in each column. It isn't symmetric
-    — most “Party-like” songs may be “Easy dancing” without most “Easy dancing” songs being party-like.
-  </>
-);
-
 export const MODELS_HOW: ReactNode = (
   <>
     A model is a backbone (which listens to the audio and produces embeddings) plus heads (small classifiers that read
@@ -95,16 +108,6 @@ export const THRESHOLDS_HOW: ReactNode = (
     more than a cap allows can't reach that tier. The defaults are deliberately strict, set from one collection; tune a
     head when its moods look too sparse or too generous. Saving re-decides every song's moods from the stored analysis —
     no rescan.
-  </>
-);
-
-export const SECTIONS_HOW: ReactNode = (
-  <>
-    Each song's embedding stream is cut into <b>sections</b>: a patch starts a new section when it is further than the
-    threshold from the section so far. Lower cuts finer, higher cuts coarser. The defaults were measured on this
-    library: they are where sections explain the most of a song's sound beyond random cuts, and where the music most
-    often comes back to an earlier section (effnet 0.60, about 8–10 sections a song; musicnn 0.55, about 6–8). Nothing
-    is re-analysed when you change them; they set how stored streams are cut when sections are used.
   </>
 );
 

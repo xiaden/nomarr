@@ -334,11 +334,6 @@
   "title": "Conversion records preserve original source and explicit re-acquisition status",
   "version": "3"
  },
- "20261221-061057-gpu-capacity-measurements-warm-the-cuda-context-before-attributing-model": {
-  "kind": "SPEC",
-  "title": "GPU capacity measurements warm the CUDA context before attributing model memory",
-  "version": "3"
- },
  "20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents": {
   "kind": "SPEC",
   "title": "ML persistence uses canonical output and embedding stream intents",
@@ -576,8 +571,8 @@
  },
  "20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar": {
   "kind": "SPEC",
-  "title": "A changed tagger worker count adds or removes the difference while Nomarr runs",
-  "version": "3"
+  "title": "A changed worker limit takes effect while Nomarr runs",
+  "version": "4"
  },
  "20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without": {
   "kind": "SPEC",
@@ -666,8 +661,8 @@
  },
  "20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim": {
   "kind": "SPEC",
-  "title": "A worker whose VRAM and RAM headroom checks both fail releases its claim and backs off",
-  "version": "4"
+  "title": "A worker that has too little RAM to load its models releases its song and backs off",
+  "version": "5"
  },
  "20261221-073411-adding-a-tag-value-to-chosen-songs-keeps-existing-values-and-changes-onl": {
   "kind": "SPEC",
@@ -859,11 +854,6 @@
   "title": "The CLI reaches the database through PG_DATABASE_URL, then the secret file, then a default",
   "version": "2"
  },
- "20261221-073411-the-execution-tier-is-the-highest-that-fits-the-measured-capacity": {
-  "kind": "SPEC",
-  "title": "The execution tier is the highest that fits the measured capacity",
-  "version": "4"
- },
  "20261221-073411-the-histogram-api-returns-one-flat-item-per-calibration-state-without-st": {
   "kind": "SPEC",
   "title": "The histogram API returns one flat item per calibration state",
@@ -891,8 +881,8 @@
  },
  "20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8": {
   "kind": "SPEC",
-  "title": "The tagger worker count is the configured value clamped to the supported range",
-  "version": "3"
+  "title": "The configured number of analysis workers is the most that may run, and an empty setting lets Nomarr choose",
+  "version": "4"
  },
  "20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea": {
   "kind": "SPEC",
@@ -916,8 +906,8 @@
  },
  "20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa": {
   "kind": "SPEC",
-  "title": "VRAM telemetry sums all GPUs and reports zero with an error string on failure",
-  "version": "3"
+  "title": "VRAM telemetry reads the first GPU and reports an error string on failure",
+  "version": "4"
  },
  "20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit": {
   "kind": "SPEC",
@@ -1017,7 +1007,7 @@
  "20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change": {
   "kind": "SPEC",
   "title": "Curated standard tags are written back into the file's own fields",
-  "version": "4"
+  "version": "5"
  },
  "20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un": {
   "kind": "SPEC",
@@ -1317,7 +1307,7 @@
  "20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-": {
   "kind": "ASR",
   "title": "Removing or clearing library data leaves nothing built from the removed songs",
-  "version": "1"
+  "version": "2"
  },
  "20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and": {
   "kind": "SPEC",
@@ -1357,11 +1347,6 @@
  "20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden": {
   "kind": "ASR",
   "title": "Callers speak domain entities; persistence internals stay hidden",
-  "version": "1"
- },
- "20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc": {
-  "kind": "ASR",
-  "title": "The production image holds only what runs and is built from pinned sources",
   "version": "1"
  },
  "20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t": {
@@ -1428,6 +1413,11 @@
   "kind": "CSR",
   "title": "A failure is recorded against the song, backbone or head that failed, and the rest of the pipeline carries on",
   "version": "1"
+ },
+ "20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o": {
+  "kind": "CSR",
+  "title": "A file another app changed keeps that app's edits unless the request's overwrite decision chooses otherwise",
+  "version": "2"
  },
  "20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed": {
   "kind": "CSR",
@@ -1509,6 +1499,11 @@
   "title": "Stored configuration holds only known, valid keys, and the web sees and changes only web-editable keys",
   "version": "2"
  },
+ "20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs": {
+  "kind": "CSR",
+  "title": "The UI shows only the result for the current inputs",
+  "version": "1"
+ },
  "20261222-034800-filesystem-outcomes-use-one-typed-vocabulary": {
   "kind": "SPEC",
   "title": "Filesystem outcomes use one typed vocabulary",
@@ -1531,8 +1526,8 @@
  },
  "20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram": {
   "kind": "SPEC",
-  "title": "ML workers admit models against a promised, measured or conservative VRAM capacity",
-  "version": "1"
+  "title": "ML workers load a model on the GPU only after its memory is promised to them",
+  "version": "2"
  },
  "20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st": {
   "kind": "SPEC",
@@ -1731,18 +1726,18 @@
  },
  "20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild": {
   "kind": "SPEC",
-  "title": "The library map builds itself, places new songs by projection and rebuilds once enough of the library has changed",
-  "version": "2"
+  "title": "The library map builds itself, places new songs beside their closest match and rebuilds once enough of the library has changed",
+  "version": "3"
  },
  "20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co": {
   "kind": "SPEC",
   "title": "The library map layout is a stored cache computed from one backbone's cold vectors by a replaceable algorithm",
-  "version": "2"
+  "version": "3"
  },
  "20261223-055500-the-library-map-screen-draws-on-a-canvas-and-discloses-its-layers-map-pl": {
   "kind": "SPEC",
   "title": "The Library map screen draws on a canvas and discloses its layers: map, plain explanation, power tools",
-  "version": "2"
+  "version": "3"
  },
  "20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click": {
   "kind": "SPEC",
@@ -1831,8 +1826,8 @@
  },
  "20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths": {
   "kind": "SPEC",
-  "title": "The Playlists area offers Song path and Song alchemy in three depths",
-  "version": "1"
+  "title": "Make a mix starts from a song, a mood, song to song, or a blend, on one form in three depths",
+  "version": "3"
  },
  "20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir": {
   "kind": "SPEC",
@@ -1856,8 +1851,8 @@
  },
  "20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c": {
   "kind": "SPEC",
-  "title": "A background backfill makes the vibe vector of every song that lacks a current one: it waits for a first Build, then maintains itself until Stop",
-  "version": "3"
+  "title": "A background backfill makes the vibe vector of every song that lacks a current one, by itself, until a person stops it",
+  "version": "4"
  },
  "20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-": {
   "kind": "SPEC",
@@ -1877,7 +1872,7 @@
  "20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak": {
   "kind": "SPEC",
   "title": "The Explore text search takes a description, lists matching songs, and makes a playlist from them, in three depths",
-  "version": "1"
+  "version": "2"
  },
  "20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu": {
   "kind": "SPEC",
@@ -2057,6 +2052,66 @@
  "20261223-194624-track-and-disc-numbers-are-read-from-every-container-as-number-or-number": {
   "kind": "SPEC",
   "title": "Track and disc numbers are read from every container as number or number/total",
+  "version": "1"
+ },
+ "20261223-201016-free-ram-is-the-smaller-of-what-the-host-and-the-container-have-left-wit": {
+  "kind": "SPEC",
+  "title": "Free RAM is the smaller of what the host and the container have left, with reclaimable file cache counted as free",
+  "version": "1"
+ },
+ "20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh": {
+  "kind": "SPEC",
+  "title": "Models that went to the CPU for lack of GPU memory go back to the GPU when they fit",
+  "version": "1"
+ },
+ "20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor": {
+  "kind": "SPEC",
+  "title": "The number of analysis workers is as many as fit into free RAM, GPU memory and CPU cores",
+  "version": "2"
+ },
+ "20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on": {
+  "kind": "SPEC",
+  "title": "While songs are analysed the pool is checked regularly and changes by one worker at a time",
+  "version": "1"
+ },
+ "20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood": {
+  "kind": "SPEC",
+  "title": "A mood mix without a seed song draws at random from the songs whose mood is strongest",
+  "version": "1"
+ },
+ "20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls": {
+  "kind": "SPEC",
+  "title": "Home shows the pipeline as five steps that each open to their controls",
+  "version": "3"
+ },
+ "20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map": {
+  "kind": "SPEC",
+  "title": "A playlist can be made from a box or a line drawn on the library map",
+  "version": "1"
+ },
+ "20261223-224409-every-song-list-offers-the-same-download-playlist": {
+  "kind": "SPEC",
+  "title": "Every song list offers the same Download playlist",
+  "version": "2"
+ },
+ "20261223-224409-research-lists-only-experiments-and-work-on-models": {
+  "kind": "SPEC",
+  "title": "Research lists only experiments and work on models",
+  "version": "1"
+ },
+ "20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-": {
+  "kind": "SPEC",
+  "title": "Settings has one address for each section and a search that finds every control",
+  "version": "2"
+ },
+ "20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive": {
+  "kind": "SPEC",
+  "title": "The live map on Home shows songs as they arrive",
+  "version": "1"
+ },
+ "20261224-001016-an-area-with-no-songs-to-work-with-says-why-it-is-empty-and-links-to-hom": {
+  "kind": "SPEC",
+  "title": "An area with no songs to work with says why it is empty and links to Home",
   "version": "1"
  }
 }

@@ -9,7 +9,6 @@ app_claim_repo.py).
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import ColumnElement, Float, Table, delete, func, insert, or_, select, update
@@ -17,7 +16,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import STATE_ERRORED, STATE_PROCESSED
 from nomarr.helpers.dataclasses.app_dataclasses import (
-    CapacityEstimate,
     ConfigOption,
     GpuResourceSnapshot,
     ModelVramLimit,
@@ -62,7 +60,7 @@ CALIBRATION_LAST_RUN_KEY = "calibration_last_run"
 CALIBRATION_META_KEYS = (CALIBRATION_VERSION_KEY, CALIBRATION_LAST_RUN_KEY)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
@@ -556,31 +554,6 @@ class AppRepository:
         self._delete_meta_keys_atomic(keys)
         return len(keys)
 
-    def get_capacity_estimate(self, model_set_hash: str) -> CapacityEstimate | None:
-        """Return the stored capacity estimate for a model set, or ``None``."""
-        row = self._get_meta(f"capacity_estimate:{model_set_hash}")
-        if row is None:
-            return None
-        value = row["value"]
-        return CapacityEstimate(
-            model_set_hash=value.get("model_set_hash", model_set_hash),
-            measured_backbone_vram_mb=value["measured_backbone_vram_mb"],
-            estimated_worker_ram_mb=value["estimated_worker_ram_mb"],
-            gpu_capable=value.get("gpu_capable", False),
-            is_conservative=value.get("is_conservative", False),
-        )
-
-    def set_capacity_estimate(self, estimate: CapacityEstimate) -> None:
-        """Persist a capacity estimate for its model set."""
-        self._upsert_meta(
-            f"capacity_estimate:{estimate.model_set_hash}",
-            {"value": asdict(estimate)},
-        )
-
-    def remove_capacity_estimate(self, model_set_hash: str) -> None:
-        """Remove the stored capacity estimate for a model set."""
-        self._delete_meta(f"capacity_estimate:{model_set_hash}")
-
     def get_gpu_resource_snapshot(self) -> GpuResourceSnapshot | None:
         """Return the stored GPU resource snapshot, or ``None`` when absent."""
         row = self._get_meta("gpu_resources")
@@ -961,8 +934,9 @@ class AppRepository:
 
     # ── VRAM promises ───────────────────────────────────────────
 
-    def insert_vram_promise(
+    def insert_vram_promise_if(
         self,
+        fits: Callable[[list[DomainVramPromise]], bool],
         *,
         worker_id: str,
         pid: int,
@@ -970,10 +944,16 @@ class AppRepository:
         promised_mb: float,
         total_mb: float,
         used_mb: float,
-    ) -> None:
-        """Insert one VRAM promise, leaving generated ids repository-internal."""
+    ) -> bool:
+        """Insert one VRAM promise if ``fits`` accepts the promises that exist; return whether it did.
+
+        A transaction-scoped advisory lock keeps every other caller out between the read and the insert,
+        so two processes cannot both be granted the same room. ``fits`` must only compute.
+        """
         with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
+            self._session.execute(select(func.pg_advisory_xact_lock(func.hashtext("vram_promises"))))
+            granted = fits(self.get_vram_promises())
+            if granted:
                 self._session.execute(
                     insert(_VP).values(
                         worker_id=worker_id,
@@ -984,7 +964,8 @@ class AppRepository:
                         used_mb=used_mb,
                     )
                 )
-            self._session.commit()
+            self._session.commit()  # also releases the lock
+            return granted
 
     def get_vram_promises(self) -> list[DomainVramPromise]:
         """Return VRAM promises as domain values, hiding row identifiers."""

@@ -1,29 +1,23 @@
 """The library map's layout algorithms: vectors in, a point on a flat map out.
 
-An algorithm *fits* a projection to a library's vectors and returns a model that can place any vector,
-including vectors that were not there at fit time (new songs), without refitting. The fitted model is
-stored as bytes next to the layout. Algorithms are chosen by name from ``LAYOUT_ALGORITHMS``; to add one
-(UMAP, t-SNE), implement :class:`LayoutAlgorithm` and register it, nothing else changes.
+An algorithm *fits* a layout to a library's vectors and returns what it needs to place any vector later,
+including vectors that were not there at fit time (new songs), without refitting. That basis is
+stored as bytes next to the layout. Algorithms are chosen by name from ``LAYOUT_ALGORITHMS``; to add one,
+implement :class:`LayoutAlgorithm` and register it, nothing else changes.
 
 Coordinates leave this module scaled to the unit square: the same scaling, fitted on the library, is applied
-to placed songs, so a placed song lands where a rebuild of the same library would roughly put it.
+to placed songs, so a placed song lands among the songs it was placed by.
 """
 
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
-from nomarr.helpers.constants.library_map import (
-    DEFAULT_LAYOUT_ALGORITHM,
-    EDGE_CLIP_SHARE,
-    MIN_SONGS_FOR_MAP,
-    PCA_COMPONENTS,
-    PROJECTION_BLOCK,
-)
+from nomarr.components.ml.vectors.ml_umap_layout_comp import UmapLayout
+from nomarr.helpers.constants.library_map import DEFAULT_LAYOUT_ALGORITHM, EDGE_CLIP_SHARE, MIN_SONGS_FOR_MAP
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -38,18 +32,13 @@ class LayoutAlgorithm(Protocol):
     name: str
 
     def fit(
-        self,
-        vectors: np.ndarray,
-        params: Mapping[str, float],
-        *,
-        progress: Progress | None = None,
-        should_stop: ShouldStop | None = None,
-    ) -> FittedLayout:
-        """Fit to *vectors* (float32 [songs, dims]) and return the model that places vectors."""
+        self, vectors: np.ndarray, *, progress: Progress | None = None, should_stop: ShouldStop | None = None
+    ) -> tuple[bytes, np.ndarray]:
+        """Lay *vectors* (float32 [songs, dims]) out: the basis that places vectors, and their raw coordinates."""
         ...
 
     def project(self, basis: bytes, vectors: np.ndarray) -> np.ndarray:
-        """Raw plane coordinates (float32 [songs, 2]) of *vectors* through a stored *basis*."""
+        """Raw plane coordinates (float32 [songs, 2]) of new *vectors* through a stored *basis*."""
         ...
 
 
@@ -64,81 +53,8 @@ class FittedLayout:
     scale: float  # raw units per unit-square unit (one scale for both axes: distances keep their shape)
 
 
-def _unit_rows(vectors: np.ndarray, rows: slice) -> np.ndarray:
-    """Rows of *vectors* scaled to length one (cosine geometry), as float32."""
-    block = vectors[rows].astype(np.float32, copy=False)
-    norms = np.linalg.norm(block, axis=1, keepdims=True)
-    return block / np.where(norms > 0, norms, 1.0)
-
-
-class PcaLayout:
-    """Principal components of the length-normalised vectors: the two directions songs differ in most."""
-
-    name = "pca"
-
-    def fit(
-        self,
-        vectors: np.ndarray,
-        params: Mapping[str, float],
-        *,
-        progress: Progress | None = None,
-        should_stop: ShouldStop | None = None,
-    ) -> FittedLayout:
-        count, dims = vectors.shape
-        total = np.zeros(dims, dtype=np.float64)
-        gram = np.zeros((dims, dims), dtype=np.float64)
-        steps = 2 * count
-        for start in range(0, count, PROJECTION_BLOCK):
-            if should_stop is not None and should_stop():
-                raise InterruptedError
-            block = _unit_rows(vectors, slice(start, start + PROJECTION_BLOCK))
-            total += block.sum(axis=0, dtype=np.float64)
-            gram += (block.T @ block).astype(np.float64)
-            if progress is not None:
-                progress("fitting", min(start + PROJECTION_BLOCK, count), steps)
-        mean = total / count
-        covariance = gram / count - np.outer(mean, mean)
-        _, vectors_of = np.linalg.eigh(covariance)
-        axes = vectors_of[:, ::-1][:, :PCA_COMPONENTS].astype(np.float32)  # largest first
-        for column in range(axes.shape[1]):
-            if (
-                axes[np.argmax(np.abs(axes[:, column])), column] < 0
-            ):  # a fixed sign, so a rebuild does not mirror the map
-                axes[:, column] = -axes[:, column]
-        basis = _save_basis(mean.astype(np.float32), axes)
-        raw = np.empty((count, 2), dtype=np.float32)
-        for start in range(0, count, PROJECTION_BLOCK):
-            if should_stop is not None and should_stop():
-                raise InterruptedError
-            stop = min(start + PROJECTION_BLOCK, count)
-            raw[start:stop] = self.project(basis, vectors[start:stop])
-            if progress is not None:
-                progress("fitting", count + stop, steps)
-        origin, scale = _fit_unit_square(raw, float(params.get("edge_clip", EDGE_CLIP_SHARE)))
-        return FittedLayout(self.name, dict(params), basis, origin, scale)
-
-    def project(self, basis: bytes, vectors: np.ndarray) -> np.ndarray:
-        mean, axes = _load_basis(basis)
-        out = np.empty((vectors.shape[0], 2), dtype=np.float32)
-        for start in range(0, vectors.shape[0], PROJECTION_BLOCK):
-            stop = start + PROJECTION_BLOCK
-            out[start:stop] = (_unit_rows(vectors, slice(start, stop)) - mean) @ axes[:, :2]
-        return out
-
-
-LAYOUT_ALGORITHMS: dict[str, LayoutAlgorithm] = {PcaLayout.name: PcaLayout()}
+LAYOUT_ALGORITHMS: dict[str, LayoutAlgorithm] = {UmapLayout.name: UmapLayout()}
 assert DEFAULT_LAYOUT_ALGORITHM in LAYOUT_ALGORITHMS
-
-
-def _save_basis(mean: np.ndarray, axes: np.ndarray) -> bytes:
-    buffer = io.BytesIO()
-    np.savez(buffer, mean=mean, axes=axes)
-    return buffer.getvalue()
-
-
-def _load_basis(basis: bytes) -> tuple[np.ndarray, np.ndarray]:
-    with np.load(io.BytesIO(basis), allow_pickle=False) as data:
-        return data["mean"], data["axes"]
 
 
 def _fit_unit_square(raw: np.ndarray, edge_clip: float) -> tuple[tuple[float, float], float]:
@@ -180,9 +96,11 @@ def fit_layout(
     if vectors.shape[0] < MIN_SONGS_FOR_MAP:
         msg = f"A map needs at least {MIN_SONGS_FOR_MAP} songs with vectors"
         raise ValueError(msg)
-    chosen = LAYOUT_ALGORITHMS[algorithm]
-    fitted = chosen.fit(vectors, params or {}, progress=progress, should_stop=should_stop)
-    return fitted, to_unit_square(fitted, chosen.project(fitted.basis, vectors))
+    settings = dict(params or {})
+    basis, raw = LAYOUT_ALGORITHMS[algorithm].fit(vectors, progress=progress, should_stop=should_stop)
+    origin, scale = _fit_unit_square(raw, settings.get("edge_clip", EDGE_CLIP_SHARE))
+    fitted = FittedLayout(algorithm, settings, basis, origin, scale)
+    return fitted, to_unit_square(fitted, raw)
 
 
 def place_vectors(layout: FittedLayout, vectors: np.ndarray) -> np.ndarray:

@@ -1,5 +1,4 @@
 from nomarr.helpers.dataclasses.app_dataclasses import (
-    CapacityEstimate,
     ConfigOption,
     GpuResourceSnapshot,
     LockEntry,
@@ -25,7 +24,6 @@ __all__ = [
     "AuthSession",
     "CalibrationHistorySnapshot",
     "CalibrationState",
-    "CapacityEstimate",
     "ClaimRemovalRequest",
     "ConfigOption",
     "EmbeddingStream",

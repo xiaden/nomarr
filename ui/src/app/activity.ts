@@ -23,3 +23,6 @@ export function describeActivity(libraries: readonly Library[] | undefined, snap
   }
   return null;
 }
+
+/** The activity line when the pipeline is idle but something needs the person. */
+export const needsText = (count: number): string => (count === 1 ? "1 thing needs you" : `${count} things need you`);

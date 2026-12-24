@@ -3,7 +3,7 @@
 The description and every song live in one vector space made by the vibe model; a search embeds the
 description and asks the vibe backbone's vector index for the nearest songs. It only reads. When
 songs are still missing their vector, the answer says how far the backfill (``TextSearchService``) is;
-the backfill is nudged only after a person pressed Build once, never before.
+the backfill is nudged, unless a person stopped it.
 """
 
 from __future__ import annotations
@@ -34,12 +34,7 @@ def _no_vectors_message(status: dict[str, Any]) -> str:
     """Why no song can be found yet, true for the state the vector backfill is in."""
     build = status["build"]
     if build["mode"] == "stopped":
-        return "Making the song vectors was stopped; press Build to start it again."
-    if build["mode"] == "not_started" and status["missing"] > 0:
-        return (
-            f"{status['missing']} songs have no text-search vector yet. Nomarr does not make them by itself "
-            "until you press Build in Explore."
-        )
+        return "Preparing songs for this search was stopped; continue it in Pipeline."
     if build["running"] and build["waiting_for_analysis"]:
         return (
             "No song has a text-search vector yet; making them waits for the analysis of songs to finish "
@@ -48,7 +43,7 @@ def _no_vectors_message(status: dict[str, Any]) -> str:
     if build["running"]:
         return "No song has a text-search vector yet; they are being made in the background."
     if build["gave_up"]:
-        return f"Making the song vectors failed ({build['error']}); press Build to try again."
+        return f"Making the song vectors failed ({build['error']}); try again in Pipeline."
     if build["waiting_retry"]:
         return "Making the song vectors failed; Nomarr tries again by itself in a while."
     if status["missing"] > 0:
@@ -56,7 +51,7 @@ def _no_vectors_message(status: dict[str, Any]) -> str:
     if status["unreadable"] > 0:
         return (
             f"No song has a text-search vector: the {status['unreadable']} analysed songs could not be read. "
-            "Check that the music library is available, then press Build."
+            "Check that the music library is available; Nomarr tries them again after a day."
         )
     return "No song has been analysed yet, so there is nothing to search."
 
@@ -71,7 +66,7 @@ class TextSearchFacade:
     def status(self) -> dict[str, Any]:
         """Whether text search is installed and ready, and how far the vector backfill is.
 
-        Starts the backfill if it is needed and a person pressed Build before; never otherwise.
+        Starts the backfill if songs lack a vector, unless a person stopped it.
         """
         return self._service.status(nudge=True)
 

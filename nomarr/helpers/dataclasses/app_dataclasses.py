@@ -3,14 +3,12 @@
 This module defines ADR-041 domain objects produced by the ``AppDb``
 persistence facade. ``ConfigOption`` represents a user configuration value,
 ``LockEntry`` the logical identity and lifecycle of a distributed lock, and the
-resource/worker types (``CapacityEstimate``, ``ModelVramLimit``,
-``GpuResourceSnapshot``) are persistence-independent domain values. These
+resource/worker types (``ModelVramLimit``, ``GpuResourceSnapshot``) are persistence-independent domain values. These
 objects deliberately do not expose the physical PostgreSQL key/value
 representation.
 
 Usage:
     from nomarr.helpers.dataclasses.app_dataclasses import (
-        CapacityEstimate,
         ConfigOption,
         GpuResourceSnapshot,
         LockEntry,
@@ -42,29 +40,10 @@ class ConfigOption:
 
 
 @dataclass(frozen=True, slots=True)
-class CapacityEstimate:
-    """Resource-consumption estimate for one model set.
-
-    Produced by the ML capacity probe to drive admission control. ``gpu_capable``
-    reflects whether the measured model set can run on the GPU and
-    ``is_conservative`` marks fallback values used when a probe failed or timed
-    out.
-    """
-
-    model_set_hash: str
-    measured_backbone_vram_mb: int
-    estimated_worker_ram_mb: int
-    gpu_capable: bool
-    is_conservative: bool = False
-
-
-@dataclass(frozen=True, slots=True)
 class ModelVramLimit:
-    """Measured or corrected VRAM budget for one model.
+    """GPU memory one model may take, learned by running it.
 
-    ``limit_bytes`` is the peak VRAM budget associated with ``model_path`` in
-    bytes. The ``sys.maxsize`` sentinel represents a model marked GPU-incompatible
-    by the probe.
+    ``limit_bytes`` is the arena cap ``model_path`` loads with, in bytes.
     """
 
     model_path: str
@@ -133,7 +112,6 @@ class WorkerRestartPolicy:
 
 
 __all__ = [
-    "CapacityEstimate",
     "ConfigOption",
     "GpuResourceSnapshot",
     "LockEntry",

@@ -11,7 +11,7 @@ Nomarr connects to [Navidrome](https://www.navidrome.org/) in two ways:
 - **From the web UI** (this page): build smart playlists from Nomarr's tags and download them as `.nsp` files, get the `navidrome.toml` snippet that makes Navidrome show Nomarr's tags, and let Nomarr trigger a Navidrome rescan after it writes tags.
 - **Through the Navidrome plugin** (see [nomarr-navidrome-plugin](https://github.com/xiaden/nomarr-navidrome-plugin)): Instant Mix from audio similarity, scheduled personal playlists built from your listening, and one mood mix per mood. The plugin is the part that talks to Navidrome's playlists; Nomarr only returns portable track descriptors (title, artist, album, duration), so Nomarr and Navidrome only need to hold the same songs.
 
-The web UI parts live in the **Playlists** area, in six tabs: **Smart playlists**, **Mood mix**, **Song path**, **Song alchemy**, **Import** (see [Playlist Import](playlist_import.md)) and **Navidrome**.
+The web UI parts live in two places: **Playlists** has **Make a mix**, **Smart playlists** and **Import** (see [Playlist Import](playlist_import.md)), and **Settings**, under Playlists and Navidrome, has the connection, the plugin and the personal mixes.
 
 ---
 
@@ -49,7 +49,7 @@ These three fields are stored as the settings `navidrome_api_url`, `navidrome_ap
 
 ### Show Nomarr's tags in Navidrome
 
-Navidrome only shows tags it has been told about. On the **Navidrome** tab, open **Show Nomarr's tags in Navidrome**, then the `navidrome.toml` section, and click **Copy**. Add that snippet to Navidrome's `navidrome.toml`, restart Navidrome, and rescan. It maps Nomarr's `nom:` tags to fields Navidrome can filter and sort on, and smart playlists depend on it.
+Navidrome only shows tags it has been told about. In **Settings**, under Playlists and Navidrome, find **Show Nomarr's tags in Navidrome**, open the `navidrome.toml` section, and click **Copy**. Add that snippet to Navidrome's `navidrome.toml`, restart Navidrome, and rescan. It maps Nomarr's `nom:` tags to fields Navidrome can filter and sort on, and smart playlists depend on it.
 
 ---
 
@@ -83,19 +83,18 @@ Open **Query** (under **Rules**) to edit it directly, for things the builder can
 
 Click **Back to the builder** to return to the rule builder (this discards the hand-edited query).
 
-### Mood mix
+### Mixes from a song, a mood or two songs
 
-On the **Mood mix** tab, find a seed song, pick a mood, and Nomarr lists songs tagged with that mood whose *kind* of that mood is closest to the seed's ("happy, but the same happy"), best first. Only songs that carry the mood in their `mood regular` tags (or stronger) are offered. Songs analysed after the last index build join at the next build (Research, then Moods).
+**Playlists → Make a mix** starts a mix from a song, a mood, song to song or a blend, and saves it as an `.m3u` file. The [Playlists](playlists.md#make-a-mix) page explains each start. How they pick songs:
 
-### Song path
+- **A mood with a song** lists songs tagged with that mood whose *kind* of that mood is closest to the song's ("happy, but the same happy"), best first. Only songs that carry the mood in their `mood regular` tags (or stronger) are offered.
+- **A mood alone** draws at random from the songs that carry the mood most strongly.
+- **Song to song** draws a line between the two songs' sound fingerprints, takes evenly spaced points along it, and picks the nearest unused song to each point, then evens out the steps so no hop is much bigger than the others.
+- **A blend** aims at the sum of the songs to add minus the songs to subtract, and takes the songs nearest to it, never the songs you picked. Each side takes up to 20 songs.
 
-On the **Song path** tab, pick a start song and an end song and press **Make path**. Nomarr draws a line between the two songs' sound fingerprints, takes evenly spaced points along it, and picks the nearest unused song to each point, then evens out the steps so no hop is much bigger than the others. No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix. **Advanced** sets the length (3 to 200, default 25), which sound model to walk through (the models listed on the page; the default is the one set by `pp_backbone_id`, `effnet` unless you changed it) and **Seasonal songs** (see below). Use **Download playlist** to get an `.m3u` file.
+No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix.
 
-### Song alchemy
-
-On the **Song alchemy** tab, pick songs for **More like these** and, optionally, **Less like these**, then press **Make mix**. The target is the sum of the songs to add minus the songs to subtract; the mix is the songs nearest to it, never the songs you picked. Each side takes up to 20 songs. **Advanced** sets a weight (0.1 to 10, default 1) per song, how many songs (1 to 200, default 50), the sound model and **Seasonal songs**.
-
-**Seasonal songs.** Songs you confirmed as seasonal in Curate (Seasonal tab) are left out of a path or mix by default. The exception: if the start or end song of a path, or any song you add to a mix, is itself a confirmed seasonal song, the path or mix may contain seasonal songs anyway. A song you subtract does not count. Choose **include** to allow them every time.
+**Seasonal songs.** Songs you confirmed as seasonal in Curate (Seasonal tab) are left out by default. The exception: if the start or end song of a path, or any song you add to a mix, is itself a confirmed seasonal song, the result may contain seasonal songs anyway. A song you subtract does not count. Choose to include them to allow them every time.
 
 #### Asking for the same lists from a client
 
@@ -132,7 +131,7 @@ These exist as API endpoints only; the web UI has no panel for them. See [API In
 
 For Instant Mix, personal playlists and mood-mix playlists inside Navidrome, install the Navidrome plugin. Its [README](https://github.com/xiaden/nomarr-navidrome-plugin) covers building it for your hostnames, installing it, enrolling it with Nomarr, and its settings.
 
-To enrol the plugin, open **Playlists**, then the **Navidrome** tab, and click **Create enrolment code** under **Navidrome plugin**. The code works once and expires after 15 minutes; give it to the plugin, which trades it for its own credential. Plugins already signed in are listed there, and you can sign one out.
+To enrol the plugin, open **Settings**, then **Playlists and Navidrome**, and click **Create enrolment code** under **Navidrome plugin**. The code works once and expires after 15 minutes; give it to the plugin, which trades it for its own credential. Plugins already signed in are listed there, and you can sign one out.
 
 Personal playlists are built from a *taste profile*: genre-scoped clusters derived from your most-played tracks, for each Navidrome user the plugin is configured for.
 
@@ -147,7 +146,7 @@ Personal playlists are built from a *taste profile*: genre-scoped clusters deriv
 
 ### Settings
 
-Personal mix settings are under **Settings**, in the **Personal mixes** group (an Advanced section: in Simple mode, pin it or switch to Expert). The plugin must have personal playlists enabled in its own settings.
+Personal mix settings are in **Settings**, under Playlists and Navidrome, in the folded **Personal mixes** group. The plugin must have personal playlists enabled in its own settings.
 
 | Setting | Default | Description |
 | --------- | --------- | ------------- |
@@ -216,7 +215,7 @@ See the plugin README's troubleshooting table: it lists each log message and its
 
 **Solutions:**
 
-1. **Check processing** - Ensure tracks have been analyzed (see **Pipeline**)
+1. **Check processing** - Ensure tracks have been analyzed (see **Home**)
 2. **Loosen the rules** - Try `mood loose` instead of `mood strict`, or use *any* instead of *all*
 3. **Check calibration** - Mood tiers are only written after calibration has completed
 4. **Check the tag names** - Open the tag menu in a rule to see which tags have data in your library
@@ -251,8 +250,8 @@ For programmatic access, Nomarr provides a REST API. Visit `http://localhost:835
  | `/api/web/library-map/points` | GET | The library map's points (`/status`, `/build`, `/songs`, `/colours/genre`, `/colours/mood` and `/moods` serve the rest of the tab) |
  | `/api/v1/navidrome/similar-track` | POST | Plugin: tracks similar to a seed descriptor |
  | `/api/v1/navidrome/mood-mix` | POST | Plugin: songs carrying a mood, seeded from a song or play history |
- | `/api/v1/navidrome/song-path` | POST | A path from one descriptor to another (see Song path) |
- | `/api/v1/navidrome/song-alchemy` | POST | A mix from weighted songs to add and subtract (see Song alchemy) |
+ | `/api/v1/navidrome/song-path` | POST | A path from one descriptor to another (see song to song above) |
+ | `/api/v1/navidrome/song-alchemy` | POST | A mix from weighted songs to add and subtract (see blend above) |
  | `/api/v1/navidrome/playlist/generate` | POST | Plugin: personal playlists (see above) |
  | `/api/v1/navidrome/seasons` | GET | Plugin: each season's dates, whether it is in season now, and its song count |
  | `/api/v1/navidrome/enroll` | POST | Plugin: trade a one-time enrolment code for a credential |
@@ -263,7 +262,7 @@ For programmatic access, Nomarr provides a REST API. Visit `http://localhost:835
 
 ### First-Time Setup
 
-1. **Process your music** - Add and scan your library in Nomarr (see [Getting Started](getting_started.md) and [Pipeline Automation](pipeline.md))
+1. **Process your music** - Add and scan your library in Nomarr (see [Getting Started](getting_started.md) and [Home](home.md))
 2. **Connect Navidrome** - Playlists, then Navidrome, then enter address, user and password, then Save
 3. **Add the tag mapping** - Copy the `navidrome.toml` snippet into Navidrome's config, restart Navidrome and rescan
 4. **Install the plugin** (optional) - follow the plugin README for Instant Mix and personal playlists

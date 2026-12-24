@@ -1,70 +1,191 @@
-import { AreaPage } from "@/areas/AreaPage";
-import { LibraryNow } from "@/areas/pipeline/LibraryNow";
-import { Setup } from "@/areas/pipeline/Setup";
-import { PIPELINE_OVERVIEW } from "@/copy/pipeline";
-import { formatCount } from "@/lib/format";
-import { useLibraries } from "@/lib/libraries";
-import { useStatus } from "@/lib/status";
+import { Link, useSearchParams } from "react-router";
+
+import {
+  homeHeadline,
+  NEEDS_YOU_LABEL,
+  PIPELINE_OVERVIEW,
+  QUICK_LINKS,
+  SEE_WHAT_TO_DO,
+  WELCOME_TEXT,
+  WELCOME_TITLE,
+} from "@/copy/pipeline";
+import { cn } from "@/lib/cn";
+import { usePipeline } from "@/lib/pipeline";
+import type { PipelineStep } from "@/lib/pipelineSteps";
+import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
-import { Explain, Intro } from "@/ui/Layers";
+import { Intro } from "@/ui/Layers";
 import { Status } from "@/ui/Status";
 
-import { nextStep } from "./nextStep";
-import { NextStepLine } from "./NextStepLine";
+import { LiveMap } from "./LiveMap";
+import { PipelineCard, StepButton, useStepActions } from "./PipelineCard";
+import { Setup } from "./Setup";
 
+type Pipeline = ReturnType<typeof usePipeline>;
+
+/** The dot and the one sentence that says whether Nomarr needs the person. */
+function headline(pipeline: Pipeline) {
+  const libraries = pipeline.libraries.data ?? [];
+  if (libraries.length === 0) return { tone: "idle", title: WELCOME_TITLE, text: WELCOME_TEXT };
+  if (pipeline.attention.length > 0) {
+    return { tone: "alert", title: homeHeadline.needs(pipeline.attention.length), text: homeHeadline.restUpToDate };
+  }
+  const busy = pipeline.busyStep;
+  if (busy) {
+    return {
+      tone: "run",
+      title: homeHeadline.working[busy.key],
+      text: `${busy.text} ${homeHeadline.nothingNeedsYou}`,
+    };
+  }
+  if (pipeline.unscanned.length > 0) {
+    return {
+      tone: "idle",
+      title: "Ready to read your music",
+      text: `${pipeline.unscanned.map((l) => l.name).join(", ")} ${pipeline.unscanned.length === 1 ? "has" : "have"} not been read yet. Press Scan now.`,
+    };
+  }
+  if (pipeline.steps.some((step) => step.state === "waiting" && step.key !== "write")) {
+    return { tone: "idle", title: homeHeadline.unfinished, text: homeHeadline.unfinishedText };
+  }
+  const watching = libraries.filter((library) => library.watch_mode !== "off").length;
+  return {
+    tone: "calm",
+    title: homeHeadline.upToDate,
+    text: watching > 0 ? homeHeadline.watching(watching) : homeHeadline.notWatching,
+  };
+}
+
+function StatusLine({ pipeline }: { pipeline: Pipeline }) {
+  const { tone, title, text } = headline(pipeline);
+  return (
+    <header className="flex items-start gap-3">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-3 size-2.5 shrink-0 rounded-full",
+          tone === "calm" && "bg-calm",
+          tone === "alert" && "bg-alert",
+          tone === "run" && "bg-accent",
+          tone === "idle" && "bg-edge",
+        )}
+      />
+      <div>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <p className="mt-1 text-muted" role="status">
+          {text}
+        </p>
+      </div>
+    </header>
+  );
+}
+
+/** Steps that need the person, each with the one thing to press. */
+function NeedsYou({ steps, libraries }: { steps: readonly PipelineStep[]; libraries: Pipeline["libraries"]["data"] }) {
+  const [, setParams] = useSearchParams();
+  const controls = useStepActions(libraries ?? []);
+  return (
+    <Card aria-label={NEEDS_YOU_LABEL} className="flex flex-col divide-y divide-line py-2">
+      {steps.map((step) => (
+        <div key={step.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="font-medium">{step.attention?.title}</p>
+            <p className="text-sm text-muted">{step.attention?.detail}</p>
+          </div>
+          {step.action && step.action !== "write" && step.action !== "scan" ? (
+            <StepButton action={step.action} tone="action" controls={controls} />
+          ) : (
+            <Button
+              tone="action"
+              className="min-h-11"
+              onClick={() => setParams({ step: step.key }, { preventScrollReset: true })}
+            >
+              {SEE_WHAT_TO_DO}
+            </Button>
+          )}
+        </div>
+      ))}
+      {controls.error && <Status kind="error">{controls.error.message}</Status>}
+    </Card>
+  );
+}
+
+function QuickLinks() {
+  const link =
+    "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors duration-fast ease-enter sm:px-4";
+  return (
+    <nav aria-label="Quick links" className="flex flex-wrap gap-2 max-sm:[&>a]:flex-auto">
+      <Link to="/playlists" className={cn(link, "bg-accent text-accent-ink hover:bg-accent-hover")}>
+        {QUICK_LINKS.mix}
+      </Link>
+      <Link to="/explore?tab=songs" className={cn(link, "bg-raised text-text hover:bg-hover")}>
+        {QUICK_LINKS.find}
+      </Link>
+      <Link to="/curate" className={cn(link, "bg-raised text-text hover:bg-hover")}>
+        {QUICK_LINKS.check}
+      </Link>
+    </nav>
+  );
+}
+
+/**
+ * Home is the pipeline: one status line, what needs the person, then the five steps with their controls,
+ * beside the live library map. First run keeps the three-question setup.
+ */
 export function Home() {
-  const libraries = useLibraries();
-  const snapshot = useStatus();
-  const calibrated = snapshot?.libraries.some((entry) => entry.pipeline?.calibration_state === "calibrated") ?? false;
+  const pipeline = usePipeline();
+  const { libraries, snapshot, steps, attention } = pipeline;
+  const wrap = "motion-page mx-auto flex w-full max-w-7xl flex-col gap-5";
 
   if (libraries.isLoading)
     return (
-      <AreaPage area="home">
+      <div className={wrap}>
         <Status kind="loading">Loading your libraries…</Status>
-      </AreaPage>
+      </div>
     );
-
   if (libraries.isError)
     return (
-      <AreaPage area="home">
+      <div className={wrap}>
         <Status kind="error">{libraries.error.message}</Status>
-      </AreaPage>
+      </div>
     );
 
   if (libraries.data?.length === 0) {
     return (
-      <AreaPage area="home" title="Welcome to Nomarr" blurb="Point it at your music and it does the rest.">
-        <Card>
-          <Setup />
-        </Card>
-        <Card>
-          <CardTitle>What happens next</CardTitle>
-          <div className="text-sm leading-relaxed text-muted">{PIPELINE_OVERVIEW}</div>
-        </Card>
-      </AreaPage>
+      <div className={wrap}>
+        <StatusLine pipeline={pipeline} />
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-5">
+            <Card>
+              <Setup />
+            </Card>
+            <Card>
+              <CardTitle>What happens next</CardTitle>
+              <div className="text-sm leading-relaxed text-muted">{PIPELINE_OVERVIEW}</div>
+            </Card>
+          </div>
+          <LiveMap />
+        </div>
+      </div>
     );
   }
 
-  const step = nextStep(libraries.data, snapshot);
+  const calibrated = snapshot?.libraries.some((entry) => entry.pipeline?.calibration_state === "calibrated") ?? false;
   return (
-    <AreaPage area="home">
+    <div className={wrap}>
+      <StatusLine pipeline={pipeline} />
       <Intro id="moods-calibrated" when={calibrated} title="Your moods are calibrated">
         Nomarr has listened to your library and tuned its mood models to your collection, so a song tagged{" "}
         <i>relaxed</i> here is relaxed compared with <i>your</i> music, not the internet's. Curious how? Research shows
-        the histograms behind it.
+        the charts behind it.
       </Intro>
-      <NextStepLine step={step} libraryCount={libraries.data?.length ?? 0} />
-      {libraries.data?.map((library) => (
-        <Card key={library.library_uuid}>
-          <CardTitle aside={<span className="text-sm text-muted">{formatCount(library.file_count)} songs</span>}>
-            {library.name}
-          </CardTitle>
-          <LibraryNow library={library} />
-          <Explain id="home.pipeline" title="How Nomarr gets from files to tags">
-            {PIPELINE_OVERVIEW}
-          </Explain>
-        </Card>
-      ))}
-    </AreaPage>
+      {attention.length > 0 && <NeedsYou steps={attention} libraries={libraries.data} />}
+      {/* Finished songs work everywhere, so these stay while the rest is still being worked on. */}
+      {pipeline.songReady && <QuickLinks />}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <PipelineCard steps={steps} libraries={libraries.data ?? []} />
+        <LiveMap />
+      </div>
+    </div>
   );
 }

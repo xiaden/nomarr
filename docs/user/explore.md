@@ -4,11 +4,35 @@
 
 ![Explore](../screenshots/explore.png)
 
-Explore has four tabs: **Your music**, **By sound**, **Collection** and **Library map**.
+Explore has three tabs: **Map**, **Find songs** and **Charts**. Map opens first. A link such as `/explore?tab=songs` opens a given tab.
 
-## Your music
+## Map
 
-### The quick path
+Every analysed song is a dot. Dots that sit close together sound alike. The three buttons above the map say what a tap or a drag does.
+
+- **Look**: scroll or use **+**, **-** and **Show the whole map** to zoom, drag to move, hover a dot for the song. Tap a dot to open its panel: the song with a play button, **Make a mix like this** (opens [Playlists](playlists.md) with the song filled in and the mix made), **Open song** (the song panel below) and **Sounds closest**, the songs that sound most like it, with **Download playlist**.
+- **Area**: drag a box over part of the map (a finger or a mouse). The panel says how many songs the box holds, names a spread of them across the box (25 by default; **Songs in the playlist** offers 25, 50, 100 and 200) and offers **Download playlist**. Where the genre colours are loaded it also says which genre family most of the songs belong to.
+- **Line**: drag from one place to another, or tap where the playlist should start and then where it should end. Nomarr marks evenly spaced places along the line and takes the nearest song not yet used to each, so the list runs from the start of the line to its end and no song comes twice. A line through a thin part of the map reaches further for its songs. Like Area, it takes 25 songs by default and up to 200.
+
+**With the keyboard.** The map takes focus. In Look the arrow keys move the map and **+**, **-** and **0** zoom. In Area and Line the arrow keys move a cross (hold Shift for bigger steps), **Enter** sets a corner or an end, and **Escape** clears. **Find songs** and **Charts** give the same information as text.
+
+**Download playlist** is the same for every list in Nomarr: a name and one button that saves an `.m3u` file on your device. Nothing is sent to Navidrome. When a playlist folder is set in Settings, a copy is also saved on the server. A file holds at most 200 songs; a longer list says so and sends the first 200.
+
+**Colour by** chooses what the colours show: **Genre family** (the same families genre mixes use; the list is in Settings) or one mood, where a song that carries the mood is brighter the stronger its tier (loose, regular, strict) and the others fade out. Tap a family under the map to show only its songs.
+
+**Distances are approximate.** A flat sheet cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart, and a crowded area may hide several sounds in one place. The layout uses only the sound; colours come from your tags and moods. A box or line picks songs by where their dots are, so it follows the map, not the sound of each song.
+
+The map is drawn from the stored embeddings of one sound model, with no models running, and kept in the database. The layout is UMAP: it looks at the closest songs of every song and keeps them together, starting from a plain projection of the whole library so that the large shapes stay in place. It draws itself when it is missing, places a song analysed later beside the song it sounds most like without moving the others, and is drawn again once about a tenth of the library has been added or removed. If the map was drawn again while you worked, a picked area or line is dropped and you pick it again. **Sound model and counts** (Advanced) chooses which sound model's map you see. How the map is laid out, and rebuilding it, are in [Settings](settings.md#indexes), under Indexes.
+
+On Home, the **Your library** card draws the same map. Songs that arrive while it is open show as brighter dots without moving the others, and the whole map is drawn again when its layout is rebuilt.
+
+## Find songs
+
+The **Find songs** tab holds two searches side by side (on a phone, By sound comes first): **By name**, which looks at titles, artists and albums, and **By sound**, which takes a description of the music. Both end in lists you can play and, for **By sound**, download.
+
+### By name
+
+#### The quick path
 
 1. Type in **Search songs, artists, albums**. Results appear as you type, 50 to a page, with arrows to move between pages.
 2. Press the play button on a row to hear the song in the app's player.
@@ -23,7 +47,7 @@ Each row shows the title (the file name if there is no title), artist and album,
 - `a:ajr al:neotheater` finds that album.
 - `a:ajr old` finds AJR songs with "old" in the title.
 
-### The song panel
+#### The song panel
 
 The panel has three parts:
 
@@ -35,7 +59,7 @@ If nothing matches a search, the list says "Nothing matches that."
 
 ## What is happening underneath
 
-**Tiers.** A song's moods come in three tiers. A mood in strict is also in regular and loose, so the panel lists it once, at the strictest tier. See [The Pipeline](pipeline.md) for how calibration decides tiers.
+**Tiers.** A song's moods come in three tiers. A mood in strict is also in regular and loose, so the panel lists it once, at the strictest tier. See [Home](home.md) for how calibration decides tiers.
 
 **Why these moods?** opens a table with one row per head (a small model that scores one quality of the song). The columns:
 
@@ -60,32 +84,22 @@ These are behind **Advanced** in Simple mode and always open in Expert mode (see
 - **Which model listens**: choose the backbone used for the similar-songs search. The names come from the server; the page describes two. **effnet** (Discogs EffNet) was trained on a large catalogue of releases and styles. **musicnn** (MusiCNN) was trained on listener tags from the Million Song Dataset. Comparing the two on the same song shows what each listens for. Once you have pressed **Find similar**, changing the model runs the search again.
 - **Everything Nomarr knows**: the file's path and every tag Nomarr holds for it. Tags that start `nom:` are Nomarr's own and are drawn in the accent colour.
 
-## By sound
+### By sound
 
 Describe the music you want in your own words, such as "rainy late-night jazz", and Nomarr lists the songs in your library that sound closest, each with a score (1 for a perfect match, 0 for unrelated).
 
 1. Type a description in **Describe the music** and press **Search**.
-2. Press the play button on a row to hear it. **Make a playlist from these** downloads an `.m3u` file (the first 200 songs).
+2. Press the play button on a row to hear it. **Download playlist** saves the list as an `.m3u` file.
 
-**Results and filters** (Advanced) sets how many songs (25 to 500) and an optional mood filter, so only songs that carry that mood are kept. Changing the words or filters keeps the old results on screen until you press **Search** again, and says so.
+Two menus set how many songs (25 to 500) and an optional mood, so only songs that carry that mood are kept. Changing the words or filters keeps the old results on screen until you press **Search** again, and says so.
 
 **How it works.** One model reads your words, and the same model listened to each song once and kept a short list of numbers for how it sounds ("song vectors"). A song matches when its numbers lie close to those of your words. The match is made on sound alone, not on titles or tags, and it can be wrong: it knows moods and styles better than names, instruments or languages.
 
 **Song vectors.** A vector is made once per song, and a song Nomarr analyses gets its vector during the analysis. Songs analysed before text search existed have none, and the search cannot find a song until it has one.
 
-Nomarr does not make the missing vectors by itself the first time: the work is long and runs in the background, so it starts only when you press **Build**. Until then the card above the search says how many songs are not prepared, also when a few newly analysed songs are already searchable (a search then covers only those).
+Nomarr makes the missing vectors by itself, in the background, also after a restart and when the model changes. This is the last step of the pipeline, **Prepare search**, on [Home](home.md): it shows how far each library is, says when it waits for the analysis of songs, and has **Stop** and **Continue**. **Stop** ends the work after the song it is on, and nothing starts again by itself, even after a restart of Nomarr, until you press **Continue**. Until every song is ready the search covers those that are, and says so. When a run fails Nomarr tries again by itself; if it gives up, Home shows the error and **Try again**.
 
-After your first **Build**, Nomarr keeps the vectors up to date by itself, also after a restart and when the model changes. The card says which state it is in:
-
-- not started (press Build);
-- a run is making vectors (with progress);
-- a run is waiting for the analysis of songs to finish (it says so, with the vectors made so far, and does nothing until the analysis is done);
-- you stopped it (Build continues it);
-- a run failed and Nomarr tries again by itself;
-- Nomarr gave up retrying (it shows the error and **Try again**);
-- no song has been analysed yet, or a run is about to start after a Build.
-
-Songs whose file could not be read are counted apart and are not retried automatically; **Build** under **Advanced - Song vectors** tries them again. That panel also has **Stop**, which ends a run after the song it is on, also while it waits; nothing starts again by itself, even after a restart of Nomarr, until you press **Build**. None of this changes your files or tags.
+Songs whose file could not be read are counted apart and are tried again after a day. None of this changes your files or tags.
 
 **What it costs.** Making the vectors of a library takes a few hours on a GPU: 258 songs took 0.19 seconds each on an RTX 2080 Ti, saving included, which makes about 2.5 hours for 46,500 songs. It does not compete with the analysis of songs: while any song is being analysed, the run waits and holds no GPU memory, and it goes on when the analysis is done.
 
@@ -99,13 +113,13 @@ Without a GPU:
 
 - It works on the CPU with two threads. A song of 3.5 minutes takes about 3.4 CPU-seconds, so 46,500 songs take about a day and a half. This is an estimate from the parts, not a measured run.
 
-The run continues where it left off after a restart, and songs become searchable in steps while it runs, not all at the end. To decide: if you will search by description, press **Build** and let it run; if you will not, leave it, and nothing is lost, because songs analysed from now on still get their vectors and a later **Build** makes only the missing ones.
+The run continues where it left off after a restart, and songs become searchable in steps while it runs, not all at the end. If you will never search by description you can stop it, and nothing is lost: songs analysed from then on still get their vectors, and **Continue** makes only the missing ones.
 
 **The model.** Search by description needs the vibe-embed model, which the Nomarr image downloads when it is built. If it is missing the tab says so. Its licences are listed in **Settings**, under **Licences**.
 
-## Collection
+## Charts
 
-Counts of what is in your library.
+Counts of what is in your library, and how its moods and genres fit together.
 
 - Three tiles: **Songs**, **Hours of music**, **On disk**.
 - **Moods across your library**: a bar list of the 15 most common moods. The **Mood tier** switch (strict, regular, loose) changes which tier is counted. It starts on regular. Strict songs are also counted in regular and loose.
@@ -113,13 +127,7 @@ Counts of what is in your library.
 - **Release years**: a bar chart, shown when there is more than one year. Years before 1001 are left out.
 
 Genres and years come from your files' own tags. Moods come from Nomarr.
+- **Moods by tag**: a grid of how many songs carry each mood and each of the ten most used values of a tag (genre, artist, album or year); choose the mood tier and the tag. It can take up to 15 seconds on a large library. This grid moved here from Research, where it was called Relations.
+- **Moods that travel together**: for each mood, the share of its songs that also carry each other mood. Read across a row; it is not symmetric.
 
-## Library map
-
-Every analysed song is a dot. Dots that sit close together sound alike. Scroll to zoom and drag to move; hover a dot for the song, click it to open a card with **Open song** and **Start a mix from here** (a list of the songs that sound most like it).
-
-**Colour by** chooses what the colours show: **Genre family** (the same families genre mixes use; the list is in Settings) or one mood, where a song that carries the mood is brighter the stronger its tier (loose, regular, strict) and the others fade out.
-
-**Distances are approximate.** A flat sheet cannot keep every distance between thousands of songs, so two songs that sound alike can still sit apart, and a crowded area may hide several sounds in one place. The layout uses only the sound; colours come from your tags and moods.
-
-The map is built from the stored embeddings of one backbone, with no models running, and kept in the database. It builds itself when it is missing, places songs analysed later without moving the others, and rebuilds once about a tenth of the library has been added or removed. **Advanced - Library map** chooses the model that listens and offers a rebuild; the defaults suit most libraries.
+Both grids scroll sideways inside their own box on a narrow screen.

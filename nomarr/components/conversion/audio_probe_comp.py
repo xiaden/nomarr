@@ -94,14 +94,14 @@ def probe_audio(path: Path) -> SourceAudio:
 def _int(value: object) -> int | None:
     try:
         return int(str(value))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
 def _float(value: object) -> float | None:
     try:
         return float(str(value))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -239,6 +239,6 @@ def ffmpeg_has_soxr() -> bool:
         completed = subprocess.run(
             ["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True, timeout=10, check=False
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return False
     return "--enable-libsoxr" in completed.stdout

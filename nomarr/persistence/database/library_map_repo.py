@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, scoped_session
 
 _LAYOUT = cast("Table", LibraryMapLayout.__table__)
+_LAYOUT_WITHOUT_BASIS = [column for column in _LAYOUT.c if column.name != "basis"]
 _POINT = cast("Table", LibraryMapPoint.__table__)
 _EMBEDDING = cast("Table", Embedding.__table__)
 _SONG = cast("Table", Song.__table__)
@@ -42,7 +43,6 @@ def _record(row: object) -> LayoutRecord:
         backbone=m["backbone_id"],
         algorithm=m["algorithm"],
         params={str(k): float(v) for k, v in (m["params"] or {}).items()},
-        basis=bytes(m["basis"]),
         origin_x=float(m["origin_x"]),
         origin_y=float(m["origin_y"]),
         scale=float(m["scale"]),
@@ -70,8 +70,16 @@ class LibraryMapRepo:
     def get_layout(self, backbone: str) -> LayoutRecord | None:
         """The stored layout of *backbone*, or ``None`` if none was built."""
         with map_persistence_exceptions(self._session):
-            row = self._session.execute(select(_LAYOUT).where(_LAYOUT.c.backbone_id == backbone)).first()
+            row = self._session.execute(select(*_LAYOUT_WITHOUT_BASIS).where(_LAYOUT.c.backbone_id == backbone)).first()
             return _record(row) if row is not None else None
+
+    def get_basis(self, backbone: str) -> bytes | None:
+        """What *backbone*'s layout algorithm needs to place new songs, or ``None`` if no layout was built."""
+        with map_persistence_exceptions(self._session):
+            basis = self._session.execute(
+                select(_LAYOUT.c.basis).where(_LAYOUT.c.backbone_id == backbone)
+            ).scalar_one_or_none()
+            return None if basis is None else bytes(basis)
 
     def stamp(self, backbone: str) -> tuple[int, int] | None:
         """``(revision, points)`` of *backbone*'s layout: changes whenever its set of points changes; ``None`` if none."""
@@ -155,9 +163,9 @@ class LibraryMapRepo:
     # ── writes ──────────────────────────────────────────────────
 
     def replace_layout(
-        self, record: LayoutRecord, songs: Sequence[SongIdentity], coordinates: np.ndarray
+        self, record: LayoutRecord, basis: bytes, songs: Sequence[SongIdentity], coordinates: np.ndarray
     ) -> LayoutRecord:
-        """Store *record* and the points *coordinates* (unit square, one row per song) as *backbone*'s whole layout.
+        """Store *record*, its *basis* and the points *coordinates* (unit square, one row per song) as *backbone*'s whole layout.
 
         The old layout and its points go in the same transaction, so a reader sees the old map or the new one.
         The stored revision is one above the old one. Songs that no longer exist are skipped.
@@ -174,7 +182,7 @@ class LibraryMapRepo:
                         backbone_id=record.backbone,
                         algorithm=record.algorithm,
                         params=record.params,
-                        basis=record.basis,
+                        basis=basis,
                         origin_x=record.origin_x,
                         origin_y=record.origin_y,
                         scale=record.scale,

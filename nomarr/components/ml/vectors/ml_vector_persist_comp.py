@@ -101,6 +101,6 @@ def persist_backbone_vector(
             elapsed,
         )
         return command
-    except (ValueError, RuntimeError, TypeError, OSError):
+    except ValueError, RuntimeError, TypeError, OSError:
         logger.warning("[vectors] Failed to derive %s vector for %s", backbone, path, exc_info=True)
         return None
