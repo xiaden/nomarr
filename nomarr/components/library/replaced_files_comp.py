@@ -43,8 +43,7 @@ def reimport_replaced_songs(
 
     Call it before the changed entries are stored: once a song's new modified time is stored, no
     later scan looks at the file again. A song keeps its flag when its fingerprint is the same
-    (only its tags changed) or when either fingerprint is missing. The user's season decision
-    stays with the song.
+    (only its tags changed) or when either fingerprint is missing.
     """
     flagged = [
         (entry, stored)
@@ -59,7 +58,6 @@ def reimport_replaced_songs(
         if fingerprint is None or fingerprint == stored:
             continue
         song = song_identity_for(library, entry["normalized_path"])
-        decision = db.seasonal.decision(song)
         db.library.replace_song_for_reimport(
             song,
             SongReplacementInput(
@@ -73,9 +71,6 @@ def reimport_replaced_songs(
             ),
         )
         set_chromaprint(db, song, fingerprint)
-        if decision is not None:
-            season, status, source, reason = decision
-            db.seasonal.set_marks([song], season=season, status=status, source=source, reason=reason)
         logger.info("Replaced file re-imported: %s", entry["path"])
         replaced += 1
     return replaced
