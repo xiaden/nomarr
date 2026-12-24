@@ -122,10 +122,10 @@ Nomarr application-facing APIs use identities and values defined by application 
 
 ## Amendment Note
 
-Amended after explicit user approval on 2026-09-08. This historical amendment resolved the former non-decision by adopting stable `song_id` as Song entity identity. ADR-048 supersedes that Song-specific adoption; the remainder of this ADR is preserved in substance.
+Amended on 2026-09-08. This historical amendment resolved the former non-decision by adopting stable `song_id` as Song entity identity. ADR-048 supersedes that Song-specific adoption; the remainder of this ADR is preserved in substance.
 
 ## Scoped Supersession Note
 
-ADR-048, committed after an explicit user authorization on 2026-09-09, supersedes this ADR only for the Song-specific stable-identity adoption recorded in the Context, Decision §2's Song-specific adoption clause, Decision §8's stable Song identity language, and this Amendment Note's operative Song decision. The prior amendment commit `adbb053f` and its explicit approval remain historical facts and are not erased.
+ADR-048 (2026-09-09) supersedes this ADR only for the Song-specific stable-identity adoption recorded in the Context, Decision §2's Song-specific adoption clause, Decision §8's stable Song identity language, and this Amendment Note's operative Song decision. The prior amendment commit `adbb053f` and its explicit approval remain historical facts and are not erased.
 
 ADR-047's general generated-ID principle in Decision §2 remains operative: generated identifiers require an explicit decision naming their semantic referent, scope, stability, lifecycle, and application or external contract; unrelated generated IDs do not become application identities by implication. Decision §§1, 3–7, and 9–12, including the non-Song, ML, record-preservation, and persistence-boundary clauses, remain in force. ADR-048 reasserts those clauses and is authoritative for the SongLocator decision.

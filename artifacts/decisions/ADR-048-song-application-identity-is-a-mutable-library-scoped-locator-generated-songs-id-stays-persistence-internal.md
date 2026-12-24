@@ -8,7 +8,7 @@
 
 ## Context
 
-ADR-041 says Songs are identified by absolute path, while ADR-047's committed amendment adbb053f adopted stable song_id as the application/entity identity for a Song across moves and renames. The current authoritative user decision resolves that conflict differently: generated songs.id is entirely persistence-internal; the application address is the existing locator-shaped value SongIdentity(LibraryIdentity, normalized_path), contractually named SongLocator. The locator may change on move or rename, and no canonical stable application Song identity is introduced now. Persistence must therefore define locator lifecycle and relocation bookkeeping without rewriting ADR-047's historical record. The user explicitly authorizes this ADR and a scoped ADR-047 amendment; this record is the operative decision for Song identity while preserving ADR-047's general generated-ID, non-Song, ML, and persistence-boundary rules.
+ADR-041 says Songs are identified by absolute path, while ADR-047's committed amendment adbb053f adopted stable song_id as the application/entity identity for a Song across moves and renames. This ADR resolves that conflict differently: generated songs.id is entirely persistence-internal; the application address is the existing locator-shaped value SongIdentity(LibraryIdentity, normalized_path), contractually named SongLocator. The locator may change on move or rename, and no canonical stable application Song identity is introduced now. Persistence must therefore define locator lifecycle and relocation bookkeeping without rewriting ADR-047's historical record. This record is the operative decision for Song identity while preserving ADR-047's general generated-ID, non-Song, ML, and persistence-boundary rules.
 
 ## Decision
 
@@ -26,7 +26,7 @@ ADR-041 says Songs are identified by absolute path, while ADR-047's committed am
 
 7. ADR-041's Song identity wording is reconciled from absolute path to the library-scoped normalized locator (LibraryIdentity, normalized_path); its rule that integer PostgreSQL primary keys are persistence-internal remains in force.
 
-8. ADR-047 is superseded only as to its Song-specific stable-identity adoption passages. Its general generated-ID principle in §2 remains operative: generated IDs require intentional adoption and unrelated generated IDs do not become application identities by implication. ADR-047 §1, §3–§7, and §9–§12, including its non-Song, ML, record-preservation, and persistence-boundary clauses, remain in force and are reasserted here. The prior amendment committed as adbb053f and its explicit approval are preserved as historical facts; the current user authorization is the basis for this reversal and does not retroactively erase that record. ADR-047's status/back-pointer amendment and this ADR must land atomically.
+8. ADR-047 is superseded only as to its Song-specific stable-identity adoption passages. Its general generated-ID principle in §2 remains operative: generated IDs require intentional adoption and unrelated generated IDs do not become application identities by implication. ADR-047 §1, §3–§7, and §9–§12, including its non-Song, ML, record-preservation, and persistence-boundary clauses, remain in force and are reasserted here. The prior amendment committed as adbb053f is preserved as a historical fact; this reversal does not retroactively erase it. ADR-047's status/back-pointer amendment and this ADR must land atomically.
 
 ## Consequences
 
