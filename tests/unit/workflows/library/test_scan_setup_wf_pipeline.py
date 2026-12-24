@@ -16,10 +16,10 @@ def _make_library() -> Library:
     return Library(name="Main Library", root_path="/music")
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("scans wait for admitted tag writes")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("scans wait for admitted tag writes")
 def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> None:
     mock_db = MagicMock()
     library = _make_library()
@@ -35,10 +35,10 @@ def test_scan_setup_preserves_typed_write_conflict_without_side_effects() -> Non
     assert exc_info.value.tag_write_state == "writing"
 
 
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("two scans started at once cannot both run")
 def test_scan_setup_answers_a_second_scan_request_with_a_conflict_and_leaves_the_axis() -> None:
     mock_db = MagicMock()
     mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(scan_state="scanning")

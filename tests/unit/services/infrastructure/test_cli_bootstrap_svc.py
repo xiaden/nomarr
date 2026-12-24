@@ -19,9 +19,9 @@ class TestGetDatabase:
     """Tests for ``get_database()``."""
 
     @pytest.mark.spec("20261221-073411-the-cli-reaches-the-database-through-pg-database-url-then-the-secret-fil")
+    @pytest.mark.proves("PG_DATABASE_URL is used when set")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("The CLI reaches the server's database through PG_DATABASE_URL when set")
     def test_uses_pg_database_url_env_var(self, tmp_path: Path) -> None:
         """PG_DATABASE_URL wins over the secret file when both are present."""
         secret = tmp_path / "PG_DATABASE_URL"
@@ -38,9 +38,9 @@ class TestGetDatabase:
     # Spec: `docker exec nomarr nom ...` reaches the server's database. The entrypoint copies the
     # Compose secret into the main process's environment only, so the CLI reads the secret file.
     @pytest.mark.spec("20261221-073411-the-cli-reaches-the-database-through-pg-database-url-then-the-secret-fil")
+    @pytest.mark.proves("otherwise the /run/secrets/PG_DATABASE_URL file")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("otherwise the /run/secrets/PG_DATABASE_URL file")
     def test_reads_compose_secret_when_env_not_set(self, tmp_path: Path) -> None:
         """get_database() reads /run/secrets/PG_DATABASE_URL when the variable is unset."""
         secret = tmp_path / "PG_DATABASE_URL"
@@ -55,9 +55,9 @@ class TestGetDatabase:
         mock_db_cls.assert_called_once_with(url="postgresql://from:secret@nomarr-postgres:5432/nomarr")
 
     @pytest.mark.spec("20261221-073411-the-cli-reaches-the-database-through-pg-database-url-then-the-secret-fil")
+    @pytest.mark.proves("Otherwise a local default is used.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("otherwise postgresql+psycopg2://nomarr:nomarr@localhost:5432/nomarr")
     def test_uses_default_url_when_env_and_secret_missing(self, tmp_path: Path) -> None:
         """get_database() falls back to the local development URL with neither variable nor secret."""
         with (

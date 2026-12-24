@@ -177,7 +177,7 @@ class TestTerminalFailureCharacterization:
     """Real-DB proofs of bounded termination, partial visibility, and rescan policy."""
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.proves("partial when files remain pending but no eligible candidate remains")
+    @pytest.mark.proves("A run that leaves files behind ends as partial, not complete")
     def test_persistent_failure_terminates_partial_and_leaves_failing_file_pending(
         self,
         db: Database,
@@ -206,7 +206,7 @@ class TestTerminalFailureCharacterization:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.proves("Partial completion is surfaced distinctly while failed files remain unwritten and resumable")
+    @pytest.mark.proves("A file that cannot be written is tried a few times and then left for a later run")
     def test_successes_are_marked_written_and_failing_file_is_not_written(
         self,
         db: Database,
@@ -235,8 +235,7 @@ class TestTerminalFailureCharacterization:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.proves("failed writes release the claim, leave the file eligible for retry")
+    @pytest.mark.proves("A file that cannot be written is tried a few times and then left for a later run")
     def test_claim_released_and_failing_file_still_in_pending_union(
         self,
         db: Database,
@@ -264,7 +263,7 @@ class TestTerminalFailureCharacterization:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.proves("Each file receives a bounded number of attempts per run")
+    @pytest.mark.proves("Each file gets a bounded number of attempts per run, only for failures that can pass.")
     def test_retryable_budget_exhausted_after_three_real_attempts(
         self,
         db: Database,
@@ -290,7 +289,7 @@ class TestTerminalFailureCharacterization:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.proves("so a later run may retry pending files with a fresh budget")
+    @pytest.mark.proves("The count belongs to the run, so a later run starts fresh.")
     def test_fresh_run_retries_failing_file_with_new_budget(
         self,
         db: Database,
@@ -317,7 +316,7 @@ class TestTerminalFailureCharacterization:
             db.library.remove_library(lib)
 
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.proves("a Navidrome rescan occurs only after a full drain")
+    @pytest.mark.proves("Navidrome is asked to rescan only after a full drain")
     def test_partial_run_does_not_trigger_navidrome_rescan(
         self,
         db: Database,

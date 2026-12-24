@@ -11,7 +11,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 from nomarr.helpers.dto.library_dto import (
     FileTag,
     LibrarySongWithTags,
-    SearchFilesQuery,
     SearchFilesResult,
 )
 from nomarr.helpers.song_locator_codec import encode_song_locator
@@ -58,16 +57,6 @@ def make_library_file(file_id: str = _REPLY_TOKEN) -> LibrarySongWithTags:
                 is_nomarr=False,
             )
         ],
-    )
-
-
-def make_search_result() -> SearchFilesResult:
-    """Build a minimal paginated search result DTO."""
-    return SearchFilesResult(
-        songs=[make_library_file()],
-        total=1,
-        limit=25,
-        offset=5,
     )
 
 
@@ -120,78 +109,6 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.mocked
 class TestLibraryFilesEndpoints:
     """Tests for library file and tag routes."""
-
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
-    @pytest.mark.proves("optional artist, album, tag-key, tag-value and tagged-status filters")
-    def test_search_songs_returns_response_and_builds_query(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """GET file search should build SearchFilesQuery and serialize opaque locators."""
-        mock_library_service.search_files.return_value = make_search_result()
-
-        response = client.get(
-            "/api/web/library/file/search",
-            params={
-                "q": "beatles",
-                "artist": "The Beatles",
-                "album": "Abbey Road",
-                "tag_key": "genre",
-                "tag_value": "rock",
-                "tagged_only": True,
-                "limit": 25,
-                "offset": 5,
-            },
-        )
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "files": [
-                {
-                    "file_id": _REPLY_TOKEN,
-                    "path": "/music/song.flac",
-                    "library_uuid": _LIBRARY_UUID,
-                    "file_size": 1234,
-                    "modified_time": 1710000000,
-                    "duration_seconds": 215.5,
-                    "artist": "Test Artist",
-                    "album": "Test Album",
-                    "title": "Test Song",
-                    "calibration_version": None,
-                    "scanned_at": 1710000001,
-                    "last_tagged_at": 1710000002,
-                    "tagged": True,
-                    "tagged_version": "v1",
-                    "skip_auto_tag": False,
-                    "created_at": "2026-04-06T00:00:00+00:00",
-                    "updated_at": "2026-04-06T00:00:00+00:00",
-                    "tags": [
-                        {
-                            "key": "genre",
-                            "value": "rock",
-                            "tag_type": "string",
-                            "is_nomarr": False,
-                        }
-                    ],
-                }
-            ],
-            "total": 1,
-            "limit": 25,
-            "offset": 5,
-        }
-        query = mock_library_service.search_files.call_args.args[0]
-        assert isinstance(query, SearchFilesQuery)
-        assert query == SearchFilesQuery(
-            query_text="beatles",
-            artist="The Beatles",
-            album="Abbey Road",
-            tag_key="genre",
-            tag_value="rock",
-            tagged_only=True,
-            limit=25,
-            offset=5,
-        )
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")

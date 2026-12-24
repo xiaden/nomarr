@@ -8,8 +8,6 @@ import pytest
 
 from nomarr.components.navidrome.m3u_comp import save_m3u
 
-_SPEC = "20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked"
-
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
@@ -27,9 +25,9 @@ def test_saves_into_the_playlist_folder(root: Path) -> None:
     assert Path(saved).read_text(encoding="utf-8") == "#EXTM3U\n"
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.parametrize("folder", ["../outside", "/tmp/elsewhere"])
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
+@pytest.mark.parametrize("folder", ["../outside", "/tmp/elsewhere"])
 def test_refuses_a_folder_outside_the_root(root: Path, folder: str) -> None:
     with pytest.raises(ValueError, match="inside the library root"):
         save_m3u(str(root), folder, "Mix", "#EXTM3U\n")
@@ -37,7 +35,7 @@ def test_refuses_a_folder_outside_the_root(root: Path, folder: str) -> None:
 
 
 @pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
-@pytest.mark.proves("so an unmounted share is refused rather than created")
+@pytest.mark.proves("A playlist file is saved only into a library root that exists and holds something")
 def test_never_creates_a_missing_or_empty_root(tmp_path: Path) -> None:
     missing = tmp_path / "unmounted"
     with pytest.raises(OSError):

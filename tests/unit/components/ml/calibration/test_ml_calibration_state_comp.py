@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,80 +10,26 @@ from nomarr.components.ml.calibration.ml_calibration_state_comp import (
     clear_all_calibration_data,
     compute_reconciliation_info,
     load_calibration_lookup,
-    update_file_calibration_hash,
-    update_file_calibration_hashes_batch,
 )
-from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dto.library_dto import LibraryDict
-
-if TYPE_CHECKING:
-    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-
-
-class TestUpdateFileCalibrationHash:
-    """Tests for locator-addressed update_file_calibration_hash delegation."""
-
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.unit
-    @pytest.mark.proves("scans and downstream workers transition the axis of the step they finish")
-    def test_updates_hash_then_transitions_located_song(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.update_song_calibration_hash.return_value = True
-        song = MagicMock()
-        with patch(
-            "nomarr.components.ml.calibration.ml_calibration_state_comp.transition_song_state"
-        ) as mock_transition:
-            result = update_file_calibration_hash(mock_db, song, "hash-1")
-
-        assert result is True
-        mock_db.library.update_song_calibration_hash.assert_called_once_with(song, "hash-1")
-        mock_transition.assert_called_once_with(
-            mock_db,
-            [song],
-            STATE_NOT_CALIBRATED,
-            STATE_CALIBRATED,
-        )
-
-
-class TestUpdateFileCalibrationHashesBatch:
-    """Tests for locator-addressed update_file_calibration_hashes_batch delegation."""
-
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.unit
-    @pytest.mark.proves("scans and downstream workers transition the axis of the step they finish")
-    def test_batch_updates_and_transitions_located_songs_once(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.update_song_calibration_hashes.return_value = 3
-        songs = [MagicMock(), MagicMock(), MagicMock()]
-        updates: list[tuple[SongIdentity, str]] = [(cast("SongIdentity", song), "hash") for song in songs]
-        with patch(
-            "nomarr.components.ml.calibration.ml_calibration_state_comp.transition_song_state"
-        ) as mock_transition:
-            result = update_file_calibration_hashes_batch(mock_db, updates)
-
-        assert result == 3
-        mock_db.library.update_song_calibration_hashes.assert_called_once_with(updates)
-        mock_transition.assert_called_once_with(mock_db, songs, STATE_NOT_CALIBRATED, STATE_CALIBRATED)
 
 
 class TestComputeReconciliationInfo:
     """Tests for compute_reconciliation_info."""
 
-    @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("What still waits to be written can always be seen.")
     @pytest.mark.unit
-    @pytest.mark.proves("with no stored calibration version nothing needs reconciliation")
     def test_none_global_version_returns_no_reconciliation(self) -> None:
         mock_db = MagicMock()
         result = compute_reconciliation_info(mock_db, None)
         assert result["requires_reconciliation"] is False
         assert result["affected_libraries"] == []
 
-    @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("a separate step writes them, only where the library's write mode allows it")
     @pytest.mark.unit
-    @pytest.mark.proves("libraries with write mode none or no outdated files are not listed")
     def test_no_writable_libraries_returns_no_reconciliation(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -113,9 +58,9 @@ class TestComputeReconciliationInfo:
         assert result["requires_reconciliation"] is False
         assert result["affected_libraries"] == []
 
-    @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("What still waits to be written can always be seen.")
     @pytest.mark.unit
-    @pytest.mark.proves("with name, outdated-file count and write mode")
     def test_writable_library_with_outdated_files_returns_affected(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -150,9 +95,9 @@ class TestComputeReconciliationInfo:
         assert affected["outdated_files"] == 5
         assert affected["file_write_mode"] == "full"
 
-    @pytest.mark.spec("20261221-073411-the-calibration-reconciliation-report-lists-libraries-with-a-writable-mo")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("a separate step writes them, only where the library's write mode allows it")
     @pytest.mark.unit
-    @pytest.mark.proves("libraries with write mode none or no outdated files are not listed")
     def test_mix_of_writable_and_nonwritable_filters_correctly(self) -> None:
         mock_db = MagicMock()
         libraries = [
@@ -205,30 +150,9 @@ class TestComputeReconciliationInfo:
 class TestClearAllCalibrationData:
     """Tests for clear_all_calibration_data."""
 
-    @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone")
     @pytest.mark.unit
-    @pytest.mark.proves("removes every calibration state and history snapshot")
-    def test_truncates_collections_and_clears_states(self) -> None:
-        mock_db = MagicMock()
-        mock_db.app.clear_calibration_metadata.return_value = 2
-        with (
-            patch(
-                "nomarr.components.ml.calibration.ml_calibration_state_comp.bulk_set_not_calibrated",
-                return_value=10,
-            ) as mock_bulk_set_not_calibrated,
-        ):
-            result = clear_all_calibration_data(mock_db)
-
-        mock_db.ml.maintenance.truncate_calibration_states.assert_called_once_with()
-        mock_bulk_set_not_calibrated.assert_called_once_with(mock_db)
-        assert result["changed_songs"] == 10
-        assert result["bookkeeping_values_cleared"] == 2
-
-    @pytest.mark.spec("20261221-073411-clearing-all-calibration-data-resets-every-song-to-not-calibrated")
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-    @pytest.mark.unit
-    @pytest.mark.proves("reports how many songs and bookkeeping values changed")
     def test_clears_bookkeeping_values_atomically(self) -> None:
         """The calibration bookkeeping clear is delegated to one atomic clear and its count is returned."""
         mock_db = MagicMock()
@@ -248,12 +172,10 @@ class TestClearAllCalibrationData:
 class TestLoadCalibrationLookup:
     """Tests for lookup reconstruction from calibration states."""
 
-    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
+    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
+    @pytest.mark.proves("A head output without calibration gets no score tag")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves(
-        "Only calibration states carrying both p5 and p95 are used; the lookup is keyed by head and label"
-    )
     def test_filters_invalid_states_and_returns_valid_lookup_entries(self) -> None:
         mock_db = MagicMock()
         states = [

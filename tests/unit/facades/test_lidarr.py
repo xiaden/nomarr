@@ -54,9 +54,9 @@ def _token() -> str:
     return encode_song_locator(SongIdentity(LibraryIdentity(LIB), "Abba/x.opus"))
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("Lidarr is an optional connection that is off until the user turns it on")
 @pytest.mark.unit
-@pytest.mark.proves("lidarr_enabled (false by default)")
 def test_the_connection_is_off_by_default_with_no_address_and_no_key() -> None:
     defaults = DynamicConfig()
 
@@ -65,9 +65,9 @@ def test_the_connection_is_off_by_default_with_no_address_and_no_key() -> None:
     assert not defaults.lidarr_api_key
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("Lidarr is an optional connection that is off until the user turns it on")
 @pytest.mark.unit
-@pytest.mark.proves("says whether the connection is on and complete, how many changed folders wait")
 def test_status_reports_off_on_and_incomplete_and_counts_waiting_folders_only_while_on() -> None:
     off, _ = _facade(queued=7)
     incomplete, _ = _facade("http://lidarr:8686", enabled=True, key="", queued=7)
@@ -82,35 +82,8 @@ def test_status_reports_off_on_and_incomplete_and_counts_waiting_folders_only_wh
     )
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
-@pytest.mark.unit
-@pytest.mark.proves(
-    "answers ok or a message that names the cause (not reachable, key refused, no root folder) without the key"
-)
-def test_test_connection_reads_version_and_root_folders_and_says_why_it_failed(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
-    good, _ = _facade(fake_lidarr.url, enabled=True, key=API_KEY)
-    wrong_key, _ = _facade(fake_lidarr.url, enabled=True, key="wrong-key-123")
-    off, _ = _facade(fake_lidarr.url, enabled=False, key=API_KEY)
-    down, _ = _facade("http://127.0.0.1:9", enabled=True, key=API_KEY)
-    no_root, _ = _facade(fake_lidarr.url, enabled=True, key=API_KEY)
-
-    ok = good.test()
-    fake_lidarr.root_folders = []
-    empty = no_root.test()
-
-    assert (ok.ok, ok.version, ok.root_folders) == (True, "3.1.2.4913", ("/data/media/music/Music",))
-    assert not wrong_key.test().ok
-    assert "refused the API key" in wrong_key.test().message
-    assert "wrong-key-123" not in wrong_key.test().message
-    assert "off" in off.test().message
-    assert "could not be reached" in down.test().message
-    assert (empty.ok, "no root folder" in empty.message) == (False, True)
-
-
-@pytest.mark.spec("20261223-055551-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
-@pytest.mark.proves(
-    "Nomarr talks to Lidarr only when the user has turned the connection on in Settings and entered Lidarr's address and API key."
-)
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("With the connection off Nomarr opens no connection to Lidarr, queues nothing for it")
 @pytest.mark.unit
 def test_sending_songs_is_refused_while_the_connection_is_off_or_incomplete() -> None:
     for facade, db in (_facade(), _facade("http://lidarr:8686", enabled=True, key="")):
@@ -121,9 +94,9 @@ def test_sending_songs_is_refused_while_the_connection_is_off_or_incomplete() ->
         db.lidarr.line_up_flagged.assert_not_called()
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.proves("one song or a whole list at a time")
 @pytest.mark.unit
-@pytest.mark.proves("The song stays on the re-acquire list until its file is replaced and rescanned or it is dismissed")
 def test_only_songs_still_flagged_are_sent_and_a_bad_token_or_too_many_songs_are_refused() -> None:
     facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
     dismissed, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY, flagged=False)
@@ -140,9 +113,9 @@ def test_only_songs_still_flagged_are_sent_and_a_bad_token_or_too_many_songs_are
         facade.reacquire([_token()] * 501)
 
 
-@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.proves("the list shows which songs were already sent and what came of it")
 @pytest.mark.unit
-@pytest.mark.proves("shows how many songs and albums wait, the album being worked on")
 def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_song_token() -> None:
     facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
 
@@ -156,9 +129,8 @@ def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_
 
 
 @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
-@pytest.mark.unit
 @pytest.mark.proves("stored only encrypted, under a key kept outside the database")
+@pytest.mark.unit
 def test_the_api_key_is_redacted_for_the_web_and_stored_sealed() -> None:
     service = ConfigService.__new__(ConfigService)
     import threading

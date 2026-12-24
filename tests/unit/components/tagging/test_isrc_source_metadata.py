@@ -96,11 +96,9 @@ def _keys(path: Path) -> set[str]:
     return {str(k) for k in audio.tags}
 
 
-@pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
+@pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+@pytest.mark.proves("mean the same and have one form in Nomarr, whether the file is MP3, MP4 or a Vorbis format")
 @pytest.mark.parametrize("make", _MAKERS)
-@pytest.mark.proves(
-    "A song's ISRC is read from ID3 TSRC, the MP4 freeform ISRC atom and the Vorbis ISRC comment into the same canonical isrc tag"
-)
 def test_a_files_isrc_hydrates_as_the_isrc_tag_and_its_nom_tags_are_not_read(make, tmp_path: Path) -> None:
     metadata = extract_metadata(_lib_path(make(tmp_path)))
 
@@ -109,12 +107,9 @@ def test_a_files_isrc_hydrates_as_the_isrc_tag_and_its_nom_tags_are_not_read(mak
     assert extract_entity_tag_mapping(metadata)["isrc"] == [_ISRC]
 
 
-@pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
-@pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
+@pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+@pytest.mark.proves("Overwriting removes only existing tags in Nomarr's namespace.")
 @pytest.mark.parametrize("make", _MAKERS)
-@pytest.mark.proves(
-    "A song's ISRC is read from ID3 TSRC, the MP4 freeform ISRC atom and the Vorbis ISRC comment into the same canonical isrc tag"
-)
 def test_a_nom_write_clears_old_nom_isrc_and_never_touches_the_standard_isrc_field(make, tmp_path: Path) -> None:
     path = make(tmp_path)
 

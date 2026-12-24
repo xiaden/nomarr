@@ -52,10 +52,10 @@ def _make_library(
 class TestCreateLibrary:
     """Tests for ``LibraryAdminMixin.create_library``."""
 
-    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.proves("full writes all available Nomarr tags and is the default")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("file_write_mode is one of none, minimal, or full and defaults to full")
     def test_create_library_default_file_write_mode_is_full(self) -> None:
         """Omitted file_write_mode should default to ``full``."""
         mock_db = MagicMock()
@@ -90,9 +90,9 @@ class TestUpdateLibrary:
     """Tests for ``LibraryAdminMixin.update_library``."""
 
     @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.proves("renaming or updating a library onto an existing name is refused")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("renaming or updating a library onto an existing name is refused")
     def test_update_library_maps_duplicate_name_with_root_path_to_value_error(self) -> None:
         """A combined root/name update should expose a friendly collision error."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -113,6 +113,7 @@ class TestUpdateLibrary:
             mixin.update_library(library, name="Existing", root_path="new")
 
     @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(
@@ -123,7 +124,6 @@ class TestUpdateLibrary:
             (LibraryPipelineState(tag_write_state="writing"), {"name": "Renamed", "file_write_mode": "none"}),
         ],
     )
-    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     def test_a_refused_update_changes_nothing(self, state: LibraryPipelineState, changes: dict[str, str]) -> None:
         """Root and write-mode changes wait for running work; the name is not applied first."""
         mock_db = MagicMock()
@@ -145,11 +145,11 @@ class TestUpdateLibrary:
         update_metadata.assert_not_called()
         mock_db.library.change_write_mode.assert_not_called()
 
-    @pytest.mark.spec("20261223-194624-a-library-name-holds-no-slash-and-no-percent-sign")
+    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.proves("A name with a slash or a percent sign is refused")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize("name", ["", "   ", "Rock/Pop", "100% Live"])
-    @pytest.mark.proves("Creating or renaming a library to a name with / or % is refused")
     def test_a_name_no_url_can_carry_is_refused(self, name: str) -> None:
         """Such a library could not be addressed by any route afterwards."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -164,8 +164,8 @@ class TestUpdateLibrary:
 
         comp.assert_not_called()
 
-    @pytest.mark.spec("20261224-111040-moving-a-library-folder-makes-the-next-quick-scan-check-everything")
-    @pytest.mark.proves("Changing the root folder of a library makes its next quick scan check every folder again.")
+    @pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+    @pytest.mark.proves("changing the root folder of a library makes its next quick scan check every folder again")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_a_moved_root_drops_the_folder_cache_so_the_next_quick_scan_rebases_every_song(self) -> None:
@@ -189,10 +189,10 @@ class TestUpdateLibrary:
 class TestDeleteLibrary:
     """Tests for ``LibraryAdminMixin.delete_library``."""
 
-    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("stops the watchers, workers and jobs that touch it")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("three UUID-keyed tasks")
     def test_renamed_library_deletion_quiesces_uuid_tasks_before_persistence_delete(self) -> None:
         """A rename must not orphan UUID-owned tasks during deletion."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -226,10 +226,10 @@ class TestDeleteLibrary:
             ("delete", "Renamed Rock Library"),
         ]
 
-    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("If any of that work does not stop in time the request is refused and nothing is deleted.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("if a task does not stop within the timeout the delete raises and nothing is deleted")
     def test_rejects_deletion_when_scan_task_does_not_quiesce(self) -> None:
         """Delete should raise when the scan task refuses to stop."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -246,10 +246,10 @@ class TestDeleteLibrary:
 
         mock_delete_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("If any of that work does not stop in time the request is refused and nothing is deleted.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("if a task does not stop within the timeout the delete raises and nothing is deleted")
     def test_rejects_deletion_when_write_task_does_not_quiesce(self) -> None:
         """Delete should raise when the write task refuses to stop."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -266,10 +266,10 @@ class TestDeleteLibrary:
 
         mock_delete_library.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("stops the watchers, workers and jobs that touch it")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("stops its file watcher if observed, then cancels and joins its three UUID-keyed tasks")
     def test_full_ordered_delete_stops_watcher_then_quiesces_then_deletes(self) -> None:
         """Delete must run watcher-stop → quiesce (scan, write, convert) → delete in order."""
         mixin = _ConcreteAdminMixin(MagicMock(), MagicMock())
@@ -311,9 +311,9 @@ class TestBuildSongLocator:
     """Tests for ``LibraryAdminMixin.build_song_locator``."""
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("it is refused or returns nothing")
     def test_raises_when_library_uuid_unknown(self) -> None:
         """An unknown ``library_uuid`` is a lookup miss, not a locator."""
         mock_db = MagicMock()
@@ -324,9 +324,9 @@ class TestBuildSongLocator:
             mixin.build_song_locator("c0ffee00-0000-4000-8000-000000000000", "album/track.flac")
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("it is refused or returns nothing")
     def test_raises_when_song_path_unknown(self) -> None:
         """A path with no persisted song cannot produce a locator."""
         mock_db = MagicMock()
@@ -346,9 +346,9 @@ class TestOverlappingDestructiveMaintenance:
     """A second clear or delete must not restart workers in the middle of the first."""
 
     @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
     def test_a_clear_during_a_delete_is_refused_and_leaves_the_delete_running(self) -> None:
         first = _ConcreteAdminMixin(MagicMock(), MagicMock())
         first.file_watcher_service = MagicMock()

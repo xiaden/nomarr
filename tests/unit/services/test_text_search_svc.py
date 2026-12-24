@@ -57,8 +57,8 @@ def _run(service: TextSearchService, *, unreadable_paths: set[str] = frozenset()
         service._run_backfill()
 
 
-@pytest.mark.spec("20261224-111040-a-finished-vibe-run-moves-what-it-made-into-search")
-@pytest.mark.proves("When a run ends, the vectors it made are moved to the searchable tier.")
+@pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+@pytest.mark.proves("The vibe vectors move the same way.")
 @pytest.mark.unit
 def test_every_missing_vector_is_made_and_the_new_ones_are_moved_to_the_searchable_tier() -> None:
     """All songs get a vector, progress counts them, and the run ends with a promotion."""
@@ -70,9 +70,11 @@ def test_every_missing_vector_is_made_and_the_new_ones_are_moved_to_the_searchab
     db.ml.index_backbone_embeddings.assert_called_with("vibe")
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
+@pytest.mark.spec("20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day")
+@pytest.mark.proves(
+    "The song is not counted as missing meanwhile, and is tried again after the day or when a person presses Continue."
+)
 @pytest.mark.unit
-@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_an_unreadable_song_is_skipped_once_and_does_not_restart_the_run() -> None:
     """The run ends when only unreadable songs are left, and an automatic check does not start another for them."""
     service, _db, bts = _service([_item(n) for n in range(3)])
@@ -84,9 +86,9 @@ def test_an_unreadable_song_is_skipped_once_and_does_not_restart_the_run() -> No
     bts.start_task.assert_not_called()
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("Songs without a current one get it from a background run that Nomarr starts on its own")
 @pytest.mark.unit
-@pytest.mark.proves("it starts at startup and whenever the regular check finds songs missing")
 def test_missing_songs_start_one_automatic_run_and_a_second_trigger_starts_none() -> None:
     """A request that finds songs without a vector starts the background task once."""
     service, _, bts = _service([_item(0)])
@@ -96,8 +98,8 @@ def test_missing_songs_start_one_automatic_run_and_a_second_trigger_starts_none(
     assert bts.start_task.call_count == 1
 
 
-@pytest.mark.spec("20261224-111040-the-vibe-backfill-ends-with-nomarr")
-@pytest.mark.proves("Shutting down tells the run to stop and waits for it only a bounded time.")
+@pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+@pytest.mark.proves("are told to stop and are waited for only a bounded time")
 @pytest.mark.unit
 def test_signal_stop_stops_the_run_without_waiting_and_stop_waits_a_bounded_time() -> None:
     """The shutdown tells the run first (no wait) and awaits it later, never for longer than the grace time plus 5 s."""
@@ -109,9 +111,9 @@ def test_signal_stop_stops_the_run_without_waiting_and_stop_waits_a_bounded_time
     bts.cancel_and_join.assert_called_once_with(BACKFILL_TASK_ID, VIBE_BACKFILL_STOP_GRACE_SECONDS + 5.0)
 
 
-@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
 @pytest.mark.unit
-@pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
     """The process says why it failed: the person reads it, and the automatic path waits."""
 
@@ -125,10 +127,10 @@ def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
     assert service._retry.allowed() is False
 
 
-@pytest.mark.spec("20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 @pytest.mark.parametrize(("exit_code", "words"), [(-9, "signal 9"), (3, "exit code 3")])
-@pytest.mark.proves("A process that dies is reported in words a person can read and retried by the same policy.")
 def test_a_process_that_ends_without_its_last_message_fails_the_run_in_words_a_person_can_read(
     exit_code: int, words: str
 ) -> None:
@@ -143,9 +145,9 @@ def test_a_process_that_ends_without_its_last_message_fails_the_run_in_words_a_p
     assert service._retry.failures == 1
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
 @pytest.mark.unit
-@pytest.mark.proves("retries by the shared build-retry policy")
 def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None:
     """The supervisor's own database errors go through the retry policy, not out of the task."""
     service, db, _ = _service([_item(0)])
@@ -156,8 +158,8 @@ def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("no automatic run starts until a person presses Continue")
 @pytest.mark.unit
-@pytest.mark.proves("or a person pressed Continue")
 def test_a_build_pressed_while_the_stopped_run_is_still_ending_turns_the_mode_on_and_renews_the_retries() -> None:
     """The run is still there, so no second one starts; the status poll starts the next one once it has ended."""
     service, _db, bts = _service([_item(0)])

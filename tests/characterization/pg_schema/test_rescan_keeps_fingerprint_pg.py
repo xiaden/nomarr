@@ -51,7 +51,7 @@ def library(db):
 
 
 @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-@pytest.mark.proves("an existing song keeps its stored audio fingerprint and the time Nomarr first saw it")
+@pytest.mark.proves("an existing song keeps its fingerprint and its analysis when its file changes")
 def test_rescanning_a_modified_file_keeps_its_fingerprint_and_first_seen_time(db, pg_engine, library) -> None:
     db.library.add_songs_to_library_batch([_scanned(library, file_size=1, modified_time=1)])
     db.library.set_chromaprint(SongIdentity(library, "a.flac"), ChromaprintValue(value="AQAAfp", provenance="test"))

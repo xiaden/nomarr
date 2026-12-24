@@ -8,7 +8,7 @@ export interface StatusSnapshot {
   libraries: LibraryStatus[];
   calibration: {
     generating: boolean;
-    generation_error: string | null;
+    error: string | null;
     applying: boolean;
     apply_progress: { done: number; total: number };
   };

@@ -48,8 +48,8 @@ def _encoder(tmp_path: Path) -> tuple[VibeTextEncoder, _Tokenizer, _Session]:
 
 
 @pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
+@pytest.mark.proves("The query carries the instruction the model was trained with in front.")
 @pytest.mark.unit
-@pytest.mark.proves("The query is prefixed with the instruction from the model's config.json")
 def test_the_instruction_goes_in_front_and_the_vector_has_length_one(tmp_path: Path) -> None:
     """The model's instruction from config.json precedes the trimmed query; the output is normalised."""
     encoder, tokenizer, _ = _encoder(tmp_path)
@@ -59,8 +59,8 @@ def test_the_instruction_goes_in_front_and_the_vector_has_length_one(tmp_path: P
 
 
 @pytest.mark.spec("20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron")
+@pytest.mark.proves("The vectors of the most recent queries are kept, so paging and repeating run no model.")
 @pytest.mark.unit
-@pytest.mark.proves("The vectors of the 64 most recent queries are kept, so a repeated query runs no model.")
 def test_a_repeated_query_runs_no_model_and_the_cache_is_bounded(tmp_path: Path) -> None:
     """The same query twice is one model run; only the most recent queries are kept."""
     encoder, _, session = _encoder(tmp_path)
@@ -73,8 +73,8 @@ def test_a_repeated_query_runs_no_model_and_the_cache_is_bounded(tmp_path: Path)
     assert session.runs == 1 + TEXT_SEARCH_QUERY_CACHE + 5
 
 
-@pytest.mark.spec("20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed")
-@pytest.mark.proves("Text search is available only when every file of the vibe model is installed.")
+@pytest.mark.spec("20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags")
+@pytest.mark.proves("Search is on only when every file of the model is installed")
 @pytest.mark.unit
 def test_the_model_is_found_only_when_every_file_is_there(tmp_path: Path) -> None:
     """Text search is off (``None``) until the audio and text graphs, tokenizer, config and text weights exist."""
@@ -106,11 +106,9 @@ class _Model:
         return self._result
 
 
-@pytest.mark.spec("20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
-)
 def test_a_vibe_failure_gives_no_vector_instead_of_an_error() -> None:
     """The analysis keeps going: a failing or empty model returns ``None``; a good one a command with its tag."""
     wave = np.zeros(10, dtype=np.float32)
@@ -132,8 +130,8 @@ def _install(root: Path, manifest: str = '{"files": {"audio_encoder.onnx": "aa"}
     return root.parent
 
 
-@pytest.mark.spec("20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version")
-@pytest.mark.proves("The version of the vibe model changes whenever any of its files or its configuration changes.")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
+@pytest.mark.proves("Any change to the model's files or configuration gives it a new version")
 @pytest.mark.unit
 def test_the_model_tag_changes_when_any_file_of_the_manifest_changes(tmp_path: Path) -> None:
     """A replaced audio or text graph (a new hash in the manifest) is a new model version, config unchanged."""

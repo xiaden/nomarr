@@ -55,9 +55,7 @@ def library(db, tmp_path: Path):
 
 
 @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
-@pytest.mark.proves(
-    "Two songs are tied when they share a MusicBrainz recording ID, when their audio fingerprints are identical"
-)
+@pytest.mark.proves("Two songs are duplicates by recording ID, by fingerprint, or by near-identical sound")
 def test_evidence_groups_by_recording_id_and_identical_fingerprint(db, library) -> None:
     _, _, songs = library
     for name in ("a.flac", "b.opus"):
@@ -80,7 +78,7 @@ def test_evidence_groups_by_recording_id_and_identical_fingerprint(db, library) 
 
 
 @pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
-@pytest.mark.proves("Pairs go with either song when it is removed, and show again can forget them.")
+@pytest.mark.proves("Every pair of the group is stored as reviewed.")
 def test_reviewed_pairs_are_stored_forgotten_and_go_with_a_removed_song(db, library) -> None:
     _, _, songs = library
     a, b, c = songs["a.flac"], songs["b.opus"], songs["c.opus"]
@@ -97,7 +95,7 @@ def test_reviewed_pairs_are_stored_forgotten_and_go_with_a_removed_song(db, libr
 
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
-@pytest.mark.proves("For each song the file is deleted and then its record")
+@pytest.mark.proves("The file goes first and then its record")
 def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp_path: Path) -> None:
     _, _, songs = library
     (tmp_path / "c.opus").chmod(0o644)
@@ -110,7 +108,7 @@ def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp
 
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
-@pytest.mark.proves("so is a file that is already gone, whose record the next scan removes")
+@pytest.mark.proves("so a file that cannot be deleted keeps its record")
 def test_a_file_already_gone_is_reported_and_its_record_stays_for_the_next_scan(db, library, tmp_path: Path) -> None:
     _, _, songs = library
     (tmp_path / "d.opus").unlink()

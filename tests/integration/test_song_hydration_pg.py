@@ -188,10 +188,8 @@ def _pending_song(session) -> int:
 class TestHydrateSongPgAtomicity:
     """Multi-statement atomicity of ``hydrate_song`` (rollback on PG semantics)."""
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves(
-        "replace its parsed and canonical entity tag relationships, fill duration only when it is not already set"
-    )
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("each song holds one consistent set of tags and derived data")
     def test_successful_hydrate_song_commits_tags_duration_state(self, pg_session) -> None:
         """A clean run persists tags, duration, and the hydrated transition."""
         song_id = _pending_song(pg_session)
@@ -213,9 +211,8 @@ class TestHydrateSongPgAtomicity:
         ).scalar_one()
         assert duration == 222.0
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("Where a song's tag came from and how sure it is belongs to the link between them")
     def test_hydrated_edges_carry_namespace_and_edge_metadata(self, pg_session) -> None:
         """Entity tags are ``default``, Nomarr tags ``nom``; confidence/source stay on edges."""
         song_id = _pending_song(pg_session)
@@ -235,7 +232,7 @@ class TestHydrateSongPgAtomicity:
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
     @pytest.mark.proves(
-        "imports its external tags (artist, album, ISRC and the rest) as ordinary tags and nothing from the file's Nomarr namespace"
+        "Reading a file imports its other tags and leaves the moods and scores in the database in place."
     )
     def test_hydration_imports_nothing_into_the_nom_namespace(self, pg_session) -> None:
         """Everything hydration stores is a default-namespace tag, whatever the file's ``nom:`` tags hold."""
@@ -272,7 +269,7 @@ class TestHydrateSongsBatchPgChunks:
     """Chunk commit boundaries of ``hydrate_songs_batch`` (PG semantics)."""
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("commit each chunk atomically, skip a failed chunk without counting it")
+    @pytest.mark.proves("one bad song must not hold back its batch")
     def test_failing_chunk_rolls_back_while_others_commit(self, pg_session) -> None:
         """Each chunk commits atomically; a failing chunk leaks nothing."""
         state_repo = SongStateRepository(pg_session)
@@ -318,8 +315,8 @@ class TestHydrateSongsBatchPgChunks:
             ("isrc", "GBAAA0000001"),
         }
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("commit each chunk atomically, skip a failed chunk without counting it")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_multi_input_chunk_commits_as_one_unit(self, pg_session, monkeypatch) -> None:
         """A failure mid-chunk rolls back ALL inputs in that same chunk."""
         state_repo = SongStateRepository(pg_session)

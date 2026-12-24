@@ -19,7 +19,7 @@ from nomarr.persistence.db import Database
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestHydrationAdmissionConcurrency:
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
     @pytest.mark.proves("Tag writes wait for hydration")
     def test_tag_write_admission_blocks_while_hydration_holds_parent_lock(
         self, db: Database, pg_engine, test_db_url: str

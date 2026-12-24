@@ -50,6 +50,7 @@ def test_short_link_follows_deezer_hops_to_a_numeric_playlist(monkeypatch: pytes
 
 
 @pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
+@pytest.mark.proves("every hop must be deezer.com or a subdomain of it, with no credentials or port")
 @pytest.mark.parametrize(
     "target",
     [
@@ -61,7 +62,6 @@ def test_short_link_follows_deezer_hops_to_a_numeric_playlist(monkeypatch: pytes
         "https://www.deezer.com:8443/playlist/1",
     ],
 )
-@pytest.mark.proves("every hop must be deezer.com or a subdomain of it, with no credentials or port")
 def test_short_link_redirect_outside_deezer_is_refused_unfetched(monkeypatch: pytest.MonkeyPatch, target: str) -> None:
     """Spec: a hop outside Deezer (other host, plain HTTP, credentials or port) is refused before it is fetched."""
     fetched = _redirects(monkeypatch, {"https://link.deezer.com/s/abc": target})
@@ -87,6 +87,7 @@ def test_short_link_redirect_loop_is_refused(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
+@pytest.mark.proves("an end URL without a numeric playlist id is refused")
 @pytest.mark.parametrize(
     "end",
     [
@@ -95,7 +96,6 @@ def test_short_link_redirect_loop_is_refused(monkeypatch: pytest.MonkeyPatch) ->
         "https://www.deezer.com/us/playlist/\u0661\u0662\u0663",
     ],
 )
-@pytest.mark.proves("an end URL without a numeric playlist id is refused")
 def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.MonkeyPatch, end: str) -> None:
     """Spec: an end URL without a numeric playlist id is refused."""
     _redirects(monkeypatch, {"https://link.deezer.com/s/abc": end})
@@ -104,10 +104,10 @@ def test_short_link_without_numeric_playlist_id_is_refused(monkeypatch: pytest.M
 
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
-@pytest.mark.parametrize("playlist_id", ["1/../../user/2", "12?x=1", "", "abc", "\u0661\u0662\u0663"])
 @pytest.mark.proves(
     "Nothing a user submits (a playlist link, a tag value, a genre name) chooses the host a request goes to"
 )
+@pytest.mark.parametrize("playlist_id", ["1/../../user/2", "12?x=1", "", "abc", "\u0661\u0662\u0663"])
 def test_non_numeric_playlist_id_is_refused_before_any_request(
     monkeypatch: pytest.MonkeyPatch, playlist_id: str
 ) -> None:

@@ -8,16 +8,12 @@ import pytest
 
 from nomarr.components.ml.calibration.ml_calibration_comp import (
     apply_minmax_calibration,
-    compute_calibration_def_hash,
     compute_global_calibration_hash,
     derive_percentiles_from_sparse_histogram,
     get_sparse_histogram,
-    mood_tags_to_assignments,
 )
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
-from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
-from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
 
 
 def _registered_model() -> RegisteredModel:
@@ -41,31 +37,11 @@ def _registered_model() -> RegisteredModel:
 
 @pytest.mark.unit
 @pytest.mark.mocked
-class TestMoodTagsToAssignments:
-    """Tests for canonical mood tag conversion before the tag owner call."""
-
-    @pytest.mark.spec("20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers")
-    @pytest.mark.proves(
-        "Mood labels are stored in three Nomarr-namespace tags, nom:mood-strict, nom:mood-regular and nom:mood-loose"
-    )
-    def test_maps_unprefixed_tiers_to_canonical_nom_tiers(self) -> None:
-        tags = Tags(
-            items=(
-                Tag(name="mood-strict", values=("happy", "calm")),
-                Tag(name="mood-loose", values=("sad",)),
-            )
-        )
-
-        assert mood_tags_to_assignments(tags) == MoodAssignments(strict=("happy", "calm"), loose=("sad",))
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
 class TestGetSparseHistogram:
     """Tests for constructor-backed sparse histogram generation."""
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("pooled from each song's stored raw per-segment output stream")
+    @pytest.mark.proves("A song's value is the same 10% trimmed mean that its tags are made from.")
     def test_bins_come_from_pooled_head_streams_of_the_indexed_output(self) -> None:
         """Calibration values come from the stored classifier head streams, so a calibration change
         needs no rescan.
@@ -104,9 +80,7 @@ class TestGetSparseHistogram:
         assert sum(b["overflow_count"] for b in result) == 1
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves(
-        "derive each model head's p5 and p95 from the current database values using a sparse uniform histogram"
-    )
+    @pytest.mark.proves("p5 and p95 are read from the cumulative counts")
     def test_percentiles_of_pooled_scores_match_numpy(self) -> None:
         """The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. p5/p95 from the sparse
         histogram land within one bin of the true percentiles of the pooled scores (and p5 < p95 for
@@ -137,7 +111,7 @@ class TestGetSparseHistogram:
         assert result["p5"] < result["p95"]
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("using the same 10% trimmed-mean pooling as tag reconstruction")
+    @pytest.mark.proves("A song's value is the same 10% trimmed mean that its tags are made from.")
     def test_reconstruction_rescales_the_same_pooled_value(self) -> None:
         """Calibration measures exactly the score that tag reconstruction later rescales, so both
         share one pooling definition.
@@ -155,35 +129,35 @@ class TestApplyMinmaxCalibration:
     """Tests for ``apply_minmax_calibration``."""
 
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
-    @pytest.mark.proves("p5 gives 0, p95 gives 1")
+    @pytest.mark.proves("p5 becomes 0, p95 becomes 1, and scores beyond them clamp")
     def test_returns_zero_when_score_equals_p5(self) -> None:
         result = apply_minmax_calibration(0.2, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(0.0)
 
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
-    @pytest.mark.proves("p5 gives 0, p95 gives 1")
+    @pytest.mark.proves("p5 becomes 0, p95 becomes 1, and scores beyond them clamp")
     def test_returns_one_when_score_equals_p95(self) -> None:
         result = apply_minmax_calibration(0.8, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(1.0)
 
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
-    @pytest.mark.proves("scores below or above clamp")
+    @pytest.mark.proves("scores beyond them clamp")
     def test_clamps_to_zero_when_score_below_p5(self) -> None:
         result = apply_minmax_calibration(0.1, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(0.0)
 
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
-    @pytest.mark.proves("clamped to 0..1: p5 gives 0, p95 gives 1, and scores below or above clamp")
+    @pytest.mark.proves("scores beyond them clamp")
     def test_clamps_to_one_when_score_above_p95(self) -> None:
         result = apply_minmax_calibration(0.9, {"p5": 0.2, "p95": 0.8})
 
         assert result == pytest.approx(1.0)
 
     @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
-    @pytest.mark.proves("(score - p5) / (p95 - p5) clamped to 0..1")
+    @pytest.mark.proves("Scores are rescaled between the 5th and 95th percentile of this library")
     def test_interpolates_score_between_percentiles(self) -> None:
         result = apply_minmax_calibration(0.5, {"p5": 0.2, "p95": 0.8})
 
@@ -196,7 +170,7 @@ class TestDerivePercentilesFromSparseHistogram:
     """Tests for ``derive_percentiles_from_sparse_histogram``."""
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("percentile values are selected from the cumulative bins")
+    @pytest.mark.proves("p5 and p95 are read from the cumulative counts")
     def test_returns_percentiles_and_counts_for_uniform_distribution(self) -> None:
         sparse_bins = [
             {"min_val": idx * 0.05, "count": 1, "underflow_count": 0, "overflow_count": 0} for idx in range(20)
@@ -219,7 +193,7 @@ class TestDerivePercentilesFromSparseHistogram:
         }
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("underflow and overflow are counted separately")
+    @pytest.mark.proves("with those below and above counted separately")
     def test_passes_through_underflow_and_overflow_counts(self) -> None:
         sparse_bins = [
             {"min_val": 0.2, "count": 3, "underflow_count": 2, "overflow_count": 0},
@@ -236,26 +210,12 @@ class TestDerivePercentilesFromSparseHistogram:
 
 @pytest.mark.unit
 @pytest.mark.mocked
-class TestComputeCalibrationDefHash:
-    """Tests for ``compute_calibration_def_hash``."""
-
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("bounded database histograms and supports idempotent recalculation")
-    def test_returns_same_hash_for_same_inputs(self) -> None:
-        result_1 = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
-        result_2 = compute_calibration_def_hash("ml_models/model-1", "mood_happy", "happy")
-
-        assert result_1 == result_2
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
 class TestComputeGlobalCalibrationHash:
     """Tests for ``compute_global_calibration_hash``."""
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.proves(
-        "The global calibration version is a deterministic hash of the persisted calibration definitions"
+        "The calibration version is a hash of the calibration and of the format of what applying it writes."
     )
     def test_returns_same_hash_for_same_logical_list_ordering(self) -> None:
         states = [
@@ -284,7 +244,7 @@ class TestComputeGlobalCalibrationHash:
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.proves(
-        "The global calibration version is a deterministic hash of the persisted calibration definitions"
+        "The calibration version is a hash of the calibration and of the format of what applying it writes."
     )
     def test_storage_row_id_change_does_not_affect_hash(self) -> None:
         base = CalibrationState(

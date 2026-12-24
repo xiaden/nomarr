@@ -33,8 +33,8 @@ def _insert_model(session, model_id: str = "cal_model") -> str:
 class TestCalibrationRepo:
     """Tests for CalibrationRepo CRUD and query methods."""
 
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("keyed stably by model, head and label")
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
+    @pytest.mark.proves("Each label of each head has its own pair of percentiles.")
     def test_set_state_update_3part_identity_only_updates_matching_row(self, pg_session) -> None:
         """set_state should update only the row matching the full (model, head, label) identity."""
         _insert_model(pg_session, "us_multi")

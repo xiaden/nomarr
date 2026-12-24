@@ -45,8 +45,10 @@ def _identity(song_state_contract, normalized_path: str) -> SongIdentity:
 
 class TestExtractCanonicalMetadata:
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.proves(
+        "The display artist is the ARTIST string as the file has it, or the first of ARTISTS when there is none."
+    )
     @pytest.mark.unit
-    @pytest.mark.proves("Its display artist is the ARTIST string as the file has it")
     def test_scalar_fields_take_first_value(self) -> None:
         tags = [
             _assignment("artist", "Artist A"),
@@ -60,21 +62,24 @@ class TestExtractCanonicalMetadata:
         assert out["title"] == "Title"
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.proves(
+        "The display artist is the ARTIST string as the file has it, or the first of ARTISTS when there is none."
+    )
     @pytest.mark.unit
     def test_artist_falls_back_to_first_artists_value(self) -> None:
         out = extract_canonical_metadata([_assignment("artists", "Fallback Artist")])
         assert out["artist"] == "Fallback Artist"
 
-    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
-    @pytest.mark.proves("malformed or absent derived values never create fabricated metadata")
     def test_artist_is_none_when_no_artist_or_artists(self) -> None:
         out = extract_canonical_metadata([_assignment("album", "A")])
         assert out["artist"] is None
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
-    @pytest.mark.unit
     @pytest.mark.proves("A song's artists are every value of its ARTISTS field")
+    @pytest.mark.unit
     def test_artists_are_every_artists_value_in_stored_order(self) -> None:
         # Proves: a song's artists are every value of its ARTISTS field, in file order.
         tags = [_assignment("artist", "Zed & Amy"), _assignment("artists", "Zed"), _assignment("artists", "Amy")]
@@ -83,16 +88,16 @@ class TestExtractCanonicalMetadata:
         assert out["artist"] == "Zed & Amy"
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
-    @pytest.mark.unit
     @pytest.mark.proves("or its single ARTIST value when it has no ARTISTS field")
+    @pytest.mark.unit
     def test_artists_fall_back_to_the_artist_value_without_artists_field(self) -> None:
         # Proves: with no ARTISTS field the single ARTIST value is the song's artist.
         out = extract_canonical_metadata([_assignment("artist", "Solo")])
         assert out["artists"] == ["Solo"]
 
     @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.proves("The album artist is ALBUMARTIST when present, otherwise the first artist.")
     @pytest.mark.unit
-    @pytest.mark.proves("Its album artist is ALBUMARTIST when present, otherwise its first artist.")
     def test_album_artist_is_albumartist_else_first_artist(self) -> None:
         # Proves: album artist is ALBUMARTIST when present, otherwise the first artist.
         with_tag = extract_canonical_metadata([_assignment("album_artist", "Various"), _assignment("artists", "B")])
@@ -101,25 +106,24 @@ class TestExtractCanonicalMetadata:
         assert without["album_artist"] == "B"
         assert extract_canonical_metadata([_assignment("album", "X")])["album_artist"] is None
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
-    @pytest.mark.proves("year as a whole number.")
     def test_year_is_int_and_invalid_year_is_none(self) -> None:
         assert extract_canonical_metadata([_assignment("year", "2020")])["year"] == 2020
         assert extract_canonical_metadata([_assignment("year", "not-a-year")])["year"] is None
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("mean the same and have one form in Nomarr")
     @pytest.mark.unit
-    @pytest.mark.proves("Non-text values read as text and year as a whole number")
     def test_non_string_values_stringified(self) -> None:
         out = extract_canonical_metadata([_assignment("artist", 123), _assignment("year", 1999)])
         assert out["artist"] == "123"
         assert out["year"] == 1999
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
-    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
-    @pytest.mark.proves("malformed or absent derived values never create fabricated metadata")
     def test_empty_input_yields_all_none_keys(self) -> None:
         out = extract_canonical_metadata([])
         assert set(out) == CANONICAL_KEYS
@@ -132,11 +136,9 @@ class TestExtractCanonicalMetadata:
 
 
 class TestHydrateSongsWithMetadata:
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "a song with no tags, or one that no longer resolves, hydrates to empty metadata rather than an error"
-    )
     def test_no_tags_yields_empty_metadata_mapping(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -150,9 +152,9 @@ class TestHydrateSongsWithMetadata:
         # metadata keys stay within the ADR-045 vocabulary even when populated
         assert set(hyd.metadata) <= CANONICAL_KEYS
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     @pytest.mark.unit
-    @pytest.mark.proves("one that no longer resolves, hydrates to empty metadata rather than an error")
     def test_unresolvable_locator_yields_empty_metadata(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -162,10 +164,9 @@ class TestHydrateSongsWithMetadata:
         assert hyd.song is song
         assert hyd.metadata == {}
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
+    @pytest.mark.proves("Metadata is derived from the stored source tags whenever a song is read.")
     @pytest.mark.unit
-    @pytest.mark.proves("Its album artist is ALBUMARTIST when present, otherwise its first artist.")
     def test_metadata_is_derived_and_strips_none_values(self, song_state_contract) -> None:
         song = song_state_contract.make_song("a.flac")
         identity = _identity(song_state_contract, "a.flac")
@@ -189,9 +190,9 @@ class TestHydrateSongsWithMetadata:
         assert set(hyd.metadata) <= CANONICAL_KEYS
         assert "year" not in hyd.metadata  # None keys omitted, never injected
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
+    @pytest.mark.proves("Metadata is derived from the stored source tags whenever a song is read.")
     @pytest.mark.unit
-    @pytest.mark.proves("Hydrating many songs returns them in the order asked")
     def test_batch_preserves_order_and_parallel_identity_mapping(self, song_state_contract) -> None:
         s1 = song_state_contract.make_song("a.flac")
         s2 = song_state_contract.make_song("b.flac")

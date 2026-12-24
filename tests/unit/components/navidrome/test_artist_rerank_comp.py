@@ -27,8 +27,10 @@ def _artist(item: tuple[str, int]) -> str:
 
 
 @pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves(
+    "The second song moves to rank+step, the third to rank+2*step, ties going to the lower original rank, so one artist alone still fills the list."
+)
 @pytest.mark.unit
-@pytest.mark.proves("second song at rank+step, third at rank+2*step")
 def test_each_song_taken_pushes_the_artist_back_by_the_step() -> None:
     # Ranks 0-3 by Big, then ranks 4.. by ten different artists; step 3.
     ranked = [("Big", i) for i in range(4)] + [(f"a{i}", 4 + i) for i in range(10)]
@@ -49,8 +51,10 @@ def test_each_song_taken_pushes_the_artist_back_by_the_step() -> None:
 
 
 @pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves(
+    "The second song moves to rank+step, the third to rank+2*step, ties going to the lower original rank, so one artist alone still fills the list."
+)
 @pytest.mark.unit
-@pytest.mark.proves("nothing is dropped, so one artist alone still fills the list")
 def test_a_single_artist_still_fills_the_list() -> None:
     ranked = [("Solo", i) for i in range(6)]
 
@@ -58,8 +62,8 @@ def test_a_single_artist_still_fills_the_list() -> None:
 
 
 @pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves("a share of 0 turns it off")
 @pytest.mark.unit
-@pytest.mark.proves("step 0 keeps pure rank order")
 def test_step_zero_keeps_rank_order() -> None:
     ranked = [("Big", 0), ("Big", 1), ("a", 2), ("Big", 3)]
 
@@ -67,8 +71,8 @@ def test_step_zero_keeps_rank_order() -> None:
 
 
 @pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves("Songs without an artist are never pushed back.")
 @pytest.mark.unit
-@pytest.mark.proves("songs without an artist are never pushed back")
 def test_unknown_artist_is_not_pushed_back() -> None:
     ranked = [("", i) for i in range(5)] + [("a", 5)]
 
@@ -76,8 +80,8 @@ def test_unknown_artist_is_not_pushed_back() -> None:
 
 
 @pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
-@pytest.mark.unit
 @pytest.mark.proves("The default step is a share of the list length")
+@pytest.mark.unit
 def test_step_is_a_share_of_the_list_length() -> None:
     assert DEFAULT_ARTIST_REPEAT_STEP == 0.18
     assert artist_repeat_step(50) == 9

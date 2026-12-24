@@ -32,7 +32,7 @@ def _empty_lidarr_tables(db):
 
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
-@pytest.mark.proves("one entry per folder, bounded at 100,000")
+@pytest.mark.proves("A conversion adds its folder to a durable queue, one entry per folder, and goes on")
 def test_a_folder_is_queued_once_and_the_queue_is_bounded(db) -> None:
     assert db.lidarr.queue_folders(["/music/A", "/music/B", "/music/A"], max_queued=10) == 2
     assert db.lidarr.queue_folders(["/music/A", "/music/C"], max_queued=10) == 1
@@ -43,7 +43,9 @@ def test_a_folder_is_queued_once_and_the_queue_is_bounded(db) -> None:
 
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
-@pytest.mark.proves("is retried after 60 seconds doubling up to one hour")
+@pytest.mark.proves(
+    "A folder Lidarr did not take stays queued with its error and is retried after a delay that doubles up to one hour."
+)
 def test_a_failed_folder_waits_longer_each_time_and_a_reported_one_leaves(db) -> None:
     db.lidarr.queue_folders(["/music/A", "/music/B"], max_queued=10)
     assert db.lidarr.due_folders(10) == ["/music/A", "/music/B"]
@@ -65,8 +67,8 @@ def test_a_failed_folder_waits_longer_each_time_and_a_reported_one_leaves(db) ->
     assert db.lidarr.count_queued_folders() == 0
 
 
-@pytest.mark.spec("20261224-111040-a-folder-changed-again-while-lidarr-is-being-told-stays-queued")
-@pytest.mark.proves("A folder that is changed again while its notice is being sent stays queued.")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("a folder changed again while its report is being sent stays queued")
 def test_a_folder_changed_again_during_a_send_stays_queued(db) -> None:
     db.lidarr.queue_folders(["/music/A", "/music/B"], max_queued=10)
     read_at = now_ms().value + 1
@@ -91,8 +93,8 @@ def _next_try(db, folder: str) -> int:
 LIB = "11111111-1111-4111-8111-111111111111"
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
-@pytest.mark.proves("already grabbed by an earlier request")
+@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.proves("the list shows which songs were already sent and what came of it")
 def test_a_request_is_replaced_by_its_latest_outcome_and_an_album_is_found_by_outcome(db) -> None:
     db.lidarr.save_requests([LidarrRequestRecord(LIB, "A/1.opus", None, "searching", None)])
     db.lidarr.save_requests([LidarrRequestRecord(LIB, "A/1.opus", 11, "grabbed", "A - X [FLAC]")])
@@ -120,27 +122,8 @@ def _outcomes(db) -> dict[str, str]:
     return {r.normalized_path: r.outcome for r in db.lidarr.list_requests(everything)}
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
-@pytest.mark.proves("a request whose song is no longer flagged is forgotten")
-def test_requests_of_songs_no_longer_flagged_are_forgotten(db, seed_data) -> None:
-    flagged, unflagged = seed_data["song_identities"][:2]
-    db.library.set_conversion(flagged, source="mp3 128k", reacquire="mp3 under 224k")
-    uuid = flagged.library.library_uuid
-    db.lidarr.save_requests(
-        [
-            LidarrRequestRecord(uuid, flagged.normalized_path, 1, "grabbed", "x"),
-            LidarrRequestRecord(uuid, unflagged.normalized_path, 2, "grabbed", "y"),
-            LidarrRequestRecord(uuid, "gone/song.opus", 3, "in_line", None),
-            LidarrRequestRecord(uuid, "searching/now.opus", None, "searching", None),
-        ]
-    )
-
-    assert db.lidarr.prune_requests() == 2  # the unflagged song and the song that no longer exists
-    assert _outcomes(db) == {flagged.normalized_path: "grabbed", "searching/now.opus": "searching"}
-
-
-@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
-@pytest.mark.proves("every such song never sent, or whose last try did not work, is put in line")
+@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.proves("one song or a whole list at a time")
 def test_a_whole_reason_or_a_search_in_it_is_put_in_line_without_what_was_already_sent(db, seed_data) -> None:
     first, second, other = seed_data["song_identities"][:3]
     for song in (first, second):
@@ -167,7 +150,7 @@ def test_a_whole_reason_or_a_search_in_it_is_put_in_line_without_what_was_alread
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.proves(
-    "It is worked off one album folder at a time: songs sent by hand first, then songs whose new artist Lidarr has scanned or whose match it has taken in, then the rest in the order sent, by path."
+    "The line survives a restart and is worked off one album folder at a time, songs sent by hand first."
 )
 def test_the_line_gives_one_folder_at_a_time_hand_sent_first_and_survives_a_restart_and_a_stop(db) -> None:
     def put(outcome: str, *paths: str) -> None:

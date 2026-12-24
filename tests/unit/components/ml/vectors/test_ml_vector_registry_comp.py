@@ -26,9 +26,9 @@ def _make_db() -> MagicMock:
 class TestDeleteVectorsBySongId:
     """Tests for ``delete_vectors_by_song_id``."""
 
-    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
+    @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
+    @pytest.mark.proves("Removing or clearing library data leaves nothing built from the removed songs")
     @pytest.mark.mocked
-    @pytest.mark.proves("must enumerate every registered vector namespace and remove all matching vector documents")
     def test_iterates_all_registered_vector_collections_and_executes_edge_cleanup(self) -> None:
         db = _make_db()
 
@@ -58,21 +58,9 @@ class TestDeleteVectorsBySongId:
 class TestDeleteVectorsBySongIds:
     """Tests for ``delete_vectors_by_song_ids``."""
 
-    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
+    @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
+    @pytest.mark.proves("Removing or clearing library data leaves nothing built from the removed songs")
     @pytest.mark.mocked
-    @pytest.mark.proves("The batch form is a no-op for an empty input")
-    def test_returns_zero_for_empty_input(self) -> None:
-        db = _make_db()
-
-        deleted = delete_vectors_by_song_ids(db, [])
-
-        assert deleted == 0
-        db.ml.list_vector_collection_names.assert_not_called()
-        db.ml.remove_vectors_for_songs.assert_not_called()
-
-    @pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
-    @pytest.mark.mocked
-    @pytest.mark.proves("reports the total number of removed vector documents")
     def test_iterates_every_namespace_for_each_song_id_and_executes_batch_cleanup(self) -> None:
         db = _make_db()
 

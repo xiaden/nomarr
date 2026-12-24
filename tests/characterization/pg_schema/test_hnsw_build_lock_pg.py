@@ -31,8 +31,8 @@ def _wait_for(pg_engine, query: str, what: str) -> None:
     pytest.fail(f"timed out waiting for {what}")
 
 
-@pytest.mark.spec("20261224-111040-index-builds-for-one-sound-model-wait-for-each-other")
-@pytest.mark.proves("Two builds of the index of one sound model run one after the other: they do not deadlock")
+@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.proves("Two builds of the index of one sound model run one after the other")
 def test_a_second_builder_waits_without_deadlocking_the_first_sessions_concurrent_build(
     db, seed_data, pg_engine
 ) -> None:

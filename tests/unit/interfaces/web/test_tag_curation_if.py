@@ -83,8 +83,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestMergeTags:
     """Tests for POST /tag-curation/merge endpoint."""
 
-    @pytest.mark.spec("20261221-073411-curation-edits-the-service-refuses-are-answered-400-with-the-service-s-r")
-    @pytest.mark.proves("answered 400 with the service's validation message")
+    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_merge_tags_value_error(
         self,
         client: TestClient,
@@ -110,7 +110,7 @@ class TestListTagValues:
     """Tests for GET /tag-curation/value endpoint."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.proves("Outside persistence a tag is addressed only by an opaque token")
+    @pytest.mark.proves("A tag is addressed by a token of its namespace, name and value, value type included")
     def test_list_tag_values_emits_opaque_handles(
         self,
         client: TestClient,
@@ -198,7 +198,7 @@ class TestIdentityRoundTrips:
     """Codec round trips through the real HTTP layer (list -> lookup continuity)."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.proves("A token drives lookup, rename, merge and split of exactly that tag")
+    @pytest.mark.proves("The same tag always gets the same token and different tags get different tokens.")
     def test_listing_to_lookup_continuity(
         self,
         client: TestClient,
@@ -239,8 +239,8 @@ class TestIdentityRoundTrips:
 class TestCommitPendingTags:
     """Tests for POST /tag-curation/commit endpoint."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("a separate step writes them")
     def test_commit_pending_tags_success(
         self,
         client: TestClient,
@@ -267,8 +267,10 @@ class TestCommitPendingTags:
         mock_library_service.get_library_by_name.assert_called_once_with("lib1")
         mock_tagging_service.commit_pending_tags.assert_called_once_with(library=library, requested_mode="none")
 
-    @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
-    @pytest.mark.proves("the curation commit can write over files another app changed")
+    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.proves(
+        "Edits another app made to an audio file are kept unless the request's explicit overwrite decision (none, files or database) says otherwise"
+    )
     def test_commit_can_write_over_files_another_app_changed(
         self,
         client: TestClient,
@@ -289,8 +291,8 @@ class TestCommitPendingTags:
 class TestGetPendingCommitCount:
     """Tests for GET /tag-curation/pending-count endpoint."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("What still waits to be written can always be seen.")
     def test_get_pending_count_success(
         self,
         client: TestClient,
@@ -306,8 +308,8 @@ class TestGetPendingCommitCount:
         assert data["count"] == 10
         mock_tagging_service.get_pending_commit_count.assert_called_once()
 
-    @pytest.mark.spec("20261221-073412-files-changed-by-another-app-count-as-waiting-until-written-and-the-cura")
-    @pytest.mark.proves("The curation pending count also reports changed_on_disk")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("What still waits to be written can always be seen.")
     def test_pending_count_says_how_many_another_app_changed(
         self,
         client: TestClient,
@@ -377,6 +379,7 @@ class TestCurationResponsesCarryTheCounts:
     """Each curation edit answers with the counts the service computed, zeros included."""
 
     @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone.")
     @pytest.mark.parametrize(
         ("method", "call", "path", "body", "counts"),
         [
@@ -424,7 +427,6 @@ class TestCurationResponsesCarryTheCounts:
             ),
         ],
     )
-    @pytest.mark.proves("reports what it did as whole-number counts, never a yes/no flag or a message alone.")
     def test_response_is_the_service_counts(
         self,
         client: TestClient,
@@ -469,6 +471,7 @@ class TestStaleAndTypedHandles:
     """A token for a tag that no longer exists is 404; a numeric tag's token keeps its type."""
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     @pytest.mark.parametrize(
         ("path", "method", "body"),
         [
@@ -486,7 +489,6 @@ class TestStaleAndTypedHandles:
             ("/tag-curation/remove", "remove_tag", {"tag_id": _handle("genre", "Gone")}),
         ],
     )
-    @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     def test_a_vanished_tag_is_404_not_400(
         self, client: TestClient, mock_tagging_service: MagicMock, path: str, method: str, body: dict
     ) -> None:
@@ -497,7 +499,7 @@ class TestStaleAndTypedHandles:
         assert response.status_code == 404
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.proves("value type included (the text '120' and the number 120 are different tags)")
+    @pytest.mark.proves("The text '120' and the number 120 are different tags, so the type is part of the token.")
     def test_the_handle_of_a_numeric_value_addresses_the_number_not_its_text(
         self, client: TestClient, mock_tagging_service: MagicMock
     ) -> None:
@@ -523,8 +525,10 @@ class TestStaleAndTypedHandles:
 
 @pytest.mark.unit
 class TestCommitOverwriteInBodyOnly:
-    @pytest.mark.spec("20261221-073412-manual-tag-writes-take-an-explicit-overwrite-decision-of-none-files-or-d")
-    @pytest.mark.proves("a query-string overwrite")
+    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.proves(
+        "The decision is read only from the request body; one sent anywhere else is refused, not ignored."
+    )
     def test_an_overwrite_in_the_query_string_is_refused_before_anything_is_written(
         self, client: TestClient, mock_tagging_service: MagicMock
     ) -> None:

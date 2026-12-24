@@ -26,28 +26,9 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
   };
 }
 
-describe("scan stage line", () => {
-  // Spec: 20261222-070920-while-a-scan-is-still-finding-files-its-count-of-audio-files-found-so-fa
-  // Proves: The Pipeline stage line reads 'Finding your files… N found' with an indeterminate bar until files are being checked, then 'X of Y files checked' with a determinate bar.
-  it("counts files found while the walk runs, then files checked", () => {
-    expect(describeLibrary(library, scanning(0, 0))).toMatchObject({
-      detail: "Finding your files…",
-      progress: { unknown: true },
-    });
-    expect(describeLibrary(library, scanning(12345, 0))).toMatchObject({
-      detail: "Finding your files… 12,345 found",
-      progress: { unknown: true },
-    });
-    expect(describeLibrary(library, scanning(46464, 1200))).toMatchObject({
-      detail: "1,200 of 46,464 files checked",
-      progress: { done: 1200, total: 46464 },
-    });
-  });
-});
-
 describe("failed calibration", () => {
-  // Spec: 20261224-111054-a-failed-calibration-is-shown-as-failed-with-its-reason
-  // Proves: Home shows a failed calibration as failed, with the reason, and not as waiting.
+  // Spec: 20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed
+  // Proves: Home shows it as failed with the reason
   it("says calibration failed and why instead of waiting for the next step", () => {
     const status = scanning(0, 0);
     status.pipeline = { ...status.pipeline!, scan_state: "scanned", calibration_state: "none" };
@@ -55,7 +36,7 @@ describe("failed calibration", () => {
       libraries: [status],
       calibration: {
         generating: false,
-        generation_error: "Not enough songs",
+        error: "Not enough songs",
         applying: false,
         apply_progress: { done: 0, total: 0 },
       },

@@ -64,8 +64,8 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
 
 @pytest.mark.unit
 class TestCompleteTagRefResolved:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves("a tag by namespace, name and value")
     def test_get_tag_preserves_explicit_nom_namespace(self) -> None:
         """A ``nom`` tag read keeps its distinct namespace — never normalized to ``default``."""
         tags, tag_repo, _, _, _ = _make_tags_db()
@@ -73,7 +73,6 @@ class TestCompleteTagRefResolved:
         tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": "nom"}]
         assert tags.get_tag(TagRef(name="artist", value="X", namespace="nom")) == TagRef("artist", "X", "nom")
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_ensure_tag_returns_identity_never_id(self) -> None:
@@ -86,8 +85,8 @@ class TestCompleteTagRefResolved:
 
 @pytest.mark.unit
 class TestSetBasedResolution:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Tag operations resolve natural song and tag identities internally")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("runs a fixed number of queries, never one per song")
     def test_relink_resolves_songs_set_based(self) -> None:
         tags, tag_repo, song_tag_repo, song_repo, library_repo = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -145,8 +144,8 @@ class TestIdempotenceAndEmptySemantics:
     assignment list must replace all edges (no leftover edges).
     """
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("Writes are idempotent: repeating one is safe and ends in the same state.")
     def test_repeated_replace_produces_identical_edges(self) -> None:
         tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_or_create_tags_batch.return_value = {("default", "artist", "X"): 1}

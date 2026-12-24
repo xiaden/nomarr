@@ -2,13 +2,13 @@
 
 [All specifications](README.md)
 
-<a id="20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without"></a>
+<a id="20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to"></a>
 
-## A compared playlist is the best-ranked songs with no per-artist cap
+## A duel shows the songs the two methods disagree about most
 
-Specification `20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without`, version 3
+Specification `20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to`, version 4
 
-A compared playlist is the best-ranked songs with no per-artist cap; a short ranking gives a short playlist; songs with no title are never matched as repeats.
+Songs both methods like say nothing about which is better. In an outlier duel each method's pick is, among its own top songs, the one with the largest drop from its own rank to the other method's; in a top duel it is each method's best song outside the other's top. No duel exists for a seed when either method has no eligible pick.
 
 Serves:
 
@@ -17,24 +17,27 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/research/test_compare_comp.py`
+- `tests/unit/components/research/test_duel_comp.py`
+- `tests/unit/facades/test_research_duels.py`
 
-<a id="20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th"></a>
+<a id="20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-"></a>
 
-## A duel shows a seed and two different songs, one from each method
+## A label's share of a song is measured in the way each head was found to work best
 
-Specification `20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th`, version 3
+Specification `20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-`, version 5
 
-A duel shows a seed and two different songs, one from each method where they disagree, with mapping and kind of pick (top or outlier, chosen at random, both occurring) stored server-side; the same duel is offered until answered; an open duel whose songs no longer exist is replaced.
+This is a research reading and is not written to songs. A head's per-patch scores are cut by the embedding's sections, by the head's own sections, or for gender by the patches with singing. Silence never counts, and a song with nothing audible or sung has no share.
 
 Serves:
 
 - [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
+- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 
-- `tests/unit/facades/test_research_duels.py`
-- `tests/unit/interfaces/web/test_research_duels_if.py`
+- `tests/unit/components/ml/segmentation/test_head_share_comp.py`
+- `tests/unit/components/ml/segmentation/test_ml_mood_index_comp.py`
+- `tests/unit/components/ml/segmentation/test_segmentation_comp.py`
 
 <a id="20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached"></a>
 
@@ -46,38 +49,33 @@ Neither the method behind a choice nor any tally is shown before the target numb
 
 Served by:
 
-- [Mood research compares whole-song and section-based mood rankings with A/B duels](research.md#20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl)
-- [Research mood rankings use stored calibrated patch scores and section-aware coverage](research.md#20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw)
-- [A trial offers one seed and two playlists, one built by each method](research.md#20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden)
-- [A compared playlist is the best-ranked songs with no per-artist cap](research.md#20261221-073411-a-compared-playlist-is-the-best-ranked-songs-each-recording-once-without)
-- [A duel shows a seed and two different songs, one from each method](research.md#20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th)
-- [Duel picks are each method's outlier or best song outside the other's top](research.md#20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to)
-- [Each duel question is answered a, b, both or neither and tallied by method and kind of pick](research.md#20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and)
-- [The research verdict is an exact two-sided sign test counted per method](research.md#20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method)
-- [Skips do not count toward the research target, and a revealed experiment ends](research.md#20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea)
-- [Trial votes and settings outside their allowed values are refused](research.md#20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused)
+- [A song is cut into sections by a running centre that forgives short strays](research.md#20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro)
+- [A trial's two playlists follow the same rules and have no per-artist cap](research.md#20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden)
+- [A label's share of a song is measured in the way each head was found to work best](research.md#20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-)
+- [A duel shows the songs the two methods disagree about most](research.md#20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to)
+- [The verdict is an exact sign test that leaves out ties and skips](research.md#20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method)
 - [Two songs' sections are compared by optimal transport weighted by section size](research.md#20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section)
-- [While mood duels are paused the mood-duel offer is refused as unavailable](research.md#20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl)
-- [Building and loading a mood index preserves its identity, rejects incompatible data and cancels without publishing](research.md#20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa)
 
 Proven by:
 
+- `tests/unit/facades/test_research_compare.py`
+- `tests/unit/facades/test_research_duels.py`
 - `tests/unit/facades/test_research_moods.py`
 - `tests/unit/interfaces/web/test_research_compare_if.py`
 - `tests/unit/interfaces/web/test_research_duels_if.py`
 - `tests/unit/interfaces/web/test_research_moods_if.py`
 
-<a id="20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho"></a>
+<a id="20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro"></a>
 
-## A song's patch stream is segmented into sections by a similarity threshold
+## A song is cut into sections by a running centre that forgives short strays
 
-Specification `20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho`, version 2
+Specification `20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro`, version 4
 
-Section segmentation (the research's temporal_global rule) cuts a stream of per-patch embeddings or head scores by a similarity threshold into contiguous sections: patches that are silent relative to the song's own level are dropped from members, short stray runs are absorbed into the surrounding section and counted but not used while longer runs split it, and a section's representative is an observed patch at its centre (medoid), none when empty; head score streams use the same rule.
+Comparing each patch with the one before misses slow changes, and comparing without tolerance breaks a section at every drum fill. Each patch is compared with the running centre of the current section; at most three patches outside the threshold are absorbed without moving the centre when the song returns, otherwise a new section starts there. A section is represented by a patch at its centre that exists (the medoid). The thresholds are research constants, 0.60 for effnet and 0.55 for musicnn, from the section-uniqueness sweep. A patch counts as audible when it is no more than 30 dB below the song's median and at least -60 dBFS.
 
 Serves:
 
-- [Mood tiers are derived from stored raw scores](requirements.md#20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores)
+- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
 
 Proven by:
 
@@ -85,171 +83,60 @@ Proven by:
 
 <a id="20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden"></a>
 
-## A trial offers one seed and two playlists, one built by each method
+## A trial's two playlists follow the same rules and have no per-artist cap
 
-Specification `20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden`, version 4
+Specification `20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden`, version 5
 
-A trial offers one seed and two playlists built by whole-song and section similarity from the same seed under the same rules (equal length, with a default and a maximum set by constants in nomarr/helpers/constants; no per-artist cap); which side is which method is kept server-side. The same trial is offered until voted; without a section index there is nothing to compare (unavailable).
+Both have the same seed and length, so only the method differs. A cap per artist pushed both lists deep into their rankings and made both worse. Which side is which method is kept on the server.
 
 Serves:
 
-- [A request that cannot be served because something it needs is missing is answered with an explicit error, never an empty success](requirements.md#20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is)
 - [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
 - [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
 
 Proven by:
 
+- `tests/unit/components/research/test_compare_comp.py`
 - `tests/unit/facades/test_research_compare.py`
 - `tests/unit/interfaces/web/test_research_compare_if.py`
 
-<a id="20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa"></a>
+<a id="20261224-131634-research-data-and-library-data-are-cleared-separately"></a>
 
-## Building and loading a mood index preserves its identity, rejects incompatible data and cancels without publishing
+## Research data and library data are cleared separately
 
-Specification `20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa`, version 2
+Intent `20261224-131634-research-data-and-library-data-are-cleared-separately`, version 1
 
-Building and loading a mood index preserves its format and threshold identity and rejects incompatible index data; cancellation stops a build rather than publishing a partial result.
-
-Serves:
-
-- [Every background job can be stopped, and a stopped job ends as cancelled and starts no further work](requirements.md#20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work)
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/components/ml/segmentation/test_ml_mood_index_comp.py`
-
-<a id="20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and"></a>
-
-## Clearing research deletes every experiment, its votes and its history, and nothing else
-
-Specification `20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and`, version 1
-
-POST /api/web/research/clear deletes the Compare, Duels and Moods experiments with their votes, results and history, and answers 204. Library data, indexes, settings and Curate's kept results are untouched. Repeating it is harmless, and the next visit to a research tab starts a fresh experiment. The Research page offers it behind a confirmation.
-
-Serves:
-
-- [Research data and library data are cleared separately](requirements.md#20261221-145533-research-data-and-library-data-are-cleared-separately)
+Clearing library data keeps research votes and Curate's kept results, and research has its own clear that deletes research data and nothing else.
 
 Proven by:
 
 - `tests/unit/interfaces/web/test_research_if.py`
 - `tests/unit/persistence/database/test_app_repo.py`
 
-<a id="20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to"></a>
+<a id="20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes"></a>
 
-## Duel picks are each method's outlier or best song outside the other's top
+## Songs get whole-song mood tiers, and mood shares stay out until one makes better playlists
 
-Specification `20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to`, version 3
+Specification `20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes`, version 1
 
-In an outlier duel each method's pick is, among its own top N songs, the one with the largest drop from its own rank to the other method's rank (a song the other method doesn't rank counts as one past that ranking's depth); in a top duel it is each method's best song outside the other's top depth. The two picks differ, and no duel exists for a seed when either method has no eligible pick.
-
-Serves:
-
-- [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/components/research/test_duel_comp.py`
-
-<a id="20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and"></a>
-
-## Each duel question is answered a, b, both or neither and tallied by method and kind of pick
-
-Specification `20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and`, version 4
-
-Two questions (closer, rather hear next) are each answered a, b, both fit or neither fits, or the duel is skipped; both must be answered unless skipped; each question is tallied by method overall and per kind of pick; the target number of answered duels is within a bounded range (constants in nomarr/helpers/constants; else refused) and an early reveal ends the experiment and is kept in history by a new one.
+Nomarr does not store or show per-song mood shares ("this song is 38% happy"). A share reading may be added only after it beats the whole-song mood on playlist outcomes, in every mood it is offered for. It would be computed from a head's raw per-patch scores over the song's audible patches, with no threshold, tier cut-off or calibration scale deciding what counts.
 
 Serves:
 
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/facades/test_research_duels.py`
-- `tests/unit/interfaces/web/test_research_duels_if.py`
-- `tests/unit/interfaces/web/test_research_moods_if.py`
-
-<a id="20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl"></a>
-
-## Mood research compares whole-song and section-based mood rankings with A/B duels
-
-Specification `20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl`, version 4
-
-The mood research experience compares whole-song mood scores with section-derived mood/share scores using A/B duels. Votes, skips, target progress, early reveal and experiment history already recorded stay persisted and reported. Research indices and scores are derived from stored outputs, calibrations and sections rather than re-analysing audio.
-
-Serves:
-
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/facades/test_research_moods.py`
-
-<a id="20261223-224409-research-lists-only-experiments-and-work-on-models"></a>
-
-## Research lists only experiments and work on models
-
-Specification `20261223-224409-research-lists-only-experiments-and-work-on-models`, version 1
-
-Research has the tabs for experiments and model work. Cut-offs shows in Expert only. Looking at the library itself (relations, embeddings, the map) belongs to Explore, and index maintenance to Settings.
-
-Serves:
-
-- [Each area of the UI has one job, and Home runs the whole pipeline](requirements.md#20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline)
-
-Proven by:
-
-- `ui/src/areas/research/Research.test.tsx`
-
-<a id="20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw"></a>
-
-## Research mood rankings use stored calibrated patch scores and section-aware coverage
-
-Specification `20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw`, version 4
-
-Mood research must derive whole-song mood values from trimmed means of usable calibrated per-patch scores, and section values from the same calibrated streams grouped by active musicnn sections. Share values must follow the established per-head share rule, including sung-only handling where applicable, and silent/unusable patches must not contribute. Section profile similarity must account for section weights.
-
-Serves:
-
-- [Mood tiers are derived from stored raw scores](requirements.md#20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores)
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/components/ml/segmentation/test_head_share_comp.py`
-- `tests/unit/components/ml/segmentation/test_ml_mood_index_comp.py`
-- `tests/unit/components/ml/segmentation/test_segmentation_comp.py`
-
-<a id="20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea"></a>
-
-## Skips do not count toward the research target, and a revealed experiment ends
-
-Specification `20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea`, version 3
-
-Skips do not count toward the target number of votes; once the experiment is revealed it has ended and later votes and trials are refused; a new experiment keeps the finished one in history except one with only skips; an open trial whose songs no longer exist is replaced while voted trials stay.
-
-Serves:
-
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/facades/test_research_compare.py`
-- `tests/unit/interfaces/web/test_research_duels_if.py`
+- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 <a id="20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads"></a>
 
-## The image's mood-head weights are derived from its own heads and reproduce them
+## The mood mix's weights are derived from the shipped heads at image build
 
-Specification `20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads`, version 4
+Specification `20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads`, version 5
 
-The image ships mood_head_weights.npz, derived at build time from the six musicnn mood heads the image itself ships, and never committed. The weights reproduce each head's probabilities within a tight tolerance fixed by the test. Beside them, mood_head_weights.json states the licence (CC BY-NC-SA 4.0 with its URL), credit to the Music Technology Group with the non-commercial notice, modified true, the changes made, and the SHA-256 of each head they were derived from.
+They are never committed, so they cannot fall behind the heads. The build fails when a head does not hold the weights it is expected to.
 
 Serves:
 
-- [Every shipped fused graph states its licence, attribution and changes](analysis.md#20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes)
+- [Every model file Nomarr changes or derives states its licence, attribution and changes](analysis.md#20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes)
+- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 
@@ -257,11 +144,11 @@ Proven by:
 
 <a id="20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method"></a>
 
-## The research verdict is an exact two-sided sign test counted per method
+## The verdict is an exact sign test that leaves out ties and skips
 
-Specification `20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method`, version 3
+Specification `20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method`, version 4
 
-The verdict is an exact two-sided sign test over decided votes, with ties and skips left out, and votes are tallied per method (sections versus whole song), not per side.
+With a few dozen votes an approximation is not good enough. Votes are tallied per method, not per side, and the test is two-sided.
 
 Serves:
 
@@ -270,32 +157,15 @@ Serves:
 Proven by:
 
 - `tests/unit/components/research/test_compare_comp.py`
-
-<a id="20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused"></a>
-
-## Trial votes and settings outside their allowed values are refused
-
-Specification `20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused`, version 3
-
-Votes are a, b, same or skip; votes outside that set, an unknown trial id, or settings outside limits (target votes below the minimum, length above 100) are refused.
-
-Serves:
-
-- [Writes are idempotent and no failure is silent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/facades/test_research_compare.py`
-- `tests/unit/interfaces/web/test_research_compare_if.py`
+- `tests/unit/facades/test_research_duels.py`
 
 <a id="20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section"></a>
 
 ## Two songs' sections are compared by optimal transport weighted by section size
 
-Specification `20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section`, version 4
+Specification `20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section`, version 5
 
-Two songs' sections are matched by transport with capacities equal to the sections' weights (entropic, solved within a small tolerance of the exact answer), so similarity is the weight of the seed that is actually matched; a song is fully similar to itself.
+Matching each section to its best partner would let a small part of one song count for all of the other. Each section can give and take only its share of the song, so similarity is the weight of the seed that is actually matched. It is solved by entropic iterations within a small tolerance of the exact answer.
 
 Serves:
 
@@ -303,20 +173,6 @@ Serves:
 
 Proven by:
 
+- `tests/unit/components/ml/segmentation/test_ml_mood_index_comp.py`
 - `tests/unit/components/ml/segmentation/test_section_transport_comp.py`
-
-<a id="20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl"></a>
-
-## While mood duels are paused the mood-duel offer is refused as unavailable
-
-Specification `20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl`, version 4
-
-While mood duels are paused (they rest on a cut-off that has not been validated) the mood-duel offer is refused as unavailable and no duel is stored.
-
-Serves:
-
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-
-Proven by:
-
-- `tests/unit/facades/test_research_moods.py`
+- `tests/unit/components/ml/segmentation/test_segmentation_comp.py`

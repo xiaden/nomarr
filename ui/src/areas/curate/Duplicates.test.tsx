@@ -68,8 +68,8 @@ beforeEach(() => post.mockClear());
 afterEach(cleanup);
 
 describe("Curate Duplicates", () => {
-  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
-  // Proves: listing groups strongest first with an evidence label per group, each member's details, the suggested keeper preselected
+  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
+  // Proves: the user sees the group, the evidence and the differences between its files, and chooses which file to keep
   it("lists the group with its evidence, the suggested copy and the doubt flag", async () => {
     mount();
     expect((await screen.findAllByText("Same MusicBrainz recording")).length).toBeGreaterThan(0);
@@ -77,8 +77,8 @@ describe("Curate Duplicates", () => {
     expect(screen.getByText(/Sounds different from the suggested copy \(0\.63\)/)).toBeTruthy();
   });
 
-  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
-  // Proves: Remove names how many files are deleted and that it cannot be undone, and waits for a confirmation.
+  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
+  // Proves: It never removes, hides or merges a song because it looks like a duplicate: the user sees the group, the evidence and the differences between its files, and chooses which file to keep.
   it("removes nothing until the deletion is confirmed, and names the file to keep", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: /Remove the other/ }));
@@ -90,8 +90,8 @@ describe("Curate Duplicates", () => {
     });
   });
 
-  // Spec: 20261223-054122-curate-s-duplicates-tab-lists-groups-with-their-evidence-and-asks-before
-  // Proves: the suggested keeper preselected, and the choices Keep both and Remove the others
+  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
+  // Proves: the user sees the group, the evidence and the differences between its files, and chooses which file to keep
   it("lets the user keep another file than the suggested one", async () => {
     mount();
     fireEvent.click(await screen.findByRole("radio", { name: /Keep Song b/ }));

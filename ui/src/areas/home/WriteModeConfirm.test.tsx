@@ -6,7 +6,7 @@ import { WriteModeConfirm } from "./WriteModeConfirm";
 afterEach(cleanup);
 
 describe("WriteModeConfirm", () => {
-  // Spec: 20261224-111040-changing-a-library-s-write-mode-asks-first
+  // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-
   // Proves: Changing a library's write mode says what will be written and asks for confirmation;
   it("applies the new mode only after confirming, and not when cancelled", () => {
     const onConfirm = vi.fn();

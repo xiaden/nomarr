@@ -10,8 +10,8 @@ function Broken(): never {
 afterEach(cleanup);
 
 describe("ErrorBoundary", () => {
-  // Spec: 20261224-111054-a-page-part-that-fails-shows-a-reload-button
-  // Proves: When part of the page cannot be drawn, it shows a message with a Reload button instead of a blank page.
+  // Spec: 20261221-101950-a-refused-or-failed-write-changes-nothing
+  // Proves: No failure is silent.
   it("shows a reload message instead of a blank page when a child fails to render", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(

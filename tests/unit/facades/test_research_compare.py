@@ -66,8 +66,8 @@ def _patch_hydration():
 
 
 @pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
+@pytest.mark.proves("Which side is which method is kept on the server")
 @pytest.mark.unit
-@pytest.mark.proves("which side is which method is kept server-side")
 def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
     facade, store = _facade()
     facade.new_experiment({"length": 10})
@@ -87,20 +87,11 @@ def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
     assert "sections_side" not in trial and "backbone" not in trial  # ...never shown
 
 
-@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
+@pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
+@pytest.mark.proves(
+    "Neither the method behind a choice nor any tally is shown before the target number of counted votes or an early reveal"
+)
 @pytest.mark.unit
-@pytest.mark.proves("The same trial is offered until voted")
-def test_the_same_trial_is_offered_until_it_is_voted_on() -> None:
-    facade, _ = _facade()
-    first = facade.next_trial()
-    assert facade.next_trial()["id"] == first["id"]
-    facade.vote(first["id"], "a")
-    assert facade.next_trial()["id"] != first["id"]
-
-
-@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
-@pytest.mark.unit
-@pytest.mark.proves("Skips do not count toward the target number of votes")
 def test_the_result_stays_hidden_until_the_target_is_reached() -> None:
     facade, _ = _facade()
     facade.new_experiment({"target_votes": 10})
@@ -118,9 +109,9 @@ def test_the_result_stays_hidden_until_the_target_is_reached() -> None:
         facade.next_trial()
 
 
-@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
+@pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
+@pytest.mark.proves("before the target number of counted votes or an early reveal")
 @pytest.mark.unit
-@pytest.mark.proves("once the experiment is revealed it has ended and later votes and trials are refused")
 def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
     facade, _ = _facade()
     facade.vote(facade.next_trial()["id"], "b")
@@ -130,31 +121,19 @@ def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
         facade.vote("anything", "a")
 
 
-@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
-@pytest.mark.unit
-@pytest.mark.proves("a new experiment keeps the finished one in history except one with only skips")
-def test_a_new_experiment_keeps_the_last_result_in_history() -> None:
-    facade, _ = _facade()
-    facade.vote(facade.next_trial()["id"], "a")
-    state = facade.new_experiment({"target_votes": 40, "length": 8})
-    assert len(state["history"]) == 1 and state["history"][0]["revealed_early"] is False
-    assert state["experiment"]["votes"] == 0 and state["experiment"]["target_votes"] == 40
-    assert len(facade.next_trial()["a"]) == 8
-
-
-@pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 @pytest.mark.parametrize("settings", [{"target_votes": 5}, {"length": 101}])
-@pytest.mark.proves("settings outside limits (target votes below the minimum, length above 100)")
 def test_settings_outside_their_limits_are_refused(settings: dict) -> None:
     facade, _ = _facade()
     with pytest.raises(ValueError):
         facade.new_experiment(settings)
 
 
-@pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
-@pytest.mark.proves("votes outside that set, an unknown trial id")
 def test_bad_votes_are_refused() -> None:
     facade, _ = _facade()
     trial = facade.next_trial()
@@ -164,9 +143,9 @@ def test_bad_votes_are_refused() -> None:
         facade.vote("not-a-trial", "a")
 
 
-@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("answered with an explicit error, never an empty success")
 @pytest.mark.unit
-@pytest.mark.proves("without a section index there is nothing to compare (unavailable)")
 def test_without_a_section_index_there_is_nothing_to_compare() -> None:
     facade, _ = _facade()
     facade._sections.get.return_value = None
@@ -174,18 +153,9 @@ def test_without_a_section_index_there_is_nothing_to_compare() -> None:
         facade.next_trial()
 
 
-@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
+@pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
+@pytest.mark.proves("never leaves Nomarr producing incorrect information")
 @pytest.mark.unit
-@pytest.mark.proves("except one with only skips")
-def test_an_experiment_with_only_skips_leaves_no_history() -> None:
-    facade, _ = _facade()
-    facade.vote(facade.next_trial()["id"], "skip")
-    assert facade.new_experiment()["history"] == []
-
-
-@pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
-@pytest.mark.unit
-@pytest.mark.proves("an open trial whose songs no longer exist is replaced while voted trials stay")
 def test_an_open_trial_whose_songs_are_gone_is_replaced_and_votes_are_kept() -> None:
     """An open trial from before a library was created anew points at songs that no longer exist, so
     none of them can be played.

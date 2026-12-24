@@ -129,7 +129,7 @@ def _build_repo(session) -> SongHydrationRepository:
     )
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
 @pytest.mark.proves("Tag writes wait for hydration")
 def test_batch_hydration_conflict_propagates_before_mutation() -> None:
     """A writing lifecycle conflict is not counted as a committed chunk."""
@@ -205,7 +205,9 @@ class TestHydrateSong:
     """Single-song hydrate_song behavior."""
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-    @pytest.mark.proves("imports its external tags (artist, album, ISRC and the rest) as ordinary tags")
+    @pytest.mark.proves(
+        "Reading a file imports its other tags and leaves the moods and scores in the database in place."
+    )
     def test_hydrate_song_stores_every_tag_in_the_default_namespace(self, pg_session) -> None:
         """Entity tags and the file's ISRC persist in ``default``; nothing is stored in ``nom``."""
         SongStateRepository(pg_session).bootstrap_states([])
@@ -218,8 +220,8 @@ class TestHydrateSong:
         assert ("default", "year", "1999") in rows  # entity/canonical metadata
         assert ("default", "isrc", "GBAAA0000001") in rows  # source metadata
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("fill duration only when it is not already set")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("a rescan keeps what Nomarr already computed")
     def test_hydrate_song_duration_is_one_shot(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
         _, song_id = _create_library_and_song(pg_session)
@@ -230,15 +232,15 @@ class TestHydrateSong:
         row = pg_session.execute(select(Song.__table__).where(Song.__table__.c.id == song_id)).fetchone()
         assert row.duration_seconds == 111.0  # never overwrites existing duration
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("Hydrating a song must verify that it exists")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("no entity is created to stand in for it")
     def test_hydrate_song_missing_song_raises(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
         with pytest.raises(EntityNotFoundError):
             _build_repo(pg_session).hydrate_song(_missing_locator(), _make_input())
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("repeated inputs must be harmless")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("Writes are idempotent: repeating one is safe and ends in the same state.")
     def test_hydrate_song_is_idempotent(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
         _, song_id = _create_library_and_song(pg_session)
@@ -264,7 +266,7 @@ class TestHydrateSongsBatch:
     """Batch hydration: bounded statements + contract edge cases."""
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("commit each chunk atomically, skip a failed chunk without counting it")
+    @pytest.mark.proves("one bad song must not hold back its batch")
     def test_missing_song_skips_its_chunk_but_commits_others(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
         _, song1 = _create_library_and_song(pg_session, path="/hydrate/lib/ok1.mp3")
@@ -284,8 +286,8 @@ class TestHydrateSongsBatch:
         # Missing song's chunk rolled back → song 999999 not written.
         assert _song_tags(pg_session, 999999) == set()
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("repeated inputs must be harmless")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("Writes are idempotent: repeating one is safe and ends in the same state.")
     def test_repeated_hydration_deduplicates_complete_identities(self, pg_session) -> None:
         """Repeated hydration never creates duplicate ``(namespace, name, value)`` rows."""
         SongStateRepository(pg_session).bootstrap_states([])
@@ -312,8 +314,8 @@ class TestHydrateSongsBatch:
         ).all()
         assert len(genre_rows) == 1
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("replace its parsed and canonical entity tag relationships")
+    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.proves("Edits another app made to an audio file are kept")
     def test_empty_tags_replace_existing_edges(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
         _, song_id = _create_library_and_song(pg_session)
@@ -341,7 +343,8 @@ class TestHydrateSongRollback:
         assert _song_tags(pg_session, song_id) == set()
         return song_id
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("a change to one kind of data leaves the others alone, writes land whole")
     @pytest.mark.parametrize(
         ("inject_on", "attr"),
         [
@@ -351,7 +354,6 @@ class TestHydrateSongRollback:
             ("state transition", "_song_state_repo"),
         ],
     )
-    @pytest.mark.proves("A failure must roll back all writes for that song")
     def test_rollback_when_step_fails(self, pg_session, monkeypatch, inject_on: str, attr: str) -> None:
         """A failure in any write step leaves tags/state/duration unchanged."""
         song_id = self._make_pending_song(pg_session)
@@ -387,7 +389,7 @@ class TestHydrateSongRollback:
         assert duration is None
 
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
-    @pytest.mark.proves("song rows carry no embedded metadata cache")
+    @pytest.mark.proves("Song rows carry no metadata columns, so a tag edit cannot leave an old value behind")
     def test_metadata_cache_payload_causes_no_sql_write(self, pg_engine, pg_session) -> None:
         """A non-empty metadata_cache adds no statement (ADR-045: no cache columns)."""
         state_repo = SongStateRepository(pg_session)
@@ -422,8 +424,8 @@ class TestHydrateSongRollback:
 class TestHydrateStaleLocator:
     """A deleted song's locator misses — no resurrection (boundary proof)."""
 
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("Hydrating a song must verify that it exists")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("no entity is created to stand in for it")
     def test_deleted_song_locator_misses_without_resurrection(self, pg_session) -> None:
         """After the row is deleted, hydrating its stale locator raises, never recreates it."""
         SongStateRepository(pg_session).bootstrap_states([])
@@ -465,9 +467,8 @@ class TestRehydrationKeepsOwnerTags:
     _OWNER = frozenset({("nom:mood-strict", "happy"), (_HEAD_SCORE, "0.91")})
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.proves(
-        "Rehydrating a song replaces its external tags and leaves the mood tiers and head scores the owner wrote in place."
+        "Reading a file imports its other tags and leaves the moods and scores in the database in place."
     )
     def test_hydrate_song_keeps_mood_tiers_and_head_scores(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
@@ -483,9 +484,8 @@ class TestRehydrationKeepsOwnerTags:
         }
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.proves(
-        "Rehydrating a song replaces its external tags and leaves the mood tiers and head scores the owner wrote in place."
+        "Reading a file imports its other tags and leaves the moods and scores in the database in place."
     )
     def test_hydrate_songs_batch_keeps_owner_tags_even_when_the_file_has_no_tags(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
@@ -498,9 +498,8 @@ class TestRehydrationKeepsOwnerTags:
         assert _song_tags(pg_session, song_id) == self._OWNER
 
     @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.proves(
-        "Rehydrating a song replaces its external tags and leaves the mood tiers and head scores the owner wrote in place."
+        "Reading a file imports its other tags and leaves the moods and scores in the database in place."
     )
     def test_refresh_hydrated_song_keeps_owner_tags(self, pg_session) -> None:
         SongStateRepository(pg_session).bootstrap_states([])
@@ -518,8 +517,8 @@ class TestRehydrationKeepsOwnerTags:
 
 
 @pytest.mark.requires_database
-@pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-@pytest.mark.proves("leaves the mood tiers and head scores the owner wrote in place")
+@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.proves("a change to one kind of data leaves the others alone")
 def test_a_curation_replace_keeps_what_analysis_published(pg_session) -> None:
     """A whole-song replace from an earlier read must not delete the mood owner's tiers and head scores."""
     SongStateRepository(pg_session).bootstrap_states([])

@@ -109,7 +109,7 @@ def _claimed(db: MagicMock) -> list[str]:
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
-@pytest.mark.proves("must remove only recognized container or encoding metadata")
+@pytest.mark.proves("Known foreign container fields are removed")
 def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(library_root: Path) -> None:
     dirty, clean = _song(library_root, "Band/dirty.opus"), _song(library_root, "Band/clean.opus")
     clean_before = (library_root / "Band/clean.opus").read_bytes()
@@ -134,8 +134,7 @@ def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(libra
 
 
 @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
-@pytest.mark.proves("the write aborts if the original changed since the caller read it")
+@pytest.mark.proves("The write stops when the original changed since the caller read it.")
 def test_a_file_changed_since_the_scan_is_skipped(library_root: Path) -> None:
     dirty = _song(library_root, "Band/dirty.opus")
     stale = replace(dirty, file_size=dirty.file_size + 1)
@@ -172,8 +171,7 @@ def test_a_stop_request_ends_the_job_before_the_next_file(library_root: Path) ->
 
 
 @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
-@pytest.mark.proves("A tag write goes to a temporary copy of the original in the same directory")
+@pytest.mark.proves("A tag write goes to a temporary copy that is probed before it replaces the original")
 def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
     real = clean_container_tags_wf.safe_write_tags
@@ -193,7 +191,7 @@ def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
-@pytest.mark.proves("native MP4 container metadata untouched")
+@pytest.mark.proves("MP4 files are left alone.")
 def test_m4a_files_are_not_opened(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m4a = library_root / "Band" / "song.m4a"
     m4a.write_bytes(b"not really an m4a")

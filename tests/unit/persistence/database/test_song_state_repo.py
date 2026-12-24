@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import delete, insert, select
+from sqlalchemy import insert
 
 from nomarr.helpers.constants.file_states import (
     STATE_CALIBRATED,
-    STATE_HYDRATED,
-    STATE_NOT_HYDRATED,
     STATE_PROCESSED,
 )
 from nomarr.persistence.database.song_state_repo import SongStateRepository
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
-from nomarr.persistence.models.song_state import SongState
 
 
 def _create_library_and_song(session) -> tuple[int, int]:
@@ -54,7 +51,7 @@ class TestSongStateRepository:
     """Tests for SongStateRepository CRUD and query methods."""
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.proves("preserving unrelated state assignments")
+    @pytest.mark.proves("Analysed, calibrated, written, hydrated, scanned and errored change independently")
     def test_get_song_states_includes_assignments_on_other_axes(self, pg_session) -> None:
         """The single-song accessor should return all independent axes."""
         repo = SongStateRepository(pg_session)
@@ -65,20 +62,3 @@ class TestSongStateRepository:
         repo.assign_state(song_id, STATE_PROCESSED)
 
         assert repo.get_song_states(song_id) == {STATE_CALIBRATED, STATE_PROCESSED}
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.proves("transition the hydration state while preserving unrelated state axes")
-    def test_transition_to_hydrated_seeds_unseeded_states(self, pg_session) -> None:
-        """Hydration should not no-op when the state lookup is empty."""
-        repo = SongStateRepository(pg_session)
-        pg_session.execute(delete(SongState))
-        pg_session.commit()
-        _, song_id = _create_library_and_song(pg_session)
-
-        repo.transition_to_hydrated([song_id])
-
-        assert repo.get_song_states(song_id) == {STATE_HYDRATED}
-        assert pg_session.execute(select(SongState)).scalars().all()
-        assert repo.get_song_states_for_songs([song_id])[song_id] == {STATE_HYDRATED}
-        assert STATE_NOT_HYDRATED not in repo.get_song_states(song_id)

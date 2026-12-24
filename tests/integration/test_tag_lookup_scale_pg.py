@@ -24,7 +24,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.requires_database,
     pytest.mark.skipif(not _PG_URL, reason="requires a live PostgreSQL server via NOMARR_TEST_DATABASE_URL"),
-    pytest.mark.spec("20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe"),
 ]
 
 #: Head-score names in one Apply chunk (11 heads, two outputs each).
@@ -41,9 +40,8 @@ def session():
     engine.dispose()
 
 
-@pytest.mark.proves(
-    "A full calibration Apply chunk (1,000 songs, 22 head-score names, about 22,000 identities) resolves inside the 30 s statement timeout"
-)
+@pytest.mark.spec("20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe")
+@pytest.mark.proves("let a full calibration chunk of about 22,000 tags resolve inside the 30 s statement timeout")
 def test_a_full_chunk_of_identities_resolves_inside_the_statement_timeout(session) -> None:
     prefix = f"nom:scale-{uuid.uuid4().hex[:8]}"
     rows = [

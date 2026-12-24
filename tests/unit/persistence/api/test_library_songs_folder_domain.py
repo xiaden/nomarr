@@ -90,8 +90,8 @@ def _folder(**overrides: object) -> LibraryFolder:
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("it is refused or returns nothing")
+@pytest.mark.unit
 def test_replace_library_folder_raises_when_path_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -102,8 +102,8 @@ def test_replace_library_folder_raises_when_path_missing() -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
+@pytest.mark.unit
 def test_remove_library_folder_is_noop_when_missing() -> None:
     songs, _, folder_repo, library_repo = _make_songs()
     library_repo.get_library_by_uuid = MagicMock(return_value=_library_row())
@@ -117,9 +117,9 @@ def test_remove_library_folder_is_noop_when_missing() -> None:
 # ── library-scoped song reads (Library key → domain Song) ──────────────────
 
 
-@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.proves("page, batch and result sizes have fixed upper bounds")
 @pytest.mark.unit
-@pytest.mark.proves("The candidate lookup is library-scoped and bounded")
 def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:
     """The bounded chromaprint listing caps at 50 candidates when no limit is given."""
     songs, song_repo, _, library_repo = _make_songs()

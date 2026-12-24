@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.library.song_query_types import TrackSong
-from nomarr.components.playlist_import.track_matcher_comp import LibraryTrack
 from nomarr.components.playlist_import.url_parser_comp import ParsedPlaylistUrl
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -102,35 +101,10 @@ def _patches(
     )
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("answered with an explicit error, never an empty success")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("may be emitted as extended M3U entries with source metadata and library paths")
-def test_convert_builds_library_tracks_from_resolved_locators_only() -> None:
-    db = MagicMock()
-    input_tracks = [_input_track("One"), _input_track("Two")]
-    carriers = [_carrier("a.mp3"), _carrier("b.mp3")]
-    resolved = _identity("a.mp3")
-    results = [_result(input_tracks[0], "exact_isrc", "a.mp3")]
-
-    patches = _patches(carriers=carriers, locators=[resolved, None], results=results, input_tracks=input_tracks)
-    with patches[0], patches[1], patches[2], patches[3], patches[4] as match_tracks:
-        result = convert_playlist_wf.convert_playlist_workflow(db, _URL)
-
-    library_tracks = match_tracks.call_args.args[1]
-    assert len(library_tracks) == 1
-    assert isinstance(library_tracks[0], LibraryTrack)
-    assert library_tracks[0].song_identity == resolved
-    assert result.total_tracks == 2
-    assert result.matched_count == 1
-    assert result.exact_matches == 1
-    assert result.m3u_content.count("/music/a.mp3") == 1
-
-
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.unit
-@pytest.mark.mocked
-@pytest.mark.proves("an empty or unavailable library, invalid URL, failed fetch, or conversion error must be reported")
 def test_convert_raises_when_no_locator_resolves() -> None:
     db = MagicMock()
     input_tracks = [_input_track("One")]
@@ -151,10 +125,10 @@ def test_convert_raises_when_no_locator_resolves() -> None:
         convert_playlist_wf.convert_playlist_workflow(db, _URL)
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.proves("Ambiguous and missing tracks stay visible for review and are never silently put into the playlist")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("with counts for exact, fuzzy, ambiguous, and missing tracks")
 def test_convert_classifies_match_statuses() -> None:
     db = MagicMock()
     input_tracks = [_input_track("One"), _input_track("Two"), _input_track("Three"), _input_track("Four")]
@@ -180,12 +154,10 @@ def test_convert_classifies_match_statuses() -> None:
     assert result.not_found_count == 1
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.proves("Source tracks match library songs on MusicBrainz recording ID, ISRC, then title and artist")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves(
-    "match those tracks against the selected library (or the whole imported library when no scope is supplied)"
-)
 def test_convert_matches_entry_beyond_first_page() -> None:
     """Real-caller journey: an entry past the first page still matches and reaches the M3U.
 

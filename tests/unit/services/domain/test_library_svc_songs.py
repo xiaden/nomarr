@@ -42,15 +42,16 @@ def _make_library() -> Library:
 class TestRetryErroredSongs:
     """Tests for retry_errored_songs."""
 
-    @pytest.mark.spec("20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state")
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "The song stays in the library and is marked errored until its file changes or someone retries it."
+    )
     @pytest.mark.unit
     @patch("nomarr.facades.library.songs.transition_song_state")
     @patch(
         "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B],
     )
-    @pytest.mark.proves("with none it retries every errored song in the library")
     def test_retries_all_errored_when_no_song_ids(
         self,
         mock_get_errored_song_ids: MagicMock,
@@ -81,15 +82,16 @@ class TestRetryErroredSongs:
             ),
         ]
 
-    @pytest.mark.spec("20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state")
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "The song stays in the library and is marked errored until its file changes or someone retries it."
+    )
     @pytest.mark.unit
     @patch("nomarr.facades.library.songs.transition_song_state")
     @patch(
         "nomarr.facades.library.songs.get_errored_song_ids",
         return_value=[_STATE_A, _STATE_B, _STATE_C],
     )
-    @pytest.mark.proves("with explicit songs it retries only those that are errored")
     def test_filters_to_specified_song_ids(
         self,
         mock_get_errored_song_ids: MagicMock,
@@ -134,9 +136,9 @@ class TestGetSongTags:
     """Tests for ``LibrarySongsMixin.get_song_tags``."""
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_returns_opaque_locator_for_semantic_identity(self) -> None:
         """A found song returns ``FileTagsResult`` whose file_id is the opaque locator token."""
         mock_db = MagicMock()

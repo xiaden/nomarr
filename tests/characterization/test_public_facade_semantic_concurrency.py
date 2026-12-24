@@ -91,11 +91,11 @@ def _cleanup(db: Database, libraries: Iterator[Library] | tuple[Library, ...]) -
         db.library.remove_library(library)
 
 
-@pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+@pytest.mark.proves(
+    "identifies a library by its unique name or its UUID, a song by its library UUID plus normalized path"
+)
 @pytest.mark.integration
-@pytest.mark.proves("Song tokens are built from it plus the song's normalized path")
 def test_public_facades_project_analytics_and_navidrome_by_uuid_without_leakage(db: Database) -> None:
     """Real semantic filtering keeps colliding paths and values library-local."""
     first = _new_library(db, "semantic-boundary first", "/tmp/semantic-boundary-first")

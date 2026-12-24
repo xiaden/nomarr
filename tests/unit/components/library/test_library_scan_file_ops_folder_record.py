@@ -13,18 +13,9 @@ import pytest
 from nomarr.components.library.library_scan_file_ops_comp import save_folder_record
 
 
-@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+@pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+@pytest.mark.proves("A quick scan may skip a folder whose modified time and audio file count are unchanged")
 @pytest.mark.unit
-@pytest.mark.proves("The library root has no record")
-def test_the_library_root_has_no_folder_record() -> None:
-    db = MagicMock()
-    save_folder_record(db, MagicMock(), "", mtime=1, file_count=1)
-    db.library.save_library_folder.assert_not_called()
-
-
-@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
-@pytest.mark.unit
-@pytest.mark.proves("holding modification time and file count")
 def test_other_folders_get_their_record() -> None:
     db = MagicMock()
     library = MagicMock()

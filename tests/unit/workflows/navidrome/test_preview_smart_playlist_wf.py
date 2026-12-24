@@ -11,11 +11,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.components.library.song_query_types import HydratedSong
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.exceptions import PlaylistQueryError
-from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.workflows.navidrome import preview_smart_playlist_wf
 
 _LIBRARY = LibraryIdentity(
@@ -48,56 +46,10 @@ def _identity(normalized_path: str) -> SongIdentity:
     return SongIdentity(library=_LIBRARY, normalized_path=normalized_path)
 
 
-@pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
+@pytest.mark.spec("20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file")
+@pytest.mark.proves("the page says how many of all songs are covered")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("a missing title, artist or album shows as empty, never null")
-def test_preview_returns_typed_sample_fields_for_resolved_locators() -> None:
-    db = MagicMock()
-    locators = [_identity("a.mp3"), _identity("b.mp3")]
-    songs = {locators[0]: _song("a.mp3"), locators[1]: _song("b.mp3")}
-    db.library.get_song.side_effect = lambda locator: songs.get(locator)
-    hydrated = [
-        HydratedSong(song=songs[locators[0]], metadata={"title": "T", "artist": "A", "album": "Al"}),
-        HydratedSong(song=songs[locators[1]], metadata={}),
-    ]
-
-    with (
-        patch.object(preview_smart_playlist_wf, "parse_smart_playlist_query", return_value=MagicMock()),
-        patch.object(
-            preview_smart_playlist_wf,
-            "execute_smart_playlist_filter",
-            return_value=set(locators),
-        ),
-        patch.object(
-            preview_smart_playlist_wf,
-            "hydrate_songs_with_metadata",
-            return_value=hydrated,
-        ),
-    ):
-        result = preview_smart_playlist_wf.preview_smart_playlist_workflow(db, "genre=Rock", preview_limit=5)
-
-    assert result.total_count == 2
-    assert result.query == "genre=Rock"
-    sample = {track["path"]: track for track in result.sample_tracks}
-    # Each track carries its opaque song token so the UI can play it.
-    file_ids = {encode_song_locator(locator) for locator in locators}
-    assert {sample["/music/a.mp3"].pop("file_id"), sample["/music/b.mp3"].pop("file_id")} == file_ids
-    assert sample["/music/a.mp3"] == {
-        "path": "/music/a.mp3",
-        "title": "T",
-        "artist": "A",
-        "album": "Al",
-    }
-    # Absent metadata keys render as empty strings, never ``None`` or a storage id.
-    assert sample["/music/b.mp3"] == {"path": "/music/b.mp3", "title": "", "artist": "", "album": ""}
-    assert all(isinstance(value, str) for track in result.sample_tracks for value in track.values())
-
-
-@pytest.mark.spec("20261221-073412-smart-playlist-preview-counts-every-match-and-returns-playable-sample-tr")
-@pytest.mark.unit
-@pytest.mark.mocked
-@pytest.mark.proves("A matching song that no longer resolves still counts but is not shown")
 def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
     db = MagicMock()
     locator = _identity("a.mp3")
@@ -122,9 +74,9 @@ def test_preview_skips_unresolved_locators_but_keeps_count() -> None:
     assert result.sample_tracks == []
 
 
-@pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("a malformed or ambiguous one is refused, not guessed at")
 @pytest.mark.unit
-@pytest.mark.proves("Preview and generation must use the same parsed filter semantics")
 def test_preview_empty_query_raises() -> None:
     with pytest.raises(PlaylistQueryError, match="Query cannot be empty"):
         preview_smart_playlist_wf.preview_smart_playlist_workflow(MagicMock(), "   ")

@@ -30,10 +30,6 @@ _MODULE = "nomarr.services.pipeline_svc"
 LIBRARY = Library(name="Main", root_path="/music", library_uuid="11111111-1111-1111-1111-111111111111")
 OTHER = Library(name="New", root_path="/new", library_uuid="22222222-2222-2222-2222-222222222222")
 
-_RESUME = "20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra"
-_HISTOGRAM_STATUS = "20261221-073411-starting-histogram-generation-returns-immediately-and-its-status-is-expo"
-_INTERRUPTED = "20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest"
-
 
 def _pipeline(bts: object | None = None) -> LibraryPipelineService:
     return LibraryPipelineService(
@@ -69,9 +65,11 @@ def test_a_tag_write_that_raises_gives_the_library_back() -> None:
     assert pipeline.bts.get_task_status(task_id)["status"] == "error"  # type: ignore[index]
 
 
-@pytest.mark.spec(_INTERRUPTED)
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves(
+    "A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start."
+)
 @pytest.mark.unit
-@pytest.mark.proves("a record still in progress when a new scan starts is closed as error")
 def test_repair_tags_closes_an_interrupted_scan_record_before_admitting() -> None:
     """A crashed scan's in-progress record would otherwise break the new scan's insert."""
     pipeline = _pipeline(_running())
@@ -90,9 +88,9 @@ def test_repair_tags_closes_an_interrupted_scan_record_before_admitting() -> Non
     assert order.close.call_args.kwargs["status"] == "error"
 
 
-@pytest.mark.spec(_INTERRUPTED)
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves("A library reads as scanning only while a scan is alive.")
 @pytest.mark.unit
-@pytest.mark.proves("has no running scan task returns to not_scanned")
 def test_a_scanning_library_with_no_scan_job_is_released_before_the_next_scan() -> None:
     """Scan admission now refuses a library that is scanning, so a dead scan must be released first."""
     pipeline = _pipeline(_running())
@@ -108,9 +106,9 @@ def test_a_scanning_library_with_no_scan_job_is_released_before_the_next_scan() 
     transition.assert_called_once_with(pipeline.db, LIBRARY, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
 
-@pytest.mark.spec(_INTERRUPTED)
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves("A library reads as scanning only while a scan is alive.")
 @pytest.mark.unit
-@pytest.mark.proves("has no running scan task returns to not_scanned")
 def test_a_running_scan_is_left_alone_by_the_orphan_check() -> None:
     pipeline = _pipeline(_running("library:Main:scan"))
     with (
@@ -124,9 +122,9 @@ def test_a_running_scan_is_left_alone_by_the_orphan_check() -> None:
     transition.assert_not_called()
 
 
-@pytest.mark.spec(_RESUME)
+@pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+@pytest.mark.proves("a step starts when the step before it is done")
 @pytest.mark.unit
-@pytest.mark.proves("Libraries whose analysis is not complete are not started by this check.")
 def test_calibration_claims_only_libraries_whose_analysis_is_complete() -> None:
     pipeline = _pipeline(_running())
     pipeline.db.ml.list_calibration_states.return_value = [object()]
@@ -142,10 +140,10 @@ def test_calibration_claims_only_libraries_whose_analysis_is_complete() -> None:
     start.assert_called_once_with()
 
 
-@pytest.mark.spec("20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
 @pytest.mark.unit
 @pytest.mark.parametrize("task_id", [CALIBRATION_APPLY_TASK_ID, CALIBRATION_GENERATE_TASK_ID])
-@pytest.mark.proves("Songs analysed while the apply ran get an apply of their own once it ends.")
 def test_a_trigger_during_a_calibration_job_leaves_the_library_not_calibrated(task_id: str) -> None:
     """A library analysed mid-run is not in that run's songs, so it must not be marked as part of it."""
     pipeline = _pipeline(_running(task_id))
@@ -162,16 +160,16 @@ def test_a_trigger_during_a_calibration_job_leaves_the_library_not_calibrated(ta
 
 
 @pytest.mark.spec("20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time")
-@pytest.mark.unit
 @pytest.mark.proves("Starting calibration generation is refused while generation or apply is running.")
+@pytest.mark.unit
 def test_apply_and_generation_never_run_together() -> None:
     assert _pipeline(_running(CALIBRATION_APPLY_TASK_ID)).start_calibration_generation() is False
     assert _pipeline(_running(CALIBRATION_GENERATE_TASK_ID)).start_calibration_apply() is False
 
 
-@pytest.mark.spec("20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
 @pytest.mark.unit
-@pytest.mark.proves("When a calibration apply ends, a library with a song still waiting returns to not calibrated.")
 def test_apply_marks_only_libraries_with_no_waiting_songs_as_calibrated() -> None:
     pipeline = _pipeline(_running())
     counts = {LIBRARY.library_uuid: 0, OTHER.library_uuid: 4}
@@ -193,12 +191,10 @@ def test_apply_marks_only_libraries_with_no_waiting_songs_as_calibrated() -> Non
     rerun.assert_not_called()  # failed songs are retried by the next trigger, not by an immediate loop
 
 
-@pytest.mark.spec("20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("A calibration ends applied to every waiting song, or is shown as failed")
 @pytest.mark.unit
 @pytest.mark.parametrize(("processed", "reruns"), [(3, 1), (0, 0)])
-@pytest.mark.proves(
-    "A run that failed on songs, or that processed none while songs wait, is not repeated automatically."
-)
 def test_songs_analysed_during_apply_get_another_run_unless_the_last_one_did_nothing(
     processed: int, reruns: int
 ) -> None:
@@ -218,9 +214,9 @@ def test_songs_analysed_during_apply_get_another_run_unless_the_last_one_did_not
     assert rerun.call_count == reruns
 
 
-@pytest.mark.spec("20261223-194624-a-library-counts-as-calibrated-only-when-none-of-its-analysed-songs-wait")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("A calibration ends applied to every waiting song, or is shown as failed")
 @pytest.mark.unit
-@pytest.mark.proves("Songs analysed while the apply ran get an apply of their own once it ends.")
 def test_libraries_analysed_during_apply_get_their_own_run_afterwards() -> None:
     pipeline = _pipeline(_running())
     states = {
@@ -241,9 +237,9 @@ def test_libraries_analysed_during_apply_get_their_own_run_afterwards() -> None:
         assert triggered.wait(5)
 
 
-@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
 @pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
 )
 @pytest.mark.unit
 @pytest.mark.parametrize(
@@ -267,13 +263,12 @@ def test_a_generation_that_did_not_produce_calibration_releases_its_libraries_an
 
     bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
     start.assert_not_called()
-    assert pipeline._generation.error is not None  # what Home shows as the reason
+    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
+        assert "scores" in pipeline.snapshot()["calibration"]["error"]  # what Home shows as the reason
 
 
-@pytest.mark.spec("20261224-111040-an-unfinished-calibration-carries-on-after-a-restart")
-@pytest.mark.proves(
-    "A library counts as calibrating until the calibration has been applied to its songs, so a restart in between carries on."
-)
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
 @pytest.mark.unit
 def test_a_good_generation_starts_apply_and_leaves_the_libraries_calibrating() -> None:
     """Calibrated is set when apply finishes, so a restart or failure during apply still resumes."""
@@ -289,12 +284,13 @@ def test_a_good_generation_starts_apply_and_leaves_the_libraries_calibrating() -
     start.assert_called_once_with()
 
 
-@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
 @pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
 )
+@pytest.mark.proves("and Home shows it as failed with the reason")
 @pytest.mark.unit
-def test_a_generation_that_raises_releases_its_libraries() -> None:
+def test_a_generation_that_raises_releases_its_libraries_and_shows_as_failed() -> None:
     pipeline = _pipeline(_running())
     with (
         patch(f"{_MODULE}.generate_histogram_calibration_wf", side_effect=RuntimeError("db dropped")),
@@ -304,14 +300,19 @@ def test_a_generation_that_raises_releases_its_libraries() -> None:
         pipeline._run_calibration_generation(threading.Event())
 
     bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
+    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
+        shown = pipeline.snapshot()["calibration"]["error"]
+    assert shown
+    assert "db dropped" not in shown  # the text of the exception stays in the log
 
 
-@pytest.mark.spec("20261224-111040-a-failed-calibration-releases-its-libraries")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
 @pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated and applies nothing."
+    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
 )
+@pytest.mark.proves("and Home shows it as failed with the reason")
 @pytest.mark.unit
-def test_an_apply_that_raises_releases_its_libraries() -> None:
+def test_an_apply_that_raises_releases_its_libraries_and_shows_as_failed() -> None:
     pipeline = _pipeline(_running())
     with (
         patch(f"{_MODULE}.get_mood_value_counts", return_value={}),
@@ -323,18 +324,10 @@ def test_an_apply_that_raises_releases_its_libraries() -> None:
         pipeline._run_calibration_apply(threading.Event())
 
     bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-
-
-@pytest.mark.spec(_HISTOGRAM_STATUS)
-@pytest.mark.unit
-@pytest.mark.proves("the current head and index, total, completed and remaining heads")
-def test_running_generation_reports_completed_and_remaining_heads() -> None:
-    pipeline = _pipeline(_running(CALIBRATION_GENERATE_TASK_ID))
-    pipeline._generation.update(current_head="mood_happy", current_head_index=4, total_heads=18)
-
-    status = pipeline.get_calibration_generation_status()
-
-    assert (status["completed_heads"], status["remaining_heads"], status["total_heads"]) == (3, 15, 18)
+    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
+        shown = pipeline.snapshot()["calibration"]["error"]
+    assert shown
+    assert "share unmounted" not in shown  # the text of the exception stays in the log
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")

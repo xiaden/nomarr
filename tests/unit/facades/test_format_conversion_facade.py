@@ -9,14 +9,12 @@ import pytest
 from nomarr.facades.format_conversion import FormatConversionFacade
 from nomarr.helpers.dataclasses.library_dataclass import Library
 
-SPEC = "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv"
 
-
-@pytest.mark.spec(SPEC)
+@pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
+@pytest.mark.proves("A library that writes no tags is not converted.")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("method", ["start", "clean_tags"])
-@pytest.mark.proves("A library whose write mode is none is not converted.")
 def test_a_library_set_not_to_change_files_is_refused(method: str) -> None:
     pipeline = MagicMock()
     facade = FormatConversionFacade(MagicMock(), pipeline, MagicMock())

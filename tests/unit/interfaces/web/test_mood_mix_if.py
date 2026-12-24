@@ -52,16 +52,16 @@ def client(service: MagicMock) -> Iterator[TestClient]:
         yield c
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
-@pytest.mark.proves("A mood mix for an unknown mood is refused")
 def test_an_unknown_mood_is_rejected(client: TestClient) -> None:
     assert client.post("/api/web/mood-mix", json={"file_id": TOKEN, "mood": "gloomy"}).status_code == 422
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-requested-before-the-mood-index-is-built-answers-503")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
-@pytest.mark.proves("is answered 503 with a reason")
 def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = MoodMixUnavailableError("The mood mix index is not built yet.")
 
@@ -71,9 +71,9 @@ def test_an_unbuilt_index_is_503(client: TestClient, service: MagicMock) -> None
     assert "not built" in response.json()["detail"]
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+@pytest.mark.proves("it is refused or returns nothing")
 @pytest.mark.unit
-@pytest.mark.proves("A seed song absent from the mood index is refused (MoodMixSeedError; 404 at the API).")
 def test_a_seed_missing_from_the_index_is_404(client: TestClient, service: MagicMock) -> None:
     service.mix_for_locator.side_effect = ValueError("The seed has no mood subspace entry yet.")
 
@@ -81,8 +81,8 @@ def test_a_seed_missing_from_the_index_is_404(client: TestClient, service: Magic
 
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
+@pytest.mark.proves("each song's score is empty because no closeness was measured")
 @pytest.mark.unit
-@pytest.mark.proves("The web mood mix call takes a seed song or none.")
 def test_a_mix_without_a_seed_gives_the_strongest_songs_and_claims_no_score(
     client: TestClient, service: MagicMock
 ) -> None:

@@ -37,8 +37,8 @@ def test_off_host_next_link_raises_instead_of_truncating() -> None:
         fetch_deezer_playlist("1")
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.proves("failed fetch, or conversion error must be reported rather than yielding a misleading playlist.")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent")
 def test_error_body_on_later_page_raises_instead_of_truncating() -> None:
     """Deezer signals quota limits with HTTP 200 and an error body."""
     error_page = MagicMock()

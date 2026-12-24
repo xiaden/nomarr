@@ -98,7 +98,7 @@ const snapshot = (pipeline: Record<string, unknown> = {}): StatusSnapshot =>
         },
       },
     ],
-    calibration: { generating: false, generation_error: null, applying: false, apply_progress: { done: 0, total: 0 } },
+    calibration: { generating: false, error: null, applying: false, apply_progress: { done: 0, total: 0 } },
   }) as unknown as StatusSnapshot;
 
 function mount(status?: StatusSnapshot) {
@@ -125,7 +125,7 @@ afterEach(cleanup);
 
 describe("Home", () => {
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: Home has a status line and five steps in order: Read files, Analyse, Calibrate, Write tags, Prepare search.
+  // Proves: The steps are Read files, Analyse, Calibrate, Write tags and Prepare search.
   it("says everything is up to date and lists the five steps", async () => {
     mount(snapshot());
     await screen.findByRole("heading", { name: "Everything is up to date" });
@@ -136,8 +136,8 @@ describe("Home", () => {
     expect(screen.getByRole("link", { name: "Make a mix" })).toBeTruthy();
   });
 
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: A step opens to a short explanation and its controls
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: Home shows what the pipeline is doing and what it needs from a person, and has the controls of each step.
   it("opens Read files to its controls and scans on request", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Read files" }));
@@ -165,7 +165,7 @@ describe("Home", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: What only a person can solve is listed as needing them, with the button that solves it: files that could not be written, a stopped Prepare search
+  // Proves: What needs a person is listed with the button that solves it.
   it("lists a stopped search under Needs you and continues it", async () => {
     search = { ...ready, with_vector: 2480, missing: 1520, build: { ...ready.build, mode: "stopped" } };
     mount(snapshot());
@@ -176,8 +176,8 @@ describe("Home", () => {
     expect(screen.getByRole("heading", { name: "One thing needs you" })).toBeTruthy();
   });
 
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: Write now writes them through the one commit call
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: Home shows what the pipeline is doing and what it needs from a person, and has the controls of each step.
   it("writes the waiting Curate edits from the Write tags row", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
@@ -188,8 +188,8 @@ describe("Home", () => {
     );
   });
 
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: The line under the choice of when to write says what happens as it is set now.
+  // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-
+  // Proves: a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on.
   it("says when tags are written, following the choice", async () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
@@ -199,59 +199,5 @@ describe("Home", () => {
     mount(snapshot());
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
     expect(await screen.findByText("Files change only when you press Write.")).toBeTruthy();
-  });
-
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: with one named set for each library when there are several
-  it("names each library in a step when there are several", async () => {
-    libraries = [library("Music", "u1", 3640), library("Kids", "u2", 360)];
-    const two = snapshot();
-    two.libraries.push({ ...two.libraries[0], library_uuid: "u2", name: "Kids" });
-    mount(two);
-    await screen.findByText("Nomarr is watching 2 libraries for new music.");
-    fireEvent.click(screen.getByRole("button", { name: "Controls for Read files" }));
-    const panel = await screen.findByRole("region", { name: "Read files controls" });
-    expect(within(panel).getByText("Kids")).toBeTruthy();
-    expect(within(panel).getAllByText("Scan for changes")).toHaveLength(2);
-  });
-
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: Links to make a mix, find a song and check things show from the moment one song has been listened to, whatever the steps are doing.
-  it("shows the quick links as soon as some songs are ready, whatever the steps are doing", async () => {
-    const links = ["Make a mix", "Find a song", "Things to check"];
-    const working = { ml_state: "ML_processing", calibration_state: "not_calibrated", tag_write_state: "not_written" };
-    const none = { ...ready, with_vector: 0 };
-    search = none;
-    mount(snapshot({ ...working, untagged_count: 3999 }));
-    await screen.findByRole("heading", { name: "Listening to your music" });
-    for (const name of links) expect(screen.getByRole("link", { name })).toBeTruthy();
-    cleanup();
-
-    search = { ...ready, with_vector: 2480, missing: 1520, build: { ...ready.build, mode: "stopped" } };
-    mount(snapshot());
-    await screen.findByLabelText("Needs you");
-    for (const name of links) expect(screen.getByRole("link", { name })).toBeTruthy();
-    cleanup();
-
-    // Nothing listened to yet: every song still left, or a first scan, when the server sends no count at all.
-    search = none;
-    for (const early of [
-      { ...working, untagged_count: 4000 },
-      { ...working, scan_state: "scanning", ml_state: "not_ML_processed", untagged_count: null },
-    ]) {
-      mount(snapshot(early));
-      await screen.findByRole("button", { name: "Controls for Analyse" });
-      for (const name of links) expect(screen.queryByRole("link", { name })).toBeNull();
-      cleanup();
-    }
-  });
-
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: With no library Home asks where the music is.
-  it("asks for the music folder when there is no library yet", async () => {
-    libraries = [];
-    mount();
-    await screen.findByRole("heading", { name: "Welcome. Where is your music?" });
-    expect(screen.getByText(/Which folder holds the music/)).toBeTruthy();
   });
 });

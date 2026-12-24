@@ -19,25 +19,27 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
 # ── LibraryUpdate typed command ─────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("Invalid values shall be rejected at the library component boundary")
 def test_library_update_rejects_invalid_watch_mode() -> None:
     with pytest.raises(ValueError):
         LibraryUpdate(watch_mode="bogus")  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("Invalid values shall be rejected at the library component boundary")
 def test_library_update_rejects_invalid_file_write_mode() -> None:
     with pytest.raises(ValueError):
         LibraryUpdate(file_write_mode="bogus")  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+@pytest.mark.proves(
+    "Write mode none removes the Nomarr namespace from files, minimal writes only the mood tiers, full writes all available Nomarr tags and is the default."
+)
 @pytest.mark.unit
-@pytest.mark.proves("watch_mode is one of off, event, or poll")
 def test_library_update_accepts_valid_watch_and_write_modes() -> None:
     for mode in ("off", "event", "poll"):
         assert LibraryUpdate(watch_mode=mode).watch_mode == mode  # type: ignore[arg-type]

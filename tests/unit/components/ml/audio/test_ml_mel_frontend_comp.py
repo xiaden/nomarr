@@ -21,10 +21,6 @@ pytest.importorskip("essentia")
 from nomarr.components.ml.audio.ml_mel_frontend_comp import BLOCK_FRAMES, MelFrontend
 from nomarr.components.ml.audio.ml_preprocess_comp import compute_log_mel, get_params, mel_frontend_name
 
-pytestmark = pytest.mark.spec(
-    "20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front"
-)
-
 _ROOT = Path(__file__).resolve().parents[5]
 # The checkout keeps the models in build_resources/models; the image ships them
 # at /app/models, where the image's test stage runs these against what ships.
@@ -41,6 +37,8 @@ def _audio(seconds: float) -> np.ndarray:
     return (signal + 0.05 * rng.standard_normal(t.size)).astype(np.float32)
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.proves("The audio frontend reproduces Essentia's exactly and is not tuned")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.parametrize("backbone", ["effnet", "musicnn"])
@@ -59,6 +57,8 @@ def test_the_graph_matches_the_cpu_spectrogram(backbone: str) -> None:
     assert np.max(np.abs(actual - expected)) < 1e-3  # float32 rounding of a DFT; values reach ~7
 
 
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.proves("Audio too short to produce a patch yields no embedding")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 def test_too_short_audio_gives_no_frames() -> None:

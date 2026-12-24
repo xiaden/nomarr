@@ -58,8 +58,7 @@ def _valid_path_mock() -> MagicMock:
 
 
 @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-@pytest.mark.proves("nothing from the file's Nomarr namespace")
+@pytest.mark.proves("Nothing is read back from a file's Nomarr tags")
 def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
     """A file's ISRC hydrates as ``isrc``; its head scores, mood tiers and version tag are not read."""
     db = _make_db()

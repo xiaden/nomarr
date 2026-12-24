@@ -31,11 +31,7 @@ if TYPE_CHECKING:
 
     from nomarr.persistence.db import Database
 
-pytestmark = [
-    pytest.mark.characterization,
-    pytest.mark.requires_database,
-    pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr"),
-]
+pytestmark = [pytest.mark.characterization, pytest.mark.requires_database]
 
 _ALBUM = "Artist/Album"
 _BASE_NS = 1_700_000_000 * 1_000_000_000
@@ -91,8 +87,9 @@ def _hydrated(db: Database, library: Library) -> set[str]:
     return {c.song.normalized_path for c in db.library.list_songs_with_state(STATE_HYDRATED, library=identity)}
 
 
+@pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
 @pytest.mark.proves(
-    "A quick scan may skip a folder whose filesystem modification time and supported-audio file count are unchanged and in which no known song's file differs on disk in modified time or size, while a full scan revisits every folder."
+    "A quick scan may skip a folder whose modified time and audio file count are unchanged and in which no known song's file differs on disk."
 )
 def test_quick_scan_rereads_a_file_rewritten_in_place_then_skips_the_folder_again(
     db: Database, library: Library, tmp_path: Path
@@ -123,10 +120,8 @@ def test_quick_scan_rereads_a_file_rewritten_in_place_then_skips_the_folder_agai
     assert third["folders_skipped"] == 1
 
 
-@pytest.mark.spec("20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together")
-@pytest.mark.proves(
-    "The scanner treats a file as unchanged only when both match, so a write that changes the file's size must not make the next scan re-read it."
-)
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.proves("A folder that only Nomarr's own tag writes changed keeps its quick-scan cache")
 def test_quick_scan_skips_a_folder_only_nomarrs_own_tag_write_changed(
     db: Database, library: Library, tmp_path: Path
 ) -> None:

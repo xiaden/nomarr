@@ -35,9 +35,9 @@ def _by_name(facade: SeasonalFacade, today: dt.date) -> dict[str, SeasonInfo]:
     return {s["season"]: s for s in facade.seasons(today=today)}
 
 
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.proves("builds a mix for each while it is on")
 @pytest.mark.unit
-@pytest.mark.proves("its confirmed song count")
 def test_seasons_report_dates_in_season_state_and_confirmed_songs() -> None:
     facade = _facade(
         "christmas: 11-24 to 12-26 | halloween: 10-01 to 10-31",
@@ -52,15 +52,17 @@ def test_seasons_report_dates_in_season_state_and_confirmed_songs() -> None:
 
 
 @pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.proves("a stored value that cannot be read falls back to the defaults")
 @pytest.mark.unit
-@pytest.mark.proves("a stored value that cannot be read at run time falls back to the defaults.")
 def test_an_unreadable_setting_falls_back_to_the_default_dates() -> None:
     assert _by_name(_facade("not a window"), dt.date(2026, 12, 25))["christmas"]["in_season"] is True
 
 
-@pytest.mark.spec("20261224-080632-each-season-has-a-switch-in-curate-that-says-whether-its-confirmed-songs")
+@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.proves(
+    "For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile"
+)
 @pytest.mark.unit
-@pytest.mark.proves("changing one season leaves the others as they are.")
 def test_each_season_has_its_own_switch_for_the_everyday_pool() -> None:
     facade = _facade()
     today = dt.date(2026, 12, 1)
@@ -73,18 +75,16 @@ def test_each_season_has_its_own_switch_for_the_everyday_pool() -> None:
 
 
 @pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.proves("Saving a value that cannot be read is refused with the reason")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "Saving a value that cannot be read (bad date, unknown or repeated season, wrong shape) is refused with the reason"
-)
 def test_a_setting_that_cannot_be_read_is_refused_with_a_reason() -> None:
     with pytest.raises(ValueError, match=r"\S"):
         parse_season_windows("christmas: 13-40 to 12-26")
 
 
-@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
+@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.proves("Accepting all accepts every suggestion, not only the ones already loaded.")
 @pytest.mark.unit
-@pytest.mark.proves("confirm all suggestions of one season and source at once")
 def test_confirm_all_goes_past_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Mark all confirms every suggestion, not just the first SEASONAL_BULK_MAX."""
     monkeypatch.setattr("nomarr.facades.seasonal.SEASONAL_BULK_MAX", 3)

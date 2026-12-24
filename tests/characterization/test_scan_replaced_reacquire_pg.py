@@ -92,12 +92,10 @@ def _with(db: Database, state: str) -> set[str]:
     return {c.identity.normalized_path for c in db.library.list_songs_with_state(state)}
 
 
-@pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-@pytest.mark.proves("so the replaced song leaves the re-acquire list and the next conversion assesses the new file")
-@pytest.mark.proves("when the audio is another one the song is re-imported and analysed again")
-@pytest.mark.spec("20261224-111039-a-season-mark-a-person-decided-or-made-stays-when-the-file-is-replaced-b")
-@pytest.mark.proves("a confirmed or rejected season mark, and one a person made, moves to the new record")
+@pytest.mark.proves(
+    "A changed file whose song is flagged for re-acquiring is fingerprinted, and when the audio is another one the song is imported and analysed again."
+)
 def test_a_flagged_song_with_new_audio_is_reimported_and_a_retagged_one_keeps_its_flag(
     db: Database, library: Library, scan: Callable[[], dict], fingerprinted: list[str]
 ) -> None:
@@ -138,8 +136,8 @@ def test_a_flagged_song_with_new_audio_is_reimported_and_a_retagged_one_keeps_it
     assert fingerprinted == []
 
 
-@pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
-@pytest.mark.proves("With the same fingerprint, or when either fingerprint is missing, the record and the flag stay.")
+@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+@pytest.mark.proves("When that fingerprint cannot be made, the song and its flag stay as they are.")
 def test_a_file_that_cannot_be_fingerprinted_keeps_its_flag(
     db: Database, library: Library, scan: Callable[[], dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

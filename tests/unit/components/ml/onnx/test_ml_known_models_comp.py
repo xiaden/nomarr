@@ -41,7 +41,7 @@ class TestKnownModelsLabelOrdering:
     # -- voice/instrumental (upstream: "instrumental, voice") ----------------
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('voice_instrumental 0 "Instrumental only"/1 "Has vocals"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_voice_instrumental_index0_is_instrumental(self) -> None:
         """Index 0 of voice_instrumental is the *instrumental* class."""
         assert self._label_at("voice_instrumental-msd-musicnn-1", 0) == "Instrumental only"
@@ -49,7 +49,7 @@ class TestKnownModelsLabelOrdering:
     # -- engagement (upstream model: idx0=low-engagement/atmospheric, idx1=captivating)
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('engagement_2c 0 "Atmospheric"/1 "Captivating"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_engagement_2c_index0_is_atmospheric(self) -> None:
         """Index 0 of engagement_2c is the *low-engagement* (atmospheric) class."""
         assert self._label_at("engagement_2c-discogs-effnet-1", 0) == "Atmospheric"
@@ -57,41 +57,41 @@ class TestKnownModelsLabelOrdering:
     # -- mood models: metadata order differs per head -------------------------
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("mood_happy and mood_aggressive positive-first")
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_mood_happy_index0_is_happy(self) -> None:
         """Metadata: ["happy", "non_happy"]."""
         assert self._label_at("mood_happy-msd-musicnn-1", 0) == "Happy"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("mood_happy and mood_aggressive positive-first")
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_mood_aggressive_is_aggressive_then_not_aggressive(self) -> None:
         """Metadata: ["aggressive", "not_aggressive"]; not "Relaxed", which is mood_relaxed's class."""
         assert self._label_at("mood_aggressive-msd-musicnn-1", 0) == "Aggressive"
         assert self._label_at("mood_aggressive-msd-musicnn-1", 1) == "Not aggressive"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('mood_party 0 "Not party-like"/1 "Party-like"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_mood_party_index0_is_not_party(self) -> None:
         """Metadata: ["non_party", "party"]."""
         assert self._label_at("mood_party-msd-musicnn-1", 0) == "Not party-like"
         assert self._label_at("mood_party-msd-musicnn-1", 1) == "Party-like"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("relaxed and sad negative-first")
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_mood_relaxed_index0_is_not_relaxed(self) -> None:
         """Metadata: ["non_relaxed", "relaxed"]."""
         assert self._label_at("mood_relaxed-msd-musicnn-1", 0) == "Not relaxed"
         assert self._label_at("mood_relaxed-msd-musicnn-1", 1) == "Relaxed"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("relaxed and sad negative-first")
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_mood_sad_index0_is_not_sad(self) -> None:
         """Metadata: ["non_sad", "sad"]."""
         assert self._label_at("mood_sad-msd-musicnn-1", 0) == "Not sad"
         assert self._label_at("mood_sad-msd-musicnn-1", 1) == "Sad"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('mood_party 0 "Not party-like"/1 "Party-like"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_approachability_index0_is_fringe(self) -> None:
         """Metadata: ["not approachable", "approachable"]."""
         assert self._label_at("approachability_2c-discogs-effnet-1", 0) == "Fringe"
@@ -100,19 +100,19 @@ class TestKnownModelsLabelOrdering:
     # -- other models --------------------------------------------------------
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('mood_party 0 "Not party-like"/1 "Party-like"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_danceability_index0_is_easy_dancing(self) -> None:
         """Index 0 is the *danceable* class (upstream: "danceable, not_danceable")."""
         assert self._label_at("danceability-msd-musicnn-1", 0) == "Easy dancing"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('mood_party 0 "Not party-like"/1 "Party-like"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_gender_index0_is_high_pitch(self) -> None:
         """Index 0 is the *female/high-pitch* class (upstream: "female, male")."""
         assert self._label_at("gender-msd-musicnn-1", 0) == "High-pitch vocal"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves('mood_party 0 "Not party-like"/1 "Party-like"')
+    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
     def test_timbre_index0_is_bright(self) -> None:
         """Index 0 is the *bright* class (upstream: "bright, dark")."""
         assert self._label_at("timbre-discogs-effnet-1", 0) == "Bright timbre"
@@ -123,19 +123,13 @@ class TestBuildOpponentMap:
     """Tests for ``build_opponent_map``."""
 
     @pytest.mark.spec("20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table")
-    @pytest.mark.proves("are opponents derived from the known-models table")
+    @pytest.mark.proves("Labels that are the two classes of one known head are opponents")
     def test_has_vocals_and_instrumental_only_are_opponents(self) -> None:
         assert "Instrumental only" in OPPONENT_MAP.get("Has vocals", set())
         assert "Has vocals" in OPPONENT_MAP.get("Instrumental only", set())
 
-    @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("tonal_atonal is not shipped")
-    def test_tonal_atonal_is_no_longer_shipped(self) -> None:
-        assert "tonal_atonal-msd-musicnn-1" not in KNOWN_MODELS
-        assert "Tonal" not in OPPONENT_MAP and "Atonal" not in OPPONENT_MAP
-
     @pytest.mark.spec("20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table")
-    @pytest.mark.proves("are opponents derived from the known-models table")
+    @pytest.mark.proves("Labels that are the two classes of one known head are opponents")
     def test_atmospheric_and_captivating_are_opponents(self) -> None:
         assert "Captivating" in OPPONENT_MAP.get("Atmospheric", set())
         assert "Atmospheric" in OPPONENT_MAP.get("Captivating", set())

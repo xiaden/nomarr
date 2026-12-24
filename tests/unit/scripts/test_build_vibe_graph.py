@@ -94,7 +94,7 @@ def _signals(monkeypatch: pytest.MonkeyPatch, script: ModuleType) -> None:
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and")
-@pytest.mark.proves("The image build rewrites the STFT step of the audio graph as a convolution")
+@pytest.mark.proves("The audio graph's STFT is rewritten as a convolution")
 @pytest.mark.unit
 def test_the_stft_block_becomes_a_conv_that_gives_the_same_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
     """No STFT is left, the unused constant is dropped, and the check against the original passes."""
@@ -114,7 +114,7 @@ def test_the_stft_block_becomes_a_conv_that_gives_the_same_numbers(monkeypatch: 
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and")
-@pytest.mark.proves("A rewritten graph whose vectors differ from the original's fails the build.")
+@pytest.mark.proves("fails when the rewritten graph's vectors differ from the original's")
 @pytest.mark.unit
 def test_a_rewrite_that_differs_from_the_original_fails_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
     """The mutation gate: a kernel that is wrong makes the cosine check exit instead of writing the graph."""

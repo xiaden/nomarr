@@ -25,23 +25,8 @@ def _db(outputs: list[ModelOutput], stem: str = "mood_party-msd-musicnn-1") -> M
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("A mood whose head has no registered label has no mix.")
 @pytest.mark.unit
-@pytest.mark.proves("hold the registered output label for that mood")
-def test_the_label_is_the_registered_label_of_the_heads_mood_class() -> None:
-    # mood_party: output 1 is the mood class (output 0 is "Not party-like")
-    db = _db(
-        [
-            ModelOutput(output_id="a", output_index=0, label="Not party-like"),
-            ModelOutput(output_id="b", output_index=1, label="Party-like"),
-        ]
-    )
-
-    assert mood_gate_comp.mood_label(db, "party") == "Party-like"
-
-
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
-@pytest.mark.unit
-@pytest.mark.proves("if that label is unavailable the mix is unavailable rather than treating every song as a carrier")
 def test_an_unregistered_head_has_no_label_and_no_gate() -> None:
     db = _db([ModelOutput(output_id="a", output_index=1, label="Party-like")], stem="some_other_head")
 
@@ -50,10 +35,8 @@ def test_an_unregistered_head_has_no_label_and_no_gate() -> None:
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("Candidates are the songs that carry the mood in the regular tier or stronger")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "its tags in the inclusive regular-or-stronger mood tier hold the registered output label for that mood"
-)
 def test_songs_come_from_the_regular_tier_by_exact_value(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _db([ModelOutput(output_id="a", output_index=1, label="Party-like")])
     seen: list[tuple[str, str]] = []

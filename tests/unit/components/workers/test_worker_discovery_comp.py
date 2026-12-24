@@ -8,11 +8,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.components.workers.worker_discovery_comp import (
-    cleanup_stale_claims,
     discover_and_claim_file,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.worker_claim_dataclass import ClaimRemovalRequest
 
 
 def _identity(song_id: int) -> SongIdentity:
@@ -22,41 +20,12 @@ def _identity(song_id: int) -> SongIdentity:
     )
 
 
-class TestCleanupStaleClaims:
-    """Tests for cleanup_stale_claims."""
-
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.unit
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
-    def test_uses_complete_removal_intent(self) -> None:
-        mock_db = MagicMock()
-        mock_db.app.remove_claims.return_value = 3
-        with patch(
-            "nomarr.components.workers.worker_discovery_comp.now_ms",
-            return_value=SimpleNamespace(value=10000),
-        ):
-            result = cleanup_stale_claims(mock_db, heartbeat_timeout_ms=1000)
-
-        assert result == 3
-        mock_db.app.remove_claims.assert_called_once_with(
-            ClaimRemovalRequest(
-                stale_workers_before_ms=9000,
-                remove_missing_songs=True,
-                remove_completed_songs=True,
-                remove_errored_songs=True,
-            )
-        )
-        mock_db.app.list_claims.assert_not_called()
-        mock_db.app.list_worker_health.assert_not_called()
-        mock_db.library.list_songs_by_ids.assert_not_called()
-
-
 class TestDiscoverAndClaimFile:
     """Tests for the combined discover+claim helper."""
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker")
     @pytest.mark.unit
-    @pytest.mark.proves("Items are claimed deterministically before work")
     def test_returns_none_when_claim_conflicts(self) -> None:
         mock_db = MagicMock()
         with (

@@ -15,8 +15,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 pytestmark = pytest.mark.unit
-
-_SPEC = "20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram"
 _MONITOR = coordinator._resource_monitor
 
 
@@ -59,8 +57,8 @@ def _register(db: MagicMock, mb: float) -> bool:
     return coordinator.register_vram_promise(db, "worker:1", 999, "model.onnx", mb)
 
 
-@pytest.mark.spec("20261224-111040-a-gpu-that-cannot-be-read-gets-no-model")
-@pytest.mark.proves("When the memory of the GPU cannot be read, no model is loaded on it.")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("when the memory of the GPU cannot be read, no model is loaded on it")
 def test_a_gpu_that_cannot_be_read_gets_no_model(gpu: MagicMock) -> None:
     db = _db()
     gpu.error = "nvidia-smi failed"
@@ -69,8 +67,10 @@ def test_a_gpu_that_cannot_be_read_gets_no_model(gpu: MagicMock) -> None:
     assert coordinator.gpu_has_room(db, 1.0) is False
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.proves("after what is used now, by any program")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves(
+    "A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises."
+)
 def test_what_other_programs_use_is_not_free(gpu: MagicMock) -> None:
     """The check counts the GPU memory actually in use."""
     gpu.used = 8000
@@ -78,8 +78,10 @@ def test_what_other_programs_use_is_not_free(gpu: MagicMock) -> None:
     assert _register(_db(), 1001.0) is False
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.proves("and what granted promises have not used yet.")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves(
+    "A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises."
+)
 def test_memory_a_process_was_promised_and_does_not_use_yet_is_not_free(gpu: MagicMock) -> None:
     """A worker was promised 3,000 MB and holds 1,000: the rest, and its CUDA context, will still come."""
     gpu.used, gpu.by_pid = 5000, {1: 1000}
@@ -89,8 +91,10 @@ def test_memory_a_process_was_promised_and_does_not_use_yet_is_not_free(gpu: Mag
     assert _register(db, left + 1) is False
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.proves("and what granted promises have not used yet.")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves(
+    "A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises."
+)
 def test_a_promise_that_is_in_use_is_not_counted_twice(gpu: MagicMock) -> None:
     """The worker holds more than it was promised: only what is used counts, not the promise on top of it."""
     gpu.used, gpu.by_pid = 5000, {1: 4000}
@@ -99,7 +103,7 @@ def test_a_promise_that_is_in_use_is_not_counted_twice(gpu: MagicMock) -> None:
 
 @pytest.mark.spec("20261224-111124-without-memory-use-per-process-the-lower-estimate-of-free-gpu-memory-cou")
 @pytest.mark.proves(
-    "When the driver does not say how much memory each process uses, free memory is the lower of two estimates: after what is used now, and after what is promised."
+    "Free memory is then the lower of two estimates: after what is used now, and after what is promised."
 )
 def test_without_a_process_list_the_smaller_of_both_rooms_counts(gpu: MagicMock) -> None:
     """Older drivers list no processes in a container, so a promise cannot be matched with its use."""

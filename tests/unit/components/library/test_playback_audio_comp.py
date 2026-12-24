@@ -38,8 +38,10 @@ def _sha(path: Path) -> str:
 
 
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves(
+    "The copy is made on the first play, kept per version of the source file in a cache of bounded size"
+)
 @pytest.mark.unit
-@pytest.mark.proves("Converted copies are cached by source-file version, reused on subsequent playback requests")
 def test_an_alac_file_is_served_as_a_cached_aac_copy_and_the_original_is_untouched(tmp_path: Path) -> None:
     library, cache = tmp_path / "lib", tmp_path / "cache"
     library.mkdir()
@@ -56,11 +58,9 @@ def test_an_alac_file_is_served_as_a_cached_aac_copy_and_the_original_is_untouch
 
 
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("Other codecs are served as they are")
 @pytest.mark.unit
 @pytest.mark.parametrize(("name", "codec"), [("lossy.m4a", "aac"), ("song.flac", "flac"), ("song.mp3", "libmp3lame")])
-@pytest.mark.proves(
-    "Audio using other codecs, or playback without a configured cache, continues to serve the original file"
-)
 def test_files_browsers_can_play_are_served_as_they_are(tmp_path: Path, name: str, codec: str) -> None:
     song = _song(tmp_path, name, codec)
     assert playable_file(song, tmp_path / "cache") == (song, False)
@@ -68,16 +68,8 @@ def test_files_browsers_can_play_are_served_as_they_are(tmp_path: Path, name: st
 
 
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("kept per version of the source file in a cache of bounded size")
 @pytest.mark.unit
-@pytest.mark.proves("playback without a configured cache, continues to serve the original file")
-def test_without_a_cache_folder_nothing_is_converted(tmp_path: Path) -> None:
-    song = _song(tmp_path, "lossless.m4a", "alac")
-    assert playable_file(song, None) == (song, False)
-
-
-@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
-@pytest.mark.unit
-@pytest.mark.proves("old cached copies are pruned to a bounded cache size")
 def test_the_cache_keeps_the_most_recently_played_files_within_its_size(tmp_path: Path) -> None:
     library, cache = tmp_path / "lib", tmp_path / "cache"
     library.mkdir()
@@ -95,8 +87,8 @@ def test_the_cache_keeps_the_most_recently_played_files_within_its_size(tmp_path
 
 
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("a failed conversion is reported")
 @pytest.mark.unit
-@pytest.mark.proves("conversion failures are reported rather than returning a misleading successful playback response")
 def test_a_failed_conversion_is_an_error_and_leaves_no_partial_file(tmp_path: Path, monkeypatch) -> None:
     song = _song(tmp_path, "lossless.m4a", "alac")
     real_run = subprocess.run

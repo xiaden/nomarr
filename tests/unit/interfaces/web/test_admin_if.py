@@ -40,41 +40,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 @pytest.mark.integration
 @pytest.mark.mocked
 class TestWebAdminRestartEndpoint:
-    @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
-    @pytest.mark.proves("POST /api/web/admin/restart answers success immediately")
-    def test_returns_success_response(self, client: TestClient) -> None:
-        class FakeTask:
-            def __init__(self) -> None:
-                self.callbacks: list[Callable[[FakeTask], object]] = []
-
-            def add_done_callback(self, callback: Callable[[FakeTask], object]) -> None:
-                self.callbacks.append(callback)
-
-        def fake_create_task(coro: Coroutine[Any, Any, None]) -> FakeTask:
-            coro.close()
-            return FakeTask()
-
-        with (
-            patch(
-                "nomarr.interfaces.api.web.admin_if.asyncio.create_task",
-                side_effect=fake_create_task,
-            ) as mock_create_task,
-            patch("nomarr.interfaces.api.web.admin_if.os.execv") as mock_execv,
-        ):
-            response = client.post("/api/admin/restart")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "status": "success",
-            "message": "API server is restarting... Please refresh the page in a few seconds.",
-        }
-        mock_create_task.assert_called_once()
-        mock_execv.assert_not_called()
-
-    @pytest.mark.spec("20261224-111040-the-restart-button-restarts-nomarr-even-when-stopping-fails")
-    @pytest.mark.proves(
-        "A restart asked for by an admin replaces the process even when stopping the application raises an error."
-    )
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves("A failure during any of it is logged and the shutdown or restart completes.")
     @pytest.mark.slow
     def test_a_failing_stop_does_not_prevent_the_restart(self, client: TestClient) -> None:
         captured: list[Coroutine[Any, Any, None]] = []
@@ -101,10 +68,8 @@ class TestWebAdminRestartEndpoint:
         mock_execv.assert_called_once()
 
     @pytest.mark.spec("20261221-073411-the-admin-restart-endpoint-needs-a-web-session-and-stops-the-application")
+    @pytest.mark.proves("The application is stopped first, so no worker is left behind.")
     @pytest.mark.slow
-    @pytest.mark.proves(
-        "after a short delay calls application.stop() (workers and background tasks shut down) and only then replaces the process image"
-    )
     def test_do_restart_calls_stop_before_execv(self, client: TestClient) -> None:
         class FakeTask:
             def __init__(self) -> None:

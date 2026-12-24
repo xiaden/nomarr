@@ -31,9 +31,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.characterization, pytest.mark.requires_database]
 
-_EQUALITY = pytest.mark.spec("20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a")
-_WORKER = pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
-
 
 class _World:
     """Libraries and songs created for one test, removed afterwards."""
@@ -202,11 +199,8 @@ def _normalise_tag_ids(dumps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**d, "tag_ids": [ranks.get(t) for t in d["tag_ids"]]} for d in dumps]
 
 
-@_EQUALITY
-@pytest.mark.spec("20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a")
-@pytest.mark.proves(
-    "hydrate_songs_batch leaves the same song tags (values, namespaces, edge order and creation order of new tags)"
-)
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.proves("A batch leaves the same rows as hydrating each song alone.")
 def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
     payloads = _awkward_payloads()
     single, batch = _run_both_ways(world, payloads, order=range(len(payloads)))
@@ -223,11 +217,8 @@ def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
     assert "not_hydrated" not in by_name["plain"]["states"]
 
 
-@_EQUALITY
-@pytest.mark.spec("20261223-084721-hydrating-songs-as-a-batch-leaves-the-same-rows-as-hydrating-each-song-a")
-@pytest.mark.proves(
-    "a song repeated in a batch ends with the tags of its last input and the duration of its first input that has one"
-)
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.proves("A batch leaves the same rows as hydrating each song alone.")
 def test_a_song_repeated_in_a_batch_ends_as_it_does_hydrated_twice_in_a_row(world: _World) -> None:
     payloads = _awkward_payloads()
     # "plain" twice with different tags in between: build the repeat by reusing the song with another payload.
@@ -270,11 +261,8 @@ def _states(world: _World, songs: Sequence[SongIdentity]) -> dict[str, set[str]]
     return {s.normalized_path: set(world.dump(s, "")["states"]) for s in songs}
 
 
-@_WORKER
-@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
-@pytest.mark.proves(
-    "The claims of the songs in the batch are held until the batch is written and then released together."
-)
+@pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+@pytest.mark.proves("released on success and failure")
 def test_the_worker_hydrates_songs_in_batches_and_releases_every_claim(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -308,9 +296,10 @@ def test_the_worker_hydrates_songs_in_batches_and_releases_every_claim(
     assert all("not_hydrated" not in s and "errored" not in s for s in _states(world, songs).values())
 
 
-@_WORKER
-@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
-@pytest.mark.proves("only the songs that still fail are marked errored")
+@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.proves(
+    "When a batch does not commit, its songs are written one at a time and only those that still fail are marked errored"
+)
 def test_one_unhydratable_song_does_not_cost_its_neighbours(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -333,11 +322,8 @@ def test_one_unhydratable_song_does_not_cost_its_neighbours(
     assert world.sql("SELECT count(*) FROM worker_claims WHERE worker_id LIKE 'w-%'")[0][0] == 0
 
 
-@_WORKER
-@pytest.mark.spec("20261223-084721-the-tag-extraction-worker-hydrates-the-songs-it-extracted-together-in-bo")
-@pytest.mark.proves(
-    "A lifecycle conflict defers the whole batch with back-off: no song is marked errored, the claims are released"
-)
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("background work waits and resumes")
 def test_a_tag_write_defers_hydration_without_errors_and_hydrates_when_it_ends(
     world: _World, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

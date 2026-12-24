@@ -122,8 +122,9 @@ class _ProjectionDb:
 
 class TestStaleAndPartialProjection:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale")
+    @pytest.mark.proves(
+        "Outside persistence a song is addressed only by an opaque token encoding its library's UUID and its normalized library-relative path."
+    )
     def test_library_scope_keeps_colliding_path_with_live_library(self) -> None:
         db = _ProjectionDb([(_UUID_B, "shared.mp3", "Library B", "Artist B", "Album B")])
         stale_a = _locator(_UUID_A, "shared.mp3")
@@ -155,7 +156,7 @@ class TestStaleAndPartialProjection:
 
 class TestRenameDeleteRecreate:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.proves("Moving a file makes the new token resolve and the old one resolve to nothing")
+    @pytest.mark.proves("a well-formed token for a song that does not exist is 404.")
     def test_rename_changes_token_and_stales_old_locator(self) -> None:
         _ProjectionDb([(_UUID_A, "old.mp3", "Song", "Artist", "Album")])
         old_locator = _locator(_UUID_A, "old.mp3")
@@ -170,7 +171,6 @@ class TestRenameDeleteRecreate:
         assert descriptor_for_locator(_production_db(after), new_locator) is not None
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
     @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one")
     def test_delete_and_recreate_mints_new_library_uuid_and_token(self) -> None:
         path = "song.mp3"

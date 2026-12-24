@@ -13,10 +13,10 @@ MODULE_UNDER_TEST = "nomarr.workflows.platform.idle_promotion_vectors_wf"
 class TestIdlePromotionVectorsWorkflow:
     """Tests for idle_promotion_vectors_workflow."""
 
-    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
+    @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+    @pytest.mark.proves("Idle workers do it under a lock per backbone")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @pytest.mark.proves("the return value is the number of backbones promoted")
     def test_promotes_when_lock_acquired(
         self,
         mock_targets: MagicMock,
@@ -54,10 +54,10 @@ class TestIdlePromotionVectorsWorkflow:
             call(db, "vector_promotion", "musicnn", "worker:tag:0"),
         ]
 
-    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
+    @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+    @pytest.mark.proves("a backbone another worker is moving is skipped")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @pytest.mark.proves("a backbone whose lock is held elsewhere is skipped")
     def test_skips_when_lock_not_acquired(
         self,
         mock_targets: MagicMock,
@@ -88,10 +88,10 @@ class TestIdlePromotionVectorsWorkflow:
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_not_called()
 
-    @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
+    @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+    @pytest.mark.proves("Idle workers do it under a lock per backbone")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @pytest.mark.proves("the lock is always released, including when promotion fails")
     def test_releases_lock_on_workflow_failure(
         self,
         mock_targets: MagicMock,
@@ -122,10 +122,12 @@ class TestIdlePromotionVectorsWorkflow:
         mock_acquire.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0", 1800)
         mock_release.assert_called_once_with(db, "vector_promotion", "effnet", "worker:tag:0")
 
-    @pytest.mark.spec("20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass")
+    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.proves(
+        "A worker that died leaves its lock behind; it is removed once it has expired, and a live lock never is."
+    )
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
-    @pytest.mark.proves("Before each vector-promotion pass, vector_promotion locks whose lifetime has ended are reaped")
     def test_reaps_stale_locks(
         self,
         mock_targets: MagicMock,

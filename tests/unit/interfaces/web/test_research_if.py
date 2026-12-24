@@ -34,11 +34,9 @@ def client(services: dict[str, MagicMock]) -> Iterator[TestClient]:
         yield test_client
 
 
-@pytest.mark.spec("20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and")
+@pytest.mark.spec("20261224-131634-research-data-and-library-data-are-cleared-separately")
+@pytest.mark.proves("research has its own clear that deletes research data and nothing else")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "deletes the Compare, Duels and Moods experiments with their votes, results and history, and answers 204."
-)
 def test_clearing_research_clears_compare_duels_and_moods(client: TestClient, services: dict[str, MagicMock]) -> None:
     response = client.post("/api/web/research/clear")
 

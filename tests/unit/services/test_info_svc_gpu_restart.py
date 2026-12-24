@@ -97,10 +97,8 @@ class TestGPUMonitorRestartFlow:
             yield service, mock_health_monitor, created_monitors, GPU_MONITOR_COMPONENT_ID
 
     @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.proves("is started again when it is reported dead")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "The info service restarts and re-registers the monitor when the health monitor reports it dead"
-    )
     def test_restart_on_dead_status(self, info_service_with_fake_monitor: tuple) -> None:
         """When GPU monitor transitions to dead, InfoService should restart it exactly once."""
         service, _mock_health_monitor, created_monitors, component_id = info_service_with_fake_monitor
@@ -136,8 +134,8 @@ class TestGPUMonitorRestartFlow:
         # but the monitor is None after stop, so _stop_gpu_monitor is a no-op
 
     @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.proves("is started again when it is reported dead")
     @pytest.mark.unit
-    @pytest.mark.proves("restarts and re-registers the monitor when the health monitor reports it dead")
     def test_restart_reregisters_with_health_monitor(self, info_service_with_fake_monitor: tuple) -> None:
         """Restart should re-register new monitor with HealthMonitorService."""
         service, mock_health_monitor, _created_monitors, component_id = info_service_with_fake_monitor
@@ -160,8 +158,8 @@ class TestGPUMonitorRestartFlow:
         assert mock_health_monitor.unregister_component.call_count >= 1
 
     @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.proves("is started again when it is reported dead")
     @pytest.mark.unit
-    @pytest.mark.proves("restarts and re-registers the monitor when the health monitor reports it dead")
     def test_non_dead_status_does_not_restart(self, info_service_with_fake_monitor: tuple) -> None:
         """Transitions to non-dead status should not trigger restart."""
         service, _mock_health_monitor, created_monitors, component_id = info_service_with_fake_monitor

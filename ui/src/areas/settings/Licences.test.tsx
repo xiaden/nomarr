@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 describe("Licences", () => {
   // Spec: 20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu
-  // Proves: NOTICE and build_resources/models/README.md state that the model files are Apache-2.0 (EfficientAT code MIT, Qwen3-Embedding-0.6B Apache-2.0)
+  // Proves: The model's licence and the credits for the music it was trained on ship beside it.
   it("has its own card for the text search model, with its licences and where the credits are", () => {
     render(<Licences />);
     const card = screen.getByText("Text search model").closest("div");

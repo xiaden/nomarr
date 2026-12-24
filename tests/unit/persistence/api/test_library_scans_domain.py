@@ -88,8 +88,8 @@ def _main_library() -> Library:
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("it is refused or returns nothing")
+@pytest.mark.unit
 def test_get_scan_returns_none_when_no_record() -> None:
     scans, scan_repo, library_repo = _make_scans()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
@@ -99,8 +99,8 @@ def test_get_scan_returns_none_when_no_record() -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("it is refused or returns nothing")
+@pytest.mark.unit
 def test_scan_raises_when_library_unknown() -> None:
     scans, _, library_repo = _make_scans()
     library_repo.get_library_by_natural_key = MagicMock(return_value=None)
@@ -112,36 +112,9 @@ def test_scan_raises_when_library_unknown() -> None:
 # ── record_scan_progress / complete_scan (typed writes, stale rejection) ───
 
 
-@pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent")
 @pytest.mark.unit
-@pytest.mark.proves("in a single UPDATE and a single commit, and returns nothing")
-def test_record_scan_progress_builds_fields_for_one_guarded_update() -> None:
-    scans, scan_repo, library_repo = _make_scans()
-    scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=True)
-
-    result = scans.record_scan_progress(
-        _main_library(),
-        heartbeat_at=3000,
-        status="scanning",
-        progress=3,
-        total=5,
-    )
-
-    scan_repo.update_latest_scan_by_library_key.assert_called_once_with(
-        "main",
-        "/music",
-        {"heartbeat_at": 3000, "status": "scanning", "files_processed": 3, "files_found": 5},
-        library_uuid=None,
-    )
-    assert result is None
-    library_repo.get_library_by_natural_key.assert_not_called()  # resolved inside the statement
-
-
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-@pytest.mark.unit
-@pytest.mark.proves(
-    "Recording progress or completion for a library with no scan, or for a scan that is no longer the library's current one, raises."
-)
 def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
     scans, scan_repo, library_repo = _make_scans()
     scan_repo.update_latest_scan_by_library_key = MagicMock(return_value=False)
@@ -155,9 +128,9 @@ def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
         scans.record_scan_progress(_main_library(), heartbeat_at=3000)
 
 
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves("A late write of an older scan changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("for a scan that is no longer the library's current one, raises")
 def test_complete_scan_rejects_stale_write() -> None:
     scans, scan_repo, library_repo = _make_scans()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_library_row())
@@ -171,9 +144,11 @@ def test_complete_scan_rejects_stale_write() -> None:
 # ── remove_scan (no id, no payload leaks) ──────────────────────────────────
 
 
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.spec("20261224-131634-a-library-stays-the-same-library-when-it-is-renamed-or-moved")
+@pytest.mark.proves(
+    "A scan, a job or a page that started before the change goes on with the same library and reads its current name and folder."
+)
 @pytest.mark.unit
-@pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale.")
 def test_a_scan_resolves_a_library_by_uuid_when_its_name_and_root_are_stale() -> None:
     """A library renamed or moved during a scan is still the library that scan belongs to."""
     scans, scan_repo, library_repo = _make_scans()

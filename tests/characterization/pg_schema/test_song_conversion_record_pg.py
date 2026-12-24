@@ -16,8 +16,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
-@pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
-@pytest.mark.proves("clearing that status removes only the re-acquisition marker, not the original source record")
+@pytest.mark.proves("The first source's description is stored once and stays through later conversions")
 def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     # Spec: set, read, list by reason and clear the record without touching the song's tags.
     first, second = seed_data["song_identities"][:2]
@@ -48,10 +47,8 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz", None)
 
 
-@pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
-@pytest.mark.proves(
-    "There is no ceiling on how far a reason can be paged, so a reason of any size can be walked to its last song."
-)
+@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.proves("returns every match or pages through them explicitly")
 def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
     """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for."""
     *songs, other = seed_data["song_identities"][:3]
@@ -71,10 +68,8 @@ def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
     assert {row.reason for row in db.library.list_reacquire(1)} == {"lowpass", "mp3 under 224k"}
 
 
-@pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
-@pytest.mark.proves(
-    "A search box above the list narrows it to the flagged songs that hold every typed word, matched as typed and without regard to case in the song's path, title, artist or album"
-)
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
 def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(db, seed_data) -> None:
     """Spec: a search keeps the flagged songs holding every word, and totals and pages count only those."""
     first, second, unflagged = seed_data["song_identities"][:3]

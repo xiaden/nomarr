@@ -44,7 +44,6 @@ class TestSongSemanticQueryBoundary:
     """Semantic read boundary against real persistence (no mocks)."""
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_get_song_tags_returns_opaque_locator_for_identity(self, db, seed_data):
         """The typed result carries the opaque locator of the same identity."""
@@ -63,8 +62,9 @@ class TestSongSemanticQueryBoundary:
         }
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    @pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
+    @pytest.mark.proves(
+        "Outside persistence a song is addressed only by an opaque token encoding its library's UUID and its normalized library-relative path."
+    )
     def test_get_files_by_ids_round_trips_semantic_locators(self, db, seed_data):
         """Query carriers project back to the opaque locators of the inputs."""
         songs = list(seed_data["song_identities"][:2])

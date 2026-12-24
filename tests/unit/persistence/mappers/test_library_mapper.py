@@ -22,8 +22,8 @@ from nomarr.persistence.mappers.library_mapper import (
 
 @pytest.mark.unit
 class TestLibraryUpdatePayload:
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("so renaming a library or changing its root path changes no token")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Renaming a library or changing its root folder changes no token.")
     def test_rename_never_touches_library_uuid(self) -> None:
         payload = library_update_payload(LibraryUpdate(name="Renamed"))
         assert "library_uuid" not in payload

@@ -13,8 +13,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.mocked]
 
 
 @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.parametrize("removed", [4, 0])
 @pytest.mark.proves("Every count an operation can produce is reported, zeros included")
+@pytest.mark.parametrize("removed", [4, 0])
 def test_cleanup_prints_the_count_and_exits_zero_even_when_nothing_was_removed(removed: int) -> None:
     service = MagicMock()
     service.cleanup_orphaned_entities.return_value = {"removed_tags": removed}

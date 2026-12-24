@@ -31,8 +31,8 @@ class TestNoTransactionContract:
     """
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
+    @pytest.mark.requires_database
     def test_facades_do_not_expose_transaction(self, db):
         """LibraryDb, AppDb, and MlDb must not expose a transaction() method."""
         for facade in (db.library, db.app, db.ml):
@@ -42,8 +42,8 @@ class TestNoTransactionContract:
             )
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
+    @pytest.mark.requires_database
     def test_sub_facades_do_not_expose_transaction(self, db):
         """Sub-facades (songs, tags, scans, regions) must not expose transaction()."""
         for sub in (db.library.songs, db.library.tags, db.library.scans, db.library.regions):
@@ -63,8 +63,8 @@ class TestReadMethodsWorkWithoutTransaction:
     """
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
     @pytest.mark.proves("Components, services and workflows talk to persistence only in shared domain entities")
+    @pytest.mark.requires_database
     def test_read_method_works_without_explicit_transaction(self, db, seed_data):
         """Calling a READ facade method without transaction() succeeds."""
         # list_libraries is a READ method — should work without transaction
@@ -95,8 +95,8 @@ class TestFacadeMethodsAcceptDomainIdentifiers:
     """
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.requires_database
     @pytest.mark.proves("Components, services and workflows talk to persistence only in shared domain entities")
+    @pytest.mark.requires_database
     def test_facade_methods_accept_domain_identifiers(self, db, seed_data):
         """Facade methods accept domain-shaped payloads.
 

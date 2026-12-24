@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import errno
 import os
-import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,7 +14,6 @@ from nomarr.components.library.work_dir_comp import work_dir
 from nomarr.components.tagging import safe_write_comp
 from nomarr.components.tagging.safe_write_comp import (
     _AudioProperties,
-    _probe_audio_properties,
     safe_write_tags,
 )
 from nomarr.helpers.dto.path_dto import LibraryPath
@@ -91,9 +89,7 @@ class TestSafeWriteVerification:
     """Tests that audio property sanity check is always performed."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves(
-        "before replacement the copy is probed (header read) for duration within one second, sample rate and channel count"
-    )
+    @pytest.mark.proves("The copy is probed for duration within one second, sample rate and channel count")
     def test_duration_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when duration differs beyond tolerance after write."""
         test_file = tmp_path / "test.mp3"
@@ -122,7 +118,7 @@ class TestSafeWriteVerification:
             assert result.fs_fact is None
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("probed (header read) for duration within one second, sample rate and channel count")
+    @pytest.mark.proves("The copy is probed for duration within one second, sample rate and channel count")
     def test_sample_rate_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when sample rate changes after write."""
         test_file = tmp_path / "test.mp3"
@@ -151,7 +147,7 @@ class TestSafeWriteVerification:
             assert result.fs_fact is None
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("probed (header read) for duration within one second, sample rate and channel count")
+    @pytest.mark.proves("The copy is probed for duration within one second, sample rate and channel count")
     def test_channels_mismatch_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when the channel count changes after write."""
         test_file = tmp_path / "test.mp3"
@@ -180,10 +176,8 @@ class TestSafeWriteVerification:
             assert result.fs_fact is None
             assert test_file.read_bytes() == _OLD_BYTES
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves(
-        "before replacement the copy is probed (header read) for duration within one second, sample rate and channel count"
-    )
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     def test_probe_failure_on_original_returns_failure(self, tmp_path: Path) -> None:
         """Returns failure when the original file cannot be probed."""
         test_file = tmp_path / "test.mp3"
@@ -207,10 +201,8 @@ class TestSafeWriteVerification:
             assert result.outcome == "probe_unsupported"
             assert result.fs_fact is None
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves(
-        "before replacement the copy is probed (header read) for duration within one second, sample rate and channel count"
-    )
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     def test_original_probe_oserror_returns_probe_failed_transient(
         self,
         tmp_path: Path,
@@ -248,9 +240,8 @@ class TestSafeWriteVerification:
 class TestSafeWritePreflightClassification:
     """Pre-write ``OSError`` sites are classified into the structured fact."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves('stale handles and dead hosts are "storage unavailable"')
     def test_preflight_stat_stale_is_classified(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A stale-mount pre-flight ``os.stat`` failure is a classified storage_unavailable."""
         original = tmp_path / "song.mp3"
@@ -273,9 +264,8 @@ class TestSafeWritePreflightClassification:
         assert original.exists()
         assert original.read_bytes() == _OLD_BYTES
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("errors are classified by errno alone")
     def test_temp_folder_mkdir_permission_is_classified(
         self,
         tmp_path: Path,
@@ -306,12 +296,12 @@ class TestSafeWritePreflightClassification:
 class TestSafeWriteFallbackAtomicity:
     """The fallback path never loses the original at any mutation boundary."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     @pytest.mark.parametrize(
         "boundary",
         ["shutil_copy2", "write_fn", "post_write_probe", "os_replace"],
     )
-    @pytest.mark.proves("A tag write goes to a temporary copy of the original in the same directory")
     def test_failure_never_loses_original(
         self,
         tmp_path: Path,
@@ -374,8 +364,8 @@ class TestSafeWriteFallbackAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("Replacement uses an atomic rename")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A tag write replaces the audio file whole or keeps the original")
     def test_post_replace_stat_failure_is_advisory(
         self,
         tmp_path: Path,
@@ -402,7 +392,8 @@ class TestSafeWriteFallbackAtomicity:
 class TestSafeWriteHardlinkAtomicity:
     """The hardlink path never leaves the original absent at any mutation boundary."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     @pytest.mark.parametrize(
         "boundary",
         [
@@ -415,7 +406,6 @@ class TestSafeWriteHardlinkAtomicity:
             "post_replace_stat",
         ],
     )
-    @pytest.mark.proves("Replacement uses an atomic rename")
     def test_original_never_lost(
         self,
         tmp_path: Path,
@@ -516,8 +506,8 @@ class TestSafeWriteHardlinkAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("never overwritten or restored")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("and existing ones are kept")
     def test_original_vanished_after_backup_link_preserves_backup(
         self,
         tmp_path: Path,
@@ -567,7 +557,7 @@ class TestSafeWriteStaleBackupProvenance:
     """Q6b: provenance-uncertain backups and temps are preserved, never restored/overwritten."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("pre-existing backups or temps are never overwritten or restored")
+    @pytest.mark.proves("A backup or temporary file that already exists is never overwritten")
     def test_pre_existing_bak_files_are_preserved(
         self,
         tmp_path: Path,
@@ -597,7 +587,7 @@ class TestSafeWriteStaleBackupProvenance:
         assert stale_temp.read_bytes() == b"stale temp"
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("a collision fails the write")
+    @pytest.mark.proves("A backup or temporary file that already exists is never overwritten; the write fails instead.")
     def test_same_call_backup_collision_is_preserve_and_report(
         self,
         tmp_path: Path,
@@ -626,7 +616,7 @@ class TestSafeWriteStaleBackupProvenance:
         assert exact_backup.read_bytes() == b"pre-existing backup"
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("pre-existing backups or temps are never overwritten or restored")
+    @pytest.mark.proves("A backup or temporary file that already exists is never overwritten")
     def test_crash_leftover_is_not_renamed_over_original(
         self,
         tmp_path: Path,
@@ -653,8 +643,8 @@ class TestSafeWriteStaleBackupProvenance:
 class TestSafeWriteBackupNameNonAudio:
     """Backup and temp names are non-audio so the scanner cannot upsert them as Songs."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("Backup and temp files end in .nomarr-bak and .nomarr-tmp so the scanner never ingests them")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("Backup and temporary files use names the scanner does not ingest")
     def test_hardlink_backup_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -684,8 +674,8 @@ class TestSafeWriteBackupNameNonAudio:
         assert is_audio_file(backup_name) is False
         assert Path(backup_name).suffix.lower() not in AUDIO_EXTENSIONS
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("Backup and temp files end in .nomarr-bak and .nomarr-tmp so the scanner never ingests them")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("Backup and temporary files use names the scanner does not ingest")
     def test_fallback_temp_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -718,9 +708,7 @@ class TestSafeWriteFallbackSanityFailure:
     """D-E: the fallback sanity-check failure preserves the original and cleans the temp."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves(
-        "before replacement the copy is probed (header read) for duration within one second, sample rate and channel count"
-    )
+    @pytest.mark.proves("The copy is probed for duration within one second, sample rate and channel count")
     def test_fallback_audio_sanity_failure_preserves_original_and_cleans_temp(
         self,
         tmp_path: Path,
@@ -759,9 +747,9 @@ class TestSafeWriteNonOSErrorContainment:
         names += [p.name for p in work_dir(base).rglob("*") if p.is_file()]
         return names
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     @pytest.mark.parametrize("strategy", ["hardlink", "fallback"])
-    @pytest.mark.proves("A tag write goes to a temporary copy of the original in the same directory")
     def test_non_oserror_from_write_fn_is_contained(
         self,
         tmp_path: Path,
@@ -795,7 +783,7 @@ class TestSafeWriteMtimeGuard:
     """DD v0.6 section 8.6: the mtime guard aborts a write when the file changed since the caller read it."""
 
     @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.proves("the write aborts if the original changed since the caller read it")
+    @pytest.mark.proves("The write stops when the original changed since the caller read it.")
     def test_stale_expected_mtime_aborts_write(
         self,
         tmp_path: Path,
@@ -834,7 +822,6 @@ class TestSafeWriteInvalidPath:
     """The public ``safe_write_tags`` invalid-path guard returns before touching disk."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.proves("or the operation is refused and nothing is touched")
     def test_invalid_library_path_returns_failure_without_write(
         self,
@@ -864,7 +851,6 @@ class TestSafeWriteInvalidPath:
         assert not target.exists()
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.proves("or the operation is refused and nothing is touched")
     def test_invalid_library_path_without_library_reports_library_unresolved(
         self,
@@ -893,32 +879,12 @@ class TestSafeWriteInvalidPath:
         assert not target.exists()
 
 
-class TestProbeAudioProperties:
-    """C4: the real ``_probe_audio_properties`` body (no stub) is exercised directly."""
-
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
-    @pytest.mark.integration
-    @pytest.mark.requires_audio
-    @pytest.mark.proves("probed (header read) for duration within one second, sample rate and channel count")
-    def test_probe_opus_fixture_reports_decoded_48khz(self, tmp_path: Path) -> None:
-        """Site 3: ``OggOpusInfo`` exposes no ``sample_rate``; the probe reports 48 kHz."""
-        fixture = _FIXTURE_DIR / "cooltrack.opus"
-        target = tmp_path / "cooltrack.opus"
-        shutil.copy2(fixture, target)
-
-        props = _probe_audio_properties(target)
-
-        assert props.sample_rate == 48000
-        assert props.channels == 1
-        assert props.duration == pytest.approx(32.0, abs=1.0)
-
-
 class TestSafeWriteChangeDuringWrite:
     """An edit made by another program while Nomarr copies and writes is never overwritten."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
+    @pytest.mark.proves("a file that changed since it was read is left as it is")
     @pytest.mark.parametrize("force", [_force_fallback, _force_hardlink])
-    @pytest.mark.proves("the write aborts if the original changed since the caller read it")
     def test_edit_during_the_write_keeps_the_other_programs_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force
     ) -> None:

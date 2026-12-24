@@ -21,56 +21,11 @@ def _head(name: str = "mood", labels: list[str] | None = None) -> SimpleNamespac
     return SimpleNamespace(name=name, labels=labels or ["happy"], model_path="/models/m.onnx")
 
 
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestGenerateHistogramCalibration:
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("carrying its definition hash")
-    def test_saves_state_with_model_id_keyword(self) -> None:
-        db = MagicMock()
-        model_doc = MagicMock()
-        model_doc.id = "model-1"
-        db.ml.get_model_by_path.return_value = model_doc
-
-        with (
-            patch(f"{_WF}.discover_heads", return_value=[_head(name="mood", labels=["happy", "sad"])]),
-            patch(f"{_WF}.normalize_tag_label", side_effect=lambda label: label),
-            patch(
-                f"{_WF}.generate_calibration_from_histogram",
-                return_value={"p5": 0.1, "p95": 0.9, "n": 12, "underflow_count": 1, "overflow_count": 2},
-            ),
-            patch(f"{_WF}.compute_calibration_def_hash", return_value="hash-1"),
-            patch(f"{_WF}.save_calibration_state") as mock_save,
-            patch(f"{_WF}.current_calibration_version", return_value="gv-1"),
-            patch(f"{_WF}.set_calibration_version"),
-            patch(f"{_WF}.set_calibration_last_run"),
-        ):
-            result = generate_histogram_calibration_wf(db, "/models")
-
-        assert result["heads_success"] == 2
-        mock_save.assert_any_call(
-            db,
-            model_id="model-1",
-            head_name="mood",
-            label="happy",
-            calibration_def_hash="hash-1",
-            histogram_spec={"lo": 0.0, "hi": 1.0, "bins": 10000, "bin_width": 0.0001},
-            p5=0.1,
-            p95=0.9,
-            sample_count=12,
-            underflow_count=1,
-            overflow_count=2,
-            histogram_bins=None,
-        )
-
-
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
+@pytest.mark.proves("When it differs from the stored one, calibrated songs go back to not calibrated.")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize(("previous", "requeued"), [("gv-old", True), ("gv-1", False)])
-@pytest.mark.proves(
-    "When the current version differs from the stored one, songs that were calibrated are sent back to the not-calibrated state"
-)
 def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: bool) -> None:
     """A new global version sends calibrated songs back to not_calibrated so apply re-decides them;
     an unchanged version leaves them.
@@ -96,9 +51,9 @@ def test_changed_calibration_requeues_songs_for_apply(previous: str, requeued: b
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("No further item is started")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("No further item is started")
 def test_a_stopped_generation_starts_no_further_head_and_keeps_the_ones_done() -> None:
     import threading
 

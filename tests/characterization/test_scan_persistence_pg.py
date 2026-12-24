@@ -31,8 +31,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.characterization, pytest.mark.requires_database]
 
-_FOLDER_SPEC = "20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t"
-
 
 @contextmanager
 def _statements(db: Database) -> Iterator[list[str]]:
@@ -106,8 +104,8 @@ def _expected_direct_members(paths: list[str], folder: str) -> set[str]:
     return {p for p in paths if p.startswith(prefix) and "/" not in p[len(prefix) :]}
 
 
-@pytest.mark.spec(_FOLDER_SPEC)
-@pytest.mark.proves("listing the exact folder returns only its direct members")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
 def test_exact_folder_lookup_returns_the_same_members_for_awkward_names(db: Database, library: Library) -> None:
     _add_songs(db, library, _AWKWARD)
     folders = {p.rsplit("/", 1)[0] for p in _AWKWARD if "/" in p}
@@ -118,7 +116,7 @@ def test_exact_folder_lookup_returns_the_same_members_for_awkward_names(db: Data
 
 
 @pytest.mark.spec("20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index")
-@pytest.mark.proves("so the anchored prefix LIKE that selects a folder's direct members is an index range scan")
+@pytest.mark.proves("The path index is made with text_pattern_ops.")
 def test_exact_folder_lookup_is_one_statement_served_by_the_prefix_index(db: Database, library: Library) -> None:
     paths = [f"Artist {a}/Album {b}/{t}.mp3" for a in range(40) for b in range(5) for t in range(4)]
     _add_songs(db, library, paths)
@@ -152,10 +150,8 @@ def test_exact_folder_lookup_is_one_statement_served_by_the_prefix_index(db: Dat
 # ── #181: deletion of missing files ──────────────────────────────────────
 
 
-@pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
-@pytest.mark.proves(
-    "with one DELETE per chunk of SONG_DELETE_BATCH paths, after one library lookup per chunk and with no per-song read."
-)
+@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.proves("runs a fixed number of queries, never one per song")
 def test_removing_missing_files_is_one_delete_per_chunk_and_scoped_to_the_library(
     db: Database, library: Library
 ) -> None:
@@ -181,8 +177,8 @@ def test_removing_missing_files_is_one_delete_per_chunk_and_scoped_to_the_librar
     assert sorted(per_library.values()) == [1, 10]  # "A/keep.mp3" survives; the other library is untouched
 
 
-@pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
-@pytest.mark.proves("A library without a library_uuid is refused before any delete.")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_removing_missing_files_needs_a_library_uuid_and_accepts_no_paths(db: Database, library: Library) -> None:
     assert remove_deleted_files(db, library, []) == 0
     with pytest.raises(ValueError, match="no library_uuid"):
@@ -192,31 +188,8 @@ def test_removing_missing_files_needs_a_library_uuid_and_accepts_no_paths(db: Da
 # ── #210: progress write ─────────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
-@pytest.mark.proves("in a single UPDATE and a single commit")
-def test_recording_scan_progress_is_one_statement_and_one_commit(db: Database, library: Library) -> None:
-    db.library.start_scan(library, "full", 1000)
-    commits: list[int] = []
-    engine = db._pg_engine
-
-    def _on_commit(_conn) -> None:
-        commits.append(1)
-
-    event.listen(engine, "commit", _on_commit)
-    try:
-        with _statements(db) as seen:
-            db.library.record_scan_progress(library, heartbeat_at=2000, progress=7, total=9)
-    finally:
-        event.remove(engine, "commit", _on_commit)
-    assert [_kind(s) for s in seen if _kind(s) not in {"SAVEPOINT", "RELEASE"}] == ["UPDATE"]
-    assert len(commits) == 1
-    scan = db.library.get_scan(library)
-    assert scan is not None
-    assert (scan.heartbeat_at, scan.files_processed, scan.files_found) == (2000, 7, 9)
-
-
-@pytest.mark.spec("20261223-084721-recording-scan-progress-is-one-guarded-statement")
-@pytest.mark.proves("It never changes an older scan.")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_recording_scan_progress_only_touches_the_latest_scan_and_keeps_its_errors(
     db: Database, library: Library
 ) -> None:

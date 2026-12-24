@@ -60,8 +60,8 @@ def _library_track(
     return LibraryTrack.from_track_song(locator, track)
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.proves("Matching must prefer an exact ISRC match")
+@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+@pytest.mark.proves("then ISRC, then exact title and artist")
 def test_isrc_match_precedes_metadata_match() -> None:
     playlist_track = PlaylistTrackInput(title="Wrong title", artist="Wrong artist", isrc="usrc17607839")
     library_track = _library_track(
@@ -81,8 +81,8 @@ def test_isrc_match_precedes_metadata_match() -> None:
     assert result.matched_file.path == "/music/song.flac"
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.proves("then normalized exact title-and-artist metadata")
+@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+@pytest.mark.proves("then exact title and artist")
 def test_exact_metadata_match_projects_opaque_token() -> None:
     playlist_track = PlaylistTrackInput(title="Song Title", artist="Some Artist")
     library_track = _library_track(
@@ -102,8 +102,8 @@ def test_exact_metadata_match_projects_opaque_token() -> None:
     assert result.matched_file.album == "Album"
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.proves("then a scored fuzzy title/artist match")
+@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+@pytest.mark.proves("then a scored fuzzy match")
 def test_fuzzy_match_without_integer_identity() -> None:
     playlist_track = PlaylistTrackInput(title="Song Titl", artist="Some Artst")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")
@@ -115,8 +115,8 @@ def test_fuzzy_match_without_integer_identity() -> None:
     assert result.matched_file.file_id == encode_song_locator(library_track.song_identity)
 
 
-@pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-@pytest.mark.proves("expose per-track status, confidence, matched file, and alternatives")
+@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.proves("Ambiguous and missing tracks stay visible for review")
 def test_no_match_has_no_file_info() -> None:
     playlist_track = PlaylistTrackInput(title="Unrelated", artist="Nobody")
     library_track = _library_track(normalized_path="song.flac", title="Song Title", artist="Some Artist")
@@ -128,7 +128,6 @@ def test_no_match_has_no_file_info() -> None:
     assert result.confidence == 0.0
 
 
-@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
 class TestRecordingIdMatch:
     REC = "b9ad642e-b012-41c7-b72a-42cf4911f9ff"
 
@@ -139,7 +138,8 @@ class TestRecordingIdMatch:
         )
         return [mk("other.flac", "Title Match", None, isrc="US1"), mk("rec.flac", "Different Title", self.REC.upper())]
 
-    @pytest.mark.proves("tries, in order: the track's MusicBrainz recording ID against each library song's")
+    @pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+    @pytest.mark.proves("matched by its MusicBrainz recording ID, then ISRC")
     def test_recording_id_wins_over_isrc_and_title(self) -> None:
         track = PlaylistTrackInput(title="Title Match", artist="A", isrc="US1", recording_id=self.REC)
         result = match_track(track, self._tracks())
@@ -148,18 +148,16 @@ class TestRecordingIdMatch:
         assert result.matched_file is not None
         assert result.matched_file.path.endswith("rec.flac")
 
-    @pytest.mark.proves(
-        "A track without a recording ID, or whose ID no song carries, falls through to the existing rules unchanged."
-    )
+    @pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+    @pytest.mark.proves("or whose ID no song carries, falls through to the next rule")
     def test_unknown_recording_id_falls_through_to_isrc(self) -> None:
         track = PlaylistTrackInput(
             title="x", artist="y", isrc="US1", recording_id="c0ffee00-1111-4222-8333-444455556666"
         )
         assert match_track(track, self._tracks()).status == "exact_isrc"
 
-    @pytest.mark.proves(
-        "A track without a recording ID, or whose ID no song carries, falls through to the existing rules unchanged."
-    )
+    @pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+    @pytest.mark.proves("A track without an ID, or whose ID no song carries, falls through to the next rule")
     def test_no_recording_id_changes_nothing(self) -> None:
         track = PlaylistTrackInput(title="Title Match", artist="A")
         assert match_track(track, self._tracks()).status == "exact_metadata"

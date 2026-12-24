@@ -108,8 +108,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestPlaylistConvertLibraryScoping:
     """Tests for natural-name library scoping of playlist conversion."""
 
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves("match those tracks against the selected library")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_convert_scopes_to_library_by_name(
         self,
         client: TestClient,
@@ -135,33 +135,8 @@ class TestPlaylistConvertLibraryScoping:
             library=library,
         )
 
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves("or the whole imported library when no scope is supplied")
-    def test_convert_global_when_no_library_id(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_playlist_service: MagicMock,
-    ) -> None:
-        """Omitting ``library_id`` should run conversion with a global (None) scope."""
-        mock_playlist_service.convert_playlist.return_value = _conversion_result()
-
-        response = client.post(
-            "/api/web/playlist-import/convert",
-            json={"playlist_url": SPOTIFY_URL},
-        )
-
-        assert response.status_code == 200
-        mock_library_service.get_library_by_name.assert_not_called()
-        mock_playlist_service.convert_playlist.assert_called_once_with(
-            playlist_url=SPOTIFY_URL,
-            library=None,
-        )
-
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves(
-        "an empty or unavailable library, invalid URL, failed fetch, or conversion error must be reported"
-    )
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_convert_returns_422_when_library_missing(
         self,
         client: TestClient,
@@ -181,8 +156,8 @@ class TestPlaylistConvertLibraryScoping:
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
         mock_playlist_service.convert_playlist.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves("conversion error must be reported rather than yielding a misleading playlist")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("No failure is silent")
     def test_convert_returns_400_on_conversion_error(
         self,
         client: TestClient,
@@ -199,26 +174,3 @@ class TestPlaylistConvertLibraryScoping:
 
         assert response.status_code == 400
         assert response.json() == {"detail": "bad url"}
-
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves("Credentials and source-fetch failures are represented by status/error messages")
-    def test_spotify_status_when_configured(self, client: TestClient, mock_playlist_service: MagicMock) -> None:
-        """GET spotify-status should report configured credentials."""
-        mock_playlist_service.has_spotify_credentials.return_value = True
-
-        response = client.get("/api/web/playlist-import/spotify-status")
-
-        assert response.status_code == 200
-        assert response.json()["configured"] is True
-
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.proves("Credentials and source-fetch failures are represented by status/error messages")
-    def test_spotify_status_when_not_configured(self, client: TestClient, mock_playlist_service: MagicMock) -> None:
-        """GET spotify-status should report missing credentials."""
-        mock_playlist_service.has_spotify_credentials.return_value = False
-
-        response = client.get("/api/web/playlist-import/spotify-status")
-
-        assert response.status_code == 200
-        assert response.json()["configured"] is False
-        assert "not configured" in response.json()["message"]

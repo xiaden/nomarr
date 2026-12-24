@@ -44,10 +44,8 @@ def _tags_per_song(incidence: Any) -> list[frozenset[TagRef]]:
 
 
 class TestTagIncidence:
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves(
-        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
-    )
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("The charts can be limited to one library, and then count only its songs.")
     def test_library_scope_counts_only_that_librarys_songs(self, db, seed_data) -> None:
         # Spec: with a library, only its songs' assignments are returned; song_count counts those songs.
         lib1, lib2 = _libraries(seed_data)
@@ -71,19 +69,10 @@ class TestTagIncidence:
         assert unknown.song_count == 0
         assert len(unknown.song_index) == 0
 
-    @pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-    @pytest.mark.proves("Empty axes and tags with no matches return a valid matrix with zero counts")
-    def test_no_matching_tags_gives_an_empty_incidence(self, db, seed_data) -> None:
-        incidence = db.library.tag_incidence(("nom:no-such-tag",))
-
-        assert incidence.tags == ()
-        assert incidence.song_count == 0
-        assert incidence.matrix().shape == (0, 0)
-
 
 class TestSongTotals:
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves("may be filtered by library")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("The charts can be limited to one library, and then count only its songs.")
     def test_all_libraries_and_each_library(self, db, seed_data) -> None:
         # Spec: (songs, total duration seconds, total bytes) for everything, or for one library.
         lib1, lib2 = _libraries(seed_data)

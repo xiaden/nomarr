@@ -10,7 +10,6 @@ import pytest
 from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     LoadedOutputStream,
     build_output_stream_lookup,
-    fetch_output_streams,
     load_output_streams_for_song,
 )
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream
@@ -29,28 +28,8 @@ def _song_identity(index: int = 1) -> SongIdentity:
 class TestFetchOutputStreams:
     """Tests for ``fetch_output_streams``."""
 
-    @pytest.mark.spec("20261223-075510-a-song-s-raw-output-streams-read-back-ordered-by-output-index")
-    @pytest.mark.proves("returns all of them sorted by output index, then output id")
-    def test_fetches_stream_records_sorted_by_output_index_then_id(self) -> None:
-        mock_db = MagicMock()
-        mock_db.ml.list_output_streams_for_song.return_value = [
-            OutputStream(output_id="ml_model_outputs/out-b", output_index=2, values=[1, 2]),
-            OutputStream(output_id="ml_model_outputs/out-a", output_index=1, values=[3.5, 4.5]),
-            OutputStream(output_id="ml_model_outputs/out-z", output_index=9, values=[9.9]),
-        ]
-
-        result = fetch_output_streams(mock_db, song=_song_identity(2))
-
-        assert result == [
-            OutputStream(output_id="ml_model_outputs/out-a", output_index=1, values=[3.5, 4.5]),
-            OutputStream(output_id="ml_model_outputs/out-b", output_index=2, values=[1.0, 2.0]),
-            OutputStream(output_id="ml_model_outputs/out-z", output_index=9, values=[9.9]),
-        ]
-
     @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
-    @pytest.mark.proves(
-        "Each stored output stream is identified as a (head, label) pair by looking up its output id in the model's output index map and the head's label list"
-    )
+    @pytest.mark.proves("A stored output is tied to its label through the model's output index")
     def test_builds_lookup_from_head_infos_with_labels(self) -> None:
         mock_db = MagicMock()
         head_infos = [
@@ -77,8 +56,8 @@ class TestFetchOutputStreams:
 class TestLoadOutputStreamsForSong:
     """Tests for ``load_output_streams_for_song``."""
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("A read whose stored streams cannot be matched to known outputs fails instead of guessing")
+    @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
+    @pytest.mark.proves("An output that matches no known one is not guessed")
     def test_returns_empty_when_streams_cannot_be_matched_to_lookup(self) -> None:
         mock_db = MagicMock()
         head_infos = [SimpleNamespace(name="mood", model_path="models/mood.onnx", labels=["happy"])]
@@ -121,7 +100,7 @@ class TestLoadOutputStreamsForSong:
         mock_resolve.assert_called_once_with(mock_db, head_infos, cached_lookup=None)
 
     @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
-    @pytest.mark.proves("Each stored output stream is identified as a (head, label) pair")
+    @pytest.mark.proves("A stored output is tied to its label through the model's output index")
     def test_returns_enriched_loaded_output_streams_when_all_streams_match(self) -> None:
         mock_db = MagicMock()
         head_infos = [

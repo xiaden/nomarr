@@ -14,7 +14,6 @@ from nomarr.components.ml.vectors.ml_song_path_comp import (
 from nomarr.components.ml.vectors.ml_vector_math_comp import OppositeVectorsError, slerp, unit
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
-_REFUSED = "20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-"
 _LIBRARY = LibraryIdentity(library_uuid="00000000-0000-0000-0000-000000000002")
 
 
@@ -22,9 +21,9 @@ def _vector(seed: int = 1, dim: int = 1280) -> np.ndarray:
     return unit(np.random.default_rng(seed).standard_normal(dim))
 
 
-@pytest.mark.spec(_REFUSED)
+@pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves("Songs that cancel each other out are refused")
 @pytest.mark.parametrize("weight", [1.0, 0.1, 10.0])
-@pytest.mark.proves("or when the added and subtracted songs cancel out to no direction")
 def test_one_recording_added_and_subtracted_cancels_despite_half_precision_storage(weight: float) -> None:
     v = _vector()
     stored = v.astype(np.float16).astype(np.float32)  # what the database keeps of the same recording
@@ -35,8 +34,8 @@ def test_one_recording_added_and_subtracted_cancels_despite_half_precision_stora
         alchemy_target([(v, weight), (_vector(2), 2.0)], [(stored, weight), (_vector(2).astype(np.float16), 2.0)])
 
 
-@pytest.mark.spec(_REFUSED)
-@pytest.mark.proves("or when the added and subtracted songs cancel out to no direction")
+@pytest.mark.spec("20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub")
+@pytest.mark.proves("not two songs that merely sound alike")
 def test_similar_but_different_songs_do_not_cancel() -> None:
     v = _vector()
     other = unit(v + 0.02 * _vector(9))  # cosine about 0.9998, a different song
@@ -48,8 +47,10 @@ def test_similar_but_different_songs_do_not_cancel() -> None:
     alchemy_target([(v, 0.1)], [(other, 0.1)])
 
 
-@pytest.mark.spec("20261224-111040-a-song-path-between-exact-opposites-is-refused")
-@pytest.mark.proves("A song path between two songs whose vectors point in exactly opposite directions is refused.")
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves(
+    "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
+)
 def test_slerp_refuses_opposite_ends_and_a_path_between_them_is_a_song_path_error() -> None:
     a = _vector(3, 16)
     with pytest.raises(OppositeVectorsError):

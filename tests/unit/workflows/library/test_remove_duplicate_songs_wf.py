@@ -11,8 +11,6 @@ import pytest
 
 from nomarr.workflows.library import remove_duplicate_songs_wf as wf
 
-REMOVAL = "20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t"
-
 
 class _Library:
     def __init__(self, paths: dict[str, Path], *, record_fails: bool = False) -> None:
@@ -72,9 +70,9 @@ def _run(
     return wf.remove_duplicate_songs_workflow(db, "keep", doomed), lib  # type: ignore[arg-type]
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261224-111039-removing-duplicates-never-deletes-the-last-copy")
+@pytest.mark.proves("Removing duplicates never deletes the last copy")
 @pytest.mark.unit
-@pytest.mark.proves("The kept song is never touched.")
 def test_a_link_to_the_kept_file_is_not_deleted_through(library: Path) -> None:
     (library / "link.flac").symlink_to(library / "keep.flac")
 
@@ -86,9 +84,9 @@ def test_a_link_to_the_kept_file_is_not_deleted_through(library: Path) -> None:
     assert lib.removed == []
 
 
-@pytest.mark.spec(REMOVAL)
+@pytest.mark.spec("20261224-111039-removing-duplicates-never-deletes-the-last-copy")
+@pytest.mark.proves("Removing duplicates never deletes the last copy")
 @pytest.mark.unit
-@pytest.mark.proves("The kept song is never touched.")
 def test_a_hard_link_of_the_kept_file_is_not_removed(library: Path) -> None:
     os.link(library / "keep.flac", library / "same.flac")
 
@@ -99,8 +97,8 @@ def test_a_hard_link_of_the_kept_file_is_not_removed(library: Path) -> None:
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-@pytest.mark.unit
 @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
+@pytest.mark.unit
 def test_a_copy_outside_the_library_is_not_deleted(library: Path, tmp_path: Path) -> None:
     outside = tmp_path / "elsewhere.mp3"
     outside.write_bytes(b"x")
@@ -111,8 +109,8 @@ def test_a_copy_outside_the_library_is_not_deleted(library: Path, tmp_path: Path
     assert outside.exists()
 
 
-@pytest.mark.spec("20261224-111039-a-duplicate-is-not-deleted-when-its-season-decision-cannot-be-passed-on")
-@pytest.mark.proves("When passing on a season decision fails, that is reported and no file is deleted.")
+@pytest.mark.spec("20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song")
+@pytest.mark.proves("When passing it on fails, that is reported and no file is deleted.")
 @pytest.mark.unit
 def test_a_mark_that_cannot_be_carried_is_reported_and_no_file_is_deleted(library: Path) -> None:
     (library / "copy2.mp3").write_bytes(b"copy2")
@@ -130,8 +128,8 @@ def test_a_mark_that_cannot_be_carried_is_reported_and_no_file_is_deleted(librar
     assert lib.removed == []
 
 
-@pytest.mark.spec("20261224-111040-lidarr-is-told-about-each-file-that-removing-duplicates-deletes")
-@pytest.mark.proves("Lidarr is told about each file that removing duplicates really deleted, and about no other.")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("every duplicate removed under a folder Lidarr manages is reported")
 @pytest.mark.unit
 def test_lidarr_is_told_about_each_file_that_is_really_gone(library: Path, lidarr_told: list[str]) -> None:
     (library / "gone.mp3").write_bytes(b"x")
@@ -173,9 +171,11 @@ def test_the_kept_file_going_away_midway_stops_further_deletes(
     assert "file to keep" in result.failed[0][1]
 
 
-@pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves(
+    "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+)
 @pytest.mark.unit
-@pytest.mark.proves("with a generic body that never contains the exception message, path, errno or fact detail")
 def test_a_delete_error_reaches_the_client_as_a_fixed_sentence(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(self: Path, *_a: Any, **_k: Any) -> None:
         raise PermissionError(13, "Permission denied", str(self))

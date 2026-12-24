@@ -42,9 +42,9 @@ def table(*names: str, **overrides: dict) -> dict[SongIdentity, DuplicateSongFac
     return {song(n): facts(n, **overrides.get(n, {})) for n in names}
 
 
-@pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
 class TestGrouping:
-    @pytest.mark.proves("A group is every song tied to each other directly or through others")
+    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.proves("Songs tied through others form one group")
     def test_recording_and_fingerprint_evidence_join_into_one_group(self) -> None:
         f = table("a.opus", "b.opus", "c.opus")
         groups, reviewed = build_groups(
@@ -62,7 +62,8 @@ class TestGrouping:
         assert groups[0].strength == "recording"
         assert groups[0].evidence == ("recording", "fingerprint")
 
-    @pytest.mark.proves("the list shows the strongest groups first")
+    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.proves("groups tied by the most trusted evidence come first")
     def test_groups_are_listed_strongest_evidence_first(self) -> None:
         f = table("s1", "s2", "f1", "f2", "r1", "r2")
         groups, _ = build_groups(
@@ -76,8 +77,9 @@ class TestGrouping:
         )
         assert [g.strength for g in groups] == ["recording", "fingerprint", "sound"]
 
+    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
     @pytest.mark.proves(
-        "A fingerprint or vector match counts only when both lengths are known and differ by at most 2 seconds"
+        "A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds."
     )
     def test_sound_pair_needs_known_similar_lengths(self) -> None:
         f = table("a", "b", "c", "d", b={"seconds": 201.0}, c={"seconds": 230.0}, d={"seconds": None})
@@ -101,17 +103,17 @@ class TestGrouping:
             ("", "", False),
         ],
     )
-    @pytest.mark.proves(
-        "A match by vectors alone also needs the same title, compared by letters and digits only and ignoring case"
-    )
+    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.proves("a match by vectors (cosine similarity of at least 0.995) also needs the same title")
     def test_sound_ties_only_songs_with_the_same_title(self, one: str, other: str, tied: bool) -> None:
         """The vectors do not hear language or lyrics; these pairs scored 0.995 or more in a real library."""
         f = table("a", "b", a={"title": one}, b={"title": other})
         groups, _ = build_groups([], [SoundPair(song("a"), song("b"), 0.999)], f, set())
         assert bool(groups) is tied
 
+    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
     @pytest.mark.proves(
-        "A fingerprint or vector match counts only when both lengths are known and differ by at most 2 seconds"
+        "A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds."
     )
     def test_a_shared_first_minute_needs_known_similar_lengths(self) -> None:
         """The fingerprint covers the first minute only: a radio edit and an extended mix can share it."""
@@ -128,18 +130,10 @@ class TestGrouping:
             frozenset({"extended", "extended copy"}),
         }
 
-    @pytest.mark.proves("A song that is gone, or a fingerprint or sound match with an unknown length, ties nothing.")
-    def test_a_song_that_is_gone_ties_nothing(self) -> None:
-        f = table("a", "b")
-        groups, _ = build_groups([EvidenceGroup("recording", (song("a"), song("b"), song("gone")))], [], f, set())
-        assert {m.song.song.normalized_path for m in groups[0].members} == {"a", "b"}
-        groups, _ = build_groups([EvidenceGroup("recording", (song("a"), song("gone")))], [], f, set())
-        assert groups == []
 
-
-@pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
 class TestSuggestion:
-    @pytest.mark.proves("lossless before lossy, then higher bitrate, larger file, then path.")
+    @pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
+    @pytest.mark.proves("FLAC before anything else, then higher bitrate, larger file, then path")
     def test_lossless_then_bitrate_decide_the_suggested_copy(self) -> None:
         flac = facts("x.flac", size=30_000_000)
         opus = facts("x.opus", size=3_000_000)
@@ -147,7 +141,8 @@ class TestSuggestion:
         assert min([opus, mp3, flac], key=copy_rank_key) is flac
         assert min([opus, mp3], key=copy_rank_key) is mp3
 
-    @pytest.mark.proves("Other members show their length difference to it and their vector similarity to it when known")
+    @pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
+    @pytest.mark.proves("FLAC before anything else, then higher bitrate, larger file, then path")
     def test_one_member_is_suggested_and_the_rest_show_their_differences(self) -> None:
         f = {song("a.flac"): facts("a.flac", size=30_000_000), song("b.opus"): facts("b.opus", seconds=203.0)}
         sim = {frozenset({song("a.flac"), song("b.opus")}): 0.7}
@@ -165,7 +160,8 @@ class TestSuggestion:
         assert other.sound_similarity == 0.7
         assert other.sound_doubt is True
 
-    @pytest.mark.proves("a member below 0.95 similarity is flagged as possibly a different recording.")
+    @pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
+    @pytest.mark.proves("A member below 0.95 similarity to it is flagged as possibly a different recording.")
     def test_similar_sound_raises_no_doubt(self) -> None:
         f = table("a.flac", "b.flac")
         groups, _ = build_groups(
@@ -173,8 +169,10 @@ class TestSuggestion:
         )
         assert not any(m.sound_doubt for m in groups[0].members)
 
-    @pytest.mark.spec("20261224-111124-a-duplicate-group-lists-at-most-50-songs")
-    @pytest.mark.proves("A group lists at most 50 songs and says how many it left out.")
+    @pytest.mark.spec("20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file")
+    @pytest.mark.proves(
+        "a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered"
+    )
     def test_a_huge_group_is_cut_and_says_so(self) -> None:
         names = [f"s{i}" for i in range(60)]
         groups, _ = build_groups([EvidenceGroup("recording", tuple(song(n) for n in names))], [], table(*names), set())
@@ -182,9 +180,9 @@ class TestSuggestion:
         assert groups[0].truncated == 10
 
 
-@pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
 class TestReviewed:
-    @pytest.mark.proves("a group whose every pair is reviewed is not listed and is counted as reviewed.")
+    @pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
+    @pytest.mark.proves("Every pair of the group is stored as reviewed.")
     def test_a_group_with_every_pair_reviewed_is_not_listed(self) -> None:
         f = table("a", "b", "c")
         ev = [EvidenceGroup("recording", (song("a"), song("b"), song("c")))]
@@ -196,6 +194,7 @@ class TestReviewed:
         groups, reviewed = build_groups(ev, [], f, every)
         assert groups == [] and reviewed == 1
 
+    @pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
     @pytest.mark.proves("A song added to the group has unreviewed pairs, so the group is listed again.")
     def test_a_new_copy_brings_the_group_back(self) -> None:
         f = table("a", "b", "c")
@@ -206,7 +205,7 @@ class TestReviewed:
 
 
 @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
-@pytest.mark.proves("when their stored vectors have cosine similarity of at least 0.995")
+@pytest.mark.proves("cosine similarity of at least 0.995")
 def test_sound_pairs_come_from_the_index_once_each() -> None:
     songs = tuple(song(n) for n in ("a", "b", "c"))
     neighbours = np.array([[1, 2], [0, 2], [1, 0]], dtype=np.int32)

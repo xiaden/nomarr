@@ -35,9 +35,11 @@ def _dependency_names(dependant: object) -> set[str]:
     return names
 
 
-@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
+@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.proves(
+    "Only the health check, login, plugin enrolment, the page shell and signed play links work without either."
+)
 @pytest.mark.unit
-@pytest.mark.proves("require a valid bearer API key or an enrolled plugin credential")
 def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
     from nomarr.interfaces.api.api_app import api_app
@@ -52,10 +54,10 @@ def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
     assert unauthenticated <= PUBLIC_ROUTES, sorted(unauthenticated - PUBLIC_ROUTES)
 
 
-@pytest.mark.spec("20261221-073412-the-navidrome-playlist-endpoint-requires-positive-sizes-and-a-named-trac")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["max_songs", "min_songs"])
-@pytest.mark.proves("requires positive min_songs and max_songs (else 422)")
 def test_playlist_sizes_must_be_positive(field: str) -> None:
     from pydantic import ValidationError
 
@@ -66,8 +68,8 @@ def test_playlist_sizes_must_be_positive(field: str) -> None:
 
 
 @pytest.mark.spec("20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap")
-@pytest.mark.unit
 @pytest.mark.proves("the schema must build and include the events endpoint")
+@pytest.mark.unit
 def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
     """ui/ generates its API types from this schema (ADR-006)."""
     monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
@@ -78,9 +80,9 @@ def test_openapi_schema_builds(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.spec("20261221-073412-ui-openapi-json-is-the-committed-api-contract-and-matches-the-running-ap")
+@pytest.mark.proves("must be a faithful dump of the FastAPI app's OpenAPI schema")
 @pytest.mark.unit
 @pytest.mark.checkout_only
-@pytest.mark.proves("must be a faithful dump of the FastAPI app's OpenAPI schema")
 def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
     """The types in ui/ describe the real API. Regenerate with scripts/dump_openapi.py and `npm run
     api:types --prefix ui`.
@@ -99,9 +101,9 @@ def test_committed_openapi_matches_the_api(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 # Spec: /api/v1/info (paths, host, port, worker counts) needs the API key; it is not a public route.
-@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
+@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.proves("The integration endpoints for Navidrome need the API key or an enrolled plugin credential.")
 @pytest.mark.unit
-@pytest.mark.proves("return an authentication error when the header is absent or the credential is wrong")
 def test_v1_info_requires_the_api_key() -> None:
     from fastapi.testclient import TestClient
 
@@ -111,9 +113,11 @@ def test_v1_info_requires_the_api_key() -> None:
 
 
 # Spec: the sixth failed login within a minute gets 429 with Retry-After; a correct password still works before that.
-@pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
+@pytest.mark.spec("20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa")
+@pytest.mark.proves(
+    "Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
+)
 @pytest.mark.unit
-@pytest.mark.proves("refused with HTTP 429 after the configured number within the rolling time window")
 def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
 
@@ -137,9 +141,11 @@ def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch)
 
 
 # Spec: wrong enrolment codes are throttled the same way (5 per minute per client).
-@pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
+@pytest.mark.spec("20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa")
+@pytest.mark.proves(
+    "Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
+)
 @pytest.mark.unit
-@pytest.mark.proves("refused with HTTP 429 after the configured number within the rolling time window")
 def test_enrol_is_throttled_after_five_wrong_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     from unittest.mock import MagicMock
 
@@ -189,11 +195,10 @@ def _protected_requests() -> list[tuple[str, str]]:
 # Spec: every route outside the public list refuses a request with no credential, or a wrong one,
 # with 401 before any service runs. Listed from the app's own routes, so a route added later is covered.
 @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
-@pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
+@pytest.mark.proves("answer 401 when no valid session credential is sent, before touching any service")
 @pytest.mark.unit
 @pytest.mark.parametrize(("method", "path"), _protected_requests())
 @pytest.mark.parametrize("credential", ["none", "wrong"])
-@pytest.mark.proves("return an authentication error when the header is absent or the credential is wrong")
 def test_every_protected_route_refuses_a_missing_or_wrong_credential(
     method: str, path: str, credential: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

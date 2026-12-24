@@ -50,8 +50,10 @@ class TestDeterminismAndShape:
         identity = TagRef(name="genre", value="rock")
         assert encode_tag_handle(identity) == encode_tag_handle(identity)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.proves("an opaque token encoding its namespace, name and value")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves(
+        "Generated database identifiers (row ids, primary and foreign keys, edge ids, storage-key encodings) and raw rows stay inside the persistence layer"
+    )
     def test_handle_contains_no_storage_id(self) -> None:
         # 'id' is never part of the handle payload; the only fields are the
         # semantic name/value/namespace.
@@ -69,6 +71,7 @@ class TestDeterminismAndShape:
 
 class TestRoundTrip:
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.proves("A tag is addressed by a token of its namespace, name and value, value type included")
     @pytest.mark.parametrize(
         ("identity",),
         [
@@ -84,7 +87,6 @@ class TestRoundTrip:
             (TagRef(name="name", value="café — 東京"),),  # non-ASCII round-trips
         ],
     )
-    @pytest.mark.proves("encoding its namespace, name and value, value type included")
     def test_round_trips_exactly(self, identity: TagRef) -> None:
         decoded = decode_tag_handle(encode_tag_handle(identity))
         assert decoded == identity
@@ -92,7 +94,7 @@ class TestRoundTrip:
         assert type(decoded.value) is type(identity.value)
 
     @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-    @pytest.mark.proves("the text '120' and the number 120 are different tags")
+    @pytest.mark.proves("The text '120' and the number 120 are different tags, so the type is part of the token.")
     def test_int_120_and_string_120_produce_distinct_handles(self) -> None:
         int_handle = encode_tag_handle(TagRef(name="year", value=120))
         str_handle = encode_tag_handle(TagRef(name="year", value="120"))

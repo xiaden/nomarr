@@ -38,9 +38,9 @@ def _debounce_threads() -> int:
     return sum(1 for t in threading.enumerate() if t.name == DEBOUNCE_THREAD)
 
 
-@pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
+@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+@pytest.mark.proves("with one waiting thread and one scan per library however many events arrive")
 @pytest.mark.unit
-@pytest.mark.proves("the thread count and the pending state do not grow with the number of events")
 def test_thousands_of_events_use_one_thread_and_one_scan_per_library() -> None:
     watcher, pipeline = _watcher(debounce=0.3)
     threads_before = threading.active_count()
@@ -61,9 +61,9 @@ def test_thousands_of_events_use_one_thread_and_one_scan_per_library() -> None:
     assert _wait_for(lambda: _debounce_threads() == 0)
 
 
-@pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
+@pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
+@pytest.mark.proves("A change the file watcher saw is not lost because the library was busy")
 @pytest.mark.unit
-@pytest.mark.proves("An event arriving while the scans are being started is kept for the next quiet period.")
 def test_an_event_arriving_while_the_scan_starts_is_not_lost() -> None:
     watcher, pipeline = _watcher(debounce=0.05)
     in_scan = threading.Event()
@@ -88,9 +88,9 @@ def test_an_event_arriving_while_the_scan_starts_is_not_lost() -> None:
     assert _wait_for(lambda: _debounce_threads() == 0)
 
 
-@pytest.mark.spec("20261223-084721-the-file-watcher-debounces-events-with-one-thread-however-many-events-ar")
+@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+@pytest.mark.proves("With the mode off nothing is watched, and switching it off drops what was collected.")
 @pytest.mark.unit
-@pytest.mark.proves("No scan starts after the watcher stops.")
 def test_no_scan_starts_for_a_library_stopped_during_the_quiet_period() -> None:
     watcher, pipeline = _watcher(debounce=0.2)
     watcher._on_file_change("A", "x.mp3")

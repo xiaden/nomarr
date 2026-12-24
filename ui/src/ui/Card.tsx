@@ -14,8 +14,3 @@ export function CardTitle({ children, aside }: { children: ReactNode; aside?: Re
     </header>
   );
 }
-
-/** A section heading inside an area page (20 px). */
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="text-xl font-semibold">{children}</h2>;
-}

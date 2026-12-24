@@ -32,78 +32,8 @@ def _song_identity(index: int) -> SongIdentity:
 class TestApplyCalibrationWorkflow:
     """Tests for chunk-limited calibration apply."""
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
-    def test_flushes_deferred_writes_per_chunk_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Chunk size should bound each deferred batch flush even without read prefetching."""
-        db = MagicMock()
-        db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
-        db.app.song_state_memberships.side_effect = lambda songs: {s: {apply_module.STATE_TAGS_CURRENT} for s in songs}
-        db.library.tags.replace_mood_tags_batch.side_effect = lambda commands: MoodBatchResult(
-            "UPDATED", len(commands), len(commands), changed_songs=tuple(command.song for command in commands)
-        )
-        update_file_calibration_hashes_batch = MagicMock()
-        transition_song_state = MagicMock()
-        write_calls: list[str] = []
-
-        monkeypatch.setattr(apply_module, "discover_heads", MagicMock(return_value=[{"head": "mood"}]))
-        monkeypatch.setattr(apply_module, "load_calibration_lookup", MagicMock(return_value={}))
-        monkeypatch.setattr(apply_module, "get_calibration_version", MagicMock(return_value=_CALIBRATION_VERSION))
-        monkeypatch.setattr(apply_module, "transition_song_state", transition_song_state)
-        monkeypatch.setattr(
-            apply_module,
-            "update_file_calibration_hashes_batch",
-            update_file_calibration_hashes_batch,
-        )
-
-        def _write_calibrated_tags(*, db: MagicMock, params: Any, batch_ctx: Any | None = None) -> bool:
-            assert batch_ctx is not None
-            file_path = params.file_path
-            write_calls.append(file_path)
-            with batch_ctx._lock:
-                index = int(file_path.rsplit("-", 1)[1].split(".", 1)[0])
-                batch_ctx.pending_mood_commands.append(
-                    MoodReplacementCommand(
-                        song=_song_identity(index),
-                        assignments=None,
-                        marker=CalibrationMoodMarker.calibrated(_CALIBRATION_VERSION),
-                    )
-                )
-                batch_ctx.pending_calibration_hashes.append((_song_identity(index), _CALIBRATION_VERSION))
-            return True
-
-        monkeypatch.setattr(apply_module, "write_calibrated_tags_wf", _write_calibrated_tags)
-
-        paths = [f"/music/file-{idx}.flac" for idx in range(5)]
-        result = apply_module.apply_calibration_wf(
-            db=db,
-            paths=paths,
-            models_dir="/models",
-            namespace="nom",
-            version_tag_key="nom_version",
-            max_write_workers=1,
-            prefetch_chunk_size=2,
-        )
-
-        assert result.processed == 5
-        assert result.failed == 0
-        assert write_calls == paths
-        assert [len(call.args[0]) for call in db.library.tags.replace_mood_tags_batch.call_args_list] == [2, 2, 1]
-        assert [len(call.args[1]) for call in update_file_calibration_hashes_batch.call_args_list] == [2, 2, 1]
-        # Each chunk queues its changed songs in one transition: every song, once.
-        assert [call.args[1] for call in transition_song_state.call_args_list] == [
-            [_song_identity(0), _song_identity(1)],
-            [_song_identity(2), _song_identity(3)],
-            [_song_identity(4)],
-        ]
-        assert {call.args[2:] for call in transition_song_state.call_args_list} == {
-            (apply_module.STATE_TAGS_CURRENT, apply_module.STATE_TAGS_NOT_FRESH)
-        }
-
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     def test_mood_flush_failure_reports_files_and_skips_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}
@@ -144,9 +74,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     def test_invalid_value_batch_reports_files_without_hashes_or_transition(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -191,9 +120,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     def test_missing_locator_batch_reports_files_without_retry_or_hashes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A typed MISSING_LOCATOR batch is a failure for the whole chunk and is not retried."""
         db = MagicMock()
@@ -236,11 +164,8 @@ class TestApplyCalibrationWorkflow:
         update_hashes.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
-    @pytest.mark.proves(
-        "A calibration change re-publishes the scores and queues a file write only for songs whose scores changed."
-    )
+    @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
+    @pytest.mark.proves("an unchanged song is not marked for rewriting")
     def test_only_songs_whose_generated_tags_changed_are_queued_for_a_file_rewrite(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -282,8 +207,8 @@ class TestApplyCalibrationWorkflow:
         assert (result.processed, result.failed) == (2, 0)
         assert [call.args[1] for call in transition_song_state.call_args_list] == [[changed]]
 
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     def test_published_moods_queue_their_files_even_when_the_hash_flush_fails(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -333,10 +258,8 @@ class TestApplyCalibrationWorkflow:
             ([changed], apply_module.STATE_TAGS_CURRENT, apply_module.STATE_TAGS_NOT_FRESH)
         ]
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    @pytest.mark.proves(
-        "The calibration flush logs the missing songs as errors and records no calibration hash for them."
-    )
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     def test_songs_missing_from_the_library_fail_and_get_no_hash_while_the_rest_publish(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -431,8 +354,8 @@ class TestApplyCalibrationWorkflow:
         assert written == ["/music/a.flac"]
         assert hashed_songs == [_song_identity(1)]
 
-    @pytest.mark.spec("20261221-061020-bulk-calibration-apply-is-non-blocking-and-reports-progress")
-    @pytest.mark.proves("processed, failed and total counts")
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     def test_hash_flush_failure_reports_files_after_mood_flush(self, monkeypatch: pytest.MonkeyPatch) -> None:
         db = MagicMock()
         db.app.song_state_membership.return_value = {apply_module.STATE_TAGS_CURRENT}

@@ -56,9 +56,9 @@ def _facade(cf_file: Path | None = None) -> tuple[KeyFacade, _FakeApp]:
 
 
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+@pytest.mark.proves("The code is stored hashed")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("short-lived enrolment code (stored hashed")
 def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
     keys, app = _facade()
     code, expires_at = keys.create_navidrome_enrolment_code()
@@ -75,9 +75,9 @@ def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
 
 
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+@pytest.mark.proves("ends after its first use or its lifetime")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("accepts only a one-time, short-lived enrolment code")
 def test_expired_code_is_refused() -> None:
     keys, _ = _facade()
     code, expires_at = keys.create_navidrome_enrolment_code()
@@ -87,9 +87,9 @@ def test_expired_code_is_refused() -> None:
 
 
 @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+@pytest.mark.proves("signing out one plugin leaves the others and the API key alone")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("revocable per-client credential")
 def test_wrong_and_revoked_credentials_are_refused() -> None:
     keys, _ = _facade()
     code, _ = keys.create_navidrome_enrolment_code()
@@ -103,7 +103,8 @@ def test_wrong_and_revoked_credentials_are_refused() -> None:
     assert not keys.verify_navidrome_client(enrolment.credential)
 
 
-@pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+@pytest.mark.spec("20261224-131930-enrolment-hands-the-plugin-the-cloudflare-access-service-token-when-one-")
+@pytest.mark.proves("carries the client id and secret of the service token, and nothing when none is configured")
 @pytest.mark.unit
 @pytest.mark.mocked
 def test_enrolment_hands_over_the_cloudflare_access_token_when_configured(tmp_path: Path) -> None:

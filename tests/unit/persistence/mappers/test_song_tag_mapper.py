@@ -30,8 +30,8 @@ _SONG = SongIdentity(library=_LIBRARY, normalized_path="a.mp3")
 
 @pytest.mark.unit
 class TestSongTagAssignmentFromRow:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("Where a song's tag came from and how sure it is belongs to the link between them")
     def test_maps_assignment_with_provenance(self) -> None:
         assignment = song_tag_assignment_from_row(
             {"name": "artist", "value": "X", "namespace": "nom", "confidence": 0.9, "source": "ml"},
@@ -48,8 +48,8 @@ class TestSongTagAssignmentFromRow:
 
 @pytest.mark.unit
 class TestSongTagAssignmentFromBatchRow:
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("Where a song's tag came from and how sure it is belongs to the link between them")
     def test_zero_confidence_is_preserved_not_defaulted(self) -> None:
         # A stored confidence of exactly 0.0 is a genuine value, not a falsy
         # sentinel: the batch mapper must preserve it rather than substituting 1.0.

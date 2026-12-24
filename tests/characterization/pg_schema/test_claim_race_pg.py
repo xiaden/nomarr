@@ -16,8 +16,10 @@ from nomarr.persistence.db import Database
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
-@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-@pytest.mark.proves("Items are claimed deterministically before work")
+@pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+@pytest.mark.proves(
+    "A song's claim is held by one worker, released on success and failure, and left for a later run when busy."
+)
 def test_simultaneous_claims_have_exactly_one_winner(db, seed_data, test_db_url) -> None:
     song = seed_data["song_identities"][0]
     workers = [Database(url=test_db_url), Database(url=test_db_url)]

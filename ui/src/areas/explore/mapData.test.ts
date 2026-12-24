@@ -18,7 +18,7 @@ describe("what arrived on the map", () => {
   };
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: new songs are found by comparing the dots, not by their place in the list
+  // Proves: Songs that arrived since the last read are drawn as new dots and no other dot moves.
   it("finds an arrived song wherever it sits in the list, though the token's revision went up", () => {
     expect(match(points("8-4", 0.1, 0.3, 0.5, 0.9))).toEqual([0, -1, 1, 2]);
   });
@@ -31,7 +31,7 @@ describe("what arrived on the map", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: A layout that was drawn again shows whole, with nothing marked as new.
+  // Proves: Songs that arrived since the last read are drawn as new dots and no other dot moves.
   it("knows a map that was drawn again, whatever its size", () => {
     expect(match(points("8-4", 0.2, 0.6, 0.8, 0.3))).toBeNull();
   });
@@ -39,7 +39,7 @@ describe("what arrived on the map", () => {
 
 describe("how soon the points are read again", () => {
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: at most every 10 seconds
+  // Proves: The page asks for new points only while it is shown, and at most every 10 seconds.
   it("reads at once the first time, then waits out the rest of the gap", () => {
     expect(pointsFetchDelay(1000, null, 10_000)).toBe(0);
     expect(pointsFetchDelay(4000, 1000, 10_000)).toBe(7000);

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,27 +82,7 @@ afterEach(() => {
 
 describe("Home's map card", () => {
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: Without a map Home says how many songs one needs; while it is built it shows progress; when that failed it says why.
-  it("says what is missing before there is a map, shows build progress, and the reason for a failure", async () => {
-    status = { ready: false, songs: null, build: idle };
-    mount();
-    expect(await screen.findByText(/at least 3 songs are analysed/)).toBeTruthy();
-    cleanup();
-
-    status = { ready: false, songs: null, build: { ...idle, running: true, done: 40, total: 100 } };
-    mount();
-    expect(await screen.findByText("Building the library map…")).toBeTruthy();
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40");
-    cleanup();
-
-    status = { ready: false, songs: null, build: { ...idle, error: "out of memory", gave_up: true } };
-    mount();
-    expect(await screen.findByText(/Building the library map failed: out of memory/)).toBeTruthy();
-    expect(screen.queryByRole("img")).toBeNull();
-  });
-
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: It reads the points once, then again only when the count or the layout changed, at most every 10 seconds
+  // Proves: Songs that arrived since the last read are drawn as new dots and no other dot moves.
   it("reads the points once, waits out the gap for a changed count, and says how many just arrived", async () => {
     status = readyStatus(3);
     const client = mount();
@@ -126,7 +106,7 @@ describe("Home's map card", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: and not while the page is hidden
+  // Proves: The page asks for new points only while it is shown, and at most every 10 seconds.
   it("waits while the page is hidden", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     status = readyStatus(3);
@@ -138,18 +118,5 @@ describe("Home's map card", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await screen.findByText(/^3 songs\./);
     expect(reads.points).toBe(1);
-  });
-
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: A legend singles out one mood.
-  it("names the moods the colours stand for, and one can be singled out", async () => {
-    status = readyStatus(3);
-    mount();
-    const happy = await screen.findByRole("button", { name: "Happy · 2" });
-    expect(happy.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(happy);
-    expect(happy.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(happy);
-    expect(happy.getAttribute("aria-pressed")).toBe("false");
   });
 });

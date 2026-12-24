@@ -20,7 +20,6 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
-@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
 @pytest.mark.proves("respectively 128-frame/93-frame-hop and 187-frame/128-frame-hop patches")
 def test_patch_timing_matches_the_backbone_geometry() -> None:
     assert patch_timing("effnet") == pytest.approx((128 * 256 / 16000, 93 * 256 / 16000))
@@ -28,7 +27,7 @@ def test_patch_timing_matches_the_backbone_geometry() -> None:
 
 
 @pytest.mark.spec("20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn")
-@pytest.mark.proves("a silent patch reads exactly -120 dB and an audible one reads its true level")
+@pytest.mark.proves("a silent patch reads exactly -120 dB")
 def test_silent_patches_read_as_silence() -> None:
     sr = 16000
     tone = 0.5 * np.sin(2 * np.pi * 440 * np.arange(sr * 10) / sr)
@@ -44,7 +43,7 @@ def test_silent_patches_read_as_silence() -> None:
 
 
 @pytest.mark.spec("20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn")
-@pytest.mark.proves("keeps each embedding at float16 precision (1e-3 round trip)")
+@pytest.mark.proves("Half precision halves the largest table and changes a value by less than 1e-3.")
 def test_round_trip_keeps_float16_precision() -> None:
     embeddings = np.random.default_rng(0).normal(size=(5, 1280)).astype(np.float32)
     stream = build_embedding_stream("effnet", embeddings, np.zeros(16000 * 8, dtype=np.float32))

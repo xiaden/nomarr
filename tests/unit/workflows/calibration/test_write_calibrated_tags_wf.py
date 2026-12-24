@@ -52,10 +52,8 @@ class _FakeHeadInfo:
 class TestWriteCalibratedTagsWorkflow:
     """Tests for stream-based calibration writes."""
 
-    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
-    @pytest.mark.proves("queues a file write only for songs whose scores changed")
+    @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
+    @pytest.mark.proves("an unchanged song is not marked for rewriting")
     def test_calibrated_head_scores_are_published_with_the_moods_and_an_unchanged_song_is_not_requeued(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -97,12 +95,8 @@ class TestWriteCalibratedTagsWorkflow:
         )
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves(
-        "Recalibration changes derived mood tags and the calibration marker in the database in one transaction"
-    )
+    @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+    @pytest.mark.proves("Mood tiers and scores come from the raw per-patch output scores stored in the database")
     def test_uses_canonical_streams_and_never_touches_legacy_segment_stats(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -185,10 +179,8 @@ class TestWriteCalibratedTagsWorkflow:
         transition_song_state.assert_called_once_with(db, [_song_identity()], "tags_current", "tags_not_fresh")
         assert db.segment_scores_stats.mock_calls == []
 
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
-    @pytest.mark.proves("then marks the file's tags as not fresh")
+    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
+    @pytest.mark.proves("replace the previous set whole")
     def test_none_aggregation_still_writes_none_tiers_and_marks_hash(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -254,8 +246,8 @@ class TestWriteCalibratedTagsWorkflow:
         update_file_calibration_hash.assert_called_once_with(db, _song_identity(), _CALIBRATION_VERSION)
         transition_song_state.assert_called_once_with(db, [_song_identity()], "tags_current", "tags_not_fresh")
 
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.proves("a song in the not-calibrated state is outdated")
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
+    @pytest.mark.proves("A song with no record is unproven, never assumed calibrated.")
     def test_uncalibrated_version_publishes_uncalibrated_marker_without_hash(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -315,8 +307,8 @@ class TestWriteCalibratedTagsWorkflow:
         update_file_calibration_hash.assert_not_called()
         transition_song_state.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.proves("derived from the raw per-patch output scores stored in the database")
+    @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+    @pytest.mark.proves("Mood tiers and scores come from the raw per-patch output scores stored in the database")
     def test_returns_early_when_streams_are_missing_and_leaves_db_untouched(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -350,8 +342,8 @@ class TestWriteCalibratedTagsWorkflow:
         update_file_calibration_hash.assert_not_called()
         assert db.segment_scores_stats.mock_calls == []
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.proves("derived from the raw per-patch output scores stored in the database")
+    @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+    @pytest.mark.proves("Mood tiers and scores come from the raw per-patch output scores stored in the database")
     def test_returns_false_when_calibrated_outputs_are_missing(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -378,13 +370,12 @@ class TestWriteCalibratedTagsWorkflow:
         db.library.tags.replace_mood_tags.assert_not_called()
         update_file_calibration_hash.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-mood-tiers-and-shares-are-derived-from-stored-raw-scores")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
     @pytest.mark.parametrize(
         "status",
         ["MISSING_LOCATOR", "INVALID_VALUE", "INFRA_FAILURE"],
     )
-    @pytest.mark.proves("then marks the file's tags as not fresh")
     def test_single_file_non_success_mood_status_skips_hash_and_returns_false(
         self,
         monkeypatch: pytest.MonkeyPatch,

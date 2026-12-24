@@ -18,10 +18,8 @@ class TestFilterExecutionWithNestedGroups:
     """Test filter execution with nested groups."""
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("parsed once into nested AND and OR groups")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
-    )
     def test_and_logic_intersection(self) -> None:
         """AND logic should produce set intersection."""
         # Condition A matches files 1, 2, 3
@@ -48,10 +46,8 @@ class TestFilterExecutionWithNestedGroups:
         assert result == {"file2", "file3"}
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("parsed once into nested AND and OR groups")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
-    )
     def test_or_logic_union(self) -> None:
         """OR logic should produce set union."""
         # Condition A matches {1, 2}
@@ -77,10 +73,8 @@ class TestFilterExecutionWithNestedGroups:
         assert result == {"file1", "file2", "file3", "file4"}
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("parsed once into nested AND and OR groups")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
-    )
     def test_nested_groups_and_or(self) -> None:
         """Nested (A AND B) OR C should compute correctly."""
         # (mood > 0.5 AND energy > 0.5) OR calm > 0.5
@@ -122,10 +116,8 @@ class TestFilterExecutionWithNestedGroups:
         assert result == {"file2", "file3", "file5", "file6"}
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("parsed once into nested AND and OR groups")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
-    )
     def test_nested_groups_or_and(self) -> None:
         """Nested (A OR B) AND C should compute correctly."""
         # (mood > 0.5 OR energy > 0.5) AND calm > 0.5
@@ -167,10 +159,8 @@ class TestFilterExecutionWithNestedGroups:
         assert result == {"file2", "file4"}
 
     @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("parsed once into nested AND and OR groups")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "flat AND/OR expressions and explicitly parenthesized nested groups are represented and executed as recursive intersections/unions"
-    )
     def test_deeply_nested_three_levels(self) -> None:
         """Three levels of nesting should compute correctly."""
         # ((A AND B) OR C) AND D
@@ -218,7 +208,6 @@ class TestFilterExecutionWithNestedGroups:
         assert result == {"file2", "file5"}
 
 
-@pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
 @pytest.mark.unit
 class TestResolveTagKey:
     """Playlist rules name a tag by its file name or Navidrome field; the engine queries the stored keys."""
@@ -226,6 +215,7 @@ class TestResolveTagKey:
     _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
 
     @pytest.mark.parametrize("key", ["nom:happy", "nom_happy", "nom-happy"])
+    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
     @pytest.mark.proves(
         "Navidrome's custom-tag configuration and smart-playlist fields use the same names, so the file, the configuration and the playlists agree"
     )

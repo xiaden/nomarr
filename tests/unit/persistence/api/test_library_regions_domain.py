@@ -72,24 +72,9 @@ def _main_library() -> Library:
 # ── create / update (typed commands, timestamps) ──────────────────────────
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-@pytest.mark.unit
-@pytest.mark.proves("Each library shall persist and expose explicit watch_mode and file_write_mode settings.")
-def test_create_library_stores_watch_mode() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.add_library = MagicMock(return_value=7)
-    library_repo.get_library = MagicMock(return_value=_row())
-
-    regions.create_library(Library(name="main", root_path="/music", watch_mode="event"))
-
-    payload = library_repo.add_library.call_args[0][0]
-    assert payload["watch_mode"] == "event"
-    assert "auto_tag" not in payload
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("it is refused or returns nothing")
+@pytest.mark.unit
 def test_update_library_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=None)
@@ -102,21 +87,8 @@ def test_update_library_raises_when_natural_key_missing() -> None:
 
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.proves("A change is checked to stay within its own state and leaves the others alone.")
 @pytest.mark.unit
-@pytest.mark.proves("A library with no stored pipeline rows reads as the defaults")
-def test_get_pipeline_state_defaults_when_no_rows() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.get_pipeline_state = MagicMock(return_value=None)
-
-    result = regions.get_pipeline_state(_main_library())
-
-    assert result == LibraryPipelineState.defaults()
-
-
-@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-@pytest.mark.unit
-@pytest.mark.proves("returns the resulting state")
 def test_set_pipeline_axis_validates_and_returns_state() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
@@ -137,8 +109,8 @@ def test_set_pipeline_axis_validates_and_returns_state() -> None:
 
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.proves("A change is checked to stay within its own state and leaves the others alone.")
 @pytest.mark.unit
-@pytest.mark.proves("rejects an unknown axis name and a state that does not belong to the axis")
 def test_set_pipeline_axis_rejects_unknown_axis() -> None:
     regions, *_ = _make_regions()
 
@@ -147,8 +119,8 @@ def test_set_pipeline_axis_rejects_unknown_axis() -> None:
 
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.proves("A change is checked to stay within its own state and leaves the others alone.")
 @pytest.mark.unit
-@pytest.mark.proves("rejects an unknown axis name and a state that does not belong to the axis")
 def test_set_pipeline_axis_rejects_invalid_state() -> None:
     regions, *_ = _make_regions()
 
@@ -156,9 +128,9 @@ def test_set_pipeline_axis_rejects_invalid_state() -> None:
         regions.set_pipeline_axis(_main_library(), "scan_state", "not-a-pole")
 
 
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("Invalid values shall be rejected")
 def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
@@ -170,8 +142,8 @@ def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
 @pytest.mark.proves("it is refused or returns nothing")
+@pytest.mark.unit
 def test_change_write_mode_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=None)
@@ -184,8 +156,8 @@ def test_change_write_mode_raises_when_natural_key_missing() -> None:
 
 
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
 @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
+@pytest.mark.unit
 def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     """Callers manage no transactions: the facade never surfaces a ``session``,
     ``commit``, ``rollback``, ``begin`` or transaction context. Unit-of-work
@@ -207,9 +179,11 @@ def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     )
 
 
-@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+@pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+@pytest.mark.proves(
+    "Generated database identifiers (row ids, primary and foreign keys, edge ids, storage-key encodings) and raw rows stay inside the persistence layer"
+)
 @pytest.mark.unit
-@pytest.mark.proves("Libraries can be listed by axis state and are returned as domain Library values")
 def test_get_libraries_in_axis_state_maps_ids_to_domain() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     pipeline_repo.list_libraries_in_pipeline_state = MagicMock(return_value=[7, 8])

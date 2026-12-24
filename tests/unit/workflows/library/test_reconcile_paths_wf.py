@@ -49,12 +49,10 @@ def _serve_pages(db: MagicMock, rows: list[Song]) -> None:
 
 
 class TestRealReconcileLibraryPathsWorkflow:
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.unit
-    @pytest.mark.mocked
     @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
     @pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_real_component_delete_invalid_is_config_semantic_only(self) -> None:
         """The workflow/component path deletes only config-invalid rows."""
         from nomarr.helpers.dto.path_dto import LibraryPath
@@ -92,9 +90,9 @@ class TestRealReconcileLibraryPathsWorkflow:
         db.library.remove_song_by_path.assert_called_once_with("/config", library)
 
     @pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+    @pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
     def test_real_component_delete_invalid_preserves_filesystem_derived_row(self) -> None:
         """A storage-unavailable row is reported and preserved, never deleted.
 

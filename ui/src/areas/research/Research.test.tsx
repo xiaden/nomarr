@@ -31,8 +31,8 @@ function mount(mode: "simple" | "expert") {
 afterEach(cleanup);
 
 describe("Research landing", () => {
-  // Spec: 20261223-224409-research-lists-only-experiments-and-work-on-models
-  // Proves: Research has the tabs for experiments and model work.
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: Research is for testing and building better models and searches, and nothing a listener needs lives only there.
   it("lists the experiments and the model pages as links", async () => {
     mount("simple");
     for (const name of ["Compare", "Duels", "Moods", "Score charts", "Models", "Inspect a song"]) {
@@ -44,8 +44,8 @@ describe("Research landing", () => {
     expect(screen.queryByRole("link", { name: /Relations|Embeddings/ })).toBeNull();
   });
 
-  // Spec: 20261223-224409-research-lists-only-experiments-and-work-on-models
-  // Proves: Cut-offs shows in Expert only.
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: controls for rare or expert use are folded or shown in Expert.
   it("shows Cut-offs in Expert", async () => {
     mount("expert");
     expect(await screen.findByRole("link", { name: /Cut-offs/ })).toBeTruthy();

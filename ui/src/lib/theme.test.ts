@@ -76,8 +76,8 @@ describe("motion tokens", () => {
 });
 
 describe("motion rules", () => {
-  // Spec: 20261224-111054-no-interface-animation-repeats-forever
-  // Proves: An animation in the interface ends by itself, also when it shows progress of unknown length.
+  // Spec: 20261224-111040-the-ui-holds-still-for-people-who-ask-for-less-motion
+  // Proves: An animation in the interface ends by itself
   it("no animation in styles.css repeats forever, and the unknown-total bar sweeps three times", () => {
     expect(css).not.toMatch(/\binfinite\b/);
     expect(css).toMatch(/\.indeterminate-bar\s*\{[^}]*animation:[^;]*\s3;/);

@@ -73,8 +73,10 @@ class TestApiKeyRoutes:
         assert response.status_code == 200
         assert response.json() == {"is_set": True}
 
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    @pytest.mark.proves("The API key may be read and regenerated only through session-authenticated web endpoints")
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+    @pytest.mark.proves(
+        "All web UI API routes depend on a valid session and answer 401 when no valid session credential is sent"
+    )
     def test_requires_session_auth_without_override(self) -> None:
         """Both routes must reject an unauthenticated request with 401."""
         test_app = FastAPI()

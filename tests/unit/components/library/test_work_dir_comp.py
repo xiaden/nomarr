@@ -17,15 +17,11 @@ from nomarr.helpers.dto.path_dto import LibraryPath
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.spec("20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi"),
-]
+pytestmark = pytest.mark.unit
 
 
-@pytest.mark.proves(
-    "Tag-write temp copies, backup links (under bak/<library-relative path>), hardlink probes and conversion temps are created in the library's work folder .ignore/nomarr"
-)
+@pytest.mark.spec("20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi")
+@pytest.mark.proves("Temporary copies, backups and conversion files are made in <root>/.ignore/nomarr")
 def test_temp_files_and_backups_are_made_in_the_work_folder(tmp_path: Path) -> None:
     song = tmp_path / "Artist" / "Album" / "1 - Song.m4a"
     song.parent.mkdir(parents=True)
@@ -39,9 +35,8 @@ def test_temp_files_and_backups_are_made_in_the_work_folder(tmp_path: Path) -> N
     assert backup.name.startswith("1 - Song.m4a.") and backup.name.endswith(".nomarr-bak")
 
 
-@pytest.mark.proves(
-    "Nomarr deletes everything in each library's work folder except a backup whose original file is missing"
-)
+@pytest.mark.spec("20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi")
+@pytest.mark.proves("Nomarr empties the folder except a backup whose original file is missing, which is the only copy")
 def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) -> None:
     kept_song = tmp_path / "A" / "kept.m4a"
     kept_song.parent.mkdir()
@@ -68,7 +63,8 @@ def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) 
 
 
 @pytest.mark.parametrize("hardlinks", [True, False], ids=["hardlink", "fallback"])
-@pytest.mark.proves("are created in the library's work folder .ignore/nomarr")
+@pytest.mark.spec("20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi")
+@pytest.mark.proves("Temporary copies, backups and conversion files are made in <root>/.ignore/nomarr")
 def test_a_tag_write_leaves_nothing_in_the_song_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hardlinks: bool
 ) -> None:

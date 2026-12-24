@@ -68,9 +68,9 @@ def weights_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
+@pytest.mark.proves("The mood mix's weights are derived from the shipped heads at image build")
 @pytest.mark.unit
 @pytest.mark.parametrize("mood", MOODS)
-@pytest.mark.proves("The weights reproduce each head's probabilities within a tight tolerance fixed by the test.")
 def test_derived_weights_reproduce_the_onnx_heads(mood: str, weights_dir: Path) -> None:
     onnxruntime = pytest.importorskip("onnxruntime")
     session = onnxruntime.InferenceSession(str(HEADS / HEAD_FILES[mood]), providers=["CPUExecutionProvider"])
@@ -83,9 +83,9 @@ def test_derived_weights_reproduce_the_onnx_heads(mood: str, weights_dir: Path) 
     np.testing.assert_allclose(actual, expected, atol=1e-4)
 
 
-@pytest.mark.spec("20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads")
+@pytest.mark.spec("20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes")
+@pytest.mark.proves("Each fused graph and each file derived from them states that licence with its URL")
 @pytest.mark.unit
-@pytest.mark.proves("mood_head_weights.json states the licence (CC BY-NC-SA 4.0 with its URL)")
 def test_derived_weights_state_their_licence_and_the_heads_they_came_from(weights_dir: Path) -> None:
     notice = json.loads((weights_dir / "mood_head_weights.json").read_text(encoding="utf-8"))
 
@@ -100,8 +100,8 @@ def test_derived_weights_state_their_licence_and_the_heads_they_came_from(weight
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("A song is represented by the medoid of its audible patches' contributions, a patch that exists")
 @pytest.mark.unit
-@pytest.mark.proves("unit medoid of audible musicnn mood-head contribution vectors")
 def test_the_medoid_is_the_patch_most_similar_to_all_the_others() -> None:
     # Hand-built contributions: three patches lean the same way, one points elsewhere, one is silent-ish (zero).
     c = np.zeros((5, 100), dtype=np.float32)
@@ -120,8 +120,8 @@ def test_the_medoid_is_the_patch_most_similar_to_all_the_others() -> None:
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
-@pytest.mark.unit
 @pytest.mark.proves("embeddings or contribution vectors are never averaged")
+@pytest.mark.unit
 def test_a_medoid_is_one_of_the_patches_never_an_average() -> None:
     rng = np.random.default_rng(3)
     c = rng.normal(size=(12, 100)).astype(np.float32)
@@ -133,8 +133,8 @@ def test_a_medoid_is_one_of_the_patches_never_an_average() -> None:
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
-@pytest.mark.unit
 @pytest.mark.proves("the difference between the mood and not-mood output weights")
+@pytest.mark.unit
 def test_contributions_are_hidden_activation_times_the_mood_minus_not_mood_weights() -> None:
     w1 = np.zeros((200, 100), dtype=np.float32)
     w1[:100] = np.eye(100, dtype=np.float32)
@@ -152,8 +152,8 @@ def test_contributions_are_hidden_activation_times_the_mood_minus_not_mood_weigh
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("A song is represented by the medoid of its audible patches' contributions, a patch that exists")
 @pytest.mark.unit
-@pytest.mark.proves("unit medoid of audible musicnn mood-head contribution vectors")
 def test_song_medoids_gives_one_unit_vector_per_mood(weights_dir: Path) -> None:
     heads = load_mood_heads(weights_dir / "mood_head_weights.npz")
     e = np.random.default_rng(1).normal(size=(9, 200)).astype(np.float32)
@@ -166,8 +166,8 @@ def test_song_medoids_gives_one_unit_vector_per_mood(weights_dir: Path) -> None:
 
 
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
+@pytest.mark.proves("Large index arrays are mapped from disk, not read into memory")
 @pytest.mark.unit
-@pytest.mark.proves("memory-mapped when the index is loaded")
 def test_the_index_loads_memory_mapped_and_ranks_by_cosine(tmp_path: Path) -> None:
     keys = [_song(i) for i in range(3)]
     medoids = np.zeros((3, len(MOODS), 100), dtype=np.float16)
@@ -189,8 +189,8 @@ def test_the_index_loads_memory_mapped_and_ranks_by_cosine(tmp_path: Path) -> No
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("A song is represented by the medoid of its audible patches' contributions, a patch that exists")
 @pytest.mark.unit
-@pytest.mark.proves("unit medoid of audible musicnn mood-head contribution vectors")
 def test_the_build_reads_audible_patches_only_one_song_at_a_time(
     monkeypatch: pytest.MonkeyPatch, weights_dir: Path
 ) -> None:

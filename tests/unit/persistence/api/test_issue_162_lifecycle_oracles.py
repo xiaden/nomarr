@@ -76,9 +76,8 @@ def _real_regions(*, rows: list[dict[str, object]] | None = None, hydrated: int 
     return regions, session
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-@pytest.mark.proves("while preserving unrelated state assignments")
+@pytest.mark.proves("A change is checked to stay within its own state and leaves the others alone.")
 def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     regions, session = _real_regions(
         rows=[{"state_key": "tag_write_state", "state_data": {"state": WRITE_NOT_WRITTEN}}]
@@ -91,8 +90,8 @@ def test_pipeline_repository_scan_admission_preserves_write_state() -> None:
     assert session.commits == 1
 
 
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-@pytest.mark.proves("two scans started at once cannot both run")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 def test_pipeline_repository_scan_admission_rejects_a_scan_already_running() -> None:
     regions, session = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
@@ -103,10 +102,8 @@ def test_pipeline_repository_scan_admission_rejects_a_scan_already_running() -> 
     assert session.commits == 0
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.proves(
-    "Scan, hydration, tag-write and destructive maintenance operations are admitted through one shared boundary"
-)
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     regions, _ = _real_regions(rows=[{"state_key": "scan_state", "state_data": {"state": SCAN_IN_PROGRESS}}])
 
@@ -118,7 +115,7 @@ def test_pipeline_repository_tag_write_rejects_active_scan() -> None:
     assert exc_info.value.not_hydrated_count == 0
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
 @pytest.mark.proves("Tag writes wait for hydration")
 def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     regions, _ = _real_regions(hydrated=2)
@@ -129,10 +126,8 @@ def test_pipeline_repository_tag_write_rejects_not_hydrated_debt() -> None:
     assert exc_info.value.not_hydrated_count == 2
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.proves(
-    "Scan, hydration, tag-write and destructive maintenance operations are admitted through one shared boundary"
-)
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("background work waits and resumes")
 def test_tag_extraction_conflict_does_not_mark_song_errored(monkeypatch: pytest.MonkeyPatch) -> None:
     """Worker lifecycle conflicts defer hydration instead of publishing errored."""
     from unittest.mock import MagicMock

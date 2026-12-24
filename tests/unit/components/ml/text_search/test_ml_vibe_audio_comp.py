@@ -18,6 +18,7 @@ SECOND = VIBE_SAMPLE_RATE
 
 
 @pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
+@pytest.mark.proves("A last window is kept when it is at least 2 s and is cut to whole seconds")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("seconds", "lengths"),
@@ -32,7 +33,6 @@ SECOND = VIBE_SAMPLE_RATE
         (30.0, [10.0, 10.0, 10.0]),
     ],
 )
-@pytest.mark.proves("a last window shorter than 10 s is kept when it is at least 2 s and is cut to whole seconds")
 def test_windows_are_ten_seconds_with_a_last_one_in_whole_seconds(seconds: float, lengths: list[float]) -> None:
     """A last window under 2 s is dropped (unless it is the whole song); a longer one is cut to whole seconds."""
     wave = np.zeros(int(seconds * SECOND), dtype=np.float32)
@@ -58,8 +58,10 @@ class _FakeSession:
 
 
 @pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
+@pytest.mark.proves(
+    "Each window vector is normalised before the mean, so loud windows do not count more, and the mean is normalised again."
+)
 @pytest.mark.unit
-@pytest.mark.proves("Each window vector is normalised, the mean is normalised again, and the result has 512 numbers.")
 def test_song_vector_is_the_normalised_mean_of_normalised_window_vectors_in_fixed_shapes() -> None:
     """Window vectors are normalised, averaged, normalised; full windows run in batches of 8, repeats dropped."""
     model = VibeAudioModel("unused.onnx", "vibe:test")
@@ -82,8 +84,8 @@ def test_song_vector_is_the_normalised_mean_of_normalised_window_vectors_in_fixe
     assert session.shapes == [(VIBE_AUDIO_BATCH, VIBE_WINDOW_SAMPLES), (1, 5 * SECOND)]
 
 
-@pytest.mark.spec("20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version")
-@pytest.mark.proves("The version of the vibe model changes whenever any of its files or its configuration changes.")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
+@pytest.mark.proves("Any change to the model's files or configuration gives it a new version")
 @pytest.mark.unit
 def test_model_tag_changes_with_the_model_config(tmp_path: Path) -> None:
     """The tag that marks a stored vector's model version follows config.json, not the file's path or order."""

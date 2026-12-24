@@ -43,8 +43,8 @@ def _claim(**kwargs: object) -> WorkerClaim:
 
 @pytest.mark.unit
 class TestClaimRemovalRequest:
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("removing all claims lives on the maintenance surface only")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_requires_at_least_one_filter_or_flag(self) -> None:
         with pytest.raises(ValueError):
             ClaimRemovalRequest()

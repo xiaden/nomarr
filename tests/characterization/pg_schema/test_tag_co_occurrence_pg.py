@@ -14,9 +14,8 @@ from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker,
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
-@pytest.mark.spec("20261221-061019-tag-analytics-computes-bounded-arbitrary-tag-co-occurrence-matrices")
-@pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-@pytest.mark.proves("A tag value matches the whole value exactly: 'happy' does not count songs tagged 'not happy'.")
+@pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+@pytest.mark.proves("A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'.")
 def test_matrix_counts_songs_carrying_both_tags(db, seed_data) -> None:
     song1, song2, song3 = seed_data["song_identities"][:3]
     # song1: happy (strict) + rock; song2: sad; song3 (other library): rock + happy + "not happy".

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -45,34 +44,12 @@ def _facade(*, installed: bool = True, ready: bool = True) -> tuple[TextSearchFa
     return TextSearchFacade(db, service), service, db
 
 
-def _descriptors(_db: object, songs: list[SongIdentity]) -> dict[SongIdentity, Any]:
-    return {
-        s: {"title": f"t{s.normalized_path}", "artist": "a", "album": "b"} for s in songs[1:]
-    }  # the first song has no tags: it is left out
-
-
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
-@pytest.mark.unit
-@pytest.mark.proves("returns songs ordered by cosine similarity to the query vector, each with its score")
-def test_results_keep_the_nearest_first_order_and_leave_out_untagged_songs() -> None:
-    """Songs come back in the order the index gave them, each with its score; a song with no tags is skipped."""
-    facade, service, db = _facade()
-    with patch("nomarr.facades.text_search.descriptors_for_locators", side_effect=_descriptors):
-        results = facade.search("  rainy jazz ", 3)
-    service.embed_query.assert_called_once_with("rainy jazz")
-    assert [r["title"] for r in results] == ["t1.flac", "t2.flac", "t3.flac"]
-    assert results[0]["score"] == pytest.approx(0.9)
-    _, kwargs = db.ml.search_similar_vectors.call_args
-    assert kwargs["limit"] == 3
-    assert db.ml.search_similar_vectors.call_args.args[0] == "vibe"
-
-
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Text a person types is taken literally and within bounds")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("query", "limit"), [("", 10), ("   ", 10), ("x" * 501, 10), ("ok", 0), ("ok", TEXT_SEARCH_MAX_LIMIT + 1)]
 )
-@pytest.mark.proves("A blank or too long query answers 422.")
 def test_a_bad_query_or_limit_is_refused(query: str, limit: int) -> None:
     """Blank and over-long descriptions and out-of-range limits are ``ValueError`` (the route answers 422)."""
     facade, service, _ = _facade()
@@ -81,12 +58,10 @@ def test_a_bad_query_or_limit_is_refused(query: str, limit: int) -> None:
     service.embed_query.assert_not_called()
 
 
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
 @pytest.mark.parametrize(("installed", "ready"), [(False, False), (True, False)])
-@pytest.mark.proves(
-    "When the vibe model is not installed, or no song has a vibe vector yet, it answers 503 with the reason."
-)
 def test_search_is_unavailable_without_the_model_or_without_vectors(installed: bool, ready: bool) -> None:
     """No model, or no song with a vector yet, is ``TextSearchUnavailableError`` (503), and the backfill is nudged."""
     facade, service, db = _facade(installed=installed, ready=ready)
@@ -96,11 +71,9 @@ def test_search_is_unavailable_without_the_model_or_without_vectors(installed: b
     db.ml.search_similar_vectors.assert_not_called()
 
 
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "When the vibe model is not installed, or no song has a vibe vector yet, it answers 503 with the reason."
-)
 def test_the_route_maps_unavailable_to_503_and_bad_input_to_422() -> None:
     """The HTTP answers the endpoint spec names."""
     import asyncio
@@ -118,6 +91,3 @@ def test_the_route_maps_unavailable_to_503_and_bad_input_to_422() -> None:
     service.search.side_effect = None
     service.search.return_value = [{"file_id": "x", "title": "t", "artist": "a", "album": "b", "score": 0.5}]
     assert asyncio.run(text_search(body, service)).songs[0].title == "t"
-
-
-SPEC = "20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript"

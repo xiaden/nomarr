@@ -46,9 +46,9 @@ def _service(cache_dir: Path) -> SoundNeighbourService:
 
 # Spec: an index file from an older format logs one INFO line with no traceback, and the
 # service answers "no index" so it gets rebuilt.
-@pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
+@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.proves("An index in an older format is rebuilt without being logged as a fault.")
 @pytest.mark.unit
-@pytest.mark.proves("the rebuild is logged as one INFO line with no traceback")
 def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     _write_index(tmp_path, format_version=1)
 
@@ -62,9 +62,9 @@ def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog:
 
 
 # Spec: a damaged file is still a real problem: WARNING with the traceback.
-@pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
-@pytest.mark.proves("logged as a warning with its traceback")
 def test_damaged_file_still_warns_with_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     sound_neighbour_file(tmp_path, "effnet").write_bytes(b"not an npz")
 
@@ -77,10 +77,12 @@ def test_damaged_file_still_warns_with_traceback(tmp_path: Path, caplog: pytest.
 
 
 # Spec: a damaged index (empty or truncated file) is rebuilt, not raised out of get().
-@pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
+@pytest.mark.spec("20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu")
+@pytest.mark.proves(
+    "Nomarr builds that cache itself when it is missing, outdated or out of date with the data it was built from"
+)
 @pytest.mark.unit
 @pytest.mark.parametrize("keep_bytes", [0, 40])
-@pytest.mark.proves("A damaged index file is rebuilt too, and logged as a warning with its traceback")
 def test_empty_or_truncated_file_is_a_damaged_index_to_rebuild(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, keep_bytes: int
 ) -> None:

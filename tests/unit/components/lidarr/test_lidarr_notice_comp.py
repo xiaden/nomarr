@@ -55,9 +55,9 @@ def _db(enabled: object, roots: tuple[str, ...] = ("/music",)) -> Any:
     )
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("With the connection off Nomarr opens no connection to Lidarr, queues nothing for it")
 @pytest.mark.unit
-@pytest.mark.proves("does nothing while the connection is off")
 def test_a_converted_file_queues_its_folder_once_and_only_while_the_connection_is_on() -> None:
     on, off = _db("True"), _db("False")
 
@@ -69,9 +69,9 @@ def test_a_converted_file_queues_its_folder_once_and_only_while_the_connection_i
     assert off.lidarr.rows == {}
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("No conversion or removal waits for Lidarr or fails because of it.")
 @pytest.mark.unit
-@pytest.mark.proves("never raises into the conversion")
 def test_a_failing_database_never_reaches_the_conversion() -> None:
     db = _db("True")
 
@@ -88,8 +88,10 @@ def _library(fake: FakeLidarr) -> None:
 
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.proves(
+    "A background pass sends due folders as rescan commands, only for folders inside an artist folder Lidarr manages."
+)
 @pytest.mark.unit
-@pytest.mark.proves("sends due folders to Lidarr as RescanFolders commands (filter known, no new artists)")
 def test_folders_inside_a_managed_artist_are_sent_as_one_rescan_and_leave_the_queue(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     db = _db("True")
@@ -110,8 +112,10 @@ def test_folders_inside_a_managed_artist_are_sent_as_one_rescan_and_leave_the_qu
 
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.proves(
+    "A background pass sends due folders as rescan commands, only for folders inside an artist folder Lidarr manages."
+)
 @pytest.mark.unit
-@pytest.mark.proves("other folders are dropped as nothing to tell")
 def test_folders_lidarr_does_not_manage_are_dropped_without_a_command(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     db = _db("True")
@@ -124,9 +128,9 @@ def test_folders_lidarr_does_not_manage_are_dropped_without_a_command(fake_lidar
     assert db.lidarr.rows == {}
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("A report that cannot be delivered is kept and retried, also across a restart")
 @pytest.mark.unit
-@pytest.mark.proves("stays queued with its attempt count and error")
 def test_a_lidarr_that_is_down_keeps_every_folder_for_a_retry_and_the_pass_does_not_raise() -> None:
     db = _db("True")
     db.lidarr.queue_folders(["/music/Abba/Arrival"], max_queued=10)
@@ -138,11 +142,9 @@ def test_a_lidarr_that_is_down_keeps_every_folder_for_a_retry_and_the_pass_does_
     assert db.lidarr.rows["/music/Abba/Arrival"]["attempts"] == 1
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("A report that cannot be delivered is kept and retried, also across a restart")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "A folder Lidarr did not take (down, key refused, error) stays queued with its attempt count and error"
-)
 def test_a_refused_key_and_a_failing_command_keep_the_folders_queued(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     db = _db("True")
@@ -157,9 +159,9 @@ def test_a_refused_key_and_a_failing_command_keep_the_folders_queued(fake_lidarr
     assert db.lidarr.rows["/music/Abba/Arrival"]["attempts"] == 2
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.proves("A report that cannot be delivered is kept and retried, also across a restart")
 @pytest.mark.unit
-@pytest.mark.proves("50 folders per command")
 def test_many_folders_go_in_batches_and_a_batch_that_fails_does_not_lose_the_others(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
     db = _db("True")
@@ -172,8 +174,8 @@ def test_many_folders_go_in_batches_and_a_batch_that_fails_does_not_lose_the_oth
     assert [len(c["folders"]) for c in fake_lidarr.commands()] == [LIDARR_NOTICE_BATCH, 5]
 
 
-@pytest.mark.spec("20261224-111124-lidarr-is-told-folders-by-the-path-it-sees-them-under")
-@pytest.mark.proves("A folder is sent to Lidarr under Lidarr's own path for it, translated by the configured path map.")
+@pytest.mark.spec("20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li")
+@pytest.mark.proves("The song's path is translated through lidarr_path_map when one of its prefixes covers it")
 @pytest.mark.unit
 def test_a_path_map_decides_where_lidarr_sees_the_folder(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     _library(fake_lidarr)
@@ -185,9 +187,9 @@ def test_a_path_map_decides_where_lidarr_sees_the_folder(fake_lidarr: FakeLidarr
     assert fake_lidarr.commands()[0]["folders"] == ["/data/media/music/Music/Abba/Arrival"]
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("With the connection off Nomarr opens no connection to Lidarr, queues nothing for it")
 @pytest.mark.unit
-@pytest.mark.proves("does nothing while the connection is off")
 def test_a_deleted_file_is_noted_harmlessly_when_lidarr_is_not_configured() -> None:
     bare = SimpleNamespace(app=SimpleNamespace(get_config_option=lambda _key: None))  # no setting, no lidarr repo
 

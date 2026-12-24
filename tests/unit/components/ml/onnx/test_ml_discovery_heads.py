@@ -14,8 +14,6 @@ from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
 if TYPE_CHECKING:
     from pathlib import Path
 
-_SPEC = "20261222-034755-only-fully-configured-registered-ml-heads-tag-songs"
-
 
 def _model(stem: str, *, configured: bool = True, outputs: int = 2) -> SimpleNamespace:
     return SimpleNamespace(
@@ -49,9 +47,9 @@ def _out(index: int, label: str | None) -> ModelOutput:
     return ModelOutput(output_id=f"o{index}", output_index=index, label=label, fully_labeled=label is not None)
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.unit
+@pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
 @pytest.mark.proves("A head runs only when every output is registered and labelled")
+@pytest.mark.unit
 def test_a_head_file_without_a_configured_registration_is_not_discovered(tmp_path: Path) -> None:
     _install(tmp_path, "ready", "switched_off", "unregistered")
     db = _db(
@@ -65,9 +63,9 @@ def test_a_head_file_without_a_configured_registration_is_not_discovered(tmp_pat
     assert found[0].meta.labels == ["a", "b"]
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.unit
+@pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
 @pytest.mark.proves("A head runs only when every output is registered and labelled")
+@pytest.mark.unit
 def test_a_head_with_an_unlabelled_output_is_skipped_so_labels_never_shift_columns(tmp_path: Path) -> None:
     _install(tmp_path, "partial")
     db = _db([_model("partial", outputs=3)], {"id-partial": [_out(0, None), _out(1, "b"), _out(2, "c")]})

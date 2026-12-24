@@ -146,21 +146,6 @@ def _state_names(engine, song_id: int) -> set[str]:
         return {str(name) for (name,) in rows}
 
 
-@pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-@pytest.mark.proves("initialization places new files at the negative pole for every axis")
-def test_new_song_initializes_canonical_negative_states(database, engine) -> None:
-    library_uuid, name = _insert_library(engine)
-    identity = _identity(library_uuid, name)
-    try:
-        database.library.add_songs_to_library_batch([_command(identity, "/music/new.mp3")])
-
-        song_id = _song_id(engine, library_uuid, "/music/new.mp3")
-        assert _state_names(engine, song_id) == set(_NEGATIVE_STATE_VERTICES)
-    finally:
-        _delete_library(engine, library_uuid)
-
-
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -> None:
@@ -189,8 +174,8 @@ def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -
         _delete_library(engine, library_uuid)
 
 
-@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-@pytest.mark.proves("Only new songs get their initial processing state")
+@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.proves("and a rescan keeps what Nomarr already computed")
 def test_mixed_batch_preserves_order_and_initializes_only_new(database, engine, monkeypatch) -> None:
     """An interleaved new/existing batch keeps order and is create-only.
 

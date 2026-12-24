@@ -19,10 +19,8 @@ def _unit(seed: int) -> tuple[float, ...]:
     return tuple(float(x) for x in vector / np.linalg.norm(vector))
 
 
-@pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-@pytest.mark.proves(
-    "Songs that have no vibe vector made by the installed model version are embedded by a background task."
-)
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("Songs without a current one get it from a background run that Nomarr starts on its own")
 def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again_when_the_model_changes(
     db, seed_data
 ) -> None:
@@ -49,8 +47,8 @@ def test_songs_without_a_current_vector_are_listed_until_it_is_written_and_again
     assert songs[0] in {item.song for item in db.ml.list_songs_missing_vector("vibe", "vibe:newer", 100)}
 
 
-@pytest.mark.spec("20261224-111124-writing-a-vibe-vector-touches-nothing-else-of-the-song")
-@pytest.mark.proves("Writing a vibe vector replaces only the song's vibe vector, never its output streams.")
+@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.proves("a change to one kind of data leaves the others alone")
 def test_writing_a_vibe_vector_replaces_only_that_vector(db, seed_data) -> None:
     """The song's other backbone and its output streams stay; a second write replaces the first vibe vector."""
     song = seed_data["song_identities"][0]
@@ -66,8 +64,8 @@ def test_writing_a_vibe_vector_replaces_only_that_vector(db, seed_data) -> None:
     assert np.allclose(stored.vector, _unit(2), atol=1e-2)
 
 
-@pytest.mark.spec("20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac")
-@pytest.mark.proves("so its vectors get the same partial HNSW index and are found by the same vector search")
+@pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+@pytest.mark.proves("The vibe vectors move the same way")
 def test_promoted_vibe_vectors_are_found_by_nearest_search(db, seed_data) -> None:
     """After the move to the cold tier, the song whose vector equals the query is the first match."""
     songs = list(seed_data["song_identities"])
@@ -81,9 +79,9 @@ def test_promoted_vibe_vectors_are_found_by_nearest_search(db, seed_data) -> Non
     assert matches[0].score == pytest.approx(1.0, abs=1e-2)
 
 
-@pytest.mark.spec("20261224-111040-vibe-vectors-of-another-model-version-are-removed")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
 @pytest.mark.proves(
-    "Vibe vectors made by another version of the model are removed, and the vectors of other models are left alone."
+    "vectors of another version are made again and removed, and the vectors of other models are left alone"
 )
 def test_vectors_of_another_model_version_are_deleted_and_only_the_vibe_backbone_is_touched(
     db, seed_data, pg_engine

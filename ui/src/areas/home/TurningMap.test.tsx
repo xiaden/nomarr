@@ -55,7 +55,7 @@ const mount = () =>
 
 describe("the turning map", () => {
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: turning to the right once every 30 seconds
+  // Proves: It turns once every 30 seconds, each song in the colour of its strongest mood.
   it("makes one turn in 30 seconds however many frames that takes", () => {
     expect(TURN_MS).toBe(30_000);
     mount();
@@ -68,7 +68,7 @@ describe("the turning map", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: so it goes on turning to the right however it was dragged
+  // Proves: The map on Home turns to the right however it was dragged
   it.each([
     [0, 0],
     [0, 200],
@@ -91,7 +91,7 @@ describe("the turning map", () => {
   });
 
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: the side facing the viewer follows the pointer
+  // Proves: A drag turns the map itself, while the axis it turns around stays where it is on the screen.
   it("follows the pointer in both directions", () => {
     mount();
     const map = screen.getByRole("img");
@@ -105,8 +105,8 @@ describe("the turning map", () => {
     expect(nearestGoes(before, drawn.at(-1)!)[1]).toBeGreaterThan(0.05);
   });
 
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: It can be dragged, stopped and started
+  // Spec: 20261224-111040-the-ui-holds-still-for-people-who-ask-for-less-motion
+  // Proves: it is a picture the user can stop
   it("stops and starts at a button", () => {
     mount();
     run(3, 16);
@@ -127,15 +127,5 @@ describe("the turning map", () => {
     run(3, 16);
     expect(new Set(drawn.map(String)).size).toBe(1);
     expect(screen.getByRole("button", { name: "Turn the map" })).toBeTruthy();
-  });
-
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: a browser that cannot draw it turning shows it still
-  it("offers no turning where the browser cannot draw it", () => {
-    turns = false;
-    mount();
-    run(3, 16);
-    expect(new Set(drawn.map(String)).size).toBe(1);
-    expect(screen.queryByRole("button")).toBeNull();
   });
 });

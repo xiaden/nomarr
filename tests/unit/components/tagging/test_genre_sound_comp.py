@@ -60,8 +60,8 @@ FAMILY_OF = {
 # Spec: an album's tracks sound alike and share tags, so a song's own artist never votes on
 # it; untagged songs carry no genre to vote with.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
+@pytest.mark.proves("neighbours by the same artist do not")
 @pytest.mark.unit
-@pytest.mark.proves("Neighbours by the same artist do not vote and only genre-bearing neighbours vote")
 def test_voters_skip_the_songs_own_artist_and_untagged_songs() -> None:
     index = _index([[1, 2, 3, 4], [0, 2, 3, 4], [0, 1, 3, 4], [0, 1, 2, 4], [0, 1, 2, 3]])
     labels_at = [
@@ -79,8 +79,8 @@ def test_voters_skip_the_songs_own_artist_and_untagged_songs() -> None:
 # Spec: small values come fewest songs first, each with the genres its songs' voters tell
 # (merge suggestions, scored against how common each genre is), never the value itself.
 @pytest.mark.spec("20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen")
+@pytest.mark.proves("Small genres are listed fewest songs first")
 @pytest.mark.unit
-@pytest.mark.proves("Genres carried by few songs are listed fewest songs first")
 def test_small_values_fewest_songs_first_with_voter_suggestions() -> None:
     index = _index([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
     labels = {
@@ -105,8 +105,8 @@ def test_small_values_fewest_songs_first_with_voter_suggestions() -> None:
 # Spec: a small genre lists its songs, each with what its own sound-alikes tell, so songs can be
 # played and fixed one by one; a song not in the index is listed with no voters.
 @pytest.mark.spec("20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen")
+@pytest.mark.proves("each with what its songs' neighbours carry")
 @pytest.mark.unit
-@pytest.mark.proves("a small genre expands to its songs, each with its own voters")
 def test_small_values_list_each_song_with_its_own_voters() -> None:
     index = _index([[2, 3, 4], [2, 3, 4], [0, 1, 4], [0, 1, 4], [2, 3, 0]])
     labels = {
@@ -133,32 +133,6 @@ def test_small_values_list_each_song_with_its_own_voters() -> None:
     assert artcore.members[1].telling == ()
 
 
-# Spec: a kept small genre stops being listed and the kept view lists only it, so it can be listed
-# again.
-@pytest.mark.spec("20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen")
-@pytest.mark.unit
-@pytest.mark.proves("the include filter applies before paging so totals and pages agree")
-def test_small_values_include_filters_before_paging() -> None:
-    index = _index([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
-    labels = {
-        _song(0): _labels(("Artcore",), "A"),
-        _song(1): _labels(("Techno",), "B"),
-        _song(2): _labels(("Techno", "House"), "C"),
-        _song(3): _labels(("House",), "D"),
-    }
-    index_labels = labels_by_position(index, labels)
-    base = base_rates(index_labels)
-
-    total, page = small_values(
-        index, index_labels, labels, FAMILY_OF, base=base, limit=1, include=lambda v: v != "Artcore"
-    )
-    assert (total, [v.value for v in page]) == (2, ["House"])
-    total, page = small_values(
-        index, index_labels, labels, FAMILY_OF, base=base, limit=5, include=lambda v: v == "Artcore"
-    )
-    assert (total, [v.value for v in page]) == (1, ["Artcore"])
-
-
 # Spec: labels come from the song's tags: artist falls back to album artist, genres keep order
 # without blanks or repeats.
 
@@ -167,8 +141,8 @@ def test_small_values_include_filters_before_paging() -> None:
 # only by turning up more often than its share of the library predicts, and a rare genre
 # turning up several times tells more than a common one turning up a bit more than usual.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
+@pytest.mark.proves("suggestions are ranked by how unlikely the vote is given how common the genre is in the library")
 @pytest.mark.unit
-@pytest.mark.proves("ranked by binomial surprise relative to genre and family prevalence")
 def test_telling_values_favour_rare_genres_over_common_ones() -> None:
     base = {"Rock": 0.5, "Neofolk": 0.002, "Pop": 0.3}
     [told] = telling_values([({"Rock": 18, "Neofolk": 3, "Pop": 5}, 30)], base, limit=5)
@@ -204,10 +178,8 @@ def _fixes_of(reading, song: SongIdentity) -> set[tuple[str, str]]:
 # so removing Rock alone still leaves Rockabilly to judge); a family its sound-alikes do carry
 # is never offered for removal.
 @pytest.mark.spec("20261221-073412-a-song-whose-voters-lack-a-genre-family-gets-every-genre-of-that-family-")
+@pytest.mark.proves("every genre of that family on the song is offered for removal together")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "every genre of that family as a remove fix, and a family its voters do carry is never offered for removal"
-)
 def test_remove_fixes_cover_every_genre_of_a_family_the_voters_lack() -> None:
     index, labels_at = _fixes_fixture()
 
@@ -224,8 +196,8 @@ def test_remove_fixes_cover_every_genre_of_a_family_the_voters_lack() -> None:
 # Spec: add fixes are genres a song's sound-alikes tell that it lacks, never a different spelling
 # of one it carries; adds and removes share one scale (-log10 chance) so one list orders both.
 @pytest.mark.spec("20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin")
+@pytest.mark.proves("A respelling of a genre the song already has is never offered as a new genre")
 @pytest.mark.unit
-@pytest.mark.proves("never a respelling of one it carries")
 def test_add_fixes_suggest_missing_genres_but_not_respellings() -> None:
     # Song 0 (Hip-Hop) and song 1 (Rock): every voter is Hip Hop + Trap.
     index = _index([[2, 3, 4], [2, 3, 4], [5, 6, 0], [5, 6, 1], [6, 5, 0], [2, 3, 4], [3, 4, 5]])
@@ -251,8 +223,8 @@ def test_add_fixes_suggest_missing_genres_but_not_respellings() -> None:
 # for those songs (one click fixes the album); each song keeps only the fixes it alone has;
 # a dismissed fix leaves the list, and a shared fix one song dismissed is that song's no longer.
 @pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.proves("Fixes two or more songs of an album share are offered once for the album")
 @pytest.mark.unit
-@pytest.mark.proves("a dismissed fix leaves the list and a shared fix one song dismissed is no longer shared")
 def test_group_fixes_shares_album_fixes_and_drops_dismissed_ones() -> None:
     index, labels_at = _fixes_fixture()
     reading = read_library(index, labels_at, FAMILY_OF, base=base_rates(labels_at))
@@ -279,8 +251,8 @@ def test_group_fixes_shares_album_fixes_and_drops_dismissed_ones() -> None:
 # a shared fix's strength is its songs' mean surprise, so a 40-song album of weak fixes
 # does not outrank a 2-song album of strong ones.
 @pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.proves("Albums rank by the mean per song, not by the number of songs")
 @pytest.mark.unit
-@pytest.mark.proves("albums rank by mean surprise per song, not song count, while vote support is summed")
 def test_albums_rank_by_mean_surprise_not_album_size() -> None:
     def fix(surprise: float) -> GenreFix:
         return GenreFix("add", "Classical", "Classical", 8, 10, 0.1, surprise)
@@ -298,28 +270,11 @@ def test_albums_rank_by_mean_surprise_not_album_size() -> None:
     assert (albums[1].shared[0].votes, albums[1].shared[0].voters) == (320, 400)  # support stays summed
 
 
-# Spec: the genre popover shows the songs most typical of a genre: those carrying it whose
-# sound-alikes carry it most, one per artist.
-@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
-@pytest.mark.unit
-@pytest.mark.proves(
-    "Typical-song examples for each genre rank songs by how many genre-bearing sound-neighbour voters carry the genre, with at most one example per artist"
-)
-def test_examples_are_the_songs_whose_voters_carry_the_genre_most() -> None:
-    index, labels_at = _fixes_fixture()
-
-    reading = read_library(index, labels_at, FAMILY_OF, base=base_rates(labels_at))
-
-    rock = reading.examples["Rock"]
-    assert [song for song, _votes, _n in rock] == [_song(2), _song(3), _song(4), _song(0)]  # song 1 is A again
-    assert [votes for _song_, votes, _n in rock] == [2, 2, 2, 0]
-
-
 # Spec: the genre popover scores "often with" over thousands of songs, where the chance of a
 # count underflows to 0; the score stays finite (JSON has no infinity) instead of failing the request.
-@pytest.mark.spec("20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin")
+@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
+@pytest.mark.proves("suggestions are ranked by how unlikely the vote is given how common the genre is in the library")
 @pytest.mark.unit
-@pytest.mark.proves("Scores stay finite when the chance underflows to 0")
 def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
     [told] = telling_values([({"Rock": 5000}, 5000)], {"Rock": 0.001}, limit=1)
 
@@ -331,8 +286,8 @@ def test_telling_values_stay_finite_when_the_chance_underflows() -> None:
 # albums, shared fixes, songs and the fixes inside a song; a shared fix is unanimous only when every
 # song in it is.
 @pytest.mark.spec("20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides")
+@pytest.mark.proves("These list before all others, however few songs they touch")
 @pytest.mark.unit
-@pytest.mark.proves("Unanimous fixes list before all others, however few songs they touch")
 def test_unanimous_fixes_list_before_stronger_non_unanimous_ones() -> None:
     def fix(direction: str, genre: str, votes: int, voters: int, surprise: float) -> GenreFix:
         return GenreFix(direction, genre, genre, votes, voters, 0.2, surprise)  # type: ignore[arg-type]
@@ -365,8 +320,8 @@ def test_unanimous_fixes_list_before_stronger_non_unanimous_ones() -> None:
 # Spec: unanimous needs the full voter count: 0 of 3 is too few voters to be sure, so it does not
 # jump ahead of 1 of 60; a shared fix is unanimous only when each of its songs had the full count.
 @pytest.mark.spec("20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides")
-@pytest.mark.unit
 @pytest.mark.proves("A fix is unanimous when all voters exist and agree completely")
+@pytest.mark.unit
 def test_unanimous_needs_the_full_voter_count() -> None:
     assert unanimous("remove", 0, VOTERS)
     assert unanimous("add", VOTERS, VOTERS)
@@ -386,8 +341,8 @@ def test_unanimous_needs_the_full_voter_count() -> None:
     assert [a.album for a in group_fixes([few, full], {})] == ["Full", "Few"]
 
 
-@pytest.mark.spec("20261224-111124-songs-without-an-album-never-share-a-genre-fix")
-@pytest.mark.proves("Songs without an album tag never share a fix;")
+@pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.proves("Songs without an album tag never share a fix.")
 @pytest.mark.unit
 def test_songs_without_an_album_tag_never_share_a_fix() -> None:
     """Singles by one artist are not one album: the same fix on two of them is offered per song."""

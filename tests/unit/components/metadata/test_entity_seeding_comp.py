@@ -9,38 +9,6 @@ from nomarr.components.metadata.entity_seeding_comp import (
 )
 
 
-class TestExtractEntityTagMapping:
-    """Tests for the hydration-ready entity tag mapping derivation."""
-
-    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves(
-        "Parsed source tags are the authoritative metadata for artist, album, label, genre, year and related browse fields"
-    )
-    def test_builds_mapping_from_raw_metadata(self) -> None:
-        """Entity fields are flattened into name → value-list mapping."""
-        metadata = {
-            "artist": "Canonical Artist",
-            "artists": ["Canonical Artist", "Guest Artist"],
-            "album": "Selected Ambient Works",
-            "title": "Xtal",
-            "label": "Warp",
-            "genre": ["Ambient", "Drone"],
-            "year": 1994,
-        }
-
-        mapping = extract_entity_tag_mapping(metadata)
-
-        assert mapping["artist"] == ["Canonical Artist"]
-        assert mapping["artists"] == ["Canonical Artist", "Guest Artist"]
-        assert mapping["album"] == ["Selected Ambient Works"]
-        assert mapping["title"] == ["Xtal"]
-        assert mapping["label"] == ["Warp"]
-        assert mapping["genre"] == ["Ambient", "Drone"]
-        assert mapping["year"] == [1994]
-
-
 @pytest.mark.spec("20261224-111040-a-tag-value-too-long-to-store-is-cut")
 @pytest.mark.proves("A tag value longer than the database can hold is cut to fit, so the song still goes through.")
 @pytest.mark.unit

@@ -472,10 +472,8 @@ def _start_mood_batch_writer(
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestMoodMarkerCapability:
-    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
-    @pytest.mark.proves(
-        "its tag edges, state assignments, calibration marker, derived streams and vectors go with it by cascade"
-    )
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("removing a song removes only that song's data")
     def test_song_delete_cascades_marker_and_edges(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:
@@ -509,9 +507,7 @@ class TestMoodMarkerCapability:
         assert int(edges) == 0, "mood edges must be removed by the songs FK cascade"
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
-    @pytest.mark.proves(
-        "records whether its moods are calibrated and, when they are, against which calibration version"
-    )
+    @pytest.mark.proves("A song with no record is unproven, never assumed calibrated.")
     def test_uncalibrated_marker_deletes_and_reads_back_unproven(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -532,10 +528,8 @@ class TestMoodMarkerCapability:
         assert cleared.status == "UPDATED"
         assert _marker(inference_session, song_id) is None
 
-    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.spec("20261221-061020-recalibration-updates-the-database-only-writing-to-audio-files-is-a-sepa")
     @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
-    @pytest.mark.proves("A change to the record alone is still saved.")
+    @pytest.mark.proves("A song's moods carry the calibration they were made with")
     def test_calibrated_marker_updates_version_and_is_idempotent(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -567,8 +561,7 @@ class TestMoodMarkerCapability:
 @pytest.mark.requires_database
 class TestMoodReplacementOutcomes:
     @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
-    @pytest.mark.proves("Unrelated tags, including source metadata such as nom:isrc, are untouched")
+    @pytest.mark.proves("Tags Nomarr does not own, and source metadata such as nom:isrc, are untouched.")
     def test_publish_sets_all_tiers_and_preserves_non_mood(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -612,8 +605,8 @@ class TestMoodReplacementOutcomes:
         assert _marker(inference_session, song_id) is None
         assert _non_mood_tags(inference_session, song_id) == {("nom:genre", "jazz")}
 
-    @pytest.mark.spec("20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented")
-    @pytest.mark.proves("an empty or absent tier clears its prior values")
+    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
+    @pytest.mark.proves("replace the previous set whole")
     def test_absent_tier_clears_that_tiers_prior_values(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -632,8 +625,8 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
-    @pytest.mark.proves("sized so one batch stays inside the database load limits")
+    @pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+    @pytest.mark.proves("no single statement runs longer than 1 s")
     def test_a_replacement_removing_thousands_of_tags_succeeds(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -652,10 +645,8 @@ class TestMoodReplacementOutcomes:
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "happy")}
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-writes-only-the-difference")
-    @pytest.mark.proves(
-        "deletes and inserts only the tags that differ and reports UNCHANGED when the published state is the stored state"
-    )
+    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
+    @pytest.mark.proves("Publishing moods replaces the head scores as well")
     def test_head_scores_replace_every_stale_score_and_leave_foreign_nom_tags(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -680,8 +671,8 @@ class TestMoodReplacementOutcomes:
         assert _non_mood_tags(inference_session, song_id) == {(happy, "0.7"), ("nom:source", "flac")}
         assert db.library.tags.replace_mood_tags(identity, None, marker, scores).status == "UNCHANGED"
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    @pytest.mark.proves("When no song in the batch resolves, the result is MISSING_LOCATOR")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
     def test_stale_locator_is_typed_missing_without_id_disclosure(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -703,8 +694,8 @@ class TestMoodReplacementOutcomes:
         assert not hasattr(result, "normalized_path")
         assert _all_tag_pairs(inference_session, song_id) == before
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
-    @pytest.mark.proves("at most one command per song")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_repeated_locator_commands_rejected_before_sql(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -728,8 +719,8 @@ class TestMoodReplacementOutcomes:
             assert _all_tag_pairs(inference_session, song_id) == set()
             assert _marker(inference_session, song_id) is None
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
-    @pytest.mark.proves("A mood replacement batch holds at most MOOD_WRITE_BATCH commands")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_exact_bound_accepted_and_over_bound_rejected(
         self, db: Database, inference_session: Session, mood_world_many: dict
     ) -> None:
@@ -786,10 +777,8 @@ class TestMoodBatchAllOrNone:
     ``TestMoodDriverCommitPhaseFaults`` below.
     """
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-for-a-locator-that-no-longer-resolves-reports-missing")
-    @pytest.mark.proves(
-        "Songs whose locator no longer resolves are skipped and listed in the result's missing_songs; the rest of the batch is published."
-    )
+    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.proves("missing (asked for but not found)")
     def test_a_batch_publishes_the_songs_it_finds_and_reports_the_missing_ones(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
@@ -830,9 +819,8 @@ class TestMoodConcurrencyAndReaddress:
     writer's complete state -- no union, no foreign/undefined edge.
     """
 
-    @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
-    @pytest.mark.proves("an overlapping write for the same song waits and then replaces the result completely")
+    @pytest.mark.proves("so two writers cannot mix their tags")
     def test_same_locator_concurrent_writers_are_single_winner(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -919,7 +907,7 @@ class TestMoodConcurrencyAndReaddress:
         assert final_moods <= expected_a | expected_b, "foreign/undefined mood edge leaked"
 
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
-    @pytest.mark.proves("locks the song rows it writes, in a fixed order")
+    @pytest.mark.proves("The song rows are locked in a fixed order before their mood tags are replaced")
     def test_overlapping_batches_are_all_or_none_and_deadlock_free(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -1015,7 +1003,7 @@ class TestMoodConcurrencyAndReaddress:
             assert _mood_tags(inference_session, song_id) & expected_w1 == set()
 
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
-    @pytest.mark.proves("a failed write releases the locks by rolling back")
+    @pytest.mark.proves("or block each other for good")
     def test_same_locator_rollback_releases_row_and_permits_later_winner(
         self, pg_engine, inference_session: Session, mood_world: dict, test_db_url: str
     ) -> None:
@@ -1077,8 +1065,8 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, song_id) == VERSION_B
         assert _mood_tags(inference_session, song_id) != {("nom:mood-strict", a1)}
 
-    @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
-    @pytest.mark.proves("deleting the song deletes its marker")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one.")
     def test_delete_recreate_does_not_resurrect_old_marker(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict
     ) -> None:
@@ -1125,10 +1113,8 @@ class TestMoodDriverDuplicateConstraint:
     genuine ``23505``.
     """
 
-    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
-    @pytest.mark.proves(
-        "A conflict that clears on retry, such as a duplicate edge committed by another writer, completes normally."
-    )
+    @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
+    @pytest.mark.proves("A failed mood write is tried again on a fresh session")
     def test_a_duplicate_edge_conflict_is_retried_and_the_write_completes(
         self,
         pg_engine,
@@ -1235,10 +1221,8 @@ class TestMoodDriverCommitPhaseFaults:
             return int(conn.execute(text(f"SELECT last_value FROM {counter}")).scalar_one())
 
     @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
-    @pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
-    @pytest.mark.spec("20261221-102010-any-other-mood-replacement-failure-is-an-infrastructure-failure")
+    @pytest.mark.proves("The number of attempts is bounded, and when all fail nothing of the batch is stored.")
     @pytest.mark.parametrize("sqlstate", ["40001", "40003"])
-    @pytest.mark.proves("When every attempt fails, the result is INFRA_FAILURE and nothing from the batch is stored.")
     def test_a_commit_that_keeps_failing_is_retried_to_the_bound_and_writes_nothing(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict, sqlstate: str
     ) -> None:

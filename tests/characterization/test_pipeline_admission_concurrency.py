@@ -70,8 +70,8 @@ class TestFirstUsePipelineAdmission:
         suffix = uuid.uuid4().hex[:10]
         return db.library.create_library(Library(name=f"Admission-{suffix}", root_path=f"/tmp/admission-{suffix}"))
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    @pytest.mark.proves("admitted through one shared boundary that is safe under concurrent callers")
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.proves("This holds when two requests arrive at once.")
     def test_first_use_scan_and_write_share_parent_lock(self, db: Database, pg_engine, test_db_url: str) -> None:
         library = self._new_library(db)
         library_id = _library_id(pg_engine, library)
@@ -101,8 +101,8 @@ class TestFirstUsePipelineAdmission:
             blocker.close()
             db.library.remove_library(library)
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    @pytest.mark.proves("admitted through one shared boundary that is safe under concurrent callers")
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.proves("This holds when two requests arrive at once.")
     def test_first_use_write_and_write_have_one_winner(self, db: Database, pg_engine, test_db_url: str) -> None:
         library = self._new_library(db)
         library_id = _library_id(pg_engine, library)

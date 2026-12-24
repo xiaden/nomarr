@@ -14,9 +14,9 @@ ARRIVAL = Edition("Arrival", "Arrival", None)
 UPGRADES = "Existing files and the Quality profile does not allow upgrades"
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
+@pytest.mark.proves("Among fitting releases the one with the closest title is taken, then the smaller download")
 @pytest.mark.unit
-@pytest.mark.proves("the title closest to 'artist - edition' wins")
 def test_the_closest_titled_lossless_release_is_picked() -> None:
     releases = [
         release("Abba - Arrival (1976) [MP3 320]", "MP3-320"),
@@ -30,9 +30,9 @@ def test_the_closest_titled_lossless_release_is_picked() -> None:
     assert pick["title"] == "Abba - Arrival [FLAC]"
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
+@pytest.mark.proves("Among fitting releases the one with the closest title is taken, then the smaller download")
 @pytest.mark.unit
-@pytest.mark.proves("then the smaller one")
 def test_equally_titled_releases_go_to_the_smaller_one() -> None:
     releases = [release("Abba - Arrival", "FLAC", size=900), release("Abba - Arrival", "FLAC 24bit", size=400)]
 
@@ -43,6 +43,9 @@ def test_equally_titled_releases_go_to_the_smaller_one() -> None:
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.proves(
+    "A release is usable when it is FLAC or ALAC, is no discography, and its only rejections are 'the profile does not allow upgrades' or 'existing files'."
+)
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "bad",
@@ -55,7 +58,6 @@ def test_equally_titled_releases_go_to_the_smaller_one() -> None:
         {"title": "Abba - Arrival", "quality": None, "rejections": []},  # a malformed entry
     ],
 )
-@pytest.mark.proves("is downloadable, is not a discography")
 def test_a_release_that_is_not_a_plain_downloadable_lossless_album_is_never_picked(bad: dict) -> None:
     assert pick_release([bad], "Abba", ARRIVAL) is None
     assert pick_release([], "Abba", ARRIVAL) is None
@@ -77,8 +79,10 @@ def _title(releases: list[dict], edition: Edition) -> str | None:
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.proves(
+    "It is the same edition when its album title contains or is contained in the album's title and its playing time, worked out from the size of its MP3 listing, is within 20 seconds of the edition's."
+)
 @pytest.mark.unit
-@pytest.mark.proves("its playing time is within 20 seconds of the edition's")
 def test_the_release_as_long_as_the_edition_on_disk_beats_a_closer_title() -> None:
     releases = _listed("Papa Roach - Infest", 2732) + _listed("Papa Roach - Infest (2001) [Explicit]", 3170)
 
@@ -86,8 +90,8 @@ def test_the_release_as_long_as_the_edition_on_disk_beats_a_closer_title() -> No
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.proves("When usable releases exist but none is that edition, nothing is grabbed.")
 @pytest.mark.unit
-@pytest.mark.proves("its playing time is within 20 seconds of the edition's")
 def test_nothing_is_picked_when_every_release_runs_longer_or_shorter_than_the_edition_on_disk() -> None:
     releases = _listed("Papa Roach - Infest", 2732) + _listed("Papa Roach - Infest (Deluxe)", 3196)
 
@@ -95,8 +99,8 @@ def test_nothing_is_picked_when_every_release_runs_longer_or_shorter_than_the_ed
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.proves("It is the same edition when its album title contains or is contained in the album's title")
 @pytest.mark.unit
-@pytest.mark.proves("its playing time is within 20 seconds of the edition's")
 def test_another_album_of_the_artist_is_not_picked_for_running_as_long() -> None:
     releases = _listed("Papa Roach - Lovehatetragedy", 3175, album="Lovehatetragedy")
 
@@ -104,10 +108,8 @@ def test_another_album_of_the_artist_is_not_picked_for_running_as_long() -> None
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.proves("Only when no release fits by playing time is one taken whose playing time is not known.")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "Only when no release fits by playing time is one taken whose playing time, or the edition's, is not known."
-)
 def test_the_title_decides_when_a_release_or_the_edition_has_no_known_length() -> None:
     without_mp3 = _listed("Papa Roach - Infest", 2732)[:1]
     deluxe = _listed("Papa Roach - Infest (Deluxe)", 3175)
@@ -117,9 +119,11 @@ def test_the_title_decides_when_a_release_or_the_edition_has_no_known_length() -
     assert _title(without_mp3 + deluxe, Edition("Infest", "Infest deluxe", None)) == "Papa Roach - Infest (Deluxe)"
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
+@pytest.mark.proves(
+    "The edition wanted is the one selected in Lidarr for the album. When MusicBrainz lacks its length, that of another edition with as many tracks is used"
+)
 @pytest.mark.unit
-@pytest.mark.proves("The edition on disk is the one selected in Lidarr")
 def test_the_edition_on_disk_is_the_one_selected_in_lidarr() -> None:
     album = {
         "title": "Infest",
@@ -132,9 +136,11 @@ def test_the_edition_on_disk_is_the_one_selected_in_lidarr() -> None:
     assert owned_edition(album) == Edition("Infest", "Infest deluxe", 3175.0)
 
 
-@pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
+@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
+@pytest.mark.proves(
+    "The edition wanted is the one selected in Lidarr for the album. When MusicBrainz lacks its length, that of another edition with as many tracks is used"
+)
 @pytest.mark.unit
-@pytest.mark.proves("when its playing time is missing there, that of an edition with as many tracks is used")
 def test_an_edition_without_a_length_takes_that_of_one_with_as_many_tracks() -> None:
     album = {
         "title": "Infest",

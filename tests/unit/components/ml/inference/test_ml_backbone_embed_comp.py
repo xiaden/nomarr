@@ -40,8 +40,10 @@ def _make_model_mock(embedding: np.ndarray, backbone: str = "effnet") -> MagicMo
 
 @pytest.mark.unit
 class TestComputeBackboneEmbeddings:
-    @pytest.mark.spec("20261221-073411-one-failing-backbone-or-head-does-not-stop-the-others")
-    @pytest.mark.proves("its error text is recorded against that backbone and the other backbones still return theirs")
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "the failure is recorded against what failed and the other backbones, heads and songs still run"
+    )
     def test_backbone_error_is_recorded_in_errors(self) -> None:
         """Error from one backbone is recorded in errors dict, not raised."""
         failing_model = MagicMock()
@@ -64,9 +66,9 @@ class TestComputeBackboneEmbeddings:
         successful_backbones = {e.backbone for e in result.embeddings}
         assert "working" in successful_backbones
 
-    @pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
+    @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+    @pytest.mark.proves("Audio too short to produce a patch yields no embedding, the song's heads are reported skipped")
     @pytest.mark.parametrize("backbones", [["effnet"], ["effnet", "musicnn"]])
-    @pytest.mark.proves("all heads are reported skipped with the reason and no tags are produced")
     def test_audio_too_short_is_not_an_error(self, backbones: list[str]) -> None:
         """One backbone runs in line, two run in the pool; both tell a short song from a failed model."""
         cache = MagicMock()

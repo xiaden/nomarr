@@ -9,7 +9,6 @@ import pytest
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.workflows.song_mix import SongMixSeedError, find_song_alchemy, find_song_path
 
-_SPEC = "20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-"
 _LIBRARY = LibraryIdentity(library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="music", root_path="/music")
 
 
@@ -33,10 +32,8 @@ def _db(*, hot_only: bool) -> MagicMock:
     return db
 
 
-@pytest.mark.spec("20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix")
-@pytest.mark.proves(
-    "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy."
-)
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves("Every analysed song can be used, indexed yet or not.")
 @pytest.mark.unit
 def test_a_path_seed_with_only_a_hot_vector_is_accepted() -> None:
     with (
@@ -46,10 +43,8 @@ def test_a_path_seed_with_only_a_hot_vector_is_accepted() -> None:
         find_song_path(_song("a.flac"), _song("b.flac"), 10, "vibe", _db(hot_only=True))
 
 
-@pytest.mark.spec("20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix")
-@pytest.mark.proves(
-    "A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy."
-)
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves("Every analysed song can be used, indexed yet or not.")
 @pytest.mark.unit
 def test_an_alchemy_seed_with_only_a_hot_vector_is_accepted() -> None:
     db = _db(hot_only=True)
@@ -62,9 +57,11 @@ def test_an_alchemy_seed_with_only_a_hot_vector_is_accepted() -> None:
     assert db.ml.get_song_vector.call_args.kwargs == {"include_hot": True}
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves(
+    "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
+)
 @pytest.mark.unit
-@pytest.mark.proves("when either song has no stored vector for the backbone")
 def test_a_seed_with_no_vector_at_all_keeps_the_analyse_it_first_error() -> None:
     db = MagicMock()
     db.ml.get_song_vector.return_value = None

@@ -46,8 +46,8 @@ def _mock_db(library: Library | None, libraries: list[Library] | None = None) ->
     return db
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Path resolution checks validity without existence checks.")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("A missing file counts as gone only when a listing proves it")
 def test_build_library_path_from_db_missing_file_is_valid_without_disk_probe(tmp_path: Path) -> None:
     """A config-resolvable missing file is ``valid`` — proof that no existence probe ran."""
     library = _library(tmp_path)
@@ -60,8 +60,8 @@ def test_build_library_path_from_db_missing_file_is_valid_without_disk_probe(tmp
     assert result.is_valid() is True
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Path resolution checks validity without existence checks.")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("A missing file counts as gone only when a listing proves it")
 def test_build_library_path_from_input_missing_file_is_valid_without_disk_probe(tmp_path: Path) -> None:
     """``build_library_path_from_input`` must not preflight ``Path.exists()``/``is_file()``."""
     library = _library(tmp_path)
@@ -74,8 +74,8 @@ def test_build_library_path_from_input_missing_file_is_valid_without_disk_probe(
     assert result.is_valid() is True
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_resolution_canonicalisation_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """A symlink loop is a filesystem-derived failure: ``unknown`` + ``invalid_path`` fact."""
     library = _library(tmp_path)
@@ -93,8 +93,8 @@ def test_resolution_canonicalisation_failure_returns_unknown_with_fs_fact(tmp_pa
     assert result.fs_fact.kind == "invalid_path"
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_resolution_does_not_escape_bare_oserror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A transient ``OSError`` during canonicalisation is classified, never propagated raw."""
     library = _library(tmp_path)
@@ -117,8 +117,8 @@ def test_resolution_does_not_escape_bare_oserror(tmp_path: Path, monkeypatch: py
     assert result.fs_fact.kind == "storage_unavailable"
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_build_library_path_from_input_containment_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """``find_library_containing_path`` raising ``FilesystemError`` -> ``unknown`` + fact.
 
@@ -137,8 +137,8 @@ def test_build_library_path_from_input_containment_failure_returns_unknown_with_
     assert result.fs_fact.kind == "invalid_path"
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_build_library_path_from_db_containment_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """The ``library_id is None`` containment search maps ``FilesystemError`` to a fact.
 
@@ -172,8 +172,8 @@ def test_build_library_path_from_input_outside_all_roots_is_invalid_config(tmp_p
 
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.parametrize("library", [None, _library("/nonexistent", name="gone-lib")], ids=["missing", "disabled"])
 @pytest.mark.proves("When a request names a library, song, tag, scan or folder that does not exist")
+@pytest.mark.parametrize("library", [None, _library("/nonexistent", name="gone-lib")], ids=["missing", "disabled"])
 def test_build_library_path_from_db_unknown_or_disabled_library_is_invalid_config(
     library: Library | None,
 ) -> None:
@@ -192,8 +192,8 @@ def test_build_library_path_from_db_unknown_or_disabled_library_is_invalid_confi
     assert result.fs_fact is None
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_build_library_path_from_db_named_library_broken_root_returns_unknown_with_fs_fact(
     tmp_path: Path,
 ) -> None:
@@ -260,7 +260,7 @@ def test_build_library_path_from_db_stored_path_outside_all_roots_is_invalid_con
 
 
 @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
-@pytest.mark.proves("when its lower-cased extension is in the supported-audio")
+@pytest.mark.proves("Only formats whose tags Nomarr can write count as audio")
 def test_build_library_path_from_input_non_audio_extension_is_invalid_config(tmp_path: Path) -> None:
     """A path inside a configured root with a non-audio extension is ``invalid_config``.
 
@@ -278,8 +278,8 @@ def test_build_library_path_from_input_non_audio_extension_is_invalid_config(tmp
     assert result.is_valid() is False
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_build_library_path_from_db_named_stored_path_symlink_loop_is_unknown_with_fs_fact(tmp_path: Path) -> None:
     """A named library whose *stored path* canonicalisation fails is ``unknown`` + fact.
 
@@ -302,8 +302,8 @@ def test_build_library_path_from_db_named_stored_path_symlink_loop_is_unknown_wi
     assert result.fs_fact.kind == "invalid_path"
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+@pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+@pytest.mark.proves("errors are classified by errno alone")
 def test_build_library_path_from_db_unnamed_stored_path_symlink_loop_is_unknown_with_fs_fact(tmp_path: Path) -> None:
     """The ``library_id=None`` branch also classifies a stored-path symlink loop."""
     db = _mock_db(None)

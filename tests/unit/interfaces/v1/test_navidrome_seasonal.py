@@ -48,9 +48,9 @@ def client(services: dict[str, MagicMock]) -> Iterator[TestClient]:
         yield test_client
 
 
-@pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("a season on any other type, or a seasonal type without a season, is a 422")
 def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
     assert client.post(GENERATE, json={"user_id": "u", "playlist_type": "seasonal", "plays": []}).status_code == 422
     assert (
@@ -61,9 +61,11 @@ def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
     )
 
 
-@pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.proves(
+    "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
+)
 @pytest.mark.unit
-@pytest.mark.proves("accept seasonal_songs 'exclude' (default: leaves out songs of the kept-out seasons) or 'include'")
 def test_generate_forwards_the_season_and_defaults_to_excluding_seasonal_songs(
     client: TestClient, services: dict[str, MagicMock]
 ) -> None:
@@ -77,11 +79,9 @@ def test_generate_forwards_the_season_and_defaults_to_excluding_seasonal_songs(
     assert services["navidrome"].generate_playlists.call_args.kwargs["seasonal_songs"] == "include"
 
 
-@pytest.mark.spec("20261223-055921-the-navidrome-api-takes-seasonal-songs-exclude-by-default-or-include-on-")
+@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.proves("builds a mix for each while it is on")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "GET /v1/navidrome/seasons lists each season with start, end, in_season, days_until_start, songs and kept_out."
-)
 def test_seasons_lists_dates_and_in_season_state(client: TestClient, services: dict[str, MagicMock]) -> None:
     services["seasonal"].seasons.return_value = [
         {

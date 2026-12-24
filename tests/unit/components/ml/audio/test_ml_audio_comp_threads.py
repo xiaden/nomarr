@@ -46,6 +46,7 @@ def _write_noise_wav(path: Path) -> None:
 
 
 @pytest.mark.spec("20261222-024306-a-song-decode-does-not-stop-the-worker-s-other-threads-and-several-decod")
+@pytest.mark.proves("so a long decode would stop the worker's health messages and the worker would be taken for dead")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 def test_other_threads_keep_running_while_a_song_decodes(tmp_path: Path) -> None:
@@ -97,6 +98,7 @@ def _write_damaged_flac(path: Path) -> None:
 
 
 @pytest.mark.spec("20261222-024306-a-song-decode-does-not-stop-the-worker-s-other-threads-and-several-decod")
+@pytest.mark.proves("Songs can be decoded on several threads at once without crashing.")
 @pytest.mark.unit
 @pytest.mark.requires_essentia
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs the ffmpeg CLI to build a damaged FLAC")

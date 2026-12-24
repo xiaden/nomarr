@@ -24,9 +24,7 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.spec("20261221-073410-song-play-links-are-signed-per-song-and-expire")
-@pytest.mark.proves(
-    "a link plays only the song it was signed for, a changed expiry or signature is refused with 403, and an expired link is refused"
-)
+@pytest.mark.proves("A changed expiry or signature is refused with 403.")
 def test_a_signed_link_plays_only_its_own_song_until_it_expires() -> None:
     expires, signature = sign_play_link("song-a")
     asyncio.run(verify_play_link("song-a", expires, signature))
@@ -66,8 +64,8 @@ def test_known_songs_resolve_inside_their_library(tmp_path) -> None:
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-@pytest.mark.parametrize("relative", ["../outside.flac", "Artist/missing.flac"])
 @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
+@pytest.mark.parametrize("relative", ["../outside.flac", "Artist/missing.flac"])
 def test_paths_outside_the_library_or_missing_files_are_refused(tmp_path, relative: str) -> None:
     (tmp_path.parent / "outside.flac").write_bytes(b"x")
     with pytest.raises(LookupError):
@@ -83,7 +81,9 @@ def test_unknown_songs_are_refused(tmp_path) -> None:
 
 
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
-@pytest.mark.proves("Seeking works on the served media")
+@pytest.mark.proves(
+    "The copy is made on the first play, kept per version of the source file in a cache of bounded size, and can be sought like the original."
+)
 def test_audio_streams_with_seeking(tmp_path) -> None:
     audio = tmp_path / "song.mp3"
     audio.write_bytes(bytes(range(256)) * 40)

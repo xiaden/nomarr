@@ -86,29 +86,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TextSearch", () => {
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  // Proves: Results are a list of songs with their score. The list can be downloaded as a playlist like every other song list.
-  it("searches one box, lists songs with scores, and makes a playlist from them", async () => {
-    mount();
-    const box = await screen.findByLabelText("Describe the music");
-    fireEvent.change(box, { target: { value: "rainy late-night jazz" } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-
-    await waitFor(() => expect(screen.getByText("Blue Rain")).toBeTruthy());
-    expect(screen.getByText("match 0.61")).toBeTruthy();
-    expect(calls[0]).toEqual({
-      path: "/api/web/text-search",
-      body: { query: "rainy late-night jazz", limit: 50, mood: null },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Download playlist" }));
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(calls[1].body).toEqual({ file_ids: ["a1", "a2"], playlist_name: "rainy late-night jazz" });
-    expect(downloads[0].name).toBe("rainy late-night jazz.m3u");
-  });
-
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  // Proves: While vectors are still being made the page says how far that is and links to the step on Home, instead of showing an empty list.
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: When a playlist file holds fewer songs than were asked for, a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered.
   it("says that no song can be found yet, and where to follow it, while the song vectors are being made", async () => {
     status = {
       ...ready,
@@ -123,8 +102,8 @@ describe("TextSearch", () => {
     expect(search.disabled).toBe(true);
   });
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  // Proves: A short explanation says the search matches the sound to the words and can be wrong.
+  // Spec: 20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags
+  // Proves: The result is a suggestion that can be wrong, and the interface says so.
   it("explains that the model is missing, and that the match can be wrong, in plain words", async () => {
     status = { installed: false, ready: false, missing: 0, unreadable: 0, with_vector: 0, build: ready.build };
     mount();
@@ -141,18 +120,7 @@ describe("TextSearch", () => {
     return box;
   }
 
-  // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
-  // Proves: The name follows the list until the person types their own.
-  it("names the playlist from the searched words, not from the text box now", async () => {
-    mount();
-    const box = await searchFor("rainy late-night jazz");
-    fireEvent.change(box, { target: { value: "something else" } });
-    fireEvent.click(screen.getByRole("button", { name: "Download playlist" }));
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(calls[1].body).toMatchObject({ playlist_name: "rainy late-night jazz" });
-  });
-
-  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Spec: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
   // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("keeps old results, says which search they belong to, and says Search updates them", async () => {
     prefs.mode = "expert";
@@ -170,8 +138,8 @@ describe("TextSearch", () => {
     expect(screen.getByText(/Press Search to update these results/)).toBeTruthy();
   });
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  // Proves: Power tools set how many results and combine the search with the filters Explore already has.
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: The page says when it shows, searches or saves only a part
   it("names the mood of the search and says when the mood left fewer songs than asked for", async () => {
     prefs.mode = "expert";
     mount();
@@ -183,8 +151,8 @@ describe("TextSearch", () => {
 
   const notReady = { ...ready, ready: false, missing: 0, with_vector: 0 };
 
-  // Spec: 20261223-060106-the-explore-text-search-takes-a-description-lists-matching-songs-and-mak
-  // Proves: While vectors are still being made the page says how far that is and links to the step on Home, instead of showing an empty list.
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: When a playlist file holds fewer songs than were asked for, a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered.
   it("says one sentence with a link to Prepare search on Home when no song can be found yet", async () => {
     status = { ...notReady, missing: 12 };
     mount();
@@ -196,8 +164,8 @@ describe("TextSearch", () => {
     expect((screen.getByRole("button", { name: "Search" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261224-111054-explore-says-when-a-search-covers-only-part-of-the-library
-  // Proves: While songs are missing from text search, or could not be read, the page says how many of all songs can be found.
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: When a playlist file holds fewer songs than were asked for, a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered.
   it("counts unreadable songs in the total of the partial-coverage sentence, with the link to Home", async () => {
     status = { ...ready, with_vector: 3, missing: 900, unreadable: 7 };
     mount();

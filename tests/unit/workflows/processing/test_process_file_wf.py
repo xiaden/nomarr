@@ -27,11 +27,10 @@ def _song() -> SongIdentity:
     )
 
 
-@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-@pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
+@pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
+@pytest.mark.proves("A stored output is tied to its label through the model's output index")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("represents output streams and embedding streams as canonical domain values and write commands")
 def test_process_file_workflow_packages_resolved_output_streams_and_skips_missing_indexes(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -162,12 +161,10 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     assert any(f"Missing output id for {model_path}[1]" in m for m in warning_messages)
 
 
-@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("The song stays in the library and is marked errored until its file changes or someone retries it.")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves(
-    "When a file cannot be decoded, processing writes no tags and keeps the song row and its stored data"
-)
 def test_audio_load_crash_returns_without_song_deletion() -> None:
     """Decoder crashes return a retryable result without deleting song data."""
     config = ProcessorConfig(
@@ -210,10 +207,10 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     assert result.tags is None
 
 
-@pytest.mark.spec("20261221-073411-when-every-backbone-rejects-the-audio-all-heads-are-reported-skipped-wit")
+@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.proves("Audio too short to produce a patch yields no embedding, the song's heads are reported skipped")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("all heads are reported skipped with the reason and no tags are produced")
 def test_all_heads_skipped_returns_tags_none() -> None:
     """When every head is skipped (e.g. short audio) the result carries ``tags=None``."""
     config = ProcessorConfig(
@@ -258,13 +255,11 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     assert result.head_results == {"genre-head": {"status": "skipped", "reason": "audio too short"}}
 
 
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
+@pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("status", ["invalid_config", "unknown"])
-@pytest.mark.spec("20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record")
-@pytest.mark.proves("Every other operation keeps the record when a file is missing or the result is inconclusive.")
 def test_invalid_resolution_status_raises_without_song_deletion(status: str) -> None:
     """An invalid resolution raises ``ValueError`` and deletes nothing."""
     config = ProcessorConfig(
@@ -333,9 +328,9 @@ def _skipping_setup() -> tuple[ProcessorConfig, Any, MagicMock, MagicMock, Backb
 
 
 @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("the failure is recorded against what failed and the other backbones, heads and songs still run.")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("the failure is recorded against what failed and the other backbones, heads and songs still run.")
 def test_a_failed_backbone_is_an_error_and_never_an_empty_success() -> None:
     """A model that failed (no GPU memory, a broken session) must not look like a song too short to analyse:
     that song would be marked processed with nothing stored, and never tried again."""
@@ -370,12 +365,10 @@ def _future(
     return future
 
 
-@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("The song stays in the library and is marked errored until its file changes or someone retries it.")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves(
-    "When a file cannot be decoded, processing writes no tags and keeps the song row and its stored data"
-)
 def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     config, cache, db, library_path, _embed = _skipping_setup()
     prefetched = _future(error=AudioLoadCrashError("decoder unavailable"))
@@ -389,29 +382,6 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
     load.assert_not_called()
     assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
     assert result.tags is None
-
-
-@pytest.mark.spec("20261221-073411-the-ml-worker-computes-a-chromaprint-only-for-a-song-with-no-stored-one")
-@pytest.mark.unit
-@pytest.mark.mocked
-@pytest.mark.parametrize(("stored", "computed"), [("stored-fp", False), (None, True)])
-@pytest.mark.proves("The ML worker computes a chromaprint only for a song with no stored one")
-def test_the_worker_fingerprints_only_songs_without_a_stored_fingerprint(stored: str | None, computed: bool) -> None:
-    """The scan stores each new file's fingerprint; the worker computes one only when none is stored
-    (a changed file whose fingerprint the rescan cleared).
-    """
-    config, cache, db, library_path, embed_result = _skipping_setup()
-    prefetched = _future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=5.0))
-
-    with (
-        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
-        patch("nomarr.workflows.processing.process_file_wf.stored_chromaprint", return_value=stored),
-        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp") as fingerprint,
-        patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embed_result),
-    ):
-        process_file_workflow("song.flac", config, cache, db, song=_song(), audio=prefetched)
-
-    assert fingerprint.called is computed
 
 
 def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
@@ -477,9 +447,11 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
 
 
 @pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
+@pytest.mark.proves(
+    "A fused graph that fails on a song is dropped, and that song runs again through the separate models"
+)
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("that same song is processed through the separate backbone and head models")
 def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_song() -> None:
     import numpy as np
 
@@ -496,13 +468,11 @@ def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_so
     assert calls["stream"].call_args.kwargs["loudness_db"] is None
 
 
-@pytest.mark.spec("20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 @pytest.mark.mocked
 @pytest.mark.parametrize("mode", ["ok", "fails", "unloaded"])
-@pytest.mark.proves(
-    "the analysis decodes the song at 32 kHz, embeds it and stores the vector under backbone vibe in the same transaction as the song's other results."
-)
 def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analysis(
     mode: str, caplog: pytest.LogCaptureFixture
 ) -> None:

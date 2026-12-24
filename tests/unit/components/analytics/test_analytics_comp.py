@@ -8,8 +8,6 @@ import numpy as np
 import pytest
 
 from nomarr.components.analytics.analytics_comp import (
-    compute_mood_distribution,
-    compute_mood_tier_counts,
     compute_tag_correlation_matrix,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import TagRef
@@ -46,24 +44,11 @@ _MOOD_NAMES = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
 
 
 @pytest.mark.unit
-class TestComputeMoodDistribution:
-    """Tests for ``compute_mood_distribution``."""
-
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
-    @pytest.mark.proves("Mood analysis counts songs (not assignments) per mood in each tier")
-    def test_counts_one_scalar_value_per_stored_row(self) -> None:
-        counts = {("nom:mood-strict", "Happy"): 2, ("nom:mood-loose", "Dark"): 1}
-        result = compute_mood_distribution(counts)
-        assert result.mood_strict == {"Happy": 2}
-        assert result.mood_loose == {"Dark": 1}
-
-
-@pytest.mark.unit
 class TestComputeTagCorrelationMatrix:
     """Tests for ``compute_tag_correlation_matrix``."""
 
-    @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
-    @pytest.mark.proves("Mood-to-mood correlation is songs with both over songs with the first mood")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("Every count, share and pairing in the charts is a number of songs")
     def test_two_moods_compute_mutual_correlation(self) -> None:
         # song 1 has "happy", song 2 has both "happy" and "calm"
         params = ComputeTagCorrelationMatrixParams(
@@ -84,10 +69,8 @@ class TestComputeTagCorrelationMatrix:
         assert "happy" in result.mood_correlations
         assert result.mood_correlations["happy"]["calm"] == 0.5
 
-    @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
-    @pytest.mark.proves(
-        "for every mood any song carries against every mood including itself (a mood with itself is 1.0)"
-    )
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("Nothing is left out silently, so an empty cell means no song has both")
     def test_every_mood_is_compared_with_every_mood_and_with_itself(self) -> None:
         """The grid holds 100% on its diagonal, and a cell that was left out never shows as 0%.
 
@@ -106,8 +89,8 @@ class TestComputeTagCorrelationMatrix:
         assert sorted(result.mood_correlations) == moods
         assert all(row == dict.fromkeys(moods, 1.0) for row in result.mood_correlations.values())
 
-    @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
-    @pytest.mark.proves("Mood-to-tier correlation is songs with the mood and the tier value over songs with the mood")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("Every count, share and pairing in the charts is a number of songs")
     def test_mood_tier_correlation_is_share_of_mood_songs_carrying_each_tier_value(self) -> None:
         """Spec: mood-to-tier correlation = songs with the mood and tier value / songs with the mood, rounded to 3 places."""
         energy = "nom:energy_tier"
@@ -134,8 +117,8 @@ class TestComputeTagCorrelationMatrix:
         assert result.mood_tier_correlations["calm"] == {"high_energy": 1.0}
         assert result.mood_correlations["happy"] == {"happy": 1.0, "calm": 0.0}
 
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
-    @pytest.mark.proves("counts songs (not assignments) per mood")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("a song counts once however often or in however many tiers it carries a value")
     def test_a_song_with_a_mood_in_two_tiers_counts_once(self) -> None:
         """Spec: correlations count songs, not assignments (same mood in strict and loose is one song)."""
         params = ComputeTagCorrelationMatrixParams(
@@ -154,27 +137,3 @@ class TestComputeTagCorrelationMatrix:
         result = compute_tag_correlation_matrix(params)
         assert result.mood_correlations["happy"] == {"happy": 1.0, "calm": 0.5}
         assert result.mood_correlations["calm"] == {"calm": 1.0, "happy": 1.0}
-
-
-@pytest.mark.unit
-class TestComputeMoodTierCounts:
-    """Tests for ``compute_mood_tier_counts``."""
-
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
-    @pytest.mark.proves("orders moods by count then name")
-    def test_each_tier_keeps_its_own_count_ordered_by_count_then_name(self) -> None:
-        """A mood's songs per tier are shown as they are, never summed across tiers."""
-        counts = {
-            ("nom:mood-strict", "Happy"): 1,
-            ("nom:mood-regular", "Happy"): 2,
-            ("nom:mood-loose", "Happy"): 3,
-            ("nom:mood-loose", "Calm"): 3,
-            ("nom:mood-loose", "Dark"): 5,
-            ("nom:genre", "rock"): 9,
-        }
-        result = compute_mood_tier_counts(counts)
-        assert [(i.mood, i.strict, i.regular, i.loose) for i in result] == [
-            ("Dark", 0, 0, 5),
-            ("Happy", 1, 2, 3),
-            ("Calm", 0, 0, 3),
-        ]

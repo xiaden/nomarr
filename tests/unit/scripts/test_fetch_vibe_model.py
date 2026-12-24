@@ -30,10 +30,8 @@ def _script() -> ModuleType:
 
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
+@pytest.mark.proves("The vibe model is downloaded at image build from one pinned revision and checked by hash")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "fetches the vibe model's files from one pinned Hugging Face revision, checks the SHA-256 of every file"
-)
 def test_every_file_has_a_hash_and_the_revision_is_pinned() -> None:
     """A commit id (not a branch) and a SHA-256 for each of the eight files, including the licence and credits."""
     script = _script()
@@ -45,8 +43,8 @@ def test_every_file_has_a_hash_and_the_revision_is_pinned() -> None:
 
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
+@pytest.mark.proves("A file whose SHA-256 differs fails the build.")
 @pytest.mark.unit
-@pytest.mark.proves("A file whose hash differs fails the build.")
 def test_a_file_with_the_wrong_hash_fails_and_leaves_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A changed download stops the build and is removed; a matching one is kept."""
     script = _script()
@@ -62,9 +60,8 @@ def test_a_file_with_the_wrong_hash_fails_and_leaves_nothing(tmp_path: Path, mon
 
 
 @pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
+@pytest.mark.proves("The model's licence and the credits for the music it was trained on ship beside it.")
 @pytest.mark.unit
-@pytest.mark.proves("NOTICE and build_resources/models/README.md state that the model files are Apache-2.0")
-@pytest.mark.proves("and what Nomarr changes in them (the audio graph's STFT step)")
 def test_the_licence_is_recorded_where_the_model_ships() -> None:
     """NOTICE and the models README say Apache-2.0, name the credits file, and say what Nomarr changes."""
     notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
@@ -81,10 +78,8 @@ def test_the_licence_is_recorded_where_the_model_ships() -> None:
     assert "/app/models/vibe/" in dockerfile
 
 
-@pytest.mark.spec("20261224-111040-any-change-to-the-vibe-model-gives-it-a-new-version")
-@pytest.mark.spec("20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed")
-@pytest.mark.proves("The version of the vibe model changes whenever any of its files or its configuration changes.")
-@pytest.mark.proves("Text search is available only when every file of the vibe model is installed.")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
+@pytest.mark.proves("Any change to the model's files or configuration gives it a new version")
 @pytest.mark.unit
 def test_the_manifest_lists_every_pinned_hash_and_is_written_only_after_all_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

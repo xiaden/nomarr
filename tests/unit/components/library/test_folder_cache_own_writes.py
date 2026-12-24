@@ -17,14 +17,12 @@ from nomarr.components.library.library_scan_file_ops_comp import keep_folder_cac
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-"),
-]
+pytestmark = pytest.mark.unit
 
 
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
 @pytest.mark.proves(
-    "The folder's cached mtime then moves from the before value to the after value in one compare-and-set"
+    "the cached time moves from the before value to the after value in one step, only when the cache still holds the before values and the file count is unchanged"
 )
 def test_the_cache_moves_from_before_to_after_when_the_file_count_holds() -> None:
     db = MagicMock()
@@ -44,9 +42,8 @@ def test_the_cache_moves_from_before_to_after_when_the_file_count_holds() -> Non
         ("", (100, 12), (250, 12)),  # the library root has no cache record
     ],
 )
-@pytest.mark.proves(
-    "Otherwise the cache is left alone and the next scan reads the folder. The library root has no cache record and is never updated."
-)
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.proves("only when the cache still holds the before values and the file count is unchanged")
 def test_the_cache_is_left_alone_otherwise(
     rel_path: str, before: tuple[int, int] | None, after: tuple[int, int] | None
 ) -> None:
@@ -55,7 +52,8 @@ def test_the_cache_is_left_alone_otherwise(
     db.library.advance_folder_mtime.assert_not_called()
 
 
-@pytest.mark.proves("reads every folder it writes in (mtime and audio file count)")
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.proves("the time and audio file count of a folder are read before the first write and after the last one")
 def test_a_folder_reading_counts_audio_files_and_admits_unreadable(tmp_path: Path) -> None:
     folder = tmp_path / "Album"
     folder.mkdir()

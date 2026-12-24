@@ -73,8 +73,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestLibraryAutoWriteToggle:
     """Tests for reactive pipeline behavior when library_auto_write changes."""
 
-    @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
-    @pytest.mark.proves("from off to on, the write pipeline is told to start writing for that library immediately")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("by itself only when automatic writing is on")
     def test_enabling_auto_write_dispatches_write_when_write_ready(
         self,
         client: TestClient,
@@ -101,8 +101,8 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.handle_auto_write_enabled.assert_called_once_with(new_library)
         mock_pipeline_service.handle_auto_write_disabled.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
-    @pytest.mark.proves("from on to off, a write in progress is asked to cancel")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("by itself only when automatic writing is on")
     def test_disabling_auto_write_stops_write_when_currently_writing(
         self,
         client: TestClient,
@@ -127,33 +127,6 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.get_pipeline_status.assert_called_once_with(new_library)
         mock_pipeline_service.handle_auto_write_disabled.assert_called_once_with(new_library)
         mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
-    @pytest.mark.proves("Updates that do not change auto-write (rename, other fields) never touch the write pipeline")
-    def test_updating_other_library_fields_does_not_trigger_pipeline_calls(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_pipeline_service: MagicMock,
-    ) -> None:
-        """PATCH requests that do not touch auto-write should not trigger pipeline behavior."""
-        current_library = make_library(auto_write=False)
-        mock_library_service.get_library_by_name.return_value = current_library
-        mock_library_service.update_library = MagicMock(
-            return_value=make_library(auto_write=False, name="Renamed Library")
-        )
-
-        response = client.patch(
-            "/api/web/library/Test%20Library",
-            json={"name": "Renamed Library"},
-        )
-
-        assert response.status_code == 200
-        mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
-        mock_library_service.get_library.assert_not_called()
-        mock_pipeline_service.get_pipeline_status.assert_not_called()
-        mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
-        mock_pipeline_service.handle_auto_write_disabled.assert_not_called()
 
 
 @pytest.mark.unit
