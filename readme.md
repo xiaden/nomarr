@@ -47,9 +47,8 @@ Real numbers, real hardware:
 
  | Library size | Setup | Time |
  | -------------- | ------- | ------ |
- | 30k songs | Nomarr, 2 workers, 2080 Ti | ~8 hours |
+ | 30k songs | Nomarr, one RTX 2080 Ti | ~3.5 hours (measured: 40,292 songs in 4.5 hours) |
  | 30k songs | Nomarr, CPU only, 8 cores | ~38 hours (4.6 seconds per song, measured on 130 songs) |
- | 30k songs | Audiomuse, CPU only (default) | 56+ hours |
 
 GPU inference isn't optional if you value your time.
 
