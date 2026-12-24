@@ -1,7 +1,7 @@
 """Map calibration storage records to domain value objects.
 
 This module is the persistence layer's row↔domain conversion point for
-calibration state and history (ADR-032/040/046, ASR-0013/0014): event/data
+calibration state and history (ADR-032/040/046): event/data
 envelopes, JSONB internals, integer row ids, and generated timestamps never
 surface above here.  The two public state converters
 (:func:`calibration_state_from_record`,

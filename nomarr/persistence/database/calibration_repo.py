@@ -31,7 +31,7 @@ _T_HISTORY = cast("Table", CalibrationHistory.__table__)
 
 # Stable internal event name for persisted calibration history snapshots.  This
 # is a repository-internal constant: the caller-facing domain surface never
-# exposes the ``event``/``data`` envelope (ADR-032/040, ASR-0013/0014).  All
+# exposes the ``event``/``data`` envelope (ADR-032/040).  All
 # snapshots for a model/head/label share this event tag; scoping is by natural
 # identity (model_id + JSONB head/label), not by event.
 _HISTORY_SNAPSHOT_EVENT = "calibration_snapshot"

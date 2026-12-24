@@ -50,6 +50,7 @@ Get started with installation, configuration, and day-to-day usage:
 Technical architecture and implementation details:
 
 - **[Architecture Overview](dev/architecture.md)** — System design, layering, and dependency rules
+- **[Specifications](specifications/README.md)** — The requirements Nomarr meets, the choices behind them, and the tests that prove each one
 - **[Domains](dev/domains.md)** — Domain boundaries and responsibilities
 - **[Workers & Lifecycle](dev/workers.md)** — Worker processes, health system, and lifecycle semantics
 - **[Health System](dev/health.md)** — Health table invariants and state machine

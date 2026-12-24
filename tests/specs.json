@@ -1613,12 +1613,6 @@
   "title": "Until 1.0 the schema is one baseline revision; from 1.0 on revisions stack on one head and are never edited",
   "version": "2"
  },
- "20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea": {
-  "content": "Calibration is stored state derived from the stored raw scores. It can be generated, applied, exported, imported and cleared as separate operations, none of which reruns model inference, and long operations return at once and report their status.",
-  "kind": "ASR",
-  "title": "Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference",
-  "version": "1"
- },
  "20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden": {
   "content": "Components, services and workflows talk to persistence only in shared domain entities (Song, Library, Tag, Scan), which may be partly filled. Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL, so the database behind it could change without touching a caller. One user intent is one persistence call that completes or fails as a whole; callers never assemble table writes or transactions themselves.",
   "kind": "ASR",

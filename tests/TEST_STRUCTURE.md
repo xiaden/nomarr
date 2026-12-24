@@ -27,7 +27,7 @@ def test_single_and_batch_reads_keep_write_order(...): ...
 
 UI tests do the same in two comment lines right above the test: `// Spec: <stable id>` and `// Proves: <sentence>`.
 
-The run checks this before any test starts (`tests/spec_check.py`): a test that names no record, or a record that is not in `tests/specs.json`, fails the run, and so does a quote its record does not contain. A record that changes therefore stops the tests that quoted the old text. `tests/specs.json` is a snapshot of the records the tests name, so the check works offline (in the image too); refresh it after naming a new record:
+The run checks this before any test starts (`tests/spec_check.py`): a test that names no record, or a record that is not in `tests/specs.json`, fails the run, and so does a quote its record does not contain. A record that changes therefore stops the tests that quoted the old text. `tests/specs.json` is a snapshot of the records the tests name, so the check works offline (in the image too); refresh it, and the readable copy of every record in `docs/specifications/`, after naming a new record:
 
 ```bash
 LUIGI_SERVICE_URL=http://<luigi>:3000 LUIGI_AGENT_ACCESS_TOKEN_FILE=<key file> python3 scripts/tools/export_specs.py

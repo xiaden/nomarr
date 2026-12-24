@@ -219,6 +219,7 @@ mirror each gate.
 
 - [Documentation Index](docs/index.md)
 - [Architecture](docs/dev/architecture.md)
+- [Specifications](docs/specifications/README.md): what Nomarr promises, and the tests that prove it
 - [Domains](docs/dev/domains.md)
 - [Workers](docs/dev/workers.md)
 - [Migrations](docs/dev/migrations.md)
