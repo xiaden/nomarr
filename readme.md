@@ -163,7 +163,7 @@ any uv from 0.12.13 up reads the lockfile. See
 
 If you pull published images from GHCR instead of building locally, use these tags:
 
-- `ghcr.io/xiaden/nomarr:latest` — newest stable release (tagged `vX.Y.Z`)
+- `ghcr.io/xiaden/nomarr:latest` — newest stable release (tagged `vX.Y.Z`); until 1.0.0 is out, its newest release candidate
 - `ghcr.io/xiaden/nomarr:X.Y.Z` — pinned stable release (also `:X.Y` and `:vX.Y.Z`)
 - `ghcr.io/xiaden/nomarr:X.Y.Z-<suffix>` — pre-release build (from a `vX.Y.Z-<suffix>` tag)
 - `ghcr.io/xiaden/nomarr:sha-<commit>` — commit-specific image for an exact build
