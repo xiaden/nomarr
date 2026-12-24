@@ -227,12 +227,12 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
   const calibrating =
     views.some(({ view }) => view.steps.calibrate === "active") || calibration.generating || calibration.applying;
   let calibrate: PipelineStep;
-  if (calibration.generation_error && !calibrating) {
+  if (calibration.error && !calibrating) {
     calibrate = {
       key: "calibrate",
       state: "warn",
-      text: `Calibration failed: ${calibration.generation_error}`,
-      attention: { title: "Calibration failed", detail: calibration.generation_error },
+      text: `Calibration failed: ${calibration.error}`,
+      attention: { title: "Calibration failed", detail: calibration.error },
     };
   } else if (calibrating) {
     const apply = calibration.apply_progress;

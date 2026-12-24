@@ -72,13 +72,12 @@ def _wire_projection(db: MagicMock, songs: list[Song]) -> None:
 class TestSearchFilesByTag:
     """Tests for ``TaggingFacade.search_songs_by_tag``."""
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.unit
-    @pytest.mark.mocked
     @pytest.mark.proves(
         "Outside persistence a song is addressed only by an opaque token encoding its library's UUID and its normalized library-relative path"
     )
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_projects_typed_carriers_to_opaque_locator_dtos(self) -> None:
         """Typed ``TagMatchedSong`` carriers project to ``nom1`` locator DTOs.
 
@@ -139,10 +138,10 @@ class TestSearchFilesByTag:
 
 
 class TestTaggedSongDtosBatch:
-    @pytest.mark.spec("20261221-102010-a-result-page-resolves-its-songs-locators-with-one-call-one-batch-per-li")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("runs a fixed number of queries, never one per song")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("A result page resolves the locators of all its songs with one call")
     def test_page_resolves_every_locator_in_one_call(self) -> None:
         """Spec: a result page resolves its songs' locators in one batch, not one lookup per song."""
         service = _make_service(db=MagicMock())

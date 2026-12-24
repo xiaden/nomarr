@@ -121,8 +121,8 @@ def _make_library_db() -> tuple[LibraryDb, LibraryTagsDb, MagicMock, MagicMock]:
 class TestTagDomainBaseline:
     """Pin domain behavior that is already correct and must be preserved."""
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves("a tag by namespace, name and value")
     def test_list_tags_for_song_preserves_nom_namespace(self) -> None:
         """A ``nom`` row maps to a domain assignment carrying ``namespace == 'nom'``."""
         tags, _, song_tag_repo = _make_tags_db()
@@ -136,9 +136,10 @@ class TestTagDomainBaseline:
         assert assignment.confidence == 0.7
         assert assignment.source == "user"
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves(
+        "Generated database identifiers (row ids, primary and foreign keys, edge ids, storage-key encodings) and raw rows stay inside the persistence layer"
+    )
     def test_domain_values_expose_no_removed_metadata_or_storage_ids(self) -> None:
         """ADR-032/041: domain TagRef/SongTagAssignment carry only domain fields.
 
@@ -212,7 +213,6 @@ class TestSongCommandContracts:
     """The new domain command/value objects behave as the adopted contracts."""
 
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_song_path_update_does_not_leak_storage_row_beyond_source_locator(self) -> None:
         # The command carries only the natural source locator identity; no

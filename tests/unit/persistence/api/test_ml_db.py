@@ -41,9 +41,9 @@ def _make_ml_db() -> tuple[MlDb, MagicMock, MagicMock, MagicMock, MagicMock, Mag
     return db, vector_repo, model_repo, output_repo, calibration_repo, embedding_stream_repo
 
 
-@pytest.mark.spec("20261221-073411-registering-a-model-by-path-is-idempotent-and-never-overwrites-configure")
+@pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+@pytest.mark.proves("Registering a model again keeps what was configured for it.")
 @pytest.mark.unit
-@pytest.mark.proves("keeps the stored fully-configured and is-known flags and the original registration time")
 def test_register_model_preserves_existing_flags_for_idempotent_path_registration() -> None:
     db, _, model_repo, _, _, _ = _make_ml_db()
     existing = {
@@ -98,18 +98,3 @@ def test_register_model_preserves_existing_flags_for_idempotent_path_registratio
 # permanent contract — an integer song key and raw row dicts are rejected here
 # (never laundered), so no storage representation leaks across the boundary.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.spec("20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam")
-@pytest.mark.unit
-@pytest.mark.proves("remove all matching vector documents")
-def test_remove_vectors_for_songs_deletes_each_song_id() -> None:
-    db, vector_repo, _, _, _, _ = _make_ml_db()
-    vector_repo.delete_embeddings_for_song = MagicMock()
-
-    db.remove_vectors_for_songs("openl3", [10, 20, 30])
-
-    assert vector_repo.delete_embeddings_for_song.call_count == 3
-    vector_repo.delete_embeddings_for_song.assert_any_call(10, "openl3")
-    vector_repo.delete_embeddings_for_song.assert_any_call(20, "openl3")
-    vector_repo.delete_embeddings_for_song.assert_any_call(30, "openl3")

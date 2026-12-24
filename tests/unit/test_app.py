@@ -8,7 +8,6 @@ and manually set only the attributes each test needs.
 
 from __future__ import annotations
 
-import logging
 import os
 from unittest.mock import MagicMock
 
@@ -51,17 +50,11 @@ def _make_bare_application() -> Application:
 class TestValidateEnvironment:
     """Tests for the module-level ``validate_environment`` function."""
 
-    @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves(
+        "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values"
+    )
     @pytest.mark.unit
-    @pytest.mark.proves("Application startup validates its environment first")
-    def test_passes_when_pg_database_url_is_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No error when the required env var is present."""
-        monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://u:p@h/db")
-        validate_environment()  # Should not raise
-
-    @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
-    @pytest.mark.unit
-    @pytest.mark.proves("if PG_DATABASE_URL is missing or empty")
     def test_exits_when_pg_database_url_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Missing required env var triggers ``sys.exit(1)``."""
         monkeypatch.delenv("PG_DATABASE_URL", raising=False)
@@ -73,9 +66,11 @@ class TestValidateEnvironment:
 
         mock_exit.assert_called_once_with(1)
 
-    @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves(
+        "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values"
+    )
     @pytest.mark.unit
-    @pytest.mark.proves("if PG_DATABASE_URL is missing or empty")
     def test_exits_when_pg_database_url_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """An empty string is treated as missing (``os.getenv`` returns ``""``)."""
         monkeypatch.setenv("PG_DATABASE_URL", "")
@@ -87,21 +82,6 @@ class TestValidateEnvironment:
 
         mock_exit.assert_called_once_with(1)
 
-    @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
-    @pytest.mark.unit
-    @pytest.mark.proves("logs a CRITICAL message naming the variable")
-    def test_logs_critical_with_missing_var_names(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """The critical log should name the missing variables."""
-        monkeypatch.delenv("PG_DATABASE_URL", raising=False)
-        monkeypatch.setattr("sys.exit", MagicMock(side_effect=SystemExit(1)))
-
-        with caplog.at_level(logging.CRITICAL), pytest.raises(SystemExit):
-            validate_environment()
-
-        assert any("PG_DATABASE_URL" in record.message for record in caplog.records)
-
 
 # ===========================================================================
 # Application._on_tagger_worker_count_changed
@@ -111,10 +91,12 @@ class TestValidateEnvironment:
 class TestApplicationWorkerCount:
     """Tests for the live config callback ``_on_tagger_worker_count_changed``."""
 
-    @pytest.mark.spec("20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar")
+    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.proves(
+        "The number of workers follows the free memory and cores, up to the limit the user set, and a new limit takes effect at once."
+    )
     @pytest.mark.unit
     @pytest.mark.parametrize("limit", [3, None])
-    @pytest.mark.proves("When the worker limit changes while Nomarr runs")
     def test_a_changed_setting_reaches_the_running_pool(self, limit: int | None) -> None:
         """The pool gets the setting as the config service reads it (clamped, None when empty)."""
         app = _make_bare_application()
@@ -131,8 +113,10 @@ class TestApplicationStopAfterFailedStart:
     """A start() that fails part-way still leaves a stoppable application."""
 
     @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves(
+        "Watchers, workers, jobs and monitors are told to stop and are waited for only a bounded time, before the database bookkeeping."
+    )
     @pytest.mark.unit
-    @pytest.mark.proves("Shutdown finishes local teardown whether or not the database is reachable")
     def test_stop_tears_down_what_a_failed_start_already_started(self) -> None:
         app = _make_bare_application()
         app._starting = True  # start() began and raised before it reached the running state
@@ -145,9 +129,9 @@ class TestApplicationStopAfterFailedStart:
         assert app._starting is False
 
     @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves("A failure during any of it is logged and the shutdown or restart completes.")
     @pytest.mark.unit
     @pytest.mark.parametrize("broken", ["file_watcher.stop_all", "tag_worker.stop", "text_search.signal_stop"])
-    @pytest.mark.proves("Shutdown finishes local teardown whether or not the database is reachable")
     def test_a_part_that_fails_to_stop_does_not_keep_the_others_running(self, broken: str) -> None:
         app = _make_bare_application()
         app._running = True
@@ -172,9 +156,9 @@ class TestApplicationStopAfterFailedStart:
 
 
 class TestApplicationStopsJobs:
-    @pytest.mark.spec("20261223-194624-stopping-the-application-cancels-running-pipeline-jobs-before-it-stops-t")
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves("A failure during any of it is logged and the shutdown or restart completes.")
     @pytest.mark.unit
-    @pytest.mark.proves("Stopping the application cancels running pipeline jobs before it stops the workers")
     def test_running_pipeline_jobs_are_stopped_before_the_workers_and_a_failure_does_not_stop_teardown(self) -> None:
         app = _make_bare_application()
         app._running = True

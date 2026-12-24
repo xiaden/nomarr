@@ -21,7 +21,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.requires_database]
 
 _COUNT = 800
 _BACKBONE = "mixseason"
-_SPEC = "20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se"
 
 
 @pytest.fixture(scope="module")
@@ -58,9 +57,9 @@ def _far_pair(library: SeededLibrary) -> tuple[int, int]:
     return 0, int(np.argmin(library.vectors @ library.vectors[0]))
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.proves(
-    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
 def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_endpoint(library, db, mark) -> None:
     start, end = _far_pair(library)
@@ -83,9 +82,9 @@ def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_
     )
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.proves(
-    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
 def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> None:
     start, end = _far_pair(library)
@@ -98,9 +97,9 @@ def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> N
     )
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.proves(
-    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
 def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(library, db, mark) -> None:
     a, b = 0, 400
@@ -123,9 +122,9 @@ def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(
     assert _indexes(with_seasonal_added) == _indexes(include_all)
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
 @pytest.mark.proves(
-    "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+    "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
 def test_a_seasonal_subtracted_song_does_not_turn_the_exclusion_off(library, db, mark) -> None:
     a, b = 0, 400
@@ -163,8 +162,8 @@ class _Statements:
         return [s for s in self.seen if not s[0].lstrip().upper().startswith(("SET ", "BEGIN", "COMMIT", "ROLLBACK"))]
 
 
-@pytest.mark.spec("20261223-055921-a-path-or-alchemy-request-on-a-46-000-song-library-answers-in-under-a-se")
-@pytest.mark.proves("reading the vector index without scanning the library")
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves("Both answer on a library of tens of thousands of songs in well under a second.")
 def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(library, db) -> None:
     """The lateral lookup must stay an index scan with the exclusion inside it (planner forced off seq scans:
     the generated library is too small for cost to choose the index on its own)."""
@@ -187,9 +186,9 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
     assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
 
 
-@pytest.mark.spec("20261224-111040-a-song-path-is-refused-rather-than-returned-shorter")
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
 @pytest.mark.proves(
-    "A song path that has lost one of its songs is refused as an error and never returned as a shorter path."
+    "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )
 def test_a_path_that_lost_a_song_is_an_error_not_a_shorter_path(library, db, monkeypatch) -> None:
     start, end = _far_pair(library)

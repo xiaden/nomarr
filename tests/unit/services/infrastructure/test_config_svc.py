@@ -30,7 +30,8 @@ def _make_service() -> ConfigService:
 class TestCoerceValue:
     """Tests for conversion of web-form config values."""
 
-    @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("value", "expected"),
@@ -45,18 +46,17 @@ class TestCoerceValue:
             (" off ", False),
         ],
     )
-    @pytest.mark.proves("booleans from true/yes/1/on and false/no/0/off")
     def test_coerces_common_boolean_strings(self, value: str, expected: bool) -> None:
         """Common boolean spellings should become actual booleans."""
         assert ConfigService._coerce_value("lidarr_enabled", value) is expected
 
-    @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("key", "value"),
         [("lidarr_enabled", "maybe"), ("format_target_kbps", "lots"), ("pp_half_life_days", "soon")],
     )
-    @pytest.mark.proves("an unparseable value for a typed key raises ValueError and is never cached")
     def test_rejects_unparseable_typed_values(self, key: str, value: str) -> None:
         """A typed setting never caches a string it could not parse (issue #185)."""
         with pytest.raises(ValueError, match=f"Invalid value for '{key}'"):
@@ -66,10 +66,10 @@ class TestCoerceValue:
 class TestBootstrapAndLoad:
     """Tests for ``ConfigService._bootstrap_and_load``."""
 
-    @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Startup seeds missing keys and keeps what the admin changed")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("At startup keys absent from the database are seeded from defaults, YAML or environment")
     def test_seeds_missing_key_to_db(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Missing bootstrap keys should be seeded into the DB."""
         service = _make_service()
@@ -85,10 +85,10 @@ class TestBootstrapAndLoad:
 
         mock_db_instance.app.set_config_option.assert_called_once_with("library_root", "/test-root")
 
-    @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves("values changed through the web survive restarts")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("the live cache is loaded from the database")
     def test_populates_cache_from_db_values(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Loaded DB values should populate the in-memory cache."""
         service = _make_service()
@@ -111,12 +111,12 @@ class TestBootstrapAndLoad:
 
         assert service._cache.get("library_root") == "/myns"
 
-    @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
+    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves(
+        "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values."
+    )
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves(
-        "If the database cannot be reached, startup fails with that error; file and environment values are never used as a stand-in."
-    )
     def test_startup_fails_when_db_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """With the DB unreachable, bootstrap raises and the cache holds no file/env values."""
         service = _make_service()
@@ -133,9 +133,6 @@ class TestBootstrapAndLoad:
         assert not service._cache
 
 
-_STORED_KEYS_SPEC = "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch"
-
-
 class TestStoredKeys:
     """Only settings this version knows are stored; the first admin password never is.
 
@@ -143,10 +140,10 @@ class TestStoredKeys:
     admin password, in plain text, after it had been changed.
     """
 
-    @pytest.mark.spec(_STORED_KEYS_SPEC)
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("deletes any stored key the running version does not know")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("deletes any stored key the running version does not know")
     def test_startup_deletes_stored_keys_this_version_does_not_store(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
@@ -166,12 +163,12 @@ class TestStoredKeys:
         assert removed == ["admin_password", "pp_min_play_count"]
         assert service._cache == {"library_root": "/music"}
 
-    @pytest.mark.spec(_STORED_KEYS_SPEC)
-    @pytest.mark.unit
-    @pytest.mark.mocked
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
     @pytest.mark.proves(
         "The initial admin password is read from the config file or environment at startup to set the first admin password and is never stored as configuration"
     )
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_the_first_admin_password_is_read_from_bootstrap_and_never_stored(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -191,9 +188,9 @@ class TestStoredKeys:
         assert [call.args[0] for call in app.set_config_option.call_args_list] == ["library_root"]
         assert service._cache["admin_password"] == "first"
 
-    @pytest.mark.spec(_STORED_KEYS_SPEC)
-    @pytest.mark.unit
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
     @pytest.mark.proves("is never stored as configuration")
+    @pytest.mark.unit
     def test_setting_the_admin_password_as_configuration_is_refused(self) -> None:
         service = _make_service()
 
@@ -204,10 +201,10 @@ class TestStoredKeys:
 class TestSet:
     """Tests for ``ConfigService.set(key, value)`` happy path."""
 
-    @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Setting a configuration value rejects keys outside the allowed list")
     def test_raises_valueerror_for_invalid_key(self) -> None:
         """set() raises ValueError for keys not in ALL_CONFIG_KEYS."""
         service = _make_service()
@@ -216,9 +213,9 @@ class TestSet:
             service.set("nonexistent_key", 1)
 
     @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves("a failed store leaves the live value unchanged")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("a failed store leaves the live value unchanged")
     def test_updates_cache_for_valid_key(self) -> None:
         """set() updates the in-memory cache for valid keys."""
         service = _make_service()
@@ -228,10 +225,10 @@ class TestSet:
 
         assert service._cache["models_dir"] == "/new/path"
 
-    @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("web-form strings are coerced to the setting's type")
     def test_coerces_web_form_values_before_caching(self) -> None:
         service = _make_service()
         with patch.object(service, "_write_to_db"):
@@ -244,9 +241,9 @@ class TestSet:
         assert service.get("pp_half_life_days") == 12.5
 
     @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.proves("a failed store leaves the live value unchanged")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("a failed store leaves the live value unchanged")
     def test_failed_persist_leaves_cache_unchanged(self) -> None:
         """The live value stays on the last durable value when the DB write fails (issue #186)."""
         service = _make_service()
@@ -267,7 +264,8 @@ class TestSet:
 class TestGetWorkerLimit:
     """Tests for ``ConfigService.get_worker_limit()``."""
 
-    @pytest.mark.spec("20261221-073411-the-tagger-worker-count-is-the-configured-value-clamped-to-1-8")
+    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.proves("A limit outside 1 to 8 is brought inside, and an empty one means automatic.")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(
@@ -281,7 +279,6 @@ class TestGetWorkerLimit:
             ({}, None),
         ],
     )
-    @pytest.mark.proves("The setting is clamped to the supported range")
     def test_a_number_is_clamped_and_an_empty_setting_means_automatic(
         self, config: dict[str, object], limit: int | None
     ) -> None:
@@ -294,10 +291,10 @@ class TestGetWorkerLimit:
 class TestGetConfigForWeb:
     """Tests for ``ConfigService.get_config_for_web()``."""
 
-    @pytest.mark.spec("20261221-102010-reading-configuration-for-the-web-returns-only-web-editable-keys-and-nev")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Web reads show web-editable keys with sensitive values hidden")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("returns only the web-editable keys")
     def test_returns_only_web_editable_keys(self) -> None:
         """get_config_for_web() filters config to WEB_EDITABLE_KEYS only."""
         service = _make_service()
@@ -314,10 +311,10 @@ class TestGetConfigForWeb:
         assert "tagger_worker_count" in result.config
         assert "models_dir" not in result.config
 
-    @pytest.mark.spec("20261221-102010-reading-configuration-for-the-web-returns-only-web-editable-keys-and-nev")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Web reads show web-editable keys with sensitive values hidden")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("the values of sensitive keys (passwords, client secrets) are returned as none")
     def test_redacts_sensitive_keys_to_none(self) -> None:
         """get_config_for_web() redacts sensitive keys to None."""
         service = _make_service()
@@ -338,9 +335,9 @@ class TestSecretsAtRest:
     """The database holds secret settings only sealed; the running service sees plaintext."""
 
     @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
+    @pytest.mark.proves("stored only encrypted, under a key kept outside the database")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("stored only encrypted, under a key kept outside the database")
     def test_a_secret_setting_is_stored_sealed_and_read_back_plain(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         written: dict[str, str] = {}
@@ -362,11 +359,11 @@ class TestSecretsAtRest:
         assert reloaded._cache["spotify_client_secret"] == "s3cret"
 
     @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
-    @pytest.mark.unit
-    @pytest.mark.mocked
     @pytest.mark.proves(
         "A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext."
     )
+    @pytest.mark.unit
+    @pytest.mark.mocked
     def test_a_stored_secret_that_does_not_decrypt_is_dropped_not_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
@@ -384,12 +381,10 @@ class TestSecretsAtRest:
 class TestSeededAndLoadedValuesAreTyped:
     """Values from a file, the environment or the database take their setting's declared type."""
 
-    _SPEC = "20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch"
-
-    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("is converted to its declared type and stored")
     def test_environment_spellings_load_as_typed_values_and_text_stays_text(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -412,10 +407,10 @@ class TestSeededAndLoadedValuesAreTyped:
         assert service._cache["tagger_worker_count"] == 3
         assert service._cache["navidrome_api_user"] == "12345678"
 
-    @pytest.mark.spec("20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only")
+    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("a value that does not fit is not stored")
     def test_a_value_the_setting_cannot_hold_is_not_stored_and_the_default_is_used(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

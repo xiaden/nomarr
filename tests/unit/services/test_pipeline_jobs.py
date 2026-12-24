@@ -36,11 +36,9 @@ def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = Non
     )
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-@pytest.mark.unit
 @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
 @pytest.mark.proves("A library reads as scanning only while a scan is alive")
+@pytest.mark.unit
 def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
     bts = MagicMock()
     bts.start_task.side_effect = RuntimeError("runner unavailable")
@@ -58,10 +56,9 @@ def test_scan_that_cannot_start_releases_the_scanning_state() -> None:
     transition.assert_called_once_with(pipeline.db, LIBRARY, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("A library runs one lifecycle operation at a time")
 @pytest.mark.unit
-@pytest.mark.proves("admitted through one shared boundary")
 def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> None:
     tags_written = MagicMock()
     pipeline = _pipeline(on_tags_written=tags_written)
@@ -80,9 +77,10 @@ def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> No
 
 
 @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-@pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+@pytest.mark.proves(
+    "A run that leaves files behind ends as partial, not complete, and Navidrome is asked to rescan only after a full drain."
+)
 @pytest.mark.unit
-@pytest.mark.proves("a Navidrome rescan occurs only after a full drain")
 def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
     """ADR-051 item 4: only a full drain marks the library written."""
     tags_written = MagicMock()
@@ -100,7 +98,8 @@ def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
     tags_written.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("clearing is refused while a calibration is being made or applied")
 @pytest.mark.unit
 def test_clearing_calibration_is_refused_while_apply_runs() -> None:
     pipeline = MagicMock()
@@ -117,9 +116,8 @@ def test_clearing_calibration_is_refused_while_apply_runs() -> None:
 
 
 @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-@pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+@pytest.mark.proves("A watched library is scanned by file events, or by a timer where events do not arrive")
 @pytest.mark.unit
-@pytest.mark.proves("Changing settings shall update the corresponding automation behavior")
 def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
     from nomarr.services.file_watcher_svc import FileWatcherService
 
@@ -156,6 +154,7 @@ def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+@pytest.mark.proves("its normalized library-relative path")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("path", "expected"),
@@ -165,7 +164,6 @@ def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
         ("./.hidden/track.flac", ".hidden/track.flac"),
     ],
 )
-@pytest.mark.proves("its normalized library-relative path")
 def test_song_lookup_by_absolute_path_is_library_relative(path: str, expected: str) -> None:
     """Calibration apply finds songs by absolute path."""
     from nomarr.components.library.library_song_query_comp import get_library_song
@@ -176,9 +174,9 @@ def test_song_lookup_by_absolute_path_is_library_relative(path: str, expected: s
     assert db.library.get_song_by_normalized_path.call_args.args[1] == expected
 
 
-@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+@pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+@pytest.mark.proves("The watcher counts a rename into place and ignores reads")
 @pytest.mark.unit
-@pytest.mark.proves("hidden and temporary files are ignored")
 def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
     """Files installed by an atomic rename are seen, and scans do not trigger themselves."""
     from watchdog.events import FileClosedNoWriteEvent, FileMovedEvent, FileOpenedEvent
@@ -198,9 +196,9 @@ def test_watcher_ignores_reads_and_sees_atomic_renames(tmp_path) -> None:
     assert seen == ["a/song.flac"]
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 @pytest.mark.unit
-@pytest.mark.proves("destructive maintenance operations are admitted through one shared boundary")
 def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     from nomarr.facades.tagging import TaggingFacade, TaggingFacadeConfig
     from nomarr.helpers.exceptions import LibraryOperationConflict
@@ -222,9 +220,9 @@ def test_clean_nom_tags_refuses_while_a_tag_write_runs() -> None:
     db.library.remove_unowned_namespace_tags.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 @pytest.mark.unit
-@pytest.mark.proves("destructive maintenance operations are admitted through one shared boundary")
 def test_clean_nom_tags_refuses_while_a_library_scans() -> None:
     """A scan re-reads these tags from the files, so cleaning during one can bring them back."""
     from types import SimpleNamespace
@@ -254,9 +252,11 @@ def test_clean_nom_tags_refuses_while_a_library_scans() -> None:
     db.library.remove_unowned_namespace_tags.assert_not_called()
 
 
-@pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
+@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.proves(
+    "A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start."
+)
 @pytest.mark.unit
-@pytest.mark.proves('a record still in progress when a new scan starts is closed as error ("Scan interrupted")')
 def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> None:
     """After a server restart a scan record left ``in_progress`` makes every new scan fail on the
     one-scan-in-progress constraint.
@@ -283,8 +283,8 @@ def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> 
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.unit
 @pytest.mark.proves("No further item is started")
+@pytest.mark.unit
 def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() -> None:
     """A conversion stopped after some files ends as cancelled, not complete; the converted files are left
     waiting for their tags to be written, and no tag write is started for them."""
@@ -305,9 +305,9 @@ def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() ->
     dispatch.assert_not_called()
 
 
-@pytest.mark.spec("20261222-091349-at-startup-a-library-whose-analysis-is-complete-but-which-is-not-calibra")
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("so a restart in between carries on")
 @pytest.mark.unit
-@pytest.mark.proves("A restart during calibration therefore resumes it instead of waiting for new analysis to finish.")
 def test_startup_resumes_calibration_only_for_analysed_uncalibrated_libraries() -> None:
     """A restart during Apply leaves the library not calibrated, so Apply has to be started again."""
     from nomarr.helpers.constants.pipeline_states import (

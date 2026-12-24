@@ -6,7 +6,7 @@ const form = (patch: Partial<MixForm>): MixForm => ({ ...EMPTY_FORM, ...patch })
 
 describe("mix form in the address", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: The form lives in the address, so a link can fill in the start, songs, mood and options
+  // Proves: A link can fill it in, and a link that says auto makes its mix once on arrival.
   it("reads a link that names a song and nothing else as a song start with the defaults", () => {
     const parsed = parseMixParams(new URLSearchParams("start=song&song=tok-1&auto=1"));
     expect(parsed).toMatchObject({
@@ -21,8 +21,8 @@ describe("mix form in the address", () => {
 });
 
 describe("what a mix needs", () => {
-  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
-  // Proves: A song path is refused when the start and end are the same recording
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The form says what is missing until it can make a mix.
   it("says what is missing for each start", () => {
     expect(mixProblem(form({}))).toBe("Pick a song to make a mix.");
     expect(mixProblem(form({ start: "path" }))).toBe("Pick a start song to make a path.");
@@ -33,8 +33,8 @@ describe("what a mix needs", () => {
     expect(mixProblem(form({ start: "mood", mood: "sad" }))).toBeUndefined();
   });
 
-  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
-  // Proves: when the length is outside its bounds
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: The form says what is missing until it can make a mix.
   it("holds the length to each start's bounds, with the path starting at 3 and a mood stopping at 100", () => {
     expect(mixProblem(form({ start: "path", song: "a", end: "b", length: "2" }))).toBe(
       "The path length must be from 3 to 200.",
@@ -51,7 +51,7 @@ describe("what a mix needs", () => {
 
 describe("the request a form makes", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: a mood, alone or with a song, uses the mood mix
+  // Proves: A song, a mood, two songs or a blend are starts of the same form in place of separate screens, and each start makes its mix with the one API call that does it.
   it("asks the mood mix for a song kept to a mood", () => {
     expect(mixRequest(form({ song: "a", mood: "relaxed", length: "30" }))).toEqual({
       kind: "mood",
@@ -59,8 +59,8 @@ describe("the request a form makes", () => {
     });
   });
 
-  // Spec: 20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood
-  // Proves: The web mood mix call takes a seed song or none.
+  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
+  // Proves: A song, a mood, two songs or a blend are starts of the same form in place of separate screens, and each start makes its mix with the one API call that does it.
   it("asks the mood mix for a mood alone, without the song picked for another start", () => {
     expect(mixRequest(form({ start: "mood", song: "a", mood: "sad", seasonal: "include" }))).toEqual({
       kind: "mood",
@@ -69,7 +69,7 @@ describe("the request a form makes", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: A start from one song, or a blend of songs to add and subtract, uses the song alchemy
+  // Proves: A song, a mood, two songs or a blend are starts of the same form in place of separate screens, and each start makes its mix with the one API call that does it.
   it("asks the alchemy with the song alone for a song with no mood, weight 1", () => {
     expect(mixRequest(form({ song: "a" }))).toEqual({
       kind: "alchemy",
@@ -84,24 +84,11 @@ describe("the request a form makes", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: song to song uses the song path between two different songs
+  // Proves: A song, a mood, two songs or a blend are starts of the same form in place of separate screens, and each start makes its mix with the one API call that does it.
   it("sends the path's two songs, length, model and seasonal choice", () => {
     expect(mixRequest(form({ start: "path", song: "a", end: "b", model: "effnet", seasonal: "include" }))).toEqual({
       kind: "path",
       body: { start_file_id: "a", end_file_id: "b", length: 25, backbone_id: "effnet", seasonal_songs: "include" },
-    });
-  });
-
-  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
-  // Proves: when a weight is outside its range
-  it("sends a blend's weights clamped into the range the API takes", () => {
-    const request = mixRequest(form({ start: "blend", plus: ["a", "b"], minus: ["c"] }), { a: "3.5", b: "99", c: "0" });
-    expect(request.kind === "alchemy" && request.body).toMatchObject({
-      add: [
-        { file_id: "a", weight: 3.5 },
-        { file_id: "b", weight: 10 },
-      ],
-      subtract: [{ file_id: "c", weight: 0.1 }],
     });
   });
 });

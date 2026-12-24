@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from nomarr.components.library.library_scan_file_ops_comp import (
-    cleanup_stale_folders,
     remove_deleted_files,
 )
 from nomarr.components.library.scan_lifecycle_comp import (
@@ -27,7 +26,6 @@ from nomarr.helpers.constants.pipeline_states import (
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.library_domain_dataclasses import (
-    LibraryFolder,
     LibraryPipelineState,
     LibraryScan,
 )
@@ -55,10 +53,10 @@ class TestGetLibraryScanHistories:
 class TestScanStateHelpers:
     """Tests for constructor-backed scan state orchestration helpers."""
 
-    @pytest.mark.spec("20261221-073410-a-scanning-library-is-stale-when-its-scan-record-has-no-recent-heartbeat")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("A library reads as scanning only while a scan is alive")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("a recent heartbeat keeps it live")
     def test_is_scan_stale_uses_recent_heartbeat(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -79,10 +77,12 @@ class TestScanStateHelpers:
             mock_now_ms.return_value.value = 300_000
             assert is_scan_stale(mock_db, library, timeout_ms=20_000) is False
 
-    @pytest.mark.spec("20261221-073410-a-scanning-library-is-stale-when-its-scan-record-has-no-recent-heartbeat")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves(
+        "A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start"
+    )
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("has no heartbeat (or, lacking one, start time) newer than the timeout")
     def test_is_scan_stale_falls_back_to_started_at(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -102,10 +102,12 @@ class TestScanStateHelpers:
             mock_now_ms.return_value.value = 301
             assert is_scan_stale(mock_db, library, timeout_ms=200) is True
 
-    @pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves(
+        "A scan that dies, stalls or is cut off by a restart is reported as interrupted and the next scan can start"
+    )
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("A scan record left in progress is reported as interrupted together with its scan type")
     def test_check_interrupted_scan_delegates_to_database_facade(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -115,36 +117,13 @@ class TestScanStateHelpers:
         mock_db.library.get_scan.assert_called_once_with(library)
 
 
-class TestFolderCacheHelpers:
-    """Tests for constructor-backed folder cache persistence helpers."""
-
-    @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("records for folders that no longer exist on disk are deleted")
-    def test_cleanup_stale_folders_deletes_only_missing_paths(self) -> None:
-        mock_db = MagicMock()
-        library = _library()
-
-        with patch(
-            "nomarr.components.library.library_scan_file_ops_comp.get_cached_folders",
-            return_value={
-                "Keep": LibraryFolder(path="Keep"),
-                "Drop": LibraryFolder(path="Drop"),
-            },
-        ):
-            cleanup_stale_folders(mock_db, library, {"Keep"})
-
-        mock_db.library.remove_library_folder.assert_called_once_with(library, "Drop")
-
-
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestRemoveDeletedFiles:
     """Tests for remove_deleted_files."""
 
-    @pytest.mark.spec("20261223-084721-a-scan-deletes-missing-songs-with-one-statement-per-bounded-chunk")
-    @pytest.mark.proves("with one DELETE per chunk of SONG_DELETE_BATCH paths")
+    @pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+    @pytest.mark.proves("Every database operation is split into batches small enough")
     def test_remove_deleted_files_deletes_the_library_paths_in_chunks(self) -> None:
         """remove_deleted_files hands the scanning library and its paths to one set-based delete per chunk."""
         mock_db = MagicMock()
@@ -161,8 +140,8 @@ class TestRemoveDeletedFiles:
         assert result == SONG_DELETE_BATCH
         mock_db.library.get_song_by_path.assert_not_called()
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("Every library has a required, unique UUID")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves("a song by its library UUID plus normalized path")
     def test_remove_deleted_files_raises_without_library_uuid(self) -> None:
         """A library with no ``library_uuid`` cannot form a locator: fail closed."""
         mock_db = MagicMock()
@@ -189,8 +168,10 @@ class TestRemoveDeletedFiles:
 class TestResolveLibraryForScan:
     """Tests for library lookup before a scan starts."""
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale")
+    @pytest.mark.spec("20261224-131634-a-library-stays-the-same-library-when-it-is-renamed-or-moved")
+    @pytest.mark.proves(
+        "A scan, a job or a page that started before the change goes on with the same library and reads its current name and folder."
+    )
     def test_lookup_follows_uuid_across_rename(self) -> None:
         """A scan started with a stale name still resolves the renamed library (issue #201)."""
         mock_db = MagicMock()
@@ -206,8 +187,8 @@ class TestResolveLibraryForScan:
 class TestOnScanCompletePipelineHook:
     """Tests for post-scan pipeline state transitions."""
 
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.proves("a library with at least one song is handed to the background pipeline (ML stage in progress)")
+    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.proves("a step starts when the step before it is done")
     def test_transitions_ml_axis_when_files_exist(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -231,8 +212,8 @@ class TestOnScanCompletePipelineHook:
             ML_IN_PROGRESS,
         )
 
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    @pytest.mark.proves("returns the ML stage to not-processed")
+    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.proves("a step starts when the step before it is done")
     def test_transitions_ml_axis_when_no_files(self) -> None:
         mock_db = MagicMock()
         library = _library()

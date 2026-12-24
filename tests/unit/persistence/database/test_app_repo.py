@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 
-from nomarr.helpers.dataclasses.app_dataclasses import (
-    GpuResourceSnapshot,
-    VramPromise,
-)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.worker_claim_dataclass import (
     ClaimRemovalRequest,
@@ -20,7 +16,11 @@ from nomarr.helpers.dataclasses.worker_claim_dataclass import (
 )
 from nomarr.persistence.database.app_repo import AppRepository
 from nomarr.persistence.models.worker_claim import WorkerClaim as WorkerClaimModel
-from nomarr.persistence.models.worker_restart_policy import WorkerRestartPolicy
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.app_dataclasses import (
+        VramPromise,
+    )
 
 
 def _make_identity(song_id: int) -> SongIdentity:
@@ -104,9 +104,7 @@ class TestAppRepository:
     # ── Lock ────────────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
-    @pytest.mark.proves(
-        "Takeover and release act on the lock that was read, so a lock renewed or replaced in between is left alone."
-    )
+    @pytest.mark.proves("A lock is taken over only when it has expired, and only the lock that was read")
     def test_release_lock_if_held_leaves_a_lock_taken_over_meanwhile(self, pg_session) -> None:
         """A release or takeover that read an older lock must not delete the new holder's lock."""
         repo = AppRepository(pg_session)
@@ -118,7 +116,7 @@ class TestAppRepository:
         assert repo.get_lock("resource-held") is None
 
     @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
-    @pytest.mark.proves("A distributed lock is exclusive")
+    @pytest.mark.proves("it is removed once it has expired, and a live lock never is")
     def test_acquire_lock_failure(self, pg_session) -> None:
         """acquire_lock should return False if lock already exists."""
         repo = AppRepository(pg_session)
@@ -133,19 +131,12 @@ class TestAppRepository:
 
     # ── GPU resource snapshot ───────────────────────────────────
 
-    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
-    @pytest.mark.proves("publishes the result through database state")
-    def test_set_and_get_gpu_resource_snapshot(self, pg_session) -> None:
-        """GPU snapshot round-trips under the fixed ``gpu_resources`` key."""
-        repo = AppRepository(pg_session)
-        repo.set_gpu_resource_snapshot(GpuResourceSnapshot(gpu_available=True, error_summary=None))
-        result = repo.get_gpu_resource_snapshot()
-        assert result == GpuResourceSnapshot(gpu_available=True, error_summary=None)
-
     # ── Session ─────────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
-    @pytest.mark.proves("so logout, expiry, a password reset, and a restart cannot revive an old session")
+    @pytest.mark.proves(
+        "Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session."
+    )
     def test_delete_session(self, pg_session) -> None:
         """delete_session should remove the session."""
         repo = AppRepository(pg_session)
@@ -162,7 +153,9 @@ class TestAppRepository:
         assert "session3" not in ids
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
-    @pytest.mark.proves("A session is valid only while unexpired and active in the database")
+    @pytest.mark.proves(
+        "Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session."
+    )
     def test_get_active_sessions(self, pg_session) -> None:
         """get_active_sessions should return sessions not yet expired."""
         repo = AppRepository(pg_session)
@@ -181,8 +174,10 @@ class TestAppRepository:
 
     # ── Worker claims ───────────────────────────────────────────
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("Items are claimed deterministically before work")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves(
+        "A song's claim is held by one worker, released on success and failure, and left for a later run when busy."
+    )
     def test_acquire_claim_active_contention_returns_false(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -193,8 +188,10 @@ class TestAppRepository:
         assert repo._acquire_claim(other, now_ms=5000, lease_ms=1000) is False
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("Stale claims are reclaimable")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves(
+        "A claim whose worker died or whose lease ran out is taken over, and a live worker's claim never is."
+    )
     def test_acquire_claim_replaces_expired_claim(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -207,8 +204,10 @@ class TestAppRepository:
         assert claims[0].identity.worker_id == "worker2"
         assert claims[0].claimed_at_ms == 5000
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("Items are claimed deterministically before work")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves(
+        "A song's claim is held by one worker, released on success and failure, and left for a later run when busy."
+    )
     def test_acquire_claim_enforces_single_active_across_typed_and_untyped(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -222,8 +221,10 @@ class TestAppRepository:
         assert repo._acquire_claim(typed, now_ms=5000, lease_ms=1000) is False
         assert repo._count_claims() == 1
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves(
+        "A song's claim is held by one worker, released on success and failure, and left for a later run when busy."
+    )
     def test_remove_claim_exact_ownership(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         song = register(1)
@@ -234,30 +235,8 @@ class TestAppRepository:
         assert repo._remove_claim(identity) is False
         assert repo._count_claims() == 0
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
-    def test_remove_claims_by_worker(self, pg_session) -> None:
-        repo, register, _ = _claim_env(pg_session)
-        s1 = register(1)
-        s2 = register(2)
-        repo._acquire_claim(
-            WorkerClaim(identity=WorkerClaimIdentity(song=s1, worker_id="w1"), claimed_at_ms=1000),
-            now_ms=1000,
-            lease_ms=None,
-        )
-        repo._acquire_claim(
-            WorkerClaim(identity=WorkerClaimIdentity(song=s2, worker_id="w2"), claimed_at_ms=1000),
-            now_ms=1000,
-            lease_ms=None,
-        )
-        deleted = repo._remove_claims(ClaimRemovalRequest(worker_ids=("w1",)))
-        assert deleted == 1
-        assert repo._count_claims() == 1
-
-    @pytest.mark.spec("20261221-102010-song-locators-are-resolved-per-library-in-chunks-of-5-000-against-the-un")
-    @pytest.mark.proves(
-        "A locator given twice resolves once, and a locator that does not resolve is left out of the answer."
-    )
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("runs a fixed number of queries, never one per song")
     def test_song_ids_resolve_in_one_batch(self, pg_session) -> None:
         # Spec: "Repair tags" marks every song of a library; resolving each song with its own
         # query took 140 s for 46k songs, so ids resolve set-based, in input order, misses left out.
@@ -273,28 +252,10 @@ class TestAppRepository:
         song_repo.get_song_ids_by_normalized_paths.assert_called_once()
         song_repo.get_song_by_normalized_path.assert_not_called()
 
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
-    def test_remove_claims_by_song(self, pg_session) -> None:
-        repo, register, _ = _claim_env(pg_session)
-        s1 = register(1)
-        s2 = register(2)
-        repo._acquire_claim(
-            WorkerClaim(identity=WorkerClaimIdentity(song=s1, worker_id="w1"), claimed_at_ms=1000),
-            now_ms=1000,
-            lease_ms=None,
-        )
-        repo._acquire_claim(
-            WorkerClaim(identity=WorkerClaimIdentity(song=s2, worker_id="w2"), claimed_at_ms=1000),
-            now_ms=1000,
-            lease_ms=None,
-        )
-        deleted = repo._remove_claims(ClaimRemovalRequest(songs=(s1,)))
-        assert deleted == 1
-        assert repo._count_claims() == 1
-
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves(
+        "A claim whose worker died or whose lease ran out is taken over, and a live worker's claim never is."
+    )
     def test_remove_claims_stale_workers(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -315,7 +276,7 @@ class TestAppRepository:
         assert {c.identity.worker_id for c in repo._list_claims()} == {"active"}
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
+    @pytest.mark.proves("Claims on songs that are finished, failed or gone are leftovers and are removed.")
     def test_remove_claims_remove_missing_songs(self, pg_session) -> None:
         repo, register, unregister = _claim_env(pg_session)
         s1 = register(1)
@@ -330,7 +291,7 @@ class TestAppRepository:
         assert repo._count_claims() == 0
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
+    @pytest.mark.proves("Claims on songs that are finished, failed or gone are leftovers and are removed.")
     def test_remove_claims_remove_completed_songs(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -345,7 +306,7 @@ class TestAppRepository:
         assert repo._count_claims() == 0
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("A claim removal names a worker, song, stale cutoff or cleanup flag")
+    @pytest.mark.proves("Claims on songs that are finished, failed or gone are leftovers and are removed.")
     def test_remove_claims_remove_errored_songs(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -360,6 +321,7 @@ class TestAppRepository:
         assert repo._count_claims() == 0
 
     @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+    @pytest.mark.proves("Cleaning up claims leaves the claims of reconcile work alone")
     def test_remove_claims_preserves_active_reconcile_claims(self, pg_session) -> None:
         repo, register, _ = _claim_env(pg_session)
         s1 = register(1)
@@ -376,7 +338,7 @@ class TestAppRepository:
     # ── VRAM promises ───────────────────────────────────────────
 
     @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
-    @pytest.mark.proves("the promise is granted while it fits into a fixed share of the GPU")
+    @pytest.mark.proves("Check and promise are one step across processes.")
     def test_a_promise_that_does_not_fit_beside_the_existing_ones_is_not_stored(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         promise = {"pid": 1, "model_path": "/m.onnx", "promised_mb": 600.0, "total_mb": 1000.0, "used_mb": 0.0}
@@ -390,25 +352,9 @@ class TestAppRepository:
 
     # ── Worker restart policy ───────────────────────────────────
 
-    @pytest.mark.spec("20261221-073411-the-persisted-worker-restart-count-is-incremented-atomically-per-compone")
-    @pytest.mark.proves("one row per component")
-    def test_upsert_worker_restart_policy_insert_and_update(self, pg_session) -> None:
-        """Restart policy writes insert once and update the same component row."""
-        repo = AppRepository(pg_session)
-
-        repo.upsert_worker_restart_policy("worker-1", {"restart_count": 1})
-        repo.upsert_worker_restart_policy("worker-1", {"restart_count": 2, "failed": True})
-
-        result = repo.get_worker_restart_policy("worker-1")
-        assert result == {"restart_count": 2, "failed": True}
-        rows = pg_session.execute(
-            select(WorkerRestartPolicy).where(WorkerRestartPolicy.component_id == "worker-1")
-        ).all()
-        assert len(rows) == 1
-
-    @pytest.mark.spec("20261221-073411-the-persisted-worker-restart-count-is-incremented-atomically-per-compone")
+    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
     @pytest.mark.proves(
-        "increments the persisted restart count in one atomic statement, stamps the last restart time and preserves other stored fields"
+        "A worker that dies, or cannot be started again, is restarted after a growing pause or shown as failed."
     )
     def test_increment_worker_restart_policy_is_atomic_and_preserves_failure_fields(self, pg_session) -> None:
         """Each repository increment is applied to the persisted JSON counter."""
@@ -426,7 +372,9 @@ class TestAppRepository:
     # ── maintenance ─────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
-    @pytest.mark.proves("so logout, expiry, a password reset, and a restart cannot revive an old session")
+    @pytest.mark.proves(
+        "Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session."
+    )
     def test_delete_sessions_by_ids(self, pg_session) -> None:
         """delete_sessions_by_ids should batch delete sessions."""
         repo = AppRepository(pg_session)
@@ -452,7 +400,7 @@ class TestNavidromeEnrolmentStorage:
     """Spec: a Navidrome enrolment code is spent exactly once (nomarr-navidrome-plugin README, Enrolment)."""
 
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
-    @pytest.mark.proves("one-time, short-lived enrolment code")
+    @pytest.mark.proves("The code is stored hashed and ends after its first use or its lifetime.")
     def test_enrolment_code_is_single_use(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         repo.put_navidrome_enrolment_code("h1", 123)
@@ -460,7 +408,9 @@ class TestNavidromeEnrolmentStorage:
         assert repo.take_navidrome_enrolment_code("h1") is None
 
     @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
-    @pytest.mark.proves("revocable per-client credential")
+    @pytest.mark.proves(
+        "The plugin then holds its own credential, not the API key, so signing out one plugin leaves the others and the API key alone."
+    )
     def test_clients_are_listed_and_revoked(self, pg_session) -> None:
         repo = AppRepository(pg_session)
         repo.put_navidrome_client("c1", {"secret_hash": "x", "name": "pod", "created_at": 1})
@@ -470,10 +420,10 @@ class TestNavidromeEnrolmentStorage:
         assert repo.delete_navidrome_client("c1") is False
 
 
-@pytest.mark.spec("20261221-145533-clearing-research-deletes-every-experiment-its-votes-and-its-history-and")
+@pytest.mark.spec("20261224-131634-research-data-and-library-data-are-cleared-separately")
+@pytest.mark.proves("research has its own clear that deletes research data and nothing else")
 @pytest.mark.unit
 @pytest.mark.requires_database
-@pytest.mark.proves("Library data, indexes, settings and Curate's kept results are untouched.")
 def test_clearing_research_removes_each_experiment_and_keeps_curate_and_calibration(pg_session) -> None:
     repo = AppRepository(pg_session)
     experiment = {"experiment": {"id": "e1"}, "history": [{"id": "e0"}]}

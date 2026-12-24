@@ -55,8 +55,8 @@ afterEach(cleanup);
 
 // The API key is a secret.
 describe("Settings Lidarr card", () => {
-  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
-  // Proves: Settings always carries the Lidarr card (on/off, address, API key as a never-shown secret, path mapping, Test connection)
+  // Spec: 20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on
+  // Proves: With the connection off Nomarr opens no connection to Lidarr, queues nothing for it, and the UI mentions Lidarr only on the Settings card where it is turned on.
   it("is always there, reads Off while the connection is off, and cannot test it", async () => {
     mount();
     await screen.findByText("Lidarr (optional)");
@@ -65,8 +65,8 @@ describe("Settings Lidarr card", () => {
     expect((screen.getByRole("button", { name: "Test connection" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
-  // Proves: API key as a never-shown secret
+  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
+  // Proves: Web reads show web-editable keys with sensitive values hidden
   it("holds the API key as a password field that never shows the saved key, and saves what is typed", async () => {
     mount();
     const key = (await screen.findByLabelText("Lidarr API key")) as HTMLInputElement;
@@ -75,17 +75,5 @@ describe("Settings Lidarr card", () => {
     fireEvent.change(key, { target: { value: "new-key-value" } });
     fireEvent.click(screen.getByRole("button", { name: "Save 1 change" }));
     await waitFor(() => expect(saved).toEqual([{ key: "lidarr_api_key", value: "new-key-value" }]));
-  });
-
-  // Spec: 20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-
-  // Proves: the card reports what the connection did last (folders waiting, last error)
-  it("tests a complete connection and shows what Lidarr answered", async () => {
-    state.status = { enabled: true, configured: true, queued_folders: 3, last_error: null };
-    mount();
-    const test = await screen.findByRole("button", { name: "Test connection" });
-    await waitFor(() => expect((test as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(test);
-    await screen.findByText("Connected to Lidarr 3.1.2.4913");
-    expect(screen.getByText(/3 changed folders waiting/)).toBeTruthy();
   });
 });

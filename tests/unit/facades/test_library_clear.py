@@ -34,9 +34,9 @@ def _order(calls: MagicMock) -> list[str]:
     return [name for name, _args, _kwargs in calls.mock_calls if not name.endswith("is_running")]
 
 
-@pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+@pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+@pytest.mark.proves("stops the watchers, workers and jobs that touch it")
 @pytest.mark.unit
-@pytest.mark.proves("Afterwards the watchers and the workers that were running start again")
 def test_a_clear_stops_all_library_work_before_clearing_and_starts_it_again_after() -> None:
     facade, calls = _facade()
     with patch(f"{_ADMIN}.clear_library_data", calls.clear):
@@ -56,9 +56,9 @@ def test_a_clear_stops_all_library_work_before_clearing_and_starts_it_again_afte
     assert order[-3:] == ["tag_worker.resume", "ml_workers.start_all_workers", "watchers.sync_watchers"]
 
 
-@pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+@pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+@pytest.mark.proves("If any of that work does not stop in time the request is refused and nothing is deleted.")
 @pytest.mark.unit
-@pytest.mark.proves("If any of that work does not stop in time the clear is refused")
 def test_work_that_does_not_stop_refuses_the_clear_and_everything_starts_again() -> None:
     facade, calls = _facade()
     calls.pipeline.stop_all_jobs.side_effect = RuntimeError("calibration apply is still running")
@@ -72,9 +72,9 @@ def test_work_that_does_not_stop_refuses_the_clear_and_everything_starts_again()
     calls.watchers.sync_watchers.assert_called_once_with()
 
 
-@pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+@pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+@pytest.mark.proves("What was running before starts again afterwards, also when the clear fails.")
 @pytest.mark.unit
-@pytest.mark.proves("the workers that were running start again")
 def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
     facade, calls = _facade()
     calls.ml_workers.is_running.return_value = False
@@ -85,9 +85,9 @@ def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
     calls.ml_workers.start_all_workers.assert_not_called()
 
 
-@pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("It needs a configured library root")
 def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> None:
     facade, calls = _facade(library_root=None)
     with (
@@ -101,10 +101,10 @@ def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> No
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
-@pytest.mark.unit
 @pytest.mark.proves(
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
+@pytest.mark.unit
 def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
     facade, calls = _facade()
     with (
@@ -124,10 +124,10 @@ def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
-@pytest.mark.unit
 @pytest.mark.proves(
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
+@pytest.mark.unit
 def test_removing_a_library_stops_the_same_work_and_discards_what_was_built_from_its_songs() -> None:
     facade, calls = _facade()
     library = Library(name="Music", root_path="/music", library_uuid="6313b0d3-d270-47a8-9e0d-21e8255107e3")

@@ -28,8 +28,8 @@ def _make_multilabel_spec() -> HeadSpec:
 class TestHeadDecisionToHeadOutputs:
     """Tests for HeadDecision.to_head_outputs() accepting HeadInfo."""
 
-    @pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
-    @pytest.mark.proves("with calibration identity kept separate from the model tag key")
+    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("The database keeps each score under a versioned key of label, build, backbone and model.")
     def test_all_probs_key_builder_sets_calibration_id(self) -> None:
         spec = _make_multilabel_spec()
         details: dict[str, dict[str, float | str]] = {}

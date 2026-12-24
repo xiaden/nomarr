@@ -28,6 +28,7 @@ def _tiny_tokenizer(tmp_path: Path) -> QwenTokenizer:
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")
+@pytest.mark.proves("The ids equal those of the reference `tokenizers` library for the same text.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("text", "words"),
@@ -43,15 +44,14 @@ def _tiny_tokenizer(tmp_path: Path) -> QwenTokenizer:
         ("caf\u00e9 nuit", ["caf\u00e9", " nuit"]),
     ],
 )
-@pytest.mark.proves("the Qwen2 word pattern")
 def test_words_follow_the_qwen2_pattern(text: str, words: list[str]) -> None:
     """Letters, single digits, punctuation runs, contractions and whitespace split as the Qwen2 regex does."""
     assert split_words(text) == words
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")
+@pytest.mark.proves("The ids equal those of the reference `tokenizers` library for the same text.")
 @pytest.mark.unit
-@pytest.mark.proves("byte-level BPE, end token appended")
 def test_bpe_merges_in_rank_order_and_the_end_token_is_appended(tmp_path: Path) -> None:
     """'hello' merges h+e then he+l; the template's end token follows."""
     tokenizer = _tiny_tokenizer(tmp_path)
@@ -62,8 +62,8 @@ def test_bpe_merges_in_rank_order_and_the_end_token_is_appended(tmp_path: Path) 
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")
+@pytest.mark.proves("The ids equal those of the reference `tokenizers` library for the same text.")
 @pytest.mark.unit
-@pytest.mark.proves("at most 256 tokens")
 def test_an_over_long_text_is_cut_before_the_end_token_so_the_end_token_stays(tmp_path: Path) -> None:
     """The reference (tokenizers, truncation 256) cuts the words and keeps the template's end token."""
     tokenizer = _tiny_tokenizer(tmp_path)
@@ -80,10 +80,10 @@ _REAL_TOKENIZER = Path(os.environ.get("NOMARR_TEST_VIBE_TOKENIZER", "/app/models
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")
+@pytest.mark.proves("The ids equal those of the reference `tokenizers` library for the same text.")
 @pytest.mark.unit
 @pytest.mark.skipif(not _REAL_TOKENIZER.is_file(), reason="the vibe model's tokenizer.json is not on this machine")
 @pytest.mark.parametrize("case", ["cjk", "emoji", "english"])
-@pytest.mark.proves("Its ids equal those of the reference `tokenizers` library for the same text")
 def test_over_long_queries_give_the_reference_ids(case: str) -> None:
     """Prompt plus a 500-character CJK text, emoji, or long English: ids equal the tokenizers library's at 256."""
     reference = json.loads((Path(__file__).parent / "vibe_reference_long_ids.json").read_text(encoding="utf-8"))
@@ -94,8 +94,8 @@ def test_over_long_queries_give_the_reference_ids(case: str) -> None:
 
 
 @pytest.mark.spec("20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc")
+@pytest.mark.proves("The ids equal those of the reference `tokenizers` library for the same text.")
 @pytest.mark.unit
-@pytest.mark.proves("end token appended, left padding, at most 256 tokens")
 def test_a_batch_is_padded_on_the_left(tmp_path: Path) -> None:
     """The shorter text gets pad ids first and a zero attention mask over them."""
     tokenizer = _tiny_tokenizer(tmp_path)

@@ -51,7 +51,7 @@ class TestParseHeadTag:
     """The versioned key the code builds: ``{label}_{backbone}_{model_stem}``."""
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("The database keeps each head score under its versioned key")
+    @pytest.mark.proves("The database keeps each score under a versioned key of label, build, backbone and model.")
     def test_parses_the_production_key(self) -> None:
         parsed = parse_head_tag(_HAPPY)
         assert parsed is not None
@@ -62,8 +62,8 @@ class TestBuilderAndParserAgree:
     """The key ``HeadInfo.build_versioned_tag_key`` builds is the key ``parse_head_tag`` reads."""
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+    @pytest.mark.proves("so the file writer maps it to the label alone")
     @pytest.mark.parametrize(("model_stem", "backbone", "file_names"), _REAL_HEADS)
-    @pytest.mark.proves("The file writer maps it to nom:{label}")
     def test_a_registered_head_s_keys_parse_and_map_to_their_file_names(
         self, model_stem: str, backbone: str, file_names: dict[str, str]
     ) -> None:
@@ -89,26 +89,29 @@ class TestBuilderAndParserAgree:
 class TestFileTagNames:
     """A head score is ``nom:{label}``; ``nom:{label}_{backbone}`` only when a label is shared."""
 
-    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("The file writer maps it to nom:{label}")
+    @pytest.mark.proves("so the file writer maps it to the label alone")
     def test_head_score_is_named_for_its_label(self) -> None:
         assert FileTagNames().file_name(_HAPPY) == "nom:happy"
 
     @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("with the backbone appended only when two registered heads share a label")
+    @pytest.mark.proves(
+        "A head's score is written to files as nom:{label}, with the backbone only when two heads share a label"
+    )
     def test_another_label_is_not_affected_by_a_shared_one(self) -> None:
         names = FileTagNames(shared_labels=["happy"])
         assert names.file_name("nom:sad_musicnn_mood_sad-msd-musicnn-1") == "nom:sad"
 
     @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
-    @pytest.mark.parametrize("name", ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose", "nom_version"])
     @pytest.mark.proves("a mood tier, the ISRC")
+    @pytest.mark.parametrize("name", ["nom:mood-strict", "nom:mood-regular", "nom:mood-loose", "nom_version"])
     def test_mood_tiers_and_version_keep_their_names(self, name: str) -> None:
         assert FileTagNames(shared_labels=["happy"]).file_name(name) == name
 
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("The Navidrome configuration lists each file name once")
+    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.proves(
+        "Navidrome's custom-tag configuration and smart-playlist fields use the same names, so the file, the configuration and the playlists agree."
+    )
     def test_group_lists_each_file_name_once_with_the_keys_stored_under_it(self) -> None:
         grouped = FileTagNames().group([_HAPPY, "nom:mood-strict", _HAPPY.replace("musicnn-1", "musicnn-2")])
         assert grouped == {
@@ -134,8 +137,8 @@ class TestSharedLabels:
 class TestFormatNames:
     """The same file name in each format and in Navidrome's configuration."""
 
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("The file writer maps it to nom:{label} (Vorbis NOM_{LABEL}")
+    @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+    @pytest.mark.proves("Nomarr's file tags use short names that other music apps can show and filter on")
     def test_vorbis_key(self) -> None:
         assert vorbis_key("nom:happy") == "NOM_HAPPY"
         assert vorbis_key("nom:mood-strict") == "NOM_MOOD_STRICT"

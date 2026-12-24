@@ -125,10 +125,10 @@ def _run_concurrently(n_threads: int, make_db: Callable[[], AppDb], release: Cal
         return [future.result(timeout=60) for future in futures]
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("A promise is given back whole when its model unloads or fails to load and when its worker ends")
 @pytest.mark.integration
 @pytest.mark.requires_database
-@pytest.mark.proves("its promise is released, as it is on unload")
 def test_concurrent_release_leaves_no_stale_promises(committed_promises) -> None:
     """Concurrent release_vram attempts leave zero rows for the pair."""
     db = committed_promises()
@@ -159,11 +159,11 @@ def test_concurrent_release_leaves_no_stale_promises(committed_promises) -> None
     assert len(survivors) == 1, f"non-matching promise was wrongly released: {survivors}"
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("A promise is given back whole when its model unloads or fails to load and when its worker ends")
 @pytest.mark.integration
 @pytest.mark.requires_database
 @pytest.mark.parametrize("n_threads", [1, 4])
-@pytest.mark.proves("its promise is released, as it is on unload")
 def test_concurrent_release_all_for_worker_leaves_no_stale_promises(committed_promises, n_threads: int) -> None:
     """Concurrent release_all_for_worker attempts leave zero rows for the worker.
 
@@ -193,9 +193,9 @@ def test_concurrent_release_all_for_worker_leaves_no_stale_promises(committed_pr
 
 
 @pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.proves("Check and promise are one step across processes.")
 @pytest.mark.integration
 @pytest.mark.requires_database
-@pytest.mark.proves("Check and promise are one step across processes.")
 def test_only_one_of_several_concurrent_promises_gets_the_last_room(committed_promises) -> None:
     """Check and insert are one step across connections: room for one model is given away once."""
 

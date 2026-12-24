@@ -61,8 +61,8 @@ def _ok(_file: str) -> Any:
 # WRITE_CONCURRENCY files at once. Every write waits at a barrier that only opens when that many run
 # at once.
 @pytest.mark.spec("20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once")
+@pytest.mark.proves("Tag writing works on a fixed number of files at once")
 @pytest.mark.unit
-@pytest.mark.proves("writes a fixed number of files at once")
 def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> None:
     barrier = threading.Barrier(wf.WRITE_CONCURRENCY, timeout=5)
 
@@ -81,10 +81,9 @@ def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> No
 # Spec: parallel writes keep the batch's accounting: a success counts as processed, a failed
 # write or an error counts as failed and releases its claim, and an externally modified file
 # releases its claim and leaves the run without counting as failed.
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+@pytest.mark.proves("A file that cannot be written is tried a few times and then left for a later run")
 @pytest.mark.unit
-@pytest.mark.proves("failed writes release the claim, leave the file eligible for retry")
 def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:
         if file_key == "ok.m4a":
@@ -108,10 +107,9 @@ def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) ->
 # Spec: a lifecycle conflict (e.g. a scan taking the library) still stops the run: it
 # propagates out of the batch after the writes already in flight finish, and files not yet
 # started are released for a later run.
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("background work waits and resumes")
 @pytest.mark.unit
-@pytest.mark.proves("failed writes release the claim, leave the file eligible for retry")
 def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:
         if file_key == "0.m4a":
@@ -142,10 +140,8 @@ def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
 
 # Spec: our own rename-replace writes must not cost the next quick scan a read of every folder.
 @pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.proves("the cached time moves from the before value to the after value in one step")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "Each tag-write batch reads every folder it writes in (mtime and audio file count) before the first write and after the last write in that folder."
-)
 def test_each_written_folder_moves_its_cache_once_after_its_last_write(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
@@ -178,8 +174,8 @@ def test_each_written_folder_moves_its_cache_once_after_its_last_write(
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.unit
 @pytest.mark.proves("No further item is started")
+@pytest.mark.unit
 def test_a_stopped_run_starts_no_further_file(monkeypatch: pytest.MonkeyPatch) -> None:
     """Files claimed before the stop are handed back unwritten, not written one by one."""
     db = _Db()

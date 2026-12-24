@@ -15,8 +15,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.unit]
 
-_SPEC = "20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked"
-
 
 def _db(*libraries: Library) -> MagicMock:
     db = MagicMock()
@@ -34,7 +32,7 @@ def _same(a, b) -> None:
     )
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
 def test_symlinked_root_is_canonicalised_like_the_lookup(tmp_path: Path) -> None:
     real = tmp_path / "real"
@@ -51,7 +49,7 @@ def test_symlinked_root_is_canonicalised_like_the_lookup(tmp_path: Path) -> None
     assert build_library_path_in_library(track, library.name, library.root_path).absolute == real / "a.mp3"
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
 @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
 def test_path_outside_the_library_root_is_invalid_config(tmp_path: Path) -> None:
     root = tmp_path / "lib"

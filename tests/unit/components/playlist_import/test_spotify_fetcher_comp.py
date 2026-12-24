@@ -12,11 +12,9 @@ from nomarr.components.playlist_import.spotify_fetcher_comp import (
     fetch_spotify_playlist,
 )
 
-_SPEC = "20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis"
 
-
-@pytest.mark.spec(_SPEC)
-@pytest.mark.proves("Spotify import requires configured client credentials")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent")
 def test_rejected_client_credentials_raise_credentials_error() -> None:
     client = MagicMock()
     client.playlist.side_effect = SpotifyOauthError("invalid_client", "bad secret")
@@ -24,8 +22,8 @@ def test_rejected_client_credentials_raise_credentials_error() -> None:
         fetch_spotify_playlist(client, "abc")
 
 
-@pytest.mark.spec(_SPEC)
-@pytest.mark.proves("failed fetch, or conversion error must be reported rather than yielding a misleading playlist.")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("No failure is silent")
 def test_network_failure_raises_fetch_error() -> None:
     client = MagicMock()
     client.playlist.side_effect = requests.ConnectionError("down")

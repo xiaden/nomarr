@@ -60,21 +60,21 @@ def client(service: MagicMock) -> Iterator[TestClient]:
 
 
 @pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
-@pytest.mark.unit
 @pytest.mark.proves(
     "Neither the method behind a choice nor any tally is shown before the target number of counted votes"
 )
+@pytest.mark.unit
 def test_state_carries_the_mood_index_and_hides_the_result(client: TestClient) -> None:
     body = client.get("/api/web/research/moods").json()
     assert body["index"]["ready"] is True and body["result"] is None
 
 
 @pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
-@pytest.mark.unit
-@pytest.mark.parametrize("seeded", [True, False])
 @pytest.mark.proves(
     "Neither the method behind a choice nor any tally is shown before the target number of counted votes"
 )
+@pytest.mark.unit
+@pytest.mark.parametrize("seeded", [True, False])
 def test_a_duel_carries_kind_mood_and_the_seed_only_when_seeded(
     client: TestClient, service: MagicMock, seeded: bool
 ) -> None:
@@ -88,9 +88,9 @@ def test_a_duel_carries_kind_mood_and_the_seed_only_when_seeded(
     assert (body["seed"] is None) is not seeded
 
 
-@pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("a, b, both fit or neither fits")
 def test_votes_index_builds_and_refusals(client: TestClient, service: MagicMock) -> None:
     assert client.post("/api/web/research/moods/duel/d1/vote", json={"answer": "both"}).status_code == 200
     service.vote.assert_called_with("d1", "both", skip=False)

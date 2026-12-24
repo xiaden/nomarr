@@ -20,8 +20,8 @@ def _with(db, state: str) -> set[str]:
     return {s.identity.normalized_path for s in db.library.list_songs_with_state(state)}
 
 
-@pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
-@pytest.mark.proves("so it is scanned from the start")
+@pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+@pytest.mark.proves("when the audio is another one the song is imported and analysed again")
 def test_replacement_row_is_scanned_and_still_owes_hydration(db, seed_data) -> None:
     old = seed_data["song_identities"][0]
     new = db.library.replace_song_for_reimport(
@@ -52,8 +52,8 @@ def _reimport(db, old):
     )
 
 
-@pytest.mark.spec("20261224-111039-a-season-mark-a-person-decided-or-made-stays-when-the-file-is-replaced-b")
-@pytest.mark.proves("a confirmed or rejected season mark, and one a person made, moves to the new record")
+@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.proves("the decision moves along when the file is replaced by another recording")
 def test_a_season_mark_the_user_decided_or_made_moves_to_the_replacement(db, seed_data) -> None:
     confirmed, rejected, own = seed_data["song_identities"]
     db.seasonal.set_marks([confirmed], season="christmas", status=MARK_CONFIRMED, source="tag", reason="genre")

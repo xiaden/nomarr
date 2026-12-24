@@ -11,8 +11,8 @@ describe("useExpired", () => {
   afterEach(() => vi.useRealTimers());
 
   // The card must say a code has expired when it has, not only after something else re-renders it.
-  // Spec: 20261221-011205-the-navidrome-page-creates-plugin-enrolment-codes-and-signs-out-plugins
-  // Proves: and says it has expired as soon as it does, without waiting for a re-render
+  // Spec: 20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues
+  // Proves: The code is stored hashed and ends after its first use or its lifetime.
   it("flips to expired when the code's time runs out, and resets for a new code", () => {
     const now = Date.now() / 1000;
     const { result, rerender } = renderHook(({ at }) => useExpired(at), { initialProps: { at: now + 60 } });

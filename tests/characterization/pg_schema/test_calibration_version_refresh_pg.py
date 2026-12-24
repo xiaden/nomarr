@@ -52,7 +52,7 @@ def calibrated_song(db, pg_engine):
 
 
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-@pytest.mark.proves("If the library has never been calibrated (no stored version), nothing is re-queued.")
+@pytest.mark.proves("A library that was never calibrated has nothing to re-queue.")
 def test_a_library_never_calibrated_is_left_alone(db, calibrated_song) -> None:
     assert refresh_calibration_version(db) is None
     assert db.app.get_calibration_version() is None
@@ -60,9 +60,7 @@ def test_a_library_never_calibrated_is_left_alone(db, calibrated_song) -> None:
 
 
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-@pytest.mark.proves(
-    "When the current version differs from the stored one, songs that were calibrated are sent back to the not-calibrated state"
-)
+@pytest.mark.proves("When it differs from the stored one, calibrated songs go back to not calibrated.")
 def test_an_unchanged_version_requeues_nothing(db, calibrated_song) -> None:
     db.app.set_calibration_version(current_calibration_version(db))
     assert refresh_calibration_version(db) is None
@@ -70,9 +68,7 @@ def test_an_unchanged_version_requeues_nothing(db, calibrated_song) -> None:
 
 
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-@pytest.mark.proves(
-    "When the current version differs from the stored one, songs that were calibrated are sent back to the not-calibrated state"
-)
+@pytest.mark.proves("When it differs from the stored one, calibrated songs go back to not calibrated.")
 def test_an_old_version_is_replaced_and_its_songs_requeued(db, calibrated_song) -> None:
     """An upgrade (new share inputs in the version) or a label change looks like this."""
     db.app.set_calibration_version("0" * 32)

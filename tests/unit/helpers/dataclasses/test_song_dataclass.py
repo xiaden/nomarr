@@ -52,8 +52,8 @@ def _song(**overrides: object) -> Song:
 
 
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
 @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
+@pytest.mark.unit
 def test_song_exposes_only_semantic_fields_no_storage_identity_or_row_mapping() -> None:
     """No generated id, storage FK, row alias, ``from_row``, or ``to_dict``."""
     assert {field.name for field in dataclasses.fields(Song)} == _SEMANTIC_FIELDS

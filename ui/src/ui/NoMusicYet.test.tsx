@@ -41,8 +41,8 @@ function mount(area: React.ReactNode) {
 afterEach(cleanup);
 
 describe("an area with no songs", () => {
-  // Spec: 20261224-001016-an-area-with-no-songs-to-work-with-says-why-it-is-empty-and-links-to-hom
-  // Proves: show one sentence that says why the area is empty and a link to Home
+  // Spec: 20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is
+  // Proves: It is never an empty result that looks like success.
   it.each(AREAS)("%s says why it is empty and links to Home", async (_name, area, sentence, normal) => {
     for (const none of [[], [{ file_count: 0 }]]) {
       libraries = none;
@@ -54,8 +54,8 @@ describe("an area with no songs", () => {
     }
   });
 
-  // Spec: 20261224-001016-an-area-with-no-songs-to-work-with-says-why-it-is-empty-and-links-to-hom
-  // Proves: They show their normal content as soon as one library holds a song. While Nomarr does not know yet they do not call the library empty.
+  // Spec: 20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is
+  // Proves: It is never an empty result that looks like success.
   it.each(AREAS)(
     "%s shows its normal content with songs, and while Nomarr does not know yet",
     async (_n, area, s, normal) => {

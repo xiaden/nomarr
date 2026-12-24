@@ -17,16 +17,15 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 
 _LIBRARY = Library(name="Main", root_path="/music", library_uuid="11111111-1111-1111-1111-111111111111")
 _IDENTITY = LibraryIdentity(_LIBRARY.library_uuid, _LIBRARY.name, _LIBRARY.root_path)  # type: ignore[arg-type]
-_LIMITS = "20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r"
 
 
 def _songs(count: int) -> list[SongIdentity]:
     return [SongIdentity(library=_IDENTITY, normalized_path=f"{n}.mp3") for n in range(count)]
 
 
-@pytest.mark.spec(_LIMITS)
-@pytest.mark.unit
+@pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
 @pytest.mark.proves("Every database operation is split into batches small enough")
+@pytest.mark.unit
 def test_not_calibrated_reset_moves_songs_in_bounded_batches() -> None:
     db = MagicMock()
     songs = _songs(2 * SONG_INSERT_BATCH + 7)
@@ -38,9 +37,9 @@ def test_not_calibrated_reset_moves_songs_in_bounded_batches() -> None:
     assert sizes == [SONG_INSERT_BATCH, SONG_INSERT_BATCH, 7]
 
 
-@pytest.mark.spec(_LIMITS)
-@pytest.mark.unit
+@pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
 @pytest.mark.proves("Every database operation is split into batches small enough")
+@pytest.mark.unit
 def test_rehydration_reset_reads_and_writes_states_in_bounded_batches() -> None:
     db = MagicMock()
     songs = _songs(SONG_INSERT_BATCH + 3)

@@ -15,10 +15,8 @@ def _tag(song, **values: str) -> list[SongTagAssignment]:
     ]
 
 
-@pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
-@pytest.mark.proves(
-    "Results are ordered deterministically by artist, then album, then title, compared case-insensitively, with songs lacking a value sorting after those that have one"
-)
+@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.proves("returns every match or pages through them explicitly, and orders results the same way every time")
 def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None:
     """Search results stay correct when a page is read without loading every song."""
     song1, song2, song3 = seed_data["song_identities"]
@@ -41,10 +39,8 @@ def test_search_pages_matches_in_artist_album_title_order(db, seed_data) -> None
     assert [c.identity for c in title_only] == [song3, song2]
 
 
-@pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
-@pytest.mark.proves(
-    "Results are ordered deterministically by artist, then album, then title, compared case-insensitively, with songs lacking a value sorting after those that have one"
-)
+@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.proves("returns every match or pages through them explicitly, and orders results the same way every time")
 def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> None:
     """Browsing sorts in one pass instead of with subqueries per song; filters still combine and a
     song with no tags still lists, last.
@@ -66,8 +62,8 @@ def test_search_filters_combine_and_untagged_songs_sort_last(db, seed_data) -> N
     assert (total, none) == (0, [])
 
 
-@pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches.")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
 def test_search_text_is_matched_literally(db, seed_data) -> None:
     """Wildcards and a trailing backslash in the search box match themselves, not other songs."""
     song1, song2, _song3 = seed_data["song_identities"]

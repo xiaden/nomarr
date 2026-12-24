@@ -22,9 +22,9 @@ from nomarr.components.ml.segmentation.ml_segmentation_comp import (
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
+@pytest.mark.spec("20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro")
 @pytest.mark.proves(
-    "short stray runs are absorbed into the surrounding section and counted but not used while longer runs split it"
+    "at most three patches outside the threshold are absorbed without moving the centre when the song returns, otherwise a new section starts there"
 )
 def test_short_stray_runs_are_absorbed_and_long_ones_split() -> None:
     a, b = np.eye(4, dtype=np.float32)[0], np.eye(4, dtype=np.float32)[1]
@@ -34,8 +34,10 @@ def test_short_stray_runs_are_absorbed_and_long_ones_split() -> None:
     assert list(sections[0].members()) == list(range(10)) + list(range(12, 22))
 
 
-@pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
-@pytest.mark.proves("patches that are silent relative to the song's own level are dropped from members")
+@pytest.mark.spec("20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro")
+@pytest.mark.proves(
+    "A patch counts as audible when it is no more than 30 dB below the song's median and at least -60 dBFS."
+)
 def test_silence_is_dropped_from_members_and_relative_to_the_song() -> None:
     levels = np.array([-12, -14, -13, -50, -90, -13], dtype=np.float32)
     usable = silence_mask(levels)
@@ -43,24 +45,26 @@ def test_silence_is_dropped_from_members_and_relative_to_the_song() -> None:
     assert Section(0, 6, (2,)).members(usable).tolist() == [0, 1, 5]
 
 
-@pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
-@pytest.mark.proves("a section's representative is an observed patch at its centre (medoid), none when empty")
+@pytest.mark.spec("20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro")
+@pytest.mark.proves("A section is represented by a patch at its centre that exists (the medoid).")
 def test_medoid_is_an_observed_patch_at_the_centre() -> None:
     unit = unit_rows(np.array([[1, 0], [1, 0.1], [1, -0.1], [0, 1]], dtype=np.float32))
     assert medoid(unit, np.array([0, 1, 2])) == 0
     assert medoid(unit, np.array([], dtype=np.int64)) is None
 
 
-@pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
-@pytest.mark.proves("head score streams use the same rule")
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
+@pytest.mark.proves("by the head's own sections")
 def test_head_scores_are_cut_with_the_same_rule() -> None:
     scores = np.array([0.1] * 8 + [0.9, 0.95] + [0.1] * 8 + [0.8] * 8)
     sections = segment_scores(scores, 0.3)
     assert [(s.start, s.end, s.absorbed) for s in sections] == [(0, 18, (8, 9)), (18, 26, ())]
 
 
-@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
-@pytest.mark.proves("Section profile similarity must account for section weights")
+@pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
+@pytest.mark.proves(
+    "Matching each section to its best partner would let a small part of one song count for all of the other."
+)
 def test_section_similarity_rewards_shared_sections_without_favouring_long_songs() -> None:
     """The cheap two-way version of section similarity: a large part of one song matching a small
     part of another gets no unfair advantage.

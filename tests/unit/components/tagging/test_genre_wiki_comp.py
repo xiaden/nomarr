@@ -63,8 +63,8 @@ class _Session:
 # Spec: a genre name is ambiguous ("Rock" is also a stone); the article is the first search
 # result Wikidata describes as music.
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
+@pytest.mark.proves("A genre's article is the first Wikidata result described as music")
 @pytest.mark.unit
-@pytest.mark.proves("The genre popover's article is the first Wikidata search result described as music")
 def test_picks_the_first_result_described_as_music() -> None:
     session = _Session(
         {
@@ -89,10 +89,10 @@ def test_picks_the_first_result_described_as_music() -> None:
 # Spec: when the bare name finds nothing musical ("Metal" finds the element), the lookup asks
 # again for "<name> music"; with no musical result at all the answer is "no article".
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
-@pytest.mark.unit
 @pytest.mark.proves(
     'If the bare name finds nothing musical the lookup asks again for "<name> music"; with still nothing the answer is no article'
 )
+@pytest.mark.unit
 def test_falls_back_to_name_music_then_to_no_article() -> None:
     session = _Session(
         {
@@ -111,8 +111,8 @@ def test_falls_back_to_name_music_then_to_no_article() -> None:
 
 # Spec: a rate limit or outage is not "no article": it raises so the caller can ask again later.
 @pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
+@pytest.mark.proves("When Wikipedia cannot be reached")
 @pytest.mark.unit
-@pytest.mark.proves("a rate limit or outage raises GenreWikiUnavailableError")
 def test_rate_limit_raises_unavailable() -> None:
     with pytest.raises(GenreWikiUnavailableError):
         fetch_genre_wiki("House", _Session({}, {}, status=429))  # type: ignore[arg-type]
@@ -139,6 +139,7 @@ _WIKIDATA = "https://www.wikidata.org/w/api.php"
 
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.proves("a redirect is followed only to a host the source allows.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "target",
@@ -151,7 +152,6 @@ _WIKIDATA = "https://www.wikidata.org/w/api.php"
         "https://fr.wikipedia.org/w/api.php",
     ],
 )
-@pytest.mark.proves("a redirect is followed only to a host the source allows.")
 def test_redirect_outside_the_wiki_hosts_is_refused_unfetched(target: str) -> None:
     """Spec: a redirect off www.wikidata.org / en.wikipedia.org (other host, HTTP, credentials, port) is refused unfetched."""
     session = _RedirectingSession({_WIKIDATA: target})
@@ -161,8 +161,8 @@ def test_redirect_outside_the_wiki_hosts_is_refused_unfetched(target: str) -> No
 
 
 @pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
-@pytest.mark.unit
 @pytest.mark.proves("a redirect is followed only to a host the source allows.")
+@pytest.mark.unit
 def test_redirect_within_the_wiki_hosts_is_followed() -> None:
     """Spec: a redirect to the other allowed host is followed."""
     moved = "https://en.wikipedia.org/w/moved"

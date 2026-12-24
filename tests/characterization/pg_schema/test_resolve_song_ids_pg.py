@@ -77,8 +77,8 @@ def test_resolves_across_libraries_chunks_duplicates_and_unknown_paths(db, libra
     assert got == expected
 
 
-@pytest.mark.spec("20261221-102010-song-locators-are-resolved-per-library-in-chunks-of-5-000-against-the-un")
-@pytest.mark.proves("so a library-sized resolve stays inside the statement time limit")
+@pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+@pytest.mark.proves("no single statement runs longer than 1 s")
 def test_a_library_sized_batch_resolves_quickly(db, libraries) -> None:
     big, _small = libraries
     wanted = [SongIdentity(big, f"{i:05d}.flac") for i in range(BIG)]

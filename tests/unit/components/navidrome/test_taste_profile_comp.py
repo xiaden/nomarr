@@ -214,8 +214,8 @@ class TestComputeTasteProfile:
 
     # -- early return paths --
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("The taste profile is none when the play history is empty")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_empty_top_plays_returns_none(self) -> None:
         """Empty ``top_plays`` list returns ``None``."""
         db = _make_db()
@@ -228,8 +228,8 @@ class TestComputeTasteProfile:
         )
         assert result is None
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("when no play carries a usable song token")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_all_plays_have_none_file_id(self) -> None:
         """All plays have ``file_id=None`` → returns ``None``."""
         db = _make_db()
@@ -242,8 +242,8 @@ class TestComputeTasteProfile:
         )
         assert result is None
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("when no resolved song has a stored vector")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_no_vectors_found_returns_none(self) -> None:
         """Resolved plays but no file resolves to an embedding → ``None``."""
         db = _make_db()
@@ -262,7 +262,7 @@ class TestComputeTasteProfile:
     # -- basic success paths --
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    @pytest.mark.proves("Clusters are sorted by total weight")
+    @pytest.mark.proves("Tracks are grouped by genre tag")
     def test_multiple_genres_multiple_clusters(self) -> None:
         """Two genres each with ≥3 tracks → 2 clusters sorted by weight."""
         db = _make_db()
@@ -375,8 +375,8 @@ class TestComputeTasteProfile:
         # Only 2 plays carry vectors (<3) → no cluster
         assert result is None
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("plays whose token is malformed or whose library no longer resolves are dropped silently")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a play whose song cannot be found is skipped")
     def test_unresolved_file_handle_is_skipped(self) -> None:
         """A play whose opaque token's library does not resolve is skipped."""
         plays = [_make_play(1, 5, 1000)] + [
@@ -415,8 +415,8 @@ class TestComputeTasteProfile:
         # Only file 1 resolves → <3 paired → no cluster
         assert result is None
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("plays whose token is malformed or whose library no longer resolves are dropped silently")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a play whose song cannot be found is skipped")
     def test_malformed_token_is_skipped(self) -> None:
         """Malformed tokens are dropped and never reach the tag/vector reads."""
         valid = [_make_play(i, 5, 100_000_000) for i in range(1, 4)]
@@ -438,7 +438,7 @@ class TestComputeTasteProfile:
     # -- untagged cluster tests --
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    @pytest.mark.proves('Tracks with no genre tag form one "untagged" cluster under the same three-track minimum')
+    @pytest.mark.proves('tracks with no genre form one "untagged" cluster')
     def test_untagged_above_threshold_includes_cluster(self) -> None:
         """≥3 untagged tracks with embeddings → untagged cluster."""
         db = _make_db()
@@ -464,7 +464,7 @@ class TestComputeTasteProfile:
         assert "untagged" in labels
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    @pytest.mark.proves('Tracks with no genre tag form one "untagged" cluster under the same three-track minimum')
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_untagged_below_threshold_no_cluster(self) -> None:
         """Only 2 untagged tracks (<3) → no untagged cluster."""
         db = _make_db()
@@ -488,7 +488,7 @@ class TestComputeTasteProfile:
         assert "untagged" not in labels
 
     @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    @pytest.mark.proves("Clusters are sorted by total weight and capped at a configured maximum")
+    @pytest.mark.proves("A taste profile is a few weighted centres, one per genre, not one average")
     def test_cluster_capping(self) -> None:
         """15 genres but pp_max_clusters=5 → top 5 clusters only."""
         db = _make_db()
@@ -520,8 +520,8 @@ class TestComputeTasteProfile:
         assert result is not None
         assert len(result["clusters"]) == 5
 
-    @pytest.mark.spec("20261221-073412-the-taste-profile-is-absent-when-no-cluster-forms")
-    @pytest.mark.proves("when no genre (and not the untagged group) reaches three vectored tracks")
+    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
+    @pytest.mark.proves("a genre becomes a cluster only when at least three of its tracks have a stored vector")
     def test_all_genres_skipped_returns_none(self) -> None:
         """All genres have <3 tracks → no clusters → ``None``."""
         plays = [

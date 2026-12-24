@@ -27,9 +27,9 @@ def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("nomarr.facades.vector_search.discover_backbones", lambda _models_dir: ["effnet"])
 
 
-@pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
-@pytest.mark.proves("raises ValueError 'Unknown backbone' for an undiscovered backbone before touching the index")
 def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
     db = MagicMock()
     facade = VectorSearchFacade(db=db, config_svc=MagicMock())
@@ -86,10 +86,8 @@ def _match(path: str, score: float, vector: tuple[float, ...] | None) -> VectorM
 class TestSearchSimilarTracksErrors:
     """503-before-404 and missing-seed behavior."""
 
-    @pytest.mark.spec("20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-")
-    @pytest.mark.proves(
-        "VectorIndexUnavailableError when the backbone has no vector index (checked before the seed lookup)"
-    )
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
     def test_index_unavailable_raises_before_seed_lookup(self) -> None:
         db = _make_db()
         db.ml.has_vector_index.return_value = False
@@ -100,8 +98,8 @@ class TestSearchSimilarTracksErrors:
 
         db.ml.get_song_vector.assert_not_called()
 
-    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
-    @pytest.mark.proves('No vector embedding found", 404 with guidance')
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
     def test_song_without_vector_raises_missing_seed(self) -> None:
         db = _make_db()
         db.ml.get_song_vector.return_value = None
@@ -118,7 +116,9 @@ class TestSearchSimilarTracksSuccess:
     """Typed search and locator-carrying results."""
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    @pytest.mark.proves("an explicit negative threshold keeps negatives")
+    @pytest.mark.proves(
+        "The minimum is 0 unless the request names one, so songs that point away are left out by default."
+    )
     def test_zero_threshold_keeps_zero_similarity_and_negative_threshold_keeps_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -139,7 +139,9 @@ class TestSearchSimilarTracksSuccess:
         assert db.ml.search_similar_vectors.call_args_list[1].kwargs["min_score"] == -0.2
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    @pytest.mark.proves("default 0.0, so zero similarity is kept and negatives are dropped")
+    @pytest.mark.proves(
+        "The minimum is 0 unless the request names one, so songs that point away are left out by default."
+    )
     def test_default_min_score_keeps_zero_drops_negative(self) -> None:
         db = _make_db()
         db.ml.search_similar_vectors.return_value = (
@@ -152,26 +154,12 @@ class TestSearchSimilarTracksSuccess:
 
         assert results == [_match("songs/a.mp3", 0.0, (0.0, 1.0))]
 
-    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    @pytest.mark.proves("matches lacking a stored vector are dropped")
-    def test_skips_match_without_vector_payload(self) -> None:
-        db = _make_db()
-        db.ml.search_similar_vectors.return_value = (
-            _match("songs/a.mp3", 0.9, None),
-            _match("songs/b.mp3", 0.8, (0.1, 0.9)),
-        )
-        service = _make_service(db)
-
-        results = service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
-
-        assert results == [_match("songs/b.mp3", 0.8, (0.1, 0.9))]
-
-    @pytest.mark.spec("20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son")
+    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.proves(
+        "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
+    )
     @pytest.mark.parametrize(
         ("source_is_seasonal", "expected"), [(False, SeasonalFilter("exclude", ("christmas",))), (True, None)]
-    )
-    @pytest.mark.proves(
-        "A similar-tracks search from an ordinary song returns no song the user confirmed for a season kept out of everyday mixes; from a confirmed song of such a season it may."
     )
     def test_seasonal_songs_stay_out_unless_the_source_is_one(
         self, source_is_seasonal: bool, expected: SeasonalFilter | None

@@ -122,20 +122,13 @@ export function describeLibrary(
       busy: false,
     };
   }
-  if (snapshot?.calibration.generation_error) {
+  if (snapshot?.calibration.error) {
     return {
       headline: "Calibration failed",
-      detail: snapshot.calibration.generation_error,
+      detail: snapshot.calibration.error,
       steps,
       busy: false,
     };
   }
   return { headline: "Waiting for the next step", steps, busy: false };
 }
-
-export const STAGES: { key: StageKey; label: string }[] = [
-  { key: "scan", label: "Read files" },
-  { key: "analyse", label: "Analyse" },
-  { key: "calibrate", label: "Calibrate" },
-  { key: "write", label: "Write tags" },
-];

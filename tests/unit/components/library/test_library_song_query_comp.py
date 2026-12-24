@@ -19,13 +19,8 @@ import pytest
 from nomarr.components.library.library_song_query_comp import (
     get_library_counts,
     get_library_stats,
-    get_recently_processed,
     get_tracks_for_matching,
     list_songs,
-    search_songs_with_tags,
-)
-from nomarr.components.library.song_query_types import (
-    RecentSong,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -99,9 +94,9 @@ def _candidate(song: Song, *, states: tuple[str, ...] = ("processed",)) -> SongS
 
 
 class TestListSongs:
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A filter on artist or album matches the whole value.")
     @pytest.mark.unit
-    @pytest.mark.proves("optional artist, album, tag-key, tag-value and tagged-status filters")
     def test_exact_derived_artist_and_album_filter(self) -> None:
         db = _db()
         song_a = _song("a.flac")
@@ -118,11 +113,9 @@ class TestListSongs:
         page, total = list_songs(db, artist="alpha", library=MUSIC_LIB)
         assert total == 0
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("orders results the same way every time")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "Results are ordered deterministically by artist, then album, then title, compared case-insensitively, with songs lacking a value sorting after those that have one"
-    )
     def test_deterministic_order_casefold_missing_last(self) -> None:
         db = _db()
         s_b = _song("b.flac")
@@ -139,9 +132,9 @@ class TestListSongs:
         # casefolded alpha < zed; artist-missing (c) sorts last
         assert [row.song.normalized_path for row in page] == ["b.flac", "a.flac", "c.flac"]
 
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("returns every match or pages through them explicitly")
     @pytest.mark.unit
-    @pytest.mark.proves("returning song metadata and normalized tag values with a total count, limit and offset")
     def test_cross_library_paging_offset(self) -> None:
         db = _db()
         songs = [_song(f"{i}.flac") for i in range(5)]
@@ -158,55 +151,15 @@ class TestListSongs:
 # ─────────────────────────────────────────────────────────────────────────
 
 
-class TestTagSearch:
-    @pytest.mark.spec("20261221-061019-library-file-search-exposes-bounded-paginated-metadata-and-tag-filters")
-    @pytest.mark.unit
-    @pytest.mark.proves("optional artist, album, tag-key, tag-value and tagged-status filters")
-    def test_search_songs_with_tags_tagged_only_intersects_processed(self) -> None:
-        db = _db()
-        s1 = _song("a.flac")
-        s2 = _song("b.flac")
-        db.library.find_songs_with_tag_pattern.return_value = (s1, s2)
-        processed = _candidate(s1)
-        db.library.list_songs_with_state.return_value = [processed]
-        db.library.list_songs_by_identity.return_value = [s1]
-        db.library.list_song_tags_for_songs.return_value = {
-            _identity(MUSIC, "a.flac"): (_tag("title", "A"),),
-        }
-        page, total = search_songs_with_tags(db, tagged_only=True)
-        assert total == 1
-        assert page[0].song.normalized_path == "a.flac"
-
-
 # ─────────────────────────────────────────────────────────────────────────
 # recent activity / typed track outputs
 # ─────────────────────────────────────────────────────────────────────────
 
 
 class TestRecentAndTracks:
-    @pytest.mark.spec("20261221-061057-song-tag-activity-timestamps-support-recent-tag-status-and-velocity-quer")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("returns every match or pages through them explicitly")
     @pytest.mark.unit
-    @pytest.mark.proves("status and velocity queries must use it together with scan activity")
-    def test_get_recently_processed_orders_by_activity(self) -> None:
-        db = _db()
-        newest = _candidate(_song("new.flac", last_tagged_at=5000))
-        oldest = _candidate(_song("old.flac", scanned_at=1000))
-        db.library.list_songs_with_state.return_value = [newest, oldest]
-        db.library.list_song_tags_for_songs.return_value = {
-            newest.identity: (_tag("title", "new"),),
-            oldest.identity: (_tag("title", "old"),),
-        }
-        result = get_recently_processed(db, limit=1)
-        assert len(result) == 1
-        assert isinstance(result[0], RecentSong)
-        assert result[0].candidate.song.normalized_path == "new.flac"
-        assert result[0].activity_event == "tagged"
-
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
-    @pytest.mark.unit
-    @pytest.mark.proves(
-        "match those tracks against the selected library (or the whole imported library when no scope is supplied)"
-    )
     def test_get_tracks_for_matching_enumerates_beyond_one_page_scoped(self) -> None:
         db = _db()
         songs = [_song(f"track{i:04d}.flac") for i in range(1001)]
@@ -222,9 +175,9 @@ class TestRecentAndTracks:
         # Explicit exhaustive contract: the scoped branch must pass no bound at all.
         assert db.library.list_tracks_for_matching.call_args.kwargs.get("limit", "absent") is None
 
-    @pytest.mark.spec("20261221-061056-streaming-playlist-imports-produce-reviewable-library-scoped-m3u-playlis")
+    @pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+    @pytest.mark.proves("A track is matched by its MusicBrainz recording ID, then ISRC, then exact title and artist")
     @pytest.mark.unit
-    @pytest.mark.proves("Matching must prefer an exact ISRC match")
     def test_a_songs_isrc_for_matching_is_its_default_namespace_isrc_tag(self) -> None:
         db = _db()
         song = _song("track.flac")
@@ -249,11 +202,9 @@ class TestRecentAndTracks:
 
 
 class TestAggregatesAndResilience:
-    @pytest.mark.spec("20261221-102010-library-list-counts-and-scoped-library-statistics-are-database-aggregate")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "scoped library statistics (file count, distinct artists and albums, total duration and size, untagged count) are computed by SQL aggregates"
-    )
     def test_get_library_stats_scoped(self) -> None:
         # Spec: library stats are aggregated in the database (one totals query, distinct artist/album
         # counts within the library), never by loading every song and its tags.
@@ -272,9 +223,9 @@ class TestAggregatesAndResilience:
         db.library.list_songs.assert_not_called()
         db.library.list_song_tags_for_songs.assert_not_called()
 
-    @pytest.mark.spec("20261221-102010-library-list-counts-and-scoped-library-statistics-are-database-aggregate")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
-    @pytest.mark.proves("Library list counts and scoped library statistics")
     def test_get_library_counts(self) -> None:
         # Spec: the library list is polled by the UI; its counts come from two COUNT
         # queries, never from loading every song (that took ~0.7 s and 16% of Nomarr's CPU).

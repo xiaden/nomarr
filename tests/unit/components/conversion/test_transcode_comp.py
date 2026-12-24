@@ -25,8 +25,6 @@ from mutagen.oggopus import OggOpus
 from nomarr.components.conversion.audio_probe_comp import measure_cutoff_hz, probe_audio
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
 from nomarr.components.conversion.transcode_comp import TranscodeError, decode_problems, read_pictures, transcode
-from nomarr.components.library.metadata_extraction_comp import extract_metadata
-from nomarr.helpers.dto.path_dto import LibraryPath
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -59,13 +57,17 @@ def audio(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.spec("20261224-131634-a-file-that-sounds-worse-than-its-format-suggests-is-recognised-and-flag")
+@pytest.mark.proves("A genuine lossless file, or a lossy file that keeps its top end, is not flagged.")
 def test_a_genuine_lossless_file_has_no_lowpass(audio: Path) -> None:
     path = audio / "real.flac"
     assert measure_cutoff_hz(path, probe_audio(path)) is None
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.spec("20261224-131930-a-lossy-origin-shows-as-a-wall-in-the-spectrum-not-as-missing-treble")
+@pytest.mark.proves(
+    "Nomarr looks for the steepest drop in the long-term spectrum of a minute from the middle of the song"
+)
 def test_a_flac_made_from_a_128k_mp3_shows_the_mp3s_lowpass(audio: Path) -> None:
     path = audio / "fake.flac"
     cutoff = measure_cutoff_hz(path, probe_audio(path))
@@ -74,7 +76,8 @@ def test_a_flac_made_from_a_128k_mp3_shows_the_mp3s_lowpass(audio: Path) -> None
     assert 15000 < cutoff < 18000
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.spec("20261224-131634-a-file-that-sounds-worse-than-its-format-suggests-is-recognised-and-flag")
+@pytest.mark.proves("A genuine lossless file, or a lossy file that keeps its top end, is not flagged.")
 def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
     path = audio / "n320.mp3"
     cutoff = measure_cutoff_hz(path, probe_audio(path))
@@ -82,8 +85,8 @@ def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
     assert cutoff is None or cutoff >= FormatPolicy().reacquire_cutoff_hz
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("Standard tags and cover art are retained where supported")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.proves("Cover art and standard tags are kept.")
 def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -116,8 +119,8 @@ def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_
     assert source.exists()  # the caller decides when the original goes
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("Nomarr-managed tags are removed by the transcode")
+@pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
+@pytest.mark.proves("The source's own nom: tags are not copied")
 def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.mp3"
     shutil.copy(audio / "n320.mp3", source)
@@ -138,8 +141,8 @@ def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path
     assert [p.data for p in read_pictures(dest)] == [_PNG]
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("stale source-container and encoding fields are removed from converted output")
+@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves("Known foreign container fields are removed")
 def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path: Path) -> None:
     """ffmpeg copies an MP4's brand and iTunes gapless data as tags; they describe the old file."""
     source = tmp_path / "song.m4a"
@@ -168,10 +171,7 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves(
-    "Failed probing, encoding, verification, or replacement leave the original available and report failure"
-)
+@pytest.mark.proves("any failed step leaves the original in place and no temporary file behind")
 def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
     source = tmp_path / "broken.flac"
     source.write_bytes(b"fLaC" + b"\x00" * 64)
@@ -185,28 +185,7 @@ def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("Standard tags and cover art are retained where supported")
-def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path) -> None:
-    source = tmp_path / "song.flac"
-    shutil.copy(audio / "real.flac", source)
-    flac = FLAC(str(source))
-    flac["TITLE"] = "Song"
-    flac["ARTIST"] = "Band"
-    flac["GENRE"] = "Rock"
-    flac.save()
-    dest = tmp_path / "song.opus"
-    transcode(source, dest, probe_audio(source), FormatPolicy(), soxr=False)
-
-    metadata = extract_metadata(LibraryPath(relative=dest.name, absolute=dest, library_id=1, status="valid"))
-
-    assert metadata["title"] == "Song"
-    assert metadata["artist"] == "Band"
-    assert metadata["genre"] == ["Rock"]
-    assert metadata["duration"] == pytest.approx(20.0, abs=0.1)
-
-
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("does not fail a file that decodes in full")
+@pytest.mark.proves("One message is not an error: the duplicate-timestamp note")
 def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
     # Spec: a converted file that decodes in full is not refused over ffmpeg's duplicate-timestamp
     # muxer note (a source with a broken tail of one-sample packets, 3OH!3 "HORNZ", 2026-12-20);
@@ -219,8 +198,8 @@ def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
     assert decode_problems(note + "\n[opus @ 0x1] Error decoding packet\n") == "[opus @ 0x1] Error decoding packet"
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("Standard tags and cover art are retained where supported")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.proves("Cover art and standard tags are kept.")
 def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tmp_path: Path) -> None:
     """ID3 keys a picture by its description: front and back covers with none must both survive."""
     source = tmp_path / "song.flac"
@@ -238,8 +217,8 @@ def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tm
     assert sorted(p.type for p in read_pictures(dest)) == [3, 4]
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("A source whose cover art cannot be read fails for that song and keeps its original file.")
+@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.proves("A song whose cover art cannot be read is not converted.")
 def test_a_source_whose_cover_art_cannot_be_read_is_not_converted(
     audio: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

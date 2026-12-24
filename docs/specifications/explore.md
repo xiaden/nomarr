@@ -2,283 +2,29 @@
 
 [All specifications](README.md)
 
-<a id="20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c"></a>
-
-## A background task makes the vibe vector of every song that lacks a current one
-
-Specification `20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c`, version 5
-
-Songs that have no vibe vector made by the installed model version are embedded by a background task.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-- [A vibe vector counts only if the installed model made it](requirements.md#20261224-111040-a-vibe-vector-counts-only-if-the-installed-model-made-it)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_vibe_missing_among_pg.py`
-- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
-
-<a id="20261224-111040-a-fault-of-the-model-or-the-database-fails-the-vibe-run-not-song-after-s"></a>
-
-## A fault of the model or the database fails the vibe run, not song after song
-
-Intent `20261224-111040-a-fault-of-the-model-or-the-database-fails-the-vibe-run-not-song-after-s`, version 1
-
-Only a file that cannot be read counts against its song. A fault of the decoder, the model or the database ends the run as failed, and so do several failures of the model in a row.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
-
-<a id="20261224-111040-a-finished-vibe-run-moves-what-it-made-into-search"></a>
-
-## A finished vibe run moves what it made into search
-
-Intent `20261224-111040-a-finished-vibe-run-moves-what-it-made-into-search`, version 1
-
-When a run ends, the vectors it made are moved to the searchable tier.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_svc.py`
-
-<a id="20261224-111040-a-new-map-layout-replaces-the-old-one-in-one-step"></a>
-
-## A new map layout replaces the old one in one step
-
-Intent `20261224-111040-a-new-map-layout-replaces-the-old-one-in-one-step`, version 1
-
-A rebuild replaces the stored layout and all its points in one step.
-
-Serves:
-
-- [Explore shows the whole library as one zoomable map where songs that sound alike sit close together](requirements.md#20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_library_map_pg.py`
-
-<a id="20261224-111124-a-settled-map-is-rebuilt-at-most-once-an-interval"></a>
-
-## A settled map is rebuilt at most once an interval
-
-Specification `20261224-111124-a-settled-map-is-rebuilt-at-most-once-an-interval`, version 1
-
-Once a map holds enough songs to be settled, a full rebuild starts at most once per interval, and new songs are placed on the current layout meanwhile (constants in nomarr/helpers/constants).
-
-Serves:
-
-- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
-- [Explore shows the whole library as one zoomable map where songs that sound alike sit close together](requirements.md#20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou)
-
-Proven by:
-
-- `tests/unit/services/test_library_map_svc.py`
-
-<a id="20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-"></a>
-
-## A similar-tracks search refuses an unknown backbone, a missing index and a missing seed vector distinctly
-
-Specification `20261221-073412-a-similar-tracks-search-refuses-an-unknown-backbone-a-missing-index-and-`, version 2
-
-The similar-tracks search raises ValueError 'Unknown backbone' for an undiscovered backbone before touching the index (mapped to 400, not 503), and VectorIndexUnavailableError when the backbone has no vector index (checked before the seed lookup).
-
-Serves:
-
-- [A request naming a missing entity fails closed](requirements.md#20261221-101950-a-request-naming-a-missing-entity-fails-closed)
-- [A request that cannot be served because something it needs is missing is answered with an explicit error, never an empty success](requirements.md#20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is)
-
-Proven by:
-
-- `tests/unit/services/domain/test_vector_search_svc.py`
-
-<a id="20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1"></a>
-
-## A similarity match names its song and backbone and scores by cosine similarity
-
-Specification `20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1`, version 3
-
-Each match from a similarity search names the song by its token and the backbone it came from, and scores it as cosine similarity, clamped to -1..1 (identical vectors score 1, opposite ones -1). The stored vector is returned only when asked for. No matches gives an empty result.
-
-Serves:
-
-- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-- [Storage identifiers never leave persistence](requirements.md#20261221-101950-storage-identifiers-never-leave-persistence)
-
-Proven by:
-
-- `tests/unit/persistence/database/test_vector_repo.py`
-
-<a id="20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-"></a>
-
-## A song path interpolates between the two songs' embeddings and evens out the step lengths
-
-Specification `20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-`, version 1
-
-A song path of N songs starts at the start song and ends at the end song. Each step between them has a target: the spherical interpolation, on unit-normalised embeddings of the chosen backbone, between the start and end vectors at fraction i/(N-1). The candidates of a step are the nearest songs to its target in the vector index (a constant in nomarr/helpers/constants/song_mix.py). The first pick takes the nearest free candidate; a fixed number of smoothing rounds then revisit each step and rank its candidates by how close their hops to the previous and next song come to the path's average hop, plus a weighted distance from the step's target, so consecutive steps are about equally far apart. A path built this way has a smaller spread of hop lengths than the plain interpolated pick.
-
-Serves:
-
-- [Song path and song alchemy build playlists by moving through the sound space, interactively](requirements.md#20261223-055551-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s)
-
-Proven by:
-
-- `tests/unit/components/ml/vectors/test_ml_song_path_comp.py`
-
-<a id="20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix"></a>
-
-## A song that is analysed but not yet indexed can start a path or a mix
-
-Intent `20261224-111040-a-song-that-is-analysed-but-not-yet-indexed-can-start-a-path-or-a-mix`, version 1
-
-A song whose vector is stored but not yet moved to the search index can be used in a song path or song alchemy.
-
-Serves:
-
-- [Song path and song alchemy build playlists by moving through the sound space, interactively](requirements.md#20261223-055551-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s)
-
-Proven by:
-
-- `tests/characterization/test_vibe_pipeline_pg.py`
-- `tests/unit/components/ml/vectors/test_song_mix_hot_seeds.py`
-
-<a id="20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis"></a>
-
-## A song's vibe vector is the normalised mean of its 10 s windows' normalised vectors
-
-Specification `20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis`, version 1
-
-The song's 32 kHz mono waveform is cut into non-overlapping 10 s windows; a last window shorter than 10 s is kept when it is at least 2 s and is cut to whole seconds (so the GPU sees eight window shapes, not one per song); a song under 2 s is one window. Full windows run in a fixed batch of 8 (a short final batch repeats its last row and drops the repeats). Each window vector is normalised, the mean is normalised again, and the result has 512 numbers.
-
-Serves:
-
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-
-Proven by:
-
-- `tests/unit/components/ml/text_search/test_ml_vibe_audio_comp.py`
-
-<a id="20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused"></a>
-
-## A tag matrix request with more tags on an axis than the limit is refused, not trimmed
-
-Specification `20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused`, version 1
-
-Each axis takes at most a fixed number of tags (a constant in nomarr/helpers/constants); the limit is part of the API contract.
-
-Serves:
-
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-
-Proven by:
-
-- `tests/unit/interfaces/web/test_analytics_if.py`
-
 <a id="20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron"></a>
 
-## A text query is embedded on the CPU with the model's instruction in front, and recent query vectors are reused
+## A description is embedded on the CPU, on the first search
 
-Specification `20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron`, version 1
+Specification `20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron`, version 3
 
-The query is prefixed with the instruction from the model's config.json, tokenized and run through the 8-bit text encoder on the CPU, loaded on the first search rather than at startup. The vector has 512 numbers and length 1. The vectors of the 64 most recent queries are kept, so a repeated query runs no model.
+The text side is small, and the GPU belongs to analysis. The query carries the instruction the model was trained with in front. The vectors of the most recent queries are kept, so paging and repeating run no model.
 
 Serves:
 
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
+- [A typed description finds songs by how they sound, not by their tags](explore.md#20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags)
 
 Proven by:
 
 - `tests/unit/components/ml/text_search/test_ml_vibe_text_comp.py`
 
-<a id="20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried"></a>
-
-## A vibe backfill process that dies is reported and retried
-
-Specification `20261224-111124-a-vibe-backfill-process-that-dies-is-reported-and-retried`, version 1
-
-A process that dies is reported in words a person can read and retried by the same policy.
-
-Serves:
-
-- [Worker processes are supervised](requirements.md#20261221-101950-worker-processes-are-supervised)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_supervisor.py`
-- `tests/unit/services/test_text_search_svc.py`
-- `tests/unit/services/test_vibe_backfill_worker.py`
-
-<a id="20261224-111040-a-vibe-backfill-process-whose-application-has-died-ends-by-itself"></a>
-
-## A vibe backfill process whose application has died ends by itself
-
-Intent `20261224-111040-a-vibe-backfill-process-whose-application-has-died-ends-by-itself`, version 1
-
-The process ends its work when the application that started it has gone.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_vibe_backfill_worker.py`
-
-<a id="20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg"></a>
-
-## An outdated or damaged index cache is rebuilt; only a damaged one is logged as a fault
-
-Specification `20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg`, version 2
-
-Each saved index (sound neighbours, mood index, mood subspace, section index) records the format it was written in. One written in an older format is rebuilt, and the rebuild is logged as one INFO line with no traceback, because it is the expected path after an upgrade. A damaged index file is rebuilt too, and logged as a warning with its traceback, because damage is a fault worth investigating.
-
-Serves:
-
-- [Telemetry and logs stay low-volume and free of credentials](requirements.md#20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials)
-
-Proven by:
-
-- `tests/unit/components/ml/vectors/test_ml_sound_neighbour_comp.py`
-- `tests/unit/services/test_cache_self_maintenance.py`
-- `tests/unit/services/test_sound_neighbour_svc_outdated_cache.py`
-
-<a id="20261221-061057-cold-only-deterministic-postgresql-vector-retrieval"></a>
-
-## Cold-only, deterministic PostgreSQL vector retrieval
-
-Specification `20261221-061057-cold-only-deterministic-postgresql-vector-retrieval`, version 3
-
-ANN retrieval queries only cold vectors. An empty cold collection short-circuits to an empty result without issuing an ANN query. PostgreSQL vector searches constrain by backbone and use the pgvector HNSW search configuration with strict ordering; query thoroughness may be selected through the repository's ef_search policy.
-
-Serves:
-
-- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_vector_backbones_pg.py`
-- `tests/unit/components/ml/vectors/test_ml_vector_retrieve_comp.py`
-- `tests/unit/persistence/database/test_vector_repo.py`
-
 <a id="20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea"></a>
 
-## Distributed locks are exclusive, expire and are released only by their owner
+## A lock is taken over only when it has expired, and only the lock that was read
 
-Specification `20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea`, version 5
+Specification `20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea`, version 6
 
-A distributed lock is exclusive, an expired lock is replaced, and release by a non-owner or of a missing lock is refused. Takeover and release act on the lock that was read, so a lock renewed or replaced in between is left alone.
+Without the second condition a lock renewed between the look and the takeover would be stolen. A worker that died leaves its lock behind; it is removed once it has expired, and a live lock never is. A lock is released only by its holder.
 
 Serves:
 
@@ -288,44 +34,215 @@ Proven by:
 
 - `tests/unit/components/platform/test_locks_comp.py`
 - `tests/unit/persistence/database/test_app_repo.py`
+- `tests/unit/workflows/platform/test_idle_promotion_vectors_wf.py`
 
-<a id="20261224-111124-each-vibe-vector-is-stored-on-its-own"></a>
+<a id="20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-"></a>
 
-## Each vibe vector is stored on its own
+## A minimum score is applied after the limit, so a search can return fewer matches than asked for
 
-Specification `20261224-111124-each-vibe-vector-is-stored-on-its-own`, version 1
+Specification `20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-`, version 3
 
-Each vector is stored on its own, so ending the process loses nothing.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-<a id="20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-"></a>
-
-## Every newly analysed song gets a vibe vector in its analysis, and a vibe failure never fails the analysis
-
-Specification `20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-`, version 1
-
-When the vibe model is installed, the analysis decodes the song at 32 kHz, embeds it and stores the vector under backbone vibe in the same transaction as the song's other results. If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged.
+The nearest songs are fetched first and the score is checked on them, because a score condition inside the search would stop pgvector from using its index. The minimum is 0 unless the request names one, so songs that point away are left out by default.
 
 Serves:
 
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
+- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
 
 Proven by:
 
-- `tests/unit/components/ml/onnx/test_ml_cache_vibe.py`
+- `tests/unit/persistence/database/test_vector_repo.py`
+- `tests/unit/services/domain/test_vector_search_svc.py`
+
+<a id="20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an"></a>
+
+## A search index is built without the statement timeout, one build at a time, and leftovers are dropped
+
+Specification `20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an`, version 2
+
+Building an index over the whole library outlasts the 30 s every other statement gets. An interrupted build leaves an invalid copy that PostgreSQL keeps updating on every write, so such copies are dropped before a build and after a failed one. Two builds of the index of one sound model run one after the other, because they would deadlock or drop each other's index.
+
+Serves:
+
+- [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_hnsw_build_lock_pg.py`
+- `tests/characterization/pg_schema/test_vector_backbones_pg.py`
+- `tests/characterization/pg_schema/test_vector_index_validity_pg.py`
+
+<a id="20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage"></a>
+
+## A song is marked errored only for its own fault, never for an outage
+
+Intent `20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage`, version 1
+
+When a library folder is unavailable, or the database, the GPU or a model fails, the work waits or its run ends as failed, and the songs in hand are left as they were. Only a file that itself cannot be read or decoded counts against its song. A worker with too little free RAM for its models gives the song back and tries again later.
+
+Proven by:
+
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
+- `tests/unit/services/test_tag_extraction_batching.py`
+- `tests/unit/services/test_text_search_supervisor.py`
+- `tests/unit/services/test_text_search_unreadable.py`
+- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
+
+<a id="20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-"></a>
+
+## A song path is smoothed after picking, so its steps are about equally far apart
+
+Specification `20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-`, version 2
+
+Each step has a target on the arc between the two songs' embeddings (spherical interpolation). Taking the nearest song to each target gives uneven hops, because songs are not spread evenly. So the first pick takes the nearest free candidate, and a fixed number of smoothing rounds then revisit each step and rank its candidates by how close their hops to the previous and next song come to the path's average hop, plus a weighted distance from the step's target.
+
+Serves:
+
+- [Song path and song alchemy build playlists by moving through the sound space](playlists.md#20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s)
+
+Proven by:
+
+- `tests/unit/components/ml/vectors/test_ml_song_path_comp.py`
+
+<a id="20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day"></a>
+
+## A song the vibe run cannot read is left alone for a day
+
+Specification `20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day`, version 1
+
+Without this the run would try the same broken files forever and never finish. The song is not counted as missing meanwhile, and is tried again after the day or when a person presses Continue.
+
+Serves:
+
+- [Nomarr keeps every song searchable by itself, without getting in the way of analysis](explore.md#20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-)
+
+Proven by:
+
+- `tests/unit/services/test_text_search_supervisor.py`
+- `tests/unit/services/test_text_search_svc.py`
+- `tests/unit/services/test_text_search_unreadable.py`
+
+<a id="20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-"></a>
+
+## A song's strongest mood is the one in which it ranks highest in the library
+
+Specification `20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-`, version 6
+
+Some moods score high for every song and would colour the whole map. A song with no mood score has no mood colour. By genre, a song has the colour of the first of its genres that belongs to a configured family.
+
+Serves:
+
+- [Explore shows the whole library as one map where songs that sound alike sit close together](explore.md#20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_tag_values_by_song_pg.py`
+- `tests/unit/facades/test_library_map.py`
+- `ui/src/areas/explore/mapDots.test.ts`
+
+<a id="20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis"></a>
+
+## A song's vibe vector is the normalised mean of its 10 s windows
+
+Specification `20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis`, version 3
+
+The model hears 10 s at a time. Each window vector is normalised before the mean, so loud windows do not count more, and the mean is normalised again. A last window is kept when it is at least 2 s and is cut to whole seconds, so the GPU sees eight window lengths and not one per song.
+
+Serves:
+
+- [A typed description finds songs by how they sound, not by their tags](explore.md#20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags)
+
+Proven by:
+
+- `tests/unit/components/ml/text_search/test_ml_vibe_audio_comp.py`
+
+<a id="20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags"></a>
+
+## A typed description finds songs by how they sound, not by their tags
+
+Intent `20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags`, version 1
+
+Text search compares a description with each song's sound in the shared space of one text-and-audio model. The model's weights may be shipped inside an AGPL application. The result is a suggestion that can be wrong, and the interface says so. Search is on only when every file of the model is installed, and it never changes a song, a tag or a file.
+
+Served by:
+
+- [A song's vibe vector is the normalised mean of its 10 s windows](explore.md#20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis)
+- [A description is embedded on the CPU, on the first search](explore.md#20261223-060105-a-text-query-is-embedded-on-the-cpu-with-the-model-s-instruction-in-fron)
+- [The query tokenizer is Nomarr's own Python, checked against the reference](explore.md#20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc)
+- [The vibe model is downloaded at image build from one pinned revision and checked by hash](explore.md#20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu)
+- [The audio graph's STFT is rewritten as a convolution, because the GPU cannot run the original](explore.md#20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and)
+
+Proven by:
+
 - `tests/unit/components/ml/text_search/test_ml_vibe_text_comp.py`
-- `tests/unit/workflows/processing/test_process_file_wf.py`
+- `ui/src/areas/explore/TextSearch.test.tsx`
+
+<a id="20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba"></a>
+
+## An index knows it is outdated from the count and newest write time of its data
+
+Specification `20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba`, version 4
+
+Comparing the data itself would take as long as building. The signature is read before the build starts, so data written during a build leaves the result outdated and not wrongly current. A failed build is retried a bounded number of times with growing pauses, and one build of an index runs at a time however it was started. An index in an older format is rebuilt without being logged as a fault.
+
+Serves:
+
+- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
+
+Proven by:
+
+- `tests/unit/components/ml/vectors/test_ml_sound_neighbour_comp.py`
+- `tests/unit/services/test_cache_self_maintenance.py`
+- `tests/unit/services/test_library_map_svc.py`
+- `tests/unit/services/test_sound_neighbour_svc_outdated_cache.py`
+
+<a id="20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-"></a>
+
+## Explore shows the whole library as one map where songs that sound alike sit close together
+
+Intent `20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-`, version 1
+
+Every analysed song is a point, and songs that sound alike (by the same backbone the similarity features use) sit near each other. The map stays smooth with tens of thousands of songs, and it says plainly that distances are approximate, because a flat map cannot keep every distance between songs.
+
+Served by:
+
+- [A song's strongest mood is the one in which it ranks highest in the library](explore.md#20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-)
+- [New songs are placed on the map without moving the others](explore.md#20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild)
+- [The map is UMAP on sound alone, with a fixed seed, laid out in the plane and in space](explore.md#20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co)
+- [The map's points are sent as packed columns, and titles only on request](explore.md#20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click)
+- [A box on the map gives an even spread of what lies in it](interface.md#20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map)
+- [The map on Home turns to the right however it was dragged](interface.md#20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive)
+
+Proven by:
+
+- `tests/unit/components/ml/vectors/test_ml_library_map_comp.py`
+
+<a id="20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild"></a>
+
+## New songs are placed on the map without moving the others
+
+Specification `20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild`, version 5
+
+Computing the map anew moves every point, and nobody could find a song where it was. A new song is placed beside the songs it sounds most like, and one unlike all others at the edge. The map is drawn again only when a tenth of the library has changed, and at most once an hour once it holds 1,000 songs. The new layout replaces the old one in one step, and the old one answers until then.
+
+Serves:
+
+- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
+- [Explore shows the whole library as one map where songs that sound alike sit close together](explore.md#20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_library_map_pg.py`
+- `tests/unit/components/ml/vectors/test_ml_library_map_comp.py`
+- `tests/unit/services/test_library_map_svc.py`
 
 <a id="20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks"></a>
 
-## Hot vectors are promoted to the cold tier in bounded chunks
+## New vectors move to the indexed part in bounded chunks, by one worker per model
 
-Specification `20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks`, version 1
+Specification `20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks`, version 3
 
-Newly inserted vectors are hot. Promotion moves them to the cold tier in chunks of VECTOR_DRAIN_BATCH (a constant in nomarr/helpers/constants/db_batches.py), each chunk committed separately, so no statement or row lock exceeds the database load limits.
+Each chunk is committed by itself, so no lock is held longer than the load limits allow. Idle workers do it under a lock per backbone; a backbone another worker is moving is skipped. The vibe vectors move the same way.
 
 Serves:
 
@@ -335,271 +252,145 @@ Serves:
 Proven by:
 
 - `tests/characterization/pg_schema/test_vector_backbones_pg.py`
+- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
+- `tests/unit/components/ml/onnx/test_vibe_model_suite_hash.py`
+- `tests/unit/persistence/database/test_vector_repo.py`
+- `tests/unit/services/test_text_search_svc.py`
+- `tests/unit/workflows/platform/test_idle_promotion_vectors_wf.py`
 
-<a id="20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-"></a>
+<a id="20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-"></a>
 
-## Idle vector promotion runs one promotion per backbone at a time under a distributed lock
+## Nomarr keeps every song searchable by itself, without getting in the way of analysis
 
-Specification `20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-`, version 4
+Intent `20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-`, version 1
 
-Idle workers promote hot vectors for each backbone that has them, but only after taking a per-backbone distributed lock (with a fixed lifetime, a constant in nomarr/helpers/constants); a backbone whose lock is held elsewhere is skipped; the lock is always released, including when promotion fails (that backbone then counts as not promoted); the return value is the number of backbones promoted.
+New songs get their vibe vector during analysis. Songs without a current one get it from a background run that Nomarr starts on its own, also after a restart, until a person stops it. Analysis comes first, for the GPU and for the song: when the vibe model has no room or fails, the song is analysed and tagged as before. The run shows its progress on Home, can be stopped and continued there, keeps what it made when it ends, and ends with Nomarr.
+
+Served by:
+
+- [Stopping the vibe run is a stored decision, and only a person takes it back](explore.md#20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped)
+- [The vibe run is one process of its own that is ended when analysis has work](explore.md#20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority)
+- [A song the vibe run cannot read is left alone for a day](explore.md#20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day)
+- [The vibe run stays on the CPU only for a limited time](explore.md#20261224-131930-the-vibe-run-stays-on-the-cpu-only-for-a-limited-time)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_vibe_missing_among_pg.py`
+- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
+- `tests/unit/components/ml/onnx/test_ml_cache_vibe.py`
+- `tests/unit/components/ml/text_search/test_ml_vibe_text_comp.py`
+- `tests/unit/services/test_discovery_worker_vibe_decode.py`
+- `tests/unit/services/test_text_search_backfill_mode.py`
+- `tests/unit/services/test_text_search_supervisor.py`
+- `tests/unit/services/test_text_search_svc.py`
+- `tests/unit/services/test_vibe_backfill_worker.py`
+- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
+- `tests/unit/workflows/processing/test_process_file_wf.py`
+- `ui/src/lib/textSearch.test.ts`
+
+<a id="20261221-061057-cold-only-deterministic-postgresql-vector-retrieval"></a>
+
+## Searches read only the indexed vectors, in strict order
+
+Specification `20261221-061057-cold-only-deterministic-postgresql-vector-retrieval`, version 5
+
+New vectors wait in a part of the table without an index, because keeping the index up to date on every insert slows analysis down. Searches read only the indexed part. pgvector's index can return results out of order, so strict ordering is switched on.
 
 Serves:
 
 - [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-- [A song is worked on by one background worker at a time, and pending work survives restarts](curate.md#20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-)
-
-Proven by:
-
-- `tests/unit/components/ml/vectors/test_ml_vector_idle_promotion_comp.py`
-- `tests/unit/workflows/platform/test_idle_promotion_vectors_wf.py`
-
-<a id="20261223-060106-installing-the-vibe-model-does-not-change-the-model-suite-hash"></a>
-
-## Installing the vibe model does not change the model suite hash
-
-Specification `20261223-060106-installing-the-vibe-model-does-not-change-the-model-suite-hash`, version 1
-
-The model suite hash that stamps every analysed song covers the head and backbone models only. The files under the vibe model folder are left out, so adding or updating text search never marks the library as needing re-analysis for tags.
-
-Serves:
-
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/components/ml/onnx/test_vibe_model_suite_hash.py`
-
-<a id="20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n"></a>
-
-## Mood analysis counts songs per mood in each tier, ordered by count then name
-
-Specification `20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n`, version 2
-
-Mood analysis counts songs (not assignments) per mood in each tier (strict, regular, loose), splits compound values such as (happy,sad), orders moods by count then name, and lists the top 20 per tier and 30 overall in the distribution; it can be limited to one library by UUID.
-
-Serves:
-
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_mood_tier_counts_pg.py`
-- `tests/unit/components/analytics/test_analytics_comp.py`
-- `tests/unit/components/analytics/test_mood_analysis_comp.py`
-
-<a id="20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood"></a>
-
-## Mood correlations are shares of the songs carrying the first mood
-
-Specification `20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood`, version 3
-
-Mood-to-mood correlation is songs with both over songs with the first mood, rounded to 3 places, for every mood any song carries against every mood including itself (a mood with itself is 1.0); no mood or correlate is left out, so an empty cell in the grid means no song has both. Mood-to-tier correlation is songs with the mood and the tier value over songs with the mood, for every tier value, the tier tags being every name ending _tier.
-
-Serves:
-
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-
-Proven by:
-
-- `tests/unit/components/analytics/test_analytics_comp.py`
-- `tests/unit/components/analytics/test_mood_analysis_comp.py`
-
-<a id="20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t"></a>
-
-## Mood coverage per tier is the share of songs carrying any mood of that tier
-
-Specification `20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t`, version 2
-
-Coverage per tier is the share of the library's songs carrying any mood of that tier, rounded to one decimal, and zero songs gives 0 in every tier.
-
-Serves:
-
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-
-Proven by:
-
-- `tests/unit/components/analytics/test_mood_analysis_comp.py`
-
-<a id="20261224-111040-no-vibe-run-starts-while-its-stored-mode-cannot-be-asked-for"></a>
-
-## No vibe run starts while its stored mode cannot be asked for
-
-Intent `20261224-111040-no-vibe-run-starts-while-its-stored-mode-cannot-be-asked-for`, version 1
-
-While the database cannot be asked for the stored mode, no run starts; it is asked again at the next check.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_backfill_mode.py`
-
-<a id="20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript"></a>
-
-## POST /api/web/text-search returns the library songs closest to a description and answers 503 when search cannot run
-
-Specification `20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript`, version 1
-
-The endpoint takes a query (1 to 500 characters after trimming) and a limit (default 50, at most 500) and returns songs ordered by cosine similarity to the query vector, each with its score. A blank or too long query answers 422. When the vibe model is not installed, or no song has a vibe vector yet, it answers 503 with the reason. It reads only; it never changes a song, a tag or a file.
-
-Serves:
-
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-
-Proven by:
-
-- `tests/unit/facades/test_text_search.py`
-- `tests/unit/services/test_text_search_unreadable.py`
-
-<a id="20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an"></a>
-
-## Rebuilding a backbone's HNSW index runs without the statement timeout and leaves no invalid copy
-
-Specification `20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an`, version 1
-
-Building or rebuilding a backbone's cold-tier HNSW index (CREATE INDEX CONCURRENTLY / REINDEX INDEX CONCURRENTLY) runs on its own autocommit connection with statement_timeout = 0 and maintenance_work_mem = HNSW_BUILD_MEMORY, because a whole-library build outlasts the engine's 30 s statement timeout. An interrupted concurrent rebuild leaves an invalid <index>_ccnew* copy that PostgreSQL keeps updating on every write; the rebuild drops such copies before it starts and again if it fails.
 
 Proven by:
 
 - `tests/characterization/pg_schema/test_vector_backbones_pg.py`
+- `tests/unit/persistence/database/test_vector_repo.py`
 
-<a id="20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son"></a>
+<a id="20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped"></a>
 
-## Similar songs leave out confirmed seasonal songs unless the starting song is seasonal
+## Stopping the vibe run is a stored decision, and only a person takes it back
 
-Specification `20261223-194624-similar-songs-leave-out-confirmed-seasonal-songs-unless-the-starting-son`, version 2
+Specification `20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped`, version 3
 
-A similar-tracks search from an ordinary song returns no song the user confirmed for a season kept out of everyday mixes; from a confirmed song of such a season it may.
-
-Serves:
-
-- [A holiday's songs appear in that holiday's mix, and the user says for each holiday whether they also stay out of everyday mixes](requirements.md#20261223-055500-seasonal-songs-stay-out-of-everyday-mixes-and-appear-in-their-season-s-m)
-
-Proven by:
-
-- `tests/unit/services/domain/test_vector_search_svc.py`
-
-<a id="20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son"></a>
-
-## Songs behind an unavailable library folder make the run fail, not the songs
-
-Specification `20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son`, version 1
-
-A song whose library folder is unavailable is not remembered that way: the songs of the other libraries are made and the run then counts as failed, so the retry policy decides when to try again.
+On is the default: the run starts at startup and whenever songs are missing. Stopped survives a restart and a library clear, and no automatic run starts until a person presses Continue. While the database cannot be asked which of the two holds, no run starts.
 
 Serves:
 
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
+- [Nomarr keeps every song searchable by itself, without getting in the way of analysis](explore.md#20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-)
 
 Proven by:
 
-- `tests/unit/services/test_text_search_unreadable.py`
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
+- `tests/characterization/pg_schema/test_text_search_mode_store_pg.py`
+- `tests/unit/services/test_text_search_backfill_mode.py`
+- `tests/unit/services/test_text_search_svc.py`
 
-<a id="20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass"></a>
+<a id="20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model"></a>
 
-## Stale promotion locks are reaped before each promotion pass
+## Text search only uses vectors made by the installed model
 
-Specification `20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass`, version 3
+Intent `20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model`, version 1
 
-Before each vector-promotion pass, vector_promotion locks whose lifetime has ended are reaped so a dead worker cannot block promotion; no other lock kind is reaped.
+A song's vibe vector counts only if the installed vibe model made it. Any change to the model's files or configuration gives it a new version; vectors of another version are made again and removed, and the vectors of other models are left alone.
 
-Serves:
+Served by:
 
-- [A song is worked on by one background worker at a time, and pending work survives restarts](curate.md#20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-)
-
-Proven by:
-
-- `tests/unit/workflows/platform/test_idle_promotion_vectors_wf.py`
-
-<a id="20261224-111040-startup-releases-the-gpu-memory-promise-of-a-crashed-vibe-backfill"></a>
-
-## Startup releases the GPU memory promise of a crashed vibe backfill
-
-Intent `20261224-111040-startup-releases-the-gpu-memory-promise-of-a-crashed-vibe-backfill`, version 1
-
-At startup the GPU memory promise that a crashed run left behind is released.
-
-Serves:
-
-- [Model execution stays within the GPU memory measured or allowed for it](analysis.md#20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
+- [The vibe model is left out of the version that marks songs for analysis](analysis.md#20261223-060106-installing-the-vibe-model-does-not-change-the-model-suite-hash)
 
 Proven by:
 
-- `tests/unit/services/test_text_search_supervisor.py`
-
-<a id="20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed"></a>
-
-## Text search is on only when every file of its model is installed
-
-Intent `20261224-111040-text-search-is-on-only-when-every-file-of-its-model-is-installed`, version 1
-
-Text search is available only when every file of the vibe model is installed.
-
-Serves:
-
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-
-Proven by:
-
+- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
+- `tests/characterization/test_vibe_pipeline_pg.py`
+- `tests/unit/components/ml/text_search/test_ml_vibe_audio_comp.py`
 - `tests/unit/components/ml/text_search/test_ml_vibe_text_comp.py`
 - `tests/unit/scripts/test_fetch_vibe_model.py`
+- `tests/unit/services/test_discovery_worker_vibe_decode.py`
+- `tests/unit/services/test_text_search_backfill_mode.py`
 
-<a id="20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild"></a>
+<a id="20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and"></a>
 
-## The library map builds itself, places new songs beside their closest match and rebuilds once enough of the library has changed
+## The audio graph's STFT is rewritten as a convolution, because the GPU cannot run the original
 
-Specification `20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild`, version 3
+Specification `20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and`, version 3
 
-With no layout for the playlist backbone and cold vectors to build from, one background build starts (at startup and on any map request); a second trigger during a build starts nothing and a manual Build from the UI shares the same task. A build reports phase and progress and stops after the unit of work in hand when asked. Songs that gained a vector after the build are placed beside the song of the layout they sound most like, in the background, without a rebuild, and a point is never moved by placement. A stored layout drawn by an algorithm Nomarr does not have is rebuilt by itself, and answers until the new one is stored. When the songs placed since the build plus the songs removed since it reach LIBRARY_MAP_REBUILD_FRACTION of the songs it was built from, a full rebuild starts. A failed build retries by the same bounded policy as the other caches (CACHE_BUILD_ATTEMPTS, CACHE_BUILD_RETRY_DELAYS_SECONDS) and a manual Build starts the count again. With nothing to build from, nothing starts.
+The original ran on one CPU thread and held the GPU up. The image build rewrites it, and fails when the rewritten graph's vectors differ from the original's.
 
 Serves:
 
-- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
-- [Explore shows the whole library as one zoomable map where songs that sound alike sit close together](requirements.md#20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou)
+- [A typed description finds songs by how they sound, not by their tags](explore.md#20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags)
+
+Proven by:
+
+- `tests/unit/scripts/test_build_vibe_graph.py`
+
+<a id="20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co"></a>
+
+## The map is UMAP on sound alone, with a fixed seed, laid out in the plane and in space
+
+Specification `20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co`, version 6
+
+Moods are left out, so that colouring by mood shows something the layout did not put there. It uses the 49 closest songs by cosine and starts from the widest principal axes, so an unchanged library gives the same map. The extreme tails are clipped so that a few outliers do not squash the rest.
+
+Serves:
+
+- [Explore shows the whole library as one map where songs that sound alike sit close together](explore.md#20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-)
 
 Proven by:
 
 - `tests/characterization/pg_schema/test_library_map_pg.py`
 - `tests/unit/components/ml/vectors/test_ml_library_map_comp.py`
 - `tests/unit/facades/test_library_map.py`
-- `tests/unit/services/test_library_map_svc.py`
-
-<a id="20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co"></a>
-
-## The library map layout is a stored cache computed from one backbone's cold vectors by a replaceable algorithm
-
-Specification `20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co`, version 4
-
-The layout is stored in the database: one row per backbone (algorithm name, parameters, what the algorithm needs to place new songs, the vector signature, counts, build time, a revision) and one row per song (x and y on the flat map, and three coordinates in space). It is computed from the cold-tier vectors of that backbone by a layout algorithm chosen by name from one registry; every algorithm lays vectors out twice, on a plane and in space, and can place further vectors in both afterwards. The algorithm is UMAP on sound alone, without moods: 49 closest songs by cosine, started from the two (in space, three) widest principal axes, with a fixed seed, so an unchanged library gives the same map. Asking how current the layout is does not read what placing needs, which is megabytes. Flat coordinates are scaled to the unit square with the extreme tails clipped so a few outliers do not squash the rest; those in space put nearly all songs in a ball round the middle of the unit cube, so that the map can turn without swinging out of view. The map is built for the backbone the playlist and similarity features use (config pp_backbone_id) unless the power tools ask for another installed backbone. A song whose row is deleted takes its point with it. Magic numbers (tail clip, minimum songs, rebuild fraction) are named constants.
-
-Serves:
-
-- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
-- [Explore shows the whole library as one zoomable map where songs that sound alike sit close together](requirements.md#20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_library_map_pg.py`
-- `tests/unit/components/ml/vectors/test_ml_library_map_comp.py`
-- `tests/unit/services/test_library_map_svc.py`
 
 <a id="20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click"></a>
 
-## The map's points are served as compact columnar data and hover and click details are resolved against the layout revision
+## The map's points are sent as packed columns, and titles only on request
 
-Specification `20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click`, version 3
+Specification `20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click`, version 5
 
-The points response carries the layout revision, the point count and the x and y of every point as two little-endian uint16 columns in base64, in a fixed song order, so 46,500 songs cost under 300 KB. The places in space are a response of their own, with three such columns in the same order.  Colouring is a separate response: one uint8 per point (a genre family index with the legend of families and their counts; a strongest mood index with the five moods and their counts, 255 for none, with a second uint8 for how pronounced it is; or the strongest tier a song reaches for one mood: 0 none, 1 loose, 2 regular, 3 strict). Titles, artists and song locators are not in the points response: a details request names point indices and the revision it was drawn from and returns the title, artist, album and locator of each, and a revision that no longer matches is refused with 409 so the client reloads the points. At most LIBRARY_MAP_DETAILS_MAX indices are accepted per request. Song storage ids never leave the server.
+Coordinates are two little-endian uint16 columns, so 46,500 songs cost under 300 KB. Details are asked for by point index together with the layout they were drawn from, and an outdated layout is refused with 409 so the page reloads the points.
 
 Serves:
 
-- [Explore shows the whole library as one zoomable map where songs that sound alike sit close together](requirements.md#20261223-055500-explore-shows-the-whole-library-as-one-zoomable-map-where-songs-that-sou)
+- [Web pages answer in under a second when warm](requirements.md#20261221-011205-web-pages-answer-in-under-a-second-when-warm)
+- [Explore shows the whole library as one map where songs that sound alike sit close together](explore.md#20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-)
 
 Proven by:
 
@@ -607,332 +398,74 @@ Proven by:
 - `tests/unit/helpers/test_library_map_codec_helper.py`
 - `ui/src/areas/explore/libraryMap.test.ts`
 
-<a id="20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart"></a>
+<a id="20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc"></a>
 
-## The mode of the vibe backfill outlives a restart
+## The query tokenizer is Nomarr's own Python, checked against the reference
 
-Specification `20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart`, version 1
+Specification `20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc`, version 3
 
-The mode survives a restart and a library clear; a Continue that is refused leaves it unchanged.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_text_search_mode_store_pg.py`
-- `tests/unit/services/test_text_search_backfill_mode.py`
-
-<a id="20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba"></a>
-
-## The mood mix and sound neighbour indexes build themselves once, in the background, with bounded retries
-
-Specification `20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba`, version 2
-
-At startup and on each request, the mood mix index and the sound neighbour index compare the signature of the data they were built from (count and newest write time of the musicnn embedding streams, or of the cold vectors) with the signature stored in the index (the mood mix index asks the database at most every CACHE_STALE_CHECK_SECONDS). A missing, old-format or out-of-date index starts exactly one background build; a second trigger during it starts nothing, and a manual Build shares the same task so the two never overlap. The signature is read before the build starts, so data written during a build leaves the result out of date. With nothing to build from, no build starts. A failed build is logged as an error and retried by the next trigger after CACHE_BUILD_RETRY_DELAYS_SECONDS, up to CACHE_BUILD_ATTEMPTS attempts in all (constants in nomarr/helpers/constants/retry_policy.py); after that only a manual Build or a restart starts one, and a manual Build starts the count again.
+This keeps the compiled `tokenizers` library out of the image, which would be there for one function. The ids equal those of the reference `tokenizers` library for the same text.
 
 Serves:
 
-- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
+- [A typed description finds songs by how they sound, not by their tags](explore.md#20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags)
 
 Proven by:
 
-- `tests/unit/services/test_cache_self_maintenance.py`
-- `tests/unit/services/test_library_map_svc.py`
-
-<a id="20261224-111040-the-vibe-backfill-ends-with-nomarr"></a>
-
-## The vibe backfill ends with Nomarr
-
-Intent `20261224-111040-the-vibe-backfill-ends-with-nomarr`, version 1
-
-Shutting down tells the run to stop and waits for it only a bounded time.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_svc.py`
-
-<a id="20261224-111124-the-vibe-backfill-gives-up-its-gpu-memory-promise-only-after-its-process"></a>
-
-## The vibe backfill gives up its GPU memory promise only after its process has ended
-
-Specification `20261224-111124-the-vibe-backfill-gives-up-its-gpu-memory-promise-only-after-its-process`, version 1
-
-Its GPU memory promise is released only after the process has ended.
-
-Serves:
-
-- [Model execution stays within the GPU memory measured or allowed for it](analysis.md#20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_supervisor.py`
-
-<a id="20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped"></a>
-
-## The vibe backfill has two stored modes, on and stopped
-
-Specification `20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped`, version 1
-
-The task has two stored modes. On (nothing stored, a value that cannot be read, or a person pressed Continue): it starts at startup and whenever the regular check finds songs missing, and retries by the shared build-retry policy. Stopped (a person pressed Stop): no automatic run until a person presses Continue.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_backfill_mode.py`
-- `tests/unit/services/test_text_search_svc.py`
-
-<a id="20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home"></a>
-
-## The vibe backfill is the Prepare search step on Home
-
-Specification `20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home`, version 1
-
-It is the Prepare search step of the pipeline: Home shows its progress for each library, and lists it under what needs a person when it was stopped or failed.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-- [Each area of the UI has one job, and Home runs the whole pipeline](requirements.md#20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_vibe_missing_among_pg.py`
-- `tests/unit/services/test_text_search_backfill_mode.py`
-- `ui/src/lib/textSearch.test.ts`
-
-<a id="20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day"></a>
-
-## The vibe backfill leaves an unreadable song alone for a day
-
-Specification `20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day`, version 1
-
-A song whose file cannot be read is left alone by automatic runs for a day.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_supervisor.py`
-- `tests/unit/services/test_text_search_svc.py`
-- `tests/unit/services/test_text_search_unreadable.py`
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
-
-<a id="20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis"></a>
-
-## The vibe backfill leaves the GPU to analysis
-
-Specification `20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis`, version 1
-
-While an analysis worker has work the process is ended and its GPU memory is given back, and an analysis worker waits a short, bounded time for that before it loads its models; the run says that it is waiting and continues, with its progress kept, when the workers are idle.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/infrastructure/test_worker_system_analysis_active.py`
-- `tests/unit/services/test_discovery_worker_vibe_decode.py`
-- `tests/unit/services/test_text_search_supervisor.py`
-- `ui/src/lib/textSearch.test.ts`
-
-<a id="20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds"></a>
-
-## The vibe backfill reports progress and stops within seconds
-
-Specification `20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds`, version 1
-
-The task reports done and total, and Stop ends it within seconds.
-
-Serves:
-
-- [Every background job can be stopped, and a stopped job ends as cancelled and starts no further work](requirements.md#20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_backfill_mode.py`
-- `tests/unit/services/test_text_search_supervisor.py`
-- `tests/unit/services/test_vibe_backfill_worker.py`
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
-
-<a id="20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority"></a>
-
-## The vibe backfill runs in one process of its own at the lowest priority
-
-Specification `20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority`, version 1
-
-The work runs in one process of its own at the lowest priority: a few threads decode songs ahead and one model embeds them, on the GPU when the shared GPU memory accounting has room for it, otherwise on the CPU with a new attempt at the GPU after a while.
-
-Serves:
-
-- [Worker processes stay inside the host resource budget](requirements.md#20261222-023508-worker-processes-stay-inside-the-host-resource-budget)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/unit/services/test_text_search_supervisor.py`
-- `tests/unit/services/test_vibe_backfill_worker.py`
-- `tests/unit/workflows/processing/test_backfill_vibe_vectors_wf.py`
+- `tests/unit/components/ml/text_search/test_ml_qwen_tokenizer_comp.py`
 
 <a id="20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu"></a>
 
-## The vibe model is packaged by a pinned, hash-checked download at image build, with its licence and credits shipped beside it
+## The vibe model is downloaded at image build from one pinned revision and checked by hash
 
-Specification `20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu`, version 2
+Specification `20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu`, version 4
 
-The image build fetches the vibe model's files from one pinned Hugging Face revision, checks the SHA-256 of every file, and places them under the models directory's vibe folder together with the model's LICENSE and CREDITS.csv. NOTICE and build_resources/models/README.md state that the model files are Apache-2.0 (EfficientAT code MIT, Qwen3-Embedding-0.6B Apache-2.0), that the music it was trained on is CC0, CC BY and public domain with the credit list shipped, and what Nomarr changes in them (the audio graph's STFT step). A file whose hash differs fails the build.
+A file whose SHA-256 differs fails the build. The model's licence and the credits for the music it was trained on ship beside it.
 
 Serves:
 
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
+- [The production image holds only what runs and is built from pinned sources](requirements.md#20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc)
+- [A typed description finds songs by how they sound, not by their tags](explore.md#20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags)
 
 Proven by:
 
 - `tests/unit/scripts/test_fetch_vibe_model.py`
 - `ui/src/areas/settings/Licences.test.tsx`
 
-<a id="20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and"></a>
+<a id="20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority"></a>
 
-## The vibe model's audio graph is rewritten for the GPU at image build, and must give the same vectors
+## The vibe run is one process of its own that is ended when analysis has work
 
-Specification `20261224-111124-the-vibe-model-s-audio-graph-is-rewritten-for-the-gpu-at-image-build-and`, version 1
+Specification `20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority`, version 3
 
-The image build rewrites the STFT step of the audio graph as a convolution, because the GPU cannot run the original. A rewritten graph whose vectors differ from the original's fails the build.
-
-Serves:
-
-- [The production image holds only what runs and is built from pinned sources](requirements.md#20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc)
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-
-Proven by:
-
-- `tests/unit/scripts/test_build_vibe_graph.py`
-
-<a id="20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc"></a>
-
-## The vibe text side tokenizes in plain Python and reproduces the reference token ids exactly
-
-Specification `20261223-060105-the-vibe-text-side-tokenizes-in-plain-python-and-reproduces-the-referenc`, version 1
-
-The query tokenizer reads the model's own tokenizer.json (NFC, the Qwen2 word pattern, byte-level BPE, end token appended, left padding, at most 256 tokens) in plain Python, so text search adds no dependency to the runtime. Its ids equal those of the reference `tokenizers` library for the same text, and the text encoder's output for the model's parity queries matches parity.json.
+Only the end of a process gives all its GPU memory back. It runs at the lowest priority, and is ended while an analysis worker has work, with its progress kept because every vector is stored by itself. Its GPU memory promise is released only after the process has ended. A process whose application has died ends by itself. An analysis worker waits a short, bounded time for it to leave, and then goes on.
 
 Serves:
 
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
+- [Analysis leaves the host machine usable](workers.md#20261224-131634-analysis-leaves-the-host-machine-usable)
+- [Nomarr keeps every song searchable by itself, without getting in the way of analysis](explore.md#20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-)
 
 Proven by:
 
-- `tests/unit/components/ml/text_search/test_ml_qwen_tokenizer_comp.py`
+- `tests/unit/services/infrastructure/test_worker_system_analysis_active.py`
+- `tests/unit/services/test_discovery_worker_vibe_decode.py`
+- `tests/unit/services/test_text_search_supervisor.py`
+- `tests/unit/services/test_vibe_backfill_worker.py`
+- `ui/src/lib/textSearch.test.ts`
 
-<a id="20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods"></a>
+<a id="20261224-131930-the-vibe-run-stays-on-the-cpu-only-for-a-limited-time"></a>
 
-## Top mood pairs per tier count songs carrying both moods
+## The vibe run stays on the CPU only for a limited time
 
-Specification `20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods`, version 2
+Specification `20261224-131930-the-vibe-run-stays-on-the-cpu-only-for-a-limited-time`, version 1
 
-Top pairs per tier count songs carrying both moods, a looser tier includes the stricter tiers' moods, a mood a song carries twice counts once, ordered by count then names.
+Without room on the GPU it works on the CPU, and after a while it ends so that a new process can try the GPU again. A machine without a GPU has no such limit.
 
 Serves:
 
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [Nomarr keeps every song searchable by itself, without getting in the way of analysis](explore.md#20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-)
 
 Proven by:
 
-- `tests/unit/components/analytics/test_mood_analysis_comp.py`
-
-<a id="20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam"></a>
-
-## Vector deletion is a domain operation covering all registered vector namespaces
-
-Specification `20261221-061057-vector-deletion-is-a-domain-operation-covering-all-registered-vector-nam`, version 2
-
-Deleting vectors for one or more library files must enumerate every registered vector namespace and remove all matching vector documents. The batch form is a no-op for an empty input and reports the total number of removed vector documents.
-
-Serves:
-
-- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-
-Proven by:
-
-- `tests/unit/components/ml/vectors/test_ml_vector_registry_comp.py`
-- `tests/unit/persistence/api/test_ml_db.py`
-
-<a id="20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-"></a>
-
-## Vector matches below min_score are dropped after the limit and the rest return highest first
-
-Specification `20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-`, version 2
-
-The database applies the result limit first; matches whose score is below min_score (default 0.0, so zero similarity is kept and negatives are dropped; an explicit negative threshold keeps negatives) are dropped afterwards, so fewer than limit results can come back; matches lacking a stored vector are dropped; the rest are returned highest score first.
-
-Serves:
-
-- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-
-Proven by:
-
-- `tests/unit/persistence/database/test_vector_repo.py`
-- `tests/unit/services/domain/test_vector_search_svc.py`
-
-<a id="20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone"></a>
-
-## Vector statistics report hot and cold embedding counts per backbone
-
-Specification `20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone`, version 2
-
-For a backbone Nomarr reports how many embeddings are hot and how many are cold (these feed the vector status API and the idle-promotion decision); a tier with no rows counts as zero, an unknown backbone reports zeros, and counts change as promotion moves vectors from hot to cold.
-
-Serves:
-
-- [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
-
-Proven by:
-
-- `tests/unit/persistence/database/test_vector_repo.py`
-
-<a id="20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac"></a>
-
-## Vibe vectors are moved to the cold tier and indexed like every other backbone's
-
-Specification `20261223-060106-vibe-vectors-are-moved-to-the-cold-tier-and-indexed-like-every-other-bac`, version 1
-
-Idle promotion and vector statistics include the vibe backbone when its model is installed, so its vectors get the same partial HNSW index and are found by the same vector search.
-
-Serves:
-
-- [A typed description finds library songs by how they sound, through one text-and-audio model whose weights may ship in an AGPL app](requirements.md#20261223-055921-a-typed-description-finds-library-songs-by-how-they-sound-through-one-te)
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
-- `tests/unit/components/ml/onnx/test_vibe_model_suite_hash.py`
-
-<a id="20261224-111124-writing-a-vibe-vector-touches-nothing-else-of-the-song"></a>
-
-## Writing a vibe vector touches nothing else of the song
-
-Specification `20261224-111124-writing-a-vibe-vector-touches-nothing-else-of-the-song`, version 1
-
-Writing a vibe vector replaces only the song's vibe vector, never its output streams.
-
-Serves:
-
-- [The application itself keeps the text-search vector of each song current, and the work can be seen, stopped and continued from the UI](requirements.md#20261223-055921-the-text-search-vector-of-each-song-is-kept-current-by-the-application-i)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
+- `tests/unit/services/test_text_search_supervisor.py`
+- `tests/unit/services/test_vibe_backfill_worker.py`

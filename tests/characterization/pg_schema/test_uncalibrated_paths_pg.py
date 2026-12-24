@@ -14,10 +14,8 @@ from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CAL
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
-@pytest.mark.spec("20261223-084721-calibration-apply-finds-the-paths-of-the-songs-awaiting-calibration-in-o")
-@pytest.mark.proves(
-    "Starting a calibration apply reads the paths of each enabled library's tagged, not-calibrated songs with one query ordered by normalized path."
-)
+@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.proves("runs a fixed number of queries, never one per song")
 def test_paths_come_from_one_statement_and_match_the_songs(db, seed_data) -> None:
     first, second, third = seed_data["song_identities"][:3]
     db.app.set_song_state([first, second, third], STATE_PROCESSED)

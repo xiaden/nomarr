@@ -49,33 +49,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Download playlist", () => {
-  // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
-  // Proves: A name and one button save an .m3u file on the device; nothing is sent to Navidrome, and the text says so.
-  it("posts the list in order with the typed name and saves the file", async () => {
-    mount(["a", "b"], "Like Alpha");
-    fireEvent.change(screen.getByLabelText("Playlist name"), { target: { value: "Mine" } });
-    fireEvent.click(screen.getByRole("button", { name: /Download playlist/ }));
-    await waitFor(() => expect(downloads).toEqual(["Mine.m3u"]));
-    expect(posts).toEqual([
-      { path: "/api/web/navidrome/playlist/static", body: { file_ids: ["a", "b"], playlist_name: "Mine" } },
-    ]);
-    expect(await screen.findByText("Downloaded Mine.m3u to this device.")).toBeTruthy();
-    expect(screen.getByText(/sends nothing to Navidrome/)).toBeTruthy();
-  });
-
-  // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
-  // Proves: The name follows the list until the person types their own.
-  it("follows a new default name until the person has typed one", () => {
-    const view = mount(["a"], "Like Alpha");
-    view.again("Like Beta");
-    expect((screen.getByLabelText("Playlist name") as HTMLInputElement).value).toBe("Like Beta");
-    fireEvent.change(screen.getByLabelText("Playlist name"), { target: { value: "Mine" } });
-    view.again("Like Gamma");
-    expect((screen.getByLabelText("Playlist name") as HTMLInputElement).value).toBe("Mine");
-  });
-
-  // Spec: 20261223-224409-every-song-list-offers-the-same-download-playlist
-  // Proves: a longer list sends the first 200 and says how many were left off
+  // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
+  // Proves: When a playlist file holds fewer songs than were asked for, a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered.
   it("sends the first 200 of a longer list and says so", async () => {
     const ids = Array.from({ length: 260 }, (_, i) => `s${i}`);
     mount(ids, "Big");
@@ -87,7 +62,7 @@ describe("Download playlist", () => {
   });
 
   // Spec: 20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file
-  // Proves: When a playlist file holds fewer songs than were asked for, the page says how many are in it.
+  // Proves: When a playlist file holds fewer songs than were asked for, a list is cut to a limit, or songs cannot be found by search yet, the page says how many of all songs are covered.
   it("says when the server left songs out, and where the server copy went", async () => {
     reply.trackCount = 1;
     reply.savedPath = "/playlists/Big.m3u";

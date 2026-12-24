@@ -47,12 +47,12 @@ def _expected_starts(backbone: str, samples: int) -> np.ndarray:
     return np.arange(count) * params.patch_hop * params.hop_length
 
 
-@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
+@pytest.mark.spec("20261224-131849-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
+@pytest.mark.proves("Embeddings are computed once per file, reused by every head of that backbone")
 @pytest.mark.unit
 @pytest.mark.parametrize("backbone", ["effnet", "musicnn"])
 @pytest.mark.parametrize("pad", [False, True])
 @pytest.mark.parametrize("blocks", [0.4, 1.0, 2.7, 10.2])
-@pytest.mark.proves("Embeddings are computed once per file, reused by every head of that backbone")
 def test_blocks_join_into_exactly_the_songs_patches(backbone: str, pad: bool, blocks: float) -> None:
     params = get_params(backbone)
     patches = int(blocks * _BACKBONE_BATCH_SIZE)
@@ -76,8 +76,8 @@ def test_blocks_join_into_exactly_the_songs_patches(backbone: str, pad: bool, bl
 
 
 @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
-@pytest.mark.unit
 @pytest.mark.proves("Audio too short to produce a patch yields no embedding")
+@pytest.mark.unit
 def test_a_song_shorter_than_one_patch_gives_nothing() -> None:
     params = get_params("musicnn")
     calls: list[int] = []

@@ -25,8 +25,8 @@ def _stream(backbone: str, n_patches: int, seed: int):
     return embeddings, build_embedding_stream(backbone, embeddings, waveform)
 
 
-@pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-@pytest.mark.proves("its per-patch embedding streams")
+@pytest.mark.spec("20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn")
+@pytest.mark.proves("A song's embeddings are stored as float16, with the loudness of each patch beside them")
 def test_stream_is_stored_with_the_inference_results_and_reads_back(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
     embeddings, stream = _stream("effnet", 6, seed=1)
@@ -40,7 +40,7 @@ def test_stream_is_stored_with_the_inference_results_and_reads_back(db, seed_dat
 
 
 @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-@pytest.mark.proves("processing one backbone never erases another backbone's vectors")
+@pytest.mark.proves("Saving a song's results replaces only the backbone that ran")
 def test_reanalysis_replaces_one_backbone_and_keeps_the_other(db, seed_data) -> None:
     song = seed_data["song_identities"][0]
     _, effnet_old = _stream("effnet", 6, seed=1)

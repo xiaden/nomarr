@@ -20,8 +20,8 @@ def _suggestion(song, season="christmas", source="tag", score=1.0):
     return SeasonSuggestion(song, season, source, "genre test", score)
 
 
-@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
-@pytest.mark.proves("rejecting keeps it out of later suggestions")
+@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.proves("a suggestion changes no mix until the user accepts it")
 def test_suggestions_wait_for_review_and_decisions_are_remembered(db, seed_data) -> None:
     """Spec: suggestions affect nothing until accepted; a rejected song is never suggested again."""
     first, second, third = seed_data["song_identities"]
@@ -51,8 +51,8 @@ def test_suggestions_wait_for_review_and_decisions_are_remembered(db, seed_data)
     assert db.seasonal.count_marks() == []
 
 
-@pytest.mark.spec("20261224-111039-a-season-mark-a-person-made-is-never-erased-by-a-later-seasonal-scan")
-@pytest.mark.proves("A mark a person made stays, also after they sent it back to review.")
+@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.proves("a later scan does not erase a mark a person made")
 def test_a_mark_a_person_put_back_to_review_survives_the_next_scan(db, seed_data) -> None:
     """Spec: "mark yourself" is the user's word; sending it back to review must not let a scan erase it."""
     first, second, _third = seed_data["song_identities"]
@@ -66,8 +66,8 @@ def test_a_mark_a_person_put_back_to_review_survives_the_next_scan(db, seed_data
     assert [(m.song, m.source) for m in suggested] == [(first, "user")]
 
 
-@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
-@pytest.mark.proves("Accepting turns a suggestion into a confirmed mark")
+@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.proves("What a person decided stays: a rejected suggestion is not made again")
 def test_a_status_change_only_moves_songs_in_a_listed_status(db, seed_data) -> None:
     """Spec: accepting a song that is not waiting for review changes nothing."""
     first, second, _third = seed_data["song_identities"]
@@ -91,7 +91,6 @@ def _cleanup_embeddings(db, backbone) -> None:
 
 
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
-@pytest.mark.spec("20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir")
 @pytest.mark.proves("Suggested and rejected marks never exclude anything.")
 def test_searches_leave_out_confirmed_seasonal_songs_and_a_season_mix_keeps_only_its_own(db, seed_data) -> None:
     """Spec: the search leaves confirmed seasonal songs out; a season's search returns only its confirmed songs."""
@@ -127,8 +126,10 @@ def test_searches_leave_out_confirmed_seasonal_songs_and_a_season_mix_keeps_only
         _cleanup_embeddings(db, backbone)
 
 
-@pytest.mark.spec("20261223-055921-seasonal-suggestions-are-reviewed-in-curate-accept-reject-mark-yourself-")
-@pytest.mark.proves("Accepting turns a suggestion into a confirmed mark")
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves(
+    "The order of trust is: a genre that the title or album backs, the list of well-known songs, season words in the title or album as whole words, and last a genre nothing backs, which scores 0."
+)
 def test_scan_suggests_from_tags_and_text_and_lists_them_by_strength(db, seed_data) -> None:
     """Spec: a scan reads genre, title, album and artist tags and stores suggestions, strongest evidence first."""
     from nomarr.facades.seasonal import SeasonalFacade

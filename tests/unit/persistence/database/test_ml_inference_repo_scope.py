@@ -101,16 +101,16 @@ class TestResolveDbErrorMapping:
     through unchanged (map_persistence_exceptions only translates DB exceptions).
     """
 
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_operational_error_during_library_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = OperationalError("select libraries", params=None, orig=MagicMock())
         with pytest.raises(DatabaseStateError, match="Database operational error"):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_operational_error_during_song_resolve_maps_to_database_state_error(self) -> None:
         repo, session = _real_resolve_repo()
         # Library SELECT succeeds (id 5); song SELECT hits a connection loss.
@@ -134,9 +134,8 @@ class TestResolveDbErrorMapping:
 
 @pytest.mark.unit
 class TestMutationBlockErrorRollsBackOuterSession:
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_db_error_inside_mutation_rolls_back_outer_and_never_commits(self) -> None:
         # The real aggregate runs through self._session.execute for both the two
         # resolve SELECTs and the no-commit interior SQL helpers (delete/insert).

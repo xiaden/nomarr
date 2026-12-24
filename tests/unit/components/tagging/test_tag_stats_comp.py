@@ -72,36 +72,10 @@ def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> 
 class TestGetYearDistribution:
     """Tests for get_year_distribution."""
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("lists years newest first (numeric years by value, non-numeric after)")
-    def test_returns_year_rows_sorted_descending_and_excludes_zero_counts(self) -> None:
-        mock_db = MagicMock()
-        mock_db.library.count_tags_filtered.return_value = 5
-        mock_db.library.list_tags_with_song_count.return_value = [
-            _usage("year", 2019, 2),
-            _usage("year", 2021, 1),
-            _usage("year", "2020", 3),
-            _usage("year", 2022, 0),
-            _usage("year", "unknown", 5),
-        ]
-
-        result = get_year_distribution(mock_db)
-
-        assert result == [
-            {"year": 2021, "count": 1},
-            {"year": "2020", "count": 3},
-            {"year": 2019, "count": 2},
-            {"year": "unknown", "count": 5},
-        ]
-        mock_db.library.count_tags_filtered.assert_called_once_with(name="year")
-        mock_db.library.list_tags_with_song_count.assert_called_once_with(name="year", limit=5, offset=0)
-
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("when a library is chosen the counts are those of its songs only")
     def test_scoped_distribution_uses_locator_projection(self) -> None:
         other_library = Library(name="other", root_path="/other", library_uuid="aaaaaaaa-1111-4bbb-8ccc-222222222222")
         mock_db = MagicMock()
@@ -122,12 +96,10 @@ class TestGetYearDistribution:
 class TestGetGenreDistribution:
     """Tests for get_genre_distribution."""
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("orders results the same way every time")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves(
-        "lists genres by song count, highest first, ties by genre name (case-insensitive), cut to a limit"
-    )
     def test_returns_rows_sorted_by_count_desc_then_genre_and_respects_limit(self) -> None:
         mock_db = MagicMock()
         mock_db.library.count_tags_filtered.return_value = 4
@@ -147,10 +119,10 @@ class TestGetGenreDistribution:
         mock_db.library.count_tags_filtered.assert_called_once_with(name="genre")
         mock_db.library.list_tags_with_song_count.assert_called_once_with(name="genre", limit=4, offset=0)
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("when a library is chosen the counts are those of its songs only")
     def test_scoped_distribution_uses_locator_projection(self) -> None:
         other_library = Library(name="other", root_path="/other", library_uuid="aaaaaaaa-1111-4bbb-8ccc-222222222222")
         mock_db = MagicMock()

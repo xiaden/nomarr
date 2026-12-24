@@ -94,8 +94,8 @@ class TestTransitionFileState:
     """Tests for ``transition_song_state()``."""
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("A change is checked to stay within its own state")
     @pytest.mark.unit
-    @pytest.mark.proves("transitions validate that both endpoints belong to the same axis")
     def test_raises_value_error_for_invalid_axis_pair_without_touching_facade(self) -> None:
         mock_db = _make_mock_db()
 

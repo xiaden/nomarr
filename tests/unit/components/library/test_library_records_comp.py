@@ -11,7 +11,6 @@ from nomarr.components.library.library_records_comp import (
     find_library_containing_path,
     find_ml_complete_libraries,
     list_library_records,
-    list_watchable_library_records,
 )
 from nomarr.helpers.constants.pipeline_states import ML_IN_PROGRESS
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -37,9 +36,9 @@ class TestListLibraryRecords:
         base.update(overrides)
         return Library(**base)
 
-    @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("Scan status comes from the library's pipeline state and its latest scan record.")
     @pytest.mark.unit
-    @pytest.mark.proves("the absence of both reports idle")
     def test_merges_scan_state_for_enabled_only_records(self) -> None:
         mock_db = MagicMock()
         enabled_docs = [self._make_lib(name="lib1", root_path="/m")]
@@ -65,35 +64,12 @@ class TestListLibraryRecords:
         mock_db.library.list_libraries.assert_called_once_with(enabled_only=True)
 
 
-class TestListWatchableLibraryRecords:
-    """Tests for ``list_watchable_library_records()``."""
-
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-    @pytest.mark.unit
-    @pytest.mark.proves("watch_mode is one of off, event, or poll and defaults to off")
-    def test_filters_off_modes_and_projects_watch_fields(self) -> None:
-        mock_db = MagicMock()
-        lib1 = Library(name="One", root_path="D:/Music", watch_mode="poll")
-        lib2 = Library(name="Two", root_path="D:/Audiobooks", watch_mode="off")
-        lib3 = Library(name="Three", root_path="D:/Podcasts", watch_mode="off")
-        mock_db.library.list_libraries.return_value = [lib1, lib2, lib3]
-
-        result = list_watchable_library_records(mock_db)
-
-        assert len(result) == 1
-        assert result[0].name == "One"
-        assert result[0].root_path == "D:/Music"
-        assert result[0].watch_mode == "poll"
-        mock_db.library.list_libraries.assert_called_once_with(enabled_only=True)
-
-
 class TestFindMlCompleteLibraries:
     """Tests for ``find_ml_complete_libraries()``."""
 
-    @pytest.mark.spec("20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished")
+    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.proves("a step starts when the step before it is done")
     @pytest.mark.unit
-    @pytest.mark.proves("its count of not-processed songs is zero")
     def test_excludes_library_with_untagged_files(self) -> None:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
@@ -116,9 +92,9 @@ class TestFindMlCompleteLibraries:
         assert result == []
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
 
-    @pytest.mark.spec("20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
-    @pytest.mark.proves("counts only, never loading song rows")
     def test_includes_fully_tagged_library(self) -> None:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
@@ -149,9 +125,9 @@ class TestFindMlCompleteLibraries:
 class TestFindLibraryContainingPathCanonicalisation:
     """Part-B G2/D-B6: canonicalisation failure is a typed raise, not ``None``."""
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("errors are classified by errno alone")
     @pytest.mark.unit
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_find_library_containing_path_canonicalisation_failure_raises_filesystem_error(self, tmp_path) -> None:
         """A symlink loop must raise ``FilesystemError`` with an ``invalid_path`` fact."""
         mock_db = MagicMock()
@@ -168,8 +144,8 @@ class TestFindLibraryContainingPathCanonicalisation:
             pytest.fail("a canonicalisation failure must raise FilesystemError, not return None")
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.unit
     @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
+    @pytest.mark.unit
     def test_find_library_containing_path_returns_none_only_for_a_contained_path_search(self, tmp_path) -> None:
         """``None`` means no configured root contains a successfully canonicalised path."""
         mock_db = MagicMock()

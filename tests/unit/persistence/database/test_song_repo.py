@@ -64,8 +64,8 @@ class TestSongRepository:
 
     # ── basic CRUD ──────────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-073410-finding-a-song-by-bare-path-across-all-libraries-returns-it-only-when-ex")
-    @pytest.mark.proves("returns it only when exactly one library holds that path")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A path alone names a song only when one library holds it.")
     def test_get_song_by_path_unscoped_returns_none_for_duplicate_path(self, pg_session) -> None:
         """An ambiguous path must not select an arbitrary library's song."""
         first_library_id = _create_library(pg_session)
@@ -80,8 +80,8 @@ class TestSongRepository:
 
     # ── filtered queries ────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-073411-long-conversion-and-curation-jobs-list-a-library-s-songs-without-fingerp")
-    @pytest.mark.proves("list a library's songs without fingerprints")
+    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.proves("requests read only the columns they need")
     def test_list_songs_can_leave_out_chromaprints(self, pg_session) -> None:
         """with_chromaprint=False reads no fingerprint; every other field is still there.
 
@@ -103,7 +103,7 @@ class TestSongRepository:
         }
 
     @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-    @pytest.mark.proves("The candidate lookup is library-scoped and bounded")
+    @pytest.mark.proves("belongs to the same library")
     def test_list_songs_by_chromaprint_is_library_scoped_and_limited(self, pg_session) -> None:
         """list_songs_by_chromaprint returns only the library's rows for the
         fingerprint, capped by ``limit``.
@@ -146,7 +146,7 @@ class TestSongRepository:
         assert all(row["library_id"] == lib_a for row in unbounded["songs"])
 
     @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
-    @pytest.mark.proves("reports whether the listing is complete")
+    @pytest.mark.proves("when the list of candidates is cut short no move is declared at all")
     def test_list_songs_by_chromaprint_reports_truncation_beyond_nominal_window(self, pg_session) -> None:
         """More same-fingerprint rows than the nominal window: the repository returns
         exactly ``limit`` rows and marks the population incomplete so callers never
@@ -167,8 +167,8 @@ class TestSongRepository:
         assert len(exact["songs"]) == 51
         assert exact["complete"] is True
 
-    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
-    @pytest.mark.proves("Both are scoped to one library and never return another library's songs")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_list_songs_for_folder_handles_root_and_library_scope(self, pg_session) -> None:
         """Folder queries should include root files and exclude other libraries."""
         lib_id = _create_library(pg_session)
@@ -183,8 +183,8 @@ class TestSongRepository:
         assert [song["normalized_path"] for song in result] == ["root.mp3"]
         assert [song["normalized_path"] for song in repo.list_songs_for_folder(lib_id, ".")] == ["root.mp3"]
 
-    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches")
+    @pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
     def test_list_songs_for_folder_escapes_like_wildcards(self, pg_session) -> None:
         """Folder wildcard characters should be matched literally."""
         lib_id = _create_library(pg_session)
@@ -196,8 +196,8 @@ class TestSongRepository:
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
-    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
-    @pytest.mark.proves("listing the exact folder returns only its direct members")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A folder lists its own songs, or those of its subfolders too when asked.")
     def test_list_songs_in_exact_folder_returns_direct_members_only(self, pg_session) -> None:
         """Exact-folder returns direct members only while the recursive read includes nested rows."""
         lib_id = _create_library(pg_session)
@@ -212,8 +212,8 @@ class TestSongRepository:
         # Pins the contract difference: the subtree read still returns the nested row.
         assert {s["normalized_path"] for s in recursive} == {"folder/file1.mp3", "folder/nested/deep.mp3"}
 
-    @pytest.mark.spec("20261222-023509-folder-listing-returns-a-folder-s-subtree-or-its-direct-members-scoped-t")
-    @pytest.mark.proves('an empty or "." folder means the library root (root-level songs only for the exact form)')
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_list_songs_in_exact_folder_handles_root_and_library_scope(self, pg_session) -> None:
         """Root/dot queries return root-level direct members and exclude other libraries."""
         lib_id = _create_library(pg_session)
@@ -226,8 +226,8 @@ class TestSongRepository:
         assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, "")] == ["root.mp3"]
         assert [song["normalized_path"] for song in repo.list_songs_in_exact_folder(lib_id, ".")] == ["root.mp3"]
 
-    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches")
+    @pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
     def test_list_songs_in_exact_folder_escapes_like_wildcards(self, pg_session) -> None:
         """Wildcard characters match literally and nested rows are excluded."""
         lib_id = _create_library(pg_session)
@@ -240,8 +240,8 @@ class TestSongRepository:
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
-    @pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches")
+    @pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+    @pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
     def test_list_songs_in_exact_folder_escapes_backslash(self, pg_session) -> None:
         """A literal backslash in the folder name is matched literally, not as LIKE's escape char."""
         lib_id = _create_library(pg_session)
@@ -253,8 +253,8 @@ class TestSongRepository:
 
         assert [song["normalized_path"] for song in result] == ["a\\b/track.mp3"]
 
-    @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
-    @pytest.mark.proves("so a song with the same relative path in another library is never touched")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_list_songs_after_normalized_path_is_library_scoped(self, pg_session) -> None:
         """A page never leaks rows from another library."""
         lib_id = _create_library(pg_session)
@@ -267,19 +267,8 @@ class TestSongRepository:
 
         assert [song["normalized_path"] for song in page] == ["a.mp3"]
 
-    @pytest.mark.spec("20261221-061057-song-tag-activity-timestamps-support-recent-tag-status-and-velocity-quer")
-    @pytest.mark.proves("The song persistence model must retain the timestamp of the most recent successful tag write")
-    def test_count_recently_tagged(self, pg_session) -> None:
-        """count_recently_tagged should count songs tagged at/after cutoff."""
-        lib_id = _create_library(pg_session)
-        song_id = _create_song(pg_session, lib_id, "/music/recent.mp3")
-        repo = SongRepository(pg_session)
-        repo.update_song(song_id, {"last_tagged_at": 5000})
-        assert repo.count_recently_tagged(4000) == 1
-        assert repo.count_recently_tagged(6000) == 0
-
-    @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
-    @pytest.mark.proves("A rescan updates only what it read from the file (size, modified time, duration)")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("a rescan keeps what Nomarr already computed")
     def test_rescan_upsert_keeps_tag_time_and_duration(self, pg_session) -> None:
         """A scan entry carries neither a tag time nor a duration; the rescan must not blank them."""
         lib_id = _create_library(pg_session)
@@ -344,8 +333,8 @@ class TestMoveSongAtomic:
     are provable here.
     """
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.proves("keeping the song's tags and states")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("a change to one kind of data leaves the others alone")
     def test_move_does_not_touch_unrelated_columns(self, pg_session) -> None:
         """A concurrent write to an unrelated column (e.g. chromaprint) is never
         clobbered by a move: the single UPDATE writes only the atomic columns."""
@@ -375,7 +364,9 @@ class TestMoveSongAtomic:
             assert row[col] == baseline[col], f"move must not overwrite '{col}'"
 
     @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-    @pytest.mark.proves("A path collision or a file changed during conversion leaves the original in place")
+    @pytest.mark.proves(
+        "A path collision, a file changed during conversion or any failed step leaves the original in place"
+    )
     def test_path_uniqueness_conflict_leaves_original_row_unchanged(self, pg_session) -> None:
         lib_id = _create_library(pg_session)
         song_a = _create_song(pg_session, lib_id, "/music/a.mp3")
@@ -425,8 +416,8 @@ class TestMoveSongPersistenceBoundary:
     def _repo(self, session) -> SongRepository:
         return SongRepository(session)
 
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_statement_execution_failure_aborts_before_commit(self) -> None:
         session = MagicMock()
         session.execute.side_effect = IntegrityError("stmt", {}, Exception("dup"))

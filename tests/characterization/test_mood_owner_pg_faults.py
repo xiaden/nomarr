@@ -217,11 +217,9 @@ def mood_fault_world(db: Database, pg_engine: Engine) -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
+@pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
+@pytest.mark.proves("so a write that did land ends as unchanged instead of being applied twice")
 @pytest.mark.requires_database
-@pytest.mark.proves(
-    "The retry reads the stored state first, so a write that did land ends as UNCHANGED instead of being applied twice."
-)
 def test_drop_ack_batch_is_retried_and_the_landed_write_is_not_repeated(
     db: Database, mood_fault_world: dict, pg_engine: Engine, test_db_url: str
 ) -> None:
@@ -306,11 +304,9 @@ def test_drop_ack_batch_is_retried_and_the_landed_write_is_not_repeated(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-102010-a-mood-replacement-whose-commit-outcome-is-unknown-is-reported-as-ambigu")
+@pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
+@pytest.mark.proves("After a lost connection nobody knows whether the write landed.")
 @pytest.mark.requires_database
-@pytest.mark.proves(
-    "A commit whose outcome is unknown (SQLSTATE 40003, or a connection lost or acknowledgement dropped during COMMIT) is retried like any other failure."
-)
 def test_sever_commit_phase_is_retried_to_the_requested_state_with_no_leak(
     mood_fault_world: dict, pg_engine: Engine, test_db_url: str
 ) -> None:
@@ -381,10 +377,8 @@ def test_sever_commit_phase_is_retried_to_the_requested_state_with_no_leak(
 
 
 @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
+@pytest.mark.proves("A failed mood write is tried again on a fresh session")
 @pytest.mark.requires_database
-@pytest.mark.proves(
-    "Any failure, before or at commit, rolls the attempt back, discards the session, logs a warning and retries on a fresh session, up to a bounded number of attempts."
-)
 def test_pre_commit_sever_is_retried_and_published(mood_fault_world: dict, pg_engine: Engine, test_db_url: str) -> None:
     """A connection lost before COMMIT is retried on a fresh connection, which publishes the moods.
 

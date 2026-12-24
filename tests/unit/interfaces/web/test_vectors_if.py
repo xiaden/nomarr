@@ -94,8 +94,8 @@ _SEARCH_BODY = {
 class TestVectorSearchContract:
     """Tests for the vector search error-to-HTTP mapping and opaque wire echo."""
 
-    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
-    @pytest.mark.proves('No vector embedding found", 404 with guidance')
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
     def test_missing_seed_vector_maps_to_404_with_guidance(
         self,
         client: TestClient,
@@ -112,8 +112,8 @@ class TestVectorSearchContract:
         assert "No vector found for backbone 'effnet'" in response.json()["detail"]
         assert "not have been processed yet" in response.json()["detail"]
 
-    @pytest.mark.spec("20261221-073412-a-vector-search-for-a-backbone-with-no-vector-index-answers-503")
-    @pytest.mark.proves("A vector search for a backbone with no vector index is answered 503 with a reason")
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
     def test_index_unavailable_maps_to_503(
         self,
         client: TestClient,

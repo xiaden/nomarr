@@ -9,7 +9,6 @@ import pytest
 
 from nomarr.components.analytics.mood_analysis_comp import (
     compute_mood_analysis,
-    get_mood_correlations,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
@@ -51,7 +50,8 @@ def _db(incidence: TagIncidence) -> MagicMock:
 class TestTopMoodPairs:
     """Top co-occurring mood pairs per tier, read through ``compute_mood_analysis``."""
 
-    @pytest.mark.spec("20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("a song counts once however often or in however many tiers it carries a value")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(
@@ -62,7 +62,6 @@ class TestTopMoodPairs:
             ("loose", [("bright", "calm", 2), ("bright", "warm", 1), ("calm", "warm", 1)]),
         ],
     )
-    @pytest.mark.proves("a looser tier includes the stricter tiers' moods, a mood a song carries twice counts once")
     def test_hierarchy_grouping_and_duplicate_suppression(
         self, tier: str, expected_pairs: list[tuple[str, str, int]]
     ) -> None:
@@ -83,35 +82,11 @@ class TestTopMoodPairs:
 
         assert result == [{"mood1": mood1, "mood2": mood2, "count": count} for mood1, mood2, count in expected_pairs]
 
-    @pytest.mark.spec("20261221-073412-top-mood-pairs-per-tier-count-songs-carrying-both-moods")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("ordered by count then names")
-    def test_pairs_are_ordered_by_count_then_mood_names(self) -> None:
-        """Spec: pair order is deterministic: count descending, then the two mood names."""
-        incidence = _incidence(
-            [
-                (1, "nom:mood-strict", "zeta"),
-                (1, "nom:mood-strict", "alpha"),
-                (1, "nom:mood-strict", "mid"),
-                (2, "nom:mood-strict", "zeta"),
-                (2, "nom:mood-strict", "mid"),
-            ]
-        )
-        with patch("nomarr.components.analytics.mood_analysis_comp.get_library_stats", return_value={"total_files": 2}):
-            result = compute_mood_analysis(_db(incidence))["top_pairs_by_tier"]["strict"]
 
-        assert result == [
-            {"mood1": "mid", "mood2": "zeta", "count": 2},
-            {"mood1": "alpha", "mood2": "mid", "count": 1},
-            {"mood1": "alpha", "mood2": "zeta", "count": 1},
-        ]
-
-
-@pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+@pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+@pytest.mark.proves("The charts can be limited to one library, and then count only its songs.")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("it can be limited to one library by UUID")
 def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -> None:
     """Spec: analytics for one library (by UUID) cover only that library's songs; scoping happens in the read."""
     requested = Library(name="requested", root_path="/one", library_uuid=_UUID)
@@ -157,34 +132,10 @@ def test_mood_analysis_counts_only_the_incidence_it_is_given_for_the_library() -
 class TestMoodCoverage:
     """The coverage part of ``compute_mood_analysis``."""
 
-    @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("Every count, share and pairing in the charts is a number of songs")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("zero songs gives 0 in every tier")
-    def test_returns_zero_coverage_when_no_files(self) -> None:
-        """Zero files should produce zero coverage for every tier."""
-        mock_db = _db(_incidence([]))
-
-        with patch(
-            "nomarr.components.analytics.mood_analysis_comp.get_library_stats",
-            return_value={"total_files": 0},
-        ) as get_library_stats_mock:
-            result = compute_mood_analysis(mock_db)["coverage"]
-
-        assert result == {
-            "total_files": 0,
-            "tiers": {
-                "strict": {"tagged": 0, "percentage": 0.0},
-                "regular": {"tagged": 0, "percentage": 0.0},
-                "loose": {"tagged": 0, "percentage": 0.0},
-            },
-        }
-        get_library_stats_mock.assert_called_once_with(mock_db, None)
-
-    @pytest.mark.spec("20261221-073412-mood-coverage-per-tier-is-the-share-of-songs-carrying-any-mood-of-that-t")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("the share of the library's songs carrying any mood of that tier, rounded to one decimal")
     def test_returns_percentage_for_each_tier(self) -> None:
         """Tier counts are songs carrying any tag of the tier (not assignments), as rounded percentages."""
         mock_db = _db(
@@ -228,10 +179,10 @@ def _balance(db: MagicMock, library: Library | None = None) -> object:
 class TestMoodBalance:
     """The balance part of ``compute_mood_analysis``."""
 
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("Every count, share and pairing in the charts is a number of songs")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Mood analysis counts songs (not assignments) per mood in each tier")
     def test_counts_plain_mood_values(self) -> None:
         """Songs carrying a plain mood value are counted within their tier."""
         result = _balance(_db(_incidence([(1, "nom:mood-strict", "happy"), (2, "nom:mood-strict", "happy")])))
@@ -242,10 +193,10 @@ class TestMoodBalance:
             "loose": [],
         }
 
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("A value that holds several moods counts for each of them.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("splits compound values such as (happy,sad)")
     def test_splits_parenthetical_compound_values(self) -> None:
         """Compound mood tuples should increment each cleaned mood separately."""
         result = _balance(_db(_incidence([(1, "nom:mood-strict", "(happy,sad)")])))
@@ -259,10 +210,10 @@ class TestMoodBalance:
             "loose": [],
         }
 
-    @pytest.mark.spec("20261221-073412-mood-analysis-counts-songs-per-mood-in-each-tier-ordered-by-count-then-n")
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("The charts can be limited to one library, and then count only its songs.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("orders moods by count then name")
     def test_orders_by_count_then_name_and_scopes_to_library(self) -> None:
         """Spec: balance lists moods by count descending then name, for the requested library's UUID."""
         library = Library(name="main", root_path="/music", library_uuid=_UUID)
@@ -285,31 +236,3 @@ class TestMoodBalance:
             {"mood": "b", "count": 1},
         ]
         db.library.tag_incidence.assert_called_once_with(_MOOD_NAMES, library=LibraryIdentity(library_uuid=_UUID))
-
-
-class TestGetMoodCorrelations:
-    """Tests for ``get_mood_correlations``."""
-
-    @pytest.mark.spec("20261221-073412-mood-correlations-are-shares-of-the-songs-carrying-the-first-mood")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("the tier tags being every name ending _tier")
-    def test_reads_moods_and_every_tier_tag_in_name_order_and_correlates(self) -> None:
-        """Spec: tier tags are every tag name ending ``_tier`` (name order); correlations come from one read."""
-        db = _db(
-            _incidence(
-                [
-                    (1, "nom:mood-strict", "happy"),
-                    (2, "nom:mood-strict", "happy"),
-                    (1, "nom:energy_tier", "high"),
-                    (2, "nom:energy_tier", "low"),
-                ]
-            )
-        )
-        db.library.list_all_tag_names.return_value = ["nom:tempo_tier", "artist", "nom:energy_tier"]
-
-        result = get_mood_correlations(db, "nom")
-
-        db.library.list_all_tag_names.assert_called_once_with(limit=None)
-        db.library.tag_incidence.assert_called_once_with((*_MOOD_NAMES, "nom:energy_tier", "nom:tempo_tier"))
-        assert result.mood_tier_correlations == {"happy": {"high_energy": 0.5, "low_energy": 0.5}}

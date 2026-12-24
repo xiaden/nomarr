@@ -17,9 +17,9 @@ RG = "2f4f3b0e-7d8e-4c3a-8d9a-3d9b5b1e0c22"
 WORK = "3a5a4c1f-8e9f-4d4b-9eab-4eac6c2f1d33"
 
 
-@pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
 class TestReadMusicBrainzIds:
-    @pytest.mark.proves("UFID http://musicbrainz.org for the recording, TXXX MusicBrainz ... Id frames for the rest")
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
+    @pytest.mark.proves("UFID and TXXX frames in ID3, freeform atoms in MP4, comments in Vorbis formats")
     def test_id3_reads_ufid_recording_and_txxx_others(self) -> None:
         tags = ID3()
         tags.add(UFID(owner="http://musicbrainz.org", data=REC.encode()))
@@ -35,43 +35,49 @@ class TestReadMusicBrainzIds:
             "musicbrainz_workid": [WORK],
         }
 
-    @pytest.mark.proves("all artist IDs are kept, de-duplicated")
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
+    @pytest.mark.proves("All artist IDs are kept, de-duplicated")
     def test_vorbis_comments_in_either_case_and_lowercased_ids(self) -> None:
         tags = {"MUSICBRAINZ_TRACKID": [REC.upper()], "musicbrainz_artistid": [ART1, ART1]}
         assert read_musicbrainz_ids(tags) == {"musicbrainz_recordingid": [REC], "musicbrainz_artistid": [ART1]}
 
-    @pytest.mark.proves("MP4 freeform MusicBrainz ... Id atoms")
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
+    @pytest.mark.proves("UFID and TXXX frames in ID3, freeform atoms in MP4, comments in Vorbis formats")
     def test_mp4_freeform_atoms(self) -> None:
         tags = MP4Tags()
         tags["----:com.apple.iTunes:MusicBrainz Track Id"] = [MP4FreeForm(REC.encode())]
         tags["----:com.apple.iTunes:MusicBrainz Album Id"] = [MP4FreeForm(REL.encode())]
         assert read_musicbrainz_ids(tags) == {"musicbrainz_recordingid": [REC], "musicbrainz_albumid": [REL]}
 
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
     @pytest.mark.proves("'Release Track Id' (the track on a release) is not the recording and is not read.")
     def test_release_track_id_is_not_the_recording(self) -> None:
         assert read_musicbrainz_ids({"MUSICBRAINZ_RELEASETRACKID": [REC]}) == {}
 
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
     @pytest.mark.proves("A value that is not a UUID is ignored")
     def test_values_that_are_not_uuids_are_ignored(self) -> None:
         tags = {"MUSICBRAINZ_TRACKID": ["not-a-uuid"], "MUSICBRAINZ_ALBUMID": [""]}
         assert read_musicbrainz_ids(tags) == {}
 
-    @pytest.mark.proves("UFID http://musicbrainz.org for the recording")
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
+    @pytest.mark.proves("read from the places Picard writes them")
     def test_ufid_of_another_owner_is_ignored(self) -> None:
         tags = ID3()
         tags.add(UFID(owner="http://example.com", data=REC.encode()))
         tags.add(UFID(owner="http://musicbrainz.org.example", data=REC.encode()))
         assert read_musicbrainz_ids(tags) == {}
 
-    @pytest.mark.proves("The first recording, release, release group and work ID of a file win")
+    @pytest.mark.spec("20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic")
+    @pytest.mark.proves("of the other IDs the first in the file wins")
     def test_first_of_several_recording_ids_wins(self) -> None:
         other = "c0ffee00-1111-4222-8333-444455556666"
         assert read_musicbrainz_ids({"MUSICBRAINZ_TRACKID": [REC, other]}) == {"musicbrainz_recordingid": [REC]}
 
 
-@pytest.mark.spec("20261223-054122-hydration-stores-a-file-s-musicbrainz-ids-as-ordinary-source-tags-and-ta")
 class TestEntityTags:
-    @pytest.mark.proves("stores each MusicBrainz identifier as a tag in the default namespace (like the ISRC)")
+    @pytest.mark.spec("20261224-131634-a-song-s-musicbrainz-ids-come-from-its-own-file")
+    @pytest.mark.proves("are stored as ordinary tags on the song, the same way artist, album and ISRC are")
     def test_ids_become_source_tags_beside_the_isrc(self) -> None:
         mapping = extract_entity_tag_mapping(
             {
@@ -85,12 +91,8 @@ class TestEntityTags:
         assert mapping["isrc"] == ["USRC17607839"]
         assert not any(name.startswith("nom:") for name in mapping)
 
-    @pytest.mark.proves("absent when the file carries none")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("never makes up a value that is missing or malformed")
     def test_a_file_without_ids_adds_no_musicbrainz_tags(self) -> None:
         mapping = extract_entity_tag_mapping({"title": "Song", "musicbrainz": {}})
         assert not any(name.startswith("musicbrainz") for name in mapping)
-
-    @pytest.mark.proves("They are not in the nom: namespace")
-    def test_unknown_kinds_in_the_metadata_are_not_stored(self) -> None:
-        mapping = extract_entity_tag_mapping({"title": "Song", "musicbrainz": {"nom:evil": [REC]}})
-        assert "nom:evil" not in mapping

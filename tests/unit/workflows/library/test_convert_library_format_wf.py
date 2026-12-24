@@ -127,11 +127,7 @@ def _recorded(db: MagicMock) -> dict[str, tuple[str, str | None]]:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves(
-    "A converted file is stored in the same folder under the same name with the target format's extension"
-)
+@pytest.mark.proves("Converting or relocating audio keeps each file and its database record consistent")
 def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows(library_root: Path) -> None:
     songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3"), _song(library_root, "Band/c.opus")]
     db = _db(songs)
@@ -156,8 +152,8 @@ def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows
 
 
 @pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.proves("A conversion adds its folder to a durable queue, one entry per folder, and goes on.")
 @pytest.mark.parametrize("move_ok", [True, False])
-@pytest.mark.proves("each file a format conversion puts in place adds its folder to a durable queue")
 def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Path, move_ok: bool) -> None:
     db = _db([_song(library_root, "Band/a.flac")], move_ok=move_ok)
     db.app.get_config_option.return_value.value = "true"  # the Lidarr connection is on
@@ -170,9 +166,8 @@ def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Pat
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.proves(
-    "A path collision or a file changed during conversion leaves the original in place, and a failed database update is reported"
+    "any failed step leaves the original in place and no temporary file behind, and a failed database update is reported"
 )
 def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A failure is logged with its path and reason, not only kept for the end-of-run result."""
@@ -191,7 +186,9 @@ def test_when_the_database_move_fails_the_original_stays(library_root: Path, cap
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.proves("A path collision or a file changed during conversion leaves the original in place")
+@pytest.mark.proves(
+    "A path collision, a file changed during conversion or any failed step leaves the original in place"
+)
 def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library_root: Path) -> None:
     """a.flac and a.mp3 both map to a.opus: the first is converted, the second is left as it is.
 
@@ -225,12 +222,8 @@ def test_two_sources_for_one_target_never_overwrite_the_first_conversion(library
     assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
 
 
-@pytest.mark.spec("20261224-111039-a-song-that-cannot-be-converted-fails-alone")
-@pytest.mark.spec("20261224-111039-a-failed-conversion-leaves-no-temporary-file-behind")
-@pytest.mark.proves(
-    "A song that cannot be prepared for conversion fails alone with its reason, and the other songs are converted."
-)
-@pytest.mark.proves("A conversion that fails leaves no temporary file in the library folder.")
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("the failure is recorded against what failed and the other backbones, heads and songs still run")
 def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
     """A claim or read error in one song's preparation fails that song; the others still convert.
 
@@ -256,7 +249,7 @@ def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.proves("a file changed during conversion leaves the original in place")
+@pytest.mark.proves("a file changed during conversion or any failed step leaves the original in place")
 def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> None:
     song = _song(library_root, "Band/a.flac")
     (library_root / "Band/a.flac").write_bytes((library_root / "Band/a.flac").read_bytes() + b"\x00")
@@ -282,9 +275,7 @@ def test_a_song_another_worker_holds_is_left_for_the_next_run(library_root: Path
 
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
-@pytest.mark.proves(
-    "Format conversion must record the original source description once and preserve it across later conversions"
-)
+@pytest.mark.proves("The first source's description is stored once and stays through later conversions")
 def test_an_already_assessed_song_keeps_its_recorded_source(library_root: Path) -> None:
     db = _db([_song(library_root, "Band/c.opus")])
     db.library.get_conversion.return_value = ("mp3 128k 44.1kHz", None)
@@ -295,8 +286,8 @@ def test_an_already_assessed_song_keeps_its_recorded_source(library_root: Path) 
     db.library.set_conversion.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("marks the song written so no second tag write is queued")
+@pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
+@pytest.mark.proves("A conversion writes the Nomarr tags into the new file itself")
 def test_the_converted_file_carries_the_nom_tags_and_needs_no_second_write(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -321,8 +312,10 @@ def test_the_converted_file_carries_the_nom_tags_and_needs_no_second_write(
     assert (STATE_WRITTEN, STATE_NOT_WRITTEN) not in written
 
 
-@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
-@pytest.mark.proves("the song is marked not-written and queued for a tag write instead")
+@pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
+@pytest.mark.proves(
+    "When the song's tags changed while it converted, the file holds old tags and is queued for a write instead."
+)
 def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Spec: when the song's tags change while it converts, the file holds the old ones, so the
     # song is queued for a tag write instead of being marked written.
@@ -341,7 +334,7 @@ def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeyp
 
 
 @pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
-@pytest.mark.proves("Those songs are counted as skipped, and the progress total counts only the songs still to look at")
+@pytest.mark.proves("A restarted conversion leaves out the songs an earlier run finished")
 def test_a_restart_leaves_out_songs_an_earlier_run_converted(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

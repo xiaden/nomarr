@@ -27,8 +27,8 @@ _TOKEN_B = encode_song_locator(SongIdentity(library=_LIB, normalized_path="track
 class TestNavidromePushPlaylistEndpoint:
     """playlist/push endpoint resolves file IDs to track descriptors."""
 
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    @pytest.mark.proves("Nomarr's Navidrome-facing API identifies tracks by portable descriptors")
+    @pytest.mark.spec("20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b")
+    @pytest.mark.proves("The plugin turns answers into Navidrome's own songs")
     def test_push_playlist_returns_descriptors(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
         mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
             missing_songs=0,

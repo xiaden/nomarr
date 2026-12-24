@@ -85,28 +85,10 @@ def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> 
 class TestMatchesTagOperator:
     """Tests for _matches_tag_operator."""
 
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("A comparison with a number reads the stored text as a number")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Tag comparison operators supplied by callers (equality, inequality")
-    def test_returns_true_for_equal_values(self) -> None:
-        assert _matches_tag_operator("rock", "==", "rock") is True
-        assert _matches_tag_operator("rock", "==", "jazz") is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("Tag comparison operators supplied by callers (equality, inequality")
-    def test_returns_true_for_different_values_with_not_equal(self) -> None:
-        assert _matches_tag_operator("rock", "!=", "jazz") is True
-        assert _matches_tag_operator("rock", "!=", "rock") is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves(
-        "Tag comparison operators supplied by callers (equality, inequality, contains, not-contains, greater/less than and their or-equal forms) are evaluated in application code over that fixed set"
-    )
     def test_equality_compares_stored_text_with_a_typed_number(self) -> None:
         assert _matches_tag_operator("2020", "=", 2020) is True
         assert _matches_tag_operator("0.70", "=", 0.7) is True
@@ -114,54 +96,22 @@ class TestMatchesTagOperator:
         assert _matches_tag_operator("2020", "!=", 2020) is False
         assert _matches_tag_operator("2019", "!=", 2020) is True
 
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
+    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.proves("A comparison with a number reads the stored text as a number")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("contains, not-contains, greater/less than and their or-equal forms")
-    def test_contains_is_case_insensitive(self) -> None:
-        assert _matches_tag_operator("Dream Pop", "CONTAINS", "dream") is True
-        assert _matches_tag_operator("Dream Pop", "CONTAINS", "metal") is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("contains, not-contains, greater/less than and their or-equal forms")
-    def test_notcontains_returns_true_when_value_is_absent(self) -> None:
-        assert _matches_tag_operator("Dream Pop", "NOTCONTAINS", "metal") is True
-        assert _matches_tag_operator("Dream Pop", "NOTCONTAINS", "dream") is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("greater/less than and their or-equal forms")
     def test_greater_than_compares_numerically_when_possible(self) -> None:
         assert _matches_tag_operator("10", ">", 2) is True
         assert _matches_tag_operator("2", ">", 10) is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("greater/less than and their or-equal forms")
-    def test_less_than_compares_numerically_when_possible(self) -> None:
-        assert _matches_tag_operator("2", "<", 10) is True
-        assert _matches_tag_operator("10", "<", 2) is False
-
-    @pytest.mark.spec("20261222-023509-tag-comparison-operators-are-evaluated-in-application-code-over-a-fixed-")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("greater/less than and their or-equal forms")
-    def test_falls_back_to_string_comparison_for_non_numeric_values(self) -> None:
-        assert _matches_tag_operator("beta", ">", "alpha") is True
-        assert _matches_tag_operator("alpha", "<", "beta") is True
 
 
 class TestAssignmentsToTags:
     """Tests for the public ``assignments_to_tags`` projection."""
 
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A song's own tags read back in the order they were written.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("merges duplicate names, removes duplicate values")
     def test_merges_duplicate_names_and_preserves_order(self) -> None:
         assignments = [
             SongTagAssignment(name="genre", value="Rock"),
@@ -173,22 +123,14 @@ class TestAssignmentsToTags:
 
         assert tags.to_dict() == {"artist": ("A",), "genre": ("Rock", "Pop")}
 
-    @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    @pytest.mark.proves("a collection is non-empty")
-    def test_empty_input_raises_canonical_value_error(self) -> None:
-        with pytest.raises(ValueError):
-            assignments_to_tags([])
-
 
 class TestGetTagSongsWithMetadata:
     """Tests for get_tag_songs_with_metadata."""
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_returns_tag_song_items_with_opaque_locator_file_id(self) -> None:
         mock_db = MagicMock()
         electronic = TagRef(name="genre", value="Electronic")

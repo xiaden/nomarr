@@ -64,9 +64,11 @@ def _status(service: TextSearchService, db: MagicMock) -> dict:
         return service.status()
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
+@pytest.mark.spec("20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day")
+@pytest.mark.proves(
+    "The song is not counted as missing meanwhile, and is tried again after the day or when a person presses Continue."
+)
 @pytest.mark.unit
-@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_unreadable_songs_are_counted_by_path_and_only_while_still_missing() -> None:
     """Counts stay right when an unreadable song is repaired or deleted and new songs arrive."""
     service, db, bts, _ = _service([_item(n) for n in range(4)])
@@ -82,9 +84,11 @@ def test_unreadable_songs_are_counted_by_path_and_only_while_still_missing() -> 
     assert bts.start_task.call_count == 1  # new songs start a run although fewer than the unreadable count before
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
+@pytest.mark.spec("20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day")
+@pytest.mark.proves(
+    "The song is not counted as missing meanwhile, and is tried again after the day or when a person presses Continue."
+)
 @pytest.mark.unit
-@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_unreadable_songs_are_tried_again_after_a_day_and_by_build() -> None:
     """After the retry time the songs count as missing again; a Build forgets them at once."""
     service, db, _, clock = _service([_item(0), _item(1)])
@@ -99,9 +103,9 @@ def test_unreadable_songs_are_tried_again_after_a_day_and_by_build() -> None:
     assert service._unreadable == {}
 
 
-@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("When a library folder is unavailable, or the database, the GPU or a model fails")
 @pytest.mark.unit
-@pytest.mark.proves("the run then counts as failed, so the retry policy decides when to try again")
 def test_a_run_whose_library_goes_away_fails_through_the_retry_policy_and_remembers_nothing() -> None:
     """The mount drops after a song was made: the process ends with the library's message, the run fails and waits.
 
@@ -125,9 +129,11 @@ def test_a_run_whose_library_goes_away_fails_through_the_retry_policy_and_rememb
     assert service._retry.allowed() is False
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
+@pytest.mark.spec("20261224-131930-a-song-the-vibe-run-cannot-read-is-left-alone-for-a-day")
+@pytest.mark.proves(
+    "The song is not counted as missing meanwhile, and is tried again after the day or when a person presses Continue."
+)
 @pytest.mark.unit
-@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_many_corrupt_songs_in_an_available_library_are_remembered_not_a_failure() -> None:
     """Seven permanently corrupt songs, library folder fine: no failure however many, so they never end in giving up."""
     service, db, _, _ = _service([_item(i) for i in range(7)])
@@ -138,9 +144,9 @@ def test_many_corrupt_songs_in_an_available_library_are_remembered_not_a_failure
     assert (status["missing"], status["unreadable"]) == (0, 7)
 
 
-@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("When a library folder is unavailable, or the database, the GPU or a model fails")
 @pytest.mark.unit
-@pytest.mark.proves("A song whose library folder is unavailable is not remembered that way")
 def test_the_library_folder_is_unavailable_when_missing_empty_or_unlistable(tmp_path) -> None:
     """Missing, empty (an unmounted mount point) and unlistable folders are unavailable; a folder with files is not."""
     from nomarr.components.infrastructure.path_comp import any_library_folder_unavailable
@@ -162,9 +168,9 @@ def test_the_library_folder_is_unavailable_when_missing_empty_or_unlistable(tmp_
         assert any_library_folder_unavailable([f"{full}/a.flac"], libraries(full)) is True
 
 
-@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("When a library folder is unavailable, or the database, the GPU or a model fails")
 @pytest.mark.unit
-@pytest.mark.proves("A song whose library folder is unavailable is not remembered that way")
 def test_a_nested_library_that_is_unmounted_is_found_under_an_available_parent(tmp_path) -> None:
     """/music is fine and /music/usb is an empty mount point: a song under usb must not be skipped by the root prefix."""
     from nomarr.components.infrastructure.path_comp import any_library_folder_unavailable
@@ -194,10 +200,10 @@ def _clear_facade() -> tuple[object, MagicMock]:
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
-@pytest.mark.unit
 @pytest.mark.proves(
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
+@pytest.mark.unit
 def test_a_clear_pauses_the_backfill_before_stopping_it_and_resumes_on_every_path() -> None:
     """Paused before stop_and_wait, resumed after the clear, and also when the clear itself raises."""
     facade, calls = _clear_facade()
@@ -215,10 +221,10 @@ def test_a_clear_pauses_the_backfill_before_stopping_it_and_resumes_on_every_pat
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
-@pytest.mark.unit
 @pytest.mark.proves(
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
+@pytest.mark.unit
 def test_a_library_clear_stops_and_waits_for_the_backfill_then_discards_it() -> None:
     """The text-search service is part of the quiesce and of the forgetting, in that order around the clear."""
     from nomarr.facades.library import LibraryFacade
@@ -244,9 +250,9 @@ def _unavailable(status: dict) -> str:
     return str(raised.value)
 
 
-@pytest.mark.spec("20261223-060106-post-api-web-text-search-returns-the-library-songs-closest-to-a-descript")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
-@pytest.mark.proves("it answers 503 with the reason")
 def test_the_503_message_is_true_in_each_state_of_the_backfill() -> None:
     """Each state says what is really going on, not always that the vectors are being made."""
     idle = {

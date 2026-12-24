@@ -14,8 +14,6 @@ from nomarr.components.ml.text_search.ml_vibe_audio_comp import VibeAudioModel
 if TYPE_CHECKING:
     from pathlib import Path
 
-_SPEC = "20261223-060106-every-newly-analysed-song-gets-a-vibe-vector-in-its-analysis-and-a-vibe-"
-
 
 def _cache(device: str) -> ONNXModelCache:
     cache = ONNXModelCache("/models", device)  # type: ignore[arg-type]
@@ -25,8 +23,8 @@ def _cache(device: str) -> ONNXModelCache:
     return cache
 
 
-@pytest.mark.spec("20261224-111040-tagging-goes-on-when-the-gpu-has-no-room-for-the-vibe-model")
-@pytest.mark.proves("When the GPU has no room for the vibe model, it stays unloaded and tagging goes on as before.")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> None:
     cache = _cache("gpu")
@@ -44,11 +42,9 @@ def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> 
     assert cache.warm is True
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
-)
 def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.LogCaptureFixture) -> None:
     cache = _cache("cpu")
     cache.backbones["bb"]._session = object()
@@ -60,11 +56,9 @@ def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.L
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "If the decode or the model fails, the song is analysed and tagged as if text search did not exist, and the failure is logged."
-)
 def test_a_broken_vibe_config_leaves_the_cache_without_vibe_and_tagging_on(tmp_path: Path) -> None:
     """An empty ``config.json`` next to every other vibe file: discovery still succeeds, with no vibe model."""
     root = tmp_path / "vibe"

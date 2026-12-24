@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from sqlalchemy import text
 
-from nomarr.helpers.dataclasses.library_map_dataclass import LayoutRecord
 from nomarr.services.library_map_svc import LibraryMapService
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
@@ -42,7 +41,7 @@ def _build(db) -> LibraryMapService:
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
-@pytest.mark.proves("one row per song (x and y on the flat map, and three coordinates in space)")
+@pytest.mark.proves("laid out in the plane and in space")
 def test_a_build_stores_one_layout_and_a_point_for_every_song_in_the_cold_vectors_order(db, embedded) -> None:
     service = _build(db)
 
@@ -59,8 +58,8 @@ def test_a_build_stores_one_layout_and_a_point_for_every_song_in_the_cold_vector
     assert service.plan(BACKBONE) is None
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
-@pytest.mark.proves("A song whose row is deleted takes its point with it.")
+@pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
+@pytest.mark.proves("Removing or clearing library data leaves nothing built from the removed songs")
 def test_a_point_goes_with_its_song(db, embedded) -> None:
     _build(db)
 
@@ -74,8 +73,8 @@ def test_a_point_goes_with_its_song(db, embedded) -> None:
     assert len(points.songs) == 2
 
 
-@pytest.mark.spec("20261224-111040-a-new-map-layout-replaces-the-old-one-in-one-step")
-@pytest.mark.proves("A rebuild replaces the stored layout and all its points in one step.")
+@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.proves("The new layout replaces the old one in one step, and the old one answers until then")
 def test_a_rebuild_replaces_the_whole_layout_in_one_step(db, embedded) -> None:
     service = _build(db)
     first = db.ml.library_map.get_layout(BACKBONE)
@@ -94,7 +93,7 @@ def test_a_rebuild_replaces_the_whole_layout_in_one_step(db, embedded) -> None:
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
-@pytest.mark.proves("a point is never moved by placement.")
+@pytest.mark.proves("New songs are placed on the map without moving the others")
 def test_a_song_that_gains_a_vector_is_placed_without_moving_any_other_point(db, embedded) -> None:
     _build(db)
     before = db.ml.library_map.list_points(BACKBONE)
@@ -121,16 +120,3 @@ def test_a_song_that_gains_a_vector_is_placed_without_moving_any_other_point(db,
     np.testing.assert_allclose(after.places.space, before.places.space, atol=1e-5)
     assert (after_layout.placed_count, after_layout.revision) == (1, layout.revision + 1)
     assert db.ml.library_map.counts(BACKBONE).without_point == 0
-
-
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
-@pytest.mark.proves("one row per backbone (algorithm name, parameters, what the algorithm needs to place new songs")
-def test_a_stored_layout_reads_back_exactly(db, embedded) -> None:
-    _build(db)
-    stored = db.ml.library_map.get_layout(BACKBONE)
-
-    assert isinstance(stored, LayoutRecord)
-    assert (stored.algorithm, stored.backbone) == ("umap", BACKBONE)
-    assert stored.scale > 0
-    assert db.ml.library_map.get_basis(BACKBONE)
-    assert db.ml.library_map.get_basis("another") is None

@@ -116,6 +116,10 @@ class PipelineConfig:
     tagger_version: str
 
 
+class _NothingToApplyError(RuntimeError):
+    """A calibration run ended without values that may be applied; the message is written for a person."""
+
+
 class _JobProgress:
     """Thread-safe progress/result holder for one singleton background job."""
 
@@ -138,6 +142,15 @@ class _JobProgress:
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return dict(self.progress)
+
+    @property
+    def reason(self) -> str | None:
+        """Why the job failed, in words a page may show; the text of an unexpected error stays in the log."""
+        if self.error is None:
+            return None
+        if isinstance(self.error, _NothingToApplyError):
+            return str(self.error)
+        return "an unexpected error stopped it; the log says why"
 
 
 class LibraryPipelineService:
@@ -798,6 +811,7 @@ class LibraryPipelineService:
         if self._is_task_running(CALIBRATION_GENERATE_TASK_ID) or self._is_task_running(CALIBRATION_APPLY_TASK_ID):
             return False
         self._generation.reset()
+        self._apply.reset()  # a new calibration replaces what the last one ended with
         stop_event = threading.Event()
         try:
             self.bts.start_task(
@@ -850,7 +864,7 @@ class LibraryPipelineService:
         result = self._generation.result
         if result is None or result.get("heads_failed") != 0 or not result.get("heads_success"):
             failed = result.get("heads_failed") if result else 0
-            self._generation.error = RuntimeError(
+            self._generation.error = _NothingToApplyError(
                 f"{failed} of the models' scores could not be measured; the log says why"
                 if failed
                 else "no model scores were found to measure"
@@ -870,7 +884,7 @@ class LibraryPipelineService:
         status = {
             "running": running,
             "completed": self._generation.result is not None and not self._generation.result.get("cancelled"),
-            "error": str(self._generation.error) if self._generation.error else None,
+            "error": self._generation.reason,
             "result": self._generation.result,
         }
         if running:
@@ -920,6 +934,7 @@ class LibraryPipelineService:
             logger.warning("Calibration apply already running")
             return False
         self._apply.reset()
+        self._generation.error = None  # an earlier failure is over once an apply starts
         stop_event = threading.Event()
         try:
             self.bts.start_task(
@@ -1011,7 +1026,7 @@ class LibraryPipelineService:
                 if result
                 else None
             ),
-            "error": str(self._apply.error) if self._apply.error else None,
+            "error": self._apply.reason,
             "total_files": progress.get("total_files", 0),
             "completed_files": progress.get("completed_files", 0),
             "current_file": progress.get("current_file"),
@@ -1126,7 +1141,7 @@ class LibraryPipelineService:
             "libraries": libraries,
             "calibration": {
                 "generating": self.is_calibration_generation_running(),
-                "generation_error": str(self._generation.error) if self._generation.error else None,
+                "error": self._generation.reason or self._apply.reason,
                 "applying": apply["is_running"],
                 "apply_progress": {"done": apply["completed_files"], "total": apply["total_files"]},
             },

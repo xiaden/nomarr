@@ -71,8 +71,8 @@ def _names(results: list[dict[str, object]] | list) -> list[str]:
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("Candidates are the songs that carry the mood in the regular tier or stronger")
 @pytest.mark.unit
-@pytest.mark.proves("A mood mix returns songs that carry the requested mood")
 def test_only_songs_carrying_the_mood_are_candidates_and_the_seed_need_not(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "near": 0.1, "far": 1.0, "untagged_twin": 0.0})
     library["carriers"] = {_song("near"), _song("far")}  # the seed and 'untagged_twin' do not carry happy
@@ -83,8 +83,8 @@ def test_only_songs_carrying_the_mood_are_candidates_and_the_seed_need_not(libra
 
 
 @pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("ranked by cosine similarity to the seed")
 @pytest.mark.unit
-@pytest.mark.proves("ranked by cosine similarity between the seed song's and each candidate's unit medoid")
 def test_candidates_rank_by_cosine_to_the_seeds_medoid(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "c": 1.2, "a": 0.2, "b": 0.7})
     library["carriers"] = {_song(n) for n in "abc"}
@@ -95,9 +95,9 @@ def test_candidates_rank_by_cosine_to_the_seeds_medoid(library: dict[str, object
     assert [r["score"] for r in results] == pytest.approx([np.cos(0.2), np.cos(0.7), np.cos(1.2)], abs=1e-3)
 
 
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.proves("Library copies of one song count as one and the best-ranked copy is listed")
 @pytest.mark.unit
-@pytest.mark.proves("library copies of the same normalized title-and-artist song appear once")
 def test_the_seed_and_copies_of_it_are_excluded_and_other_copies_appear_once(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "seed_copy": 0.01, "x1": 0.1, "x2": 0.2, "y": 0.3})
     library["titles"] = {
@@ -113,25 +113,25 @@ def test_the_seed_and_copies_of_it_are_excluded_and_other_copies_appear_once(lib
     assert _names(results) == ["x1", "y"]  # best-ranked copy kept; no seed, no seed copy
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
-@pytest.mark.proves('A mood mix for an unknown mood is refused (ValueError "Unknown mood"')
 def test_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="Unknown mood"):
         find_mood_mix(_song("seed"), "gloomy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-whose-seed-song-is-absent-from-the-mood-index-is-refused")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+@pytest.mark.proves("it is refused or returns nothing")
 @pytest.mark.unit
-@pytest.mark.proves("A seed song absent from the mood index is refused (MoodMixSeedError; 404 at the API).")
 def test_a_seed_missing_from_the_index_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(MoodMixSeedError):
         find_mood_mix(_song("new_song"), "happy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
-@pytest.mark.proves("if that label is unavailable the mix is unavailable")
 def test_a_mood_without_a_tag_label_cannot_be_gated(
     library: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -141,11 +141,9 @@ def test_a_mood_without_a_tag_label_cannot_be_gated(
         find_mood_mix(_song("seed"), "happy", 5, _index({"seed": 0.0}), db=None)  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves("An artist's next song is pushed back by a step in rank instead of being capped")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "Results are re-ranked to spread artists with the shared artist-repeat rule, without dropping candidates"
-)
 def test_mood_mix_follows_the_artist_reranking(library: dict[str, object]) -> None:
     """Requirement: mood mixes follow the artist re-ranking (artist_rerank_comp)."""
     angles = {"seed": 0.0, **{f"big{i}": 0.01 * (i + 1) for i in range(7)}, "other": 0.5}
@@ -187,9 +185,8 @@ def _played(name: str, *days_ago: float, playcount: int = 0) -> dict[str, object
 
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.proves("The seed is the song closest to all the others")
 @pytest.mark.unit
-@pytest.mark.proves("The seed is the weighted cosine medoid of those songs' mood vectors")
 def test_history_seeds_the_mix_with_the_weighted_medoid_of_plays_carrying_the_mood(
     library: dict[str, object],
 ) -> None:
@@ -207,8 +204,8 @@ def test_history_seeds_the_mix_with_the_weighted_medoid_of_plays_carrying_the_mo
 
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
+@pytest.mark.proves("With no qualifying play in the year there is no mix")
 @pytest.mark.unit
-@pytest.mark.proves("the seed is chosen among indexed songs carrying the mood that the user has played")
 def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str, object]) -> None:
     index = _index({"a": 0.0, "x": 0.1})
     library["carriers"] = {_song("a")}
@@ -218,8 +215,10 @@ def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str,
 
 
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.proves(
+    "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
+)
 @pytest.mark.unit
-@pytest.mark.proves("Mood mixes subtract those songs from the carrier set (and from history seeds).")
 def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dict[str, object]) -> None:
     index = _index({"seed": 0.0, "a": 0.1, "carol": 0.2, "b": 0.3})
     library["carriers"] = {_song(n) for n in ("a", "carol", "b")}
@@ -233,10 +232,10 @@ def test_confirmed_seasonal_songs_leave_a_mood_mix_unless_asked_for(library: dic
 
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
-@pytest.mark.unit
 @pytest.mark.proves(
-    "a random draw from its strict tier first, then from the regular tier when the strict one does not fill the mix"
+    "the songs in the mood's strict tier first, then from the regular tier when the strict one does not fill the mix"
 )
+@pytest.mark.unit
 def test_without_a_seed_the_strongest_tier_comes_first_and_the_rest_only_fills_up(library: dict[str, object]) -> None:
     library["carriers"] = {_song(n) for n in "abcdef"}
     library["strongest"] = {_song(n) for n in "ab"}
@@ -248,8 +247,8 @@ def test_without_a_seed_the_strongest_tier_comes_first_and_the_rest_only_fills_u
 
 
 @pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
-@pytest.mark.unit
 @pytest.mark.proves("so making the mix again gives other songs")
+@pytest.mark.unit
 def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]) -> None:
     library["carriers"] = library["strongest"] = {_song(str(n)) for n in range(200)}
 
@@ -258,12 +257,11 @@ def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]
     assert set(_names(first)) != set(_names(second))
 
 
-@pytest.mark.spec("20261223-220639-a-mood-mix-without-a-seed-song-draws-at-random-from-the-songs-whose-mood")
 @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
-@pytest.mark.unit
 @pytest.mark.proves(
-    "Library copies of one song appear once, artists are spread by the shared artist-repeat rule, and confirmed seasonal songs are left out unless the request includes them."
+    "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
 )
+@pytest.mark.unit
 def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_for(library: dict[str, object]) -> None:
     library["titles"] = {"x1": ("Other", "Someone"), "x2": ("Other (Remastered)", "Someone")}
     library["carriers"] = library["strongest"] = {_song(n) for n in ("x1", "x2", "carol")}
@@ -277,9 +275,9 @@ def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_fo
     assert "carol" in asked
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-for-an-unknown-mood-is-refused")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
-@pytest.mark.proves("A mood mix for an unknown mood is refused")
 def test_without_a_seed_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="Unknown mood"):
         find_strongest_mood_songs("gloomy", 5, db=None)  # type: ignore[arg-type]

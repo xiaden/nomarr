@@ -169,8 +169,8 @@ def _edges_of_tag(engine: Any, tag_id: int) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.proves("Tag operations resolve natural song and tag identities internally")
+@pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+@pytest.mark.proves("A tag is addressed by a token of its namespace, name and value, value type included")
 def test_lookup_and_song_resolution_use_complete_natural_identity(curation_db: Database) -> None:
     """get_tag / find_songs_with_tag address songs by complete natural identity."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -190,8 +190,8 @@ def test_lookup_and_song_resolution_use_complete_natural_identity(curation_db: D
     assert _songs_with(curation_db, other_ns) == set()
 
 
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.proves("Tag operations resolve natural song and tag identities internally")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
 def test_storage_pk_120_is_not_selectable_by_natural_value_120(curation_db: Database, curation_db_url: str) -> None:
     """Natural value '120' never selects a row by its storage PK being 120.
 
@@ -233,12 +233,8 @@ def test_storage_pk_120_is_not_selectable_by_natural_value_120(curation_db: Data
         engine.dispose()
 
 
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves(
-    "relink existing song edges idempotently, avoid duplicate target edges, preserve unaffected relations"
-)
+@pytest.mark.spec("20261224-131634-a-tag-edit-touches-only-the-songs-it-was-asked-for")
+@pytest.mark.proves("Splitting, merging or renaming for chosen songs leaves the other songs on the old tag.")
 def test_split_moves_only_selected_songs_by_natural_identity(curation_db: Database) -> None:
     """split_tag restricts the move to the given songs, keyed off a natural source."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -260,10 +256,8 @@ def test_split_moves_only_selected_songs_by_natural_identity(curation_db: Databa
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves("avoid duplicate target edges")
+@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.proves("each song holds one consistent set of tags and derived data")
 def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curation_db_url: str) -> None:
     """Renaming a source that already shares a song with the target deletes the
     collision before re-pointing the rest; no song ends with two edges to one tag."""
@@ -294,10 +288,8 @@ def test_duplicate_safe_relink_no_duplicate_edges(curation_db: Database, curatio
         engine.dispose()
 
 
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves("remove source tag definitions only when orphaned")
+@pytest.mark.spec("20261222-034755-a-curation-edit-queues-every-affected-song-s-file-for-rewrite-before-the")
+@pytest.mark.proves("A tag exists only while a song carries it")
 def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> None:
     """After a full-move rename the source tag is gone straight away.
 
@@ -318,8 +310,10 @@ def test_orphan_cleanup_removes_fully_moved_source(curation_db: Database) -> Non
     assert curation_db.library.admin_cleanup_orphaned_tags().orphaned == 0  # nothing was left orphaned
 
 
-@pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
-@pytest.mark.proves("Rename, merge and split on a tag that does not exist raise a not-found error")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+@pytest.mark.proves(
+    "It changes nothing, no entity is created to stand in for it, and no other identifier is tried instead."
+)
 def test_missing_source_target_raise_deterministic_errors_no_mutation(
     curation_db: Database, curation_db_url: str
 ) -> None:
@@ -352,9 +346,8 @@ def test_missing_source_target_raise_deterministic_errors_no_mutation(
         engine.dispose()
 
 
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves("curation must relink existing song edges idempotently")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("Writes are idempotent: repeating one is safe and ends in the same state.")
 def test_idempotent_retry_rename_to_same_value_is_noop(curation_db: Database, curation_db_url: str) -> None:
     """Renaming a tag to its own value mutates nothing and reports moved=0."""
     _lib, identities, song_paths = _seed(curation_db)
@@ -373,9 +366,8 @@ def test_idempotent_retry_rename_to_same_value_is_noop(curation_db: Database, cu
         engine.dispose()
 
 
-@pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-@pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-@pytest.mark.proves("remain pending until an explicit commit operation reconciles affected files")
+@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.proves("A song whose tags change stays queued until its file holds them")
 def test_write_pending_transitions_persist_after_rename(curation_db: Database) -> None:
     """Songs under a renamed tag flip written->not_written, tags_current->tags_not_fresh."""
     _lib, identities, _song_paths = _seed(curation_db)
@@ -394,10 +386,8 @@ def test_write_pending_transitions_persist_after_rename(curation_db: Database) -
     assert "tags_current" in mem2
 
 
-@pytest.mark.spec("20261221-073410-affected-songs-are-queued-for-file-rewrite-before-tag-edges-move")
-@pytest.mark.proves(
-    "so if the relink fails the error propagates, the source tag is intact, the songs stay queued and a retry completes both steps"
-)
+@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.proves("it is queued before a curation change lands")
 def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     curation_db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -463,8 +453,8 @@ def _run_jobs_concurrently(url: str, n: int, job: Callable[[Database, int], obje
     return outcomes
 
 
-@pytest.mark.spec("20261221-073410-concurrent-merges-and-renames-into-one-tag-never-duplicate-an-edge")
-@pytest.mark.proves("never leave a song with two edges to the same tag")
+@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.proves("each song holds one consistent set of tags and derived data")
 def test_concurrent_disjoint_merges_into_one_canonical_are_consistent(
     curation_db: Database, curation_db_url: str
 ) -> None:
@@ -500,8 +490,8 @@ def test_concurrent_disjoint_merges_into_one_canonical_are_consistent(
         engine.dispose()
 
 
-@pytest.mark.spec("20261221-073410-concurrent-merges-and-renames-into-one-tag-never-duplicate-an-edge")
-@pytest.mark.proves("an operation rejected by the constraint converges on retry")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("Writes are idempotent: repeating one is safe and ends in the same state.")
 def test_concurrent_same_target_renames_no_duplicate_edges_and_retry_converges(
     curation_db: Database, curation_db_url: str
 ) -> None:
@@ -546,7 +536,7 @@ def test_concurrent_same_target_renames_no_duplicate_edges_and_retry_converges(
 
 
 @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-@pytest.mark.proves("The same tag always gets the same token, across restarts, pages and repeat reads")
+@pytest.mark.proves("The same tag always gets the same token and different tags get different tokens.")
 def test_handle_resolves_after_fresh_session_no_pk_cache(curation_db_url: str) -> None:
     """A listed tag's opaque handle resolves across a fresh Database/connection
     (simulated restart) with no in-memory PK cache, by complete natural identity."""
@@ -575,7 +565,7 @@ def test_handle_resolves_after_fresh_session_no_pk_cache(curation_db_url: str) -
 
 
 @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-@pytest.mark.proves("After a rename the old token finds no tag and no songs")
+@pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
 def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(curation_db_url: str) -> None:
     """After rename, the old identity no longer selects songs and disappears from a
     refreshed listing after orphan cleanup; a fresh session sees the same thing."""
@@ -607,7 +597,7 @@ def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(cur
 
 
 @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
-@pytest.mark.proves("The same tag always gets the same token, across restarts, pages and repeat reads")
+@pytest.mark.proves("The same tag always gets the same token and different tags get different tokens.")
 def test_handles_survive_pagination_boundaries_and_fresh_session(curation_db_url: str) -> None:
     """Handles are stable and resolve identically across page boundaries and after
     a fresh session (no dependence on a pagination cursor or in-memory PK)."""

@@ -49,7 +49,6 @@ class TestSealedTagSurfaceNoIntegerParams:
         "relink_tags",
     )
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_library_tags_db_methods_take_no_song_id_or_tag_id(self) -> None:
@@ -58,7 +57,6 @@ class TestSealedTagSurfaceNoIntegerParams:
             assert "song_id" not in params, f"{name} must not take song_id"
             assert "tag_id" not in params, f"{name} must not take tag_id"
 
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_library_db_tag_forwarders_take_no_song_id_or_tag_id(self) -> None:

@@ -1,1 +1,0 @@
-# Tests untagged when the spec check arrived (tests/spec_check.py). Only ever shrinks.

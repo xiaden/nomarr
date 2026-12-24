@@ -28,7 +28,7 @@ class TestVerifySession:
     """
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
-    @pytest.mark.proves("An invalid session returns 401")
+    @pytest.mark.proves("A web session is valid only while the database says so")
     def test_expired_session_is_401(self) -> None:
         # Spec: expired or unknown session -> 401 "Invalid or expired session".
         import asyncio
@@ -65,28 +65,25 @@ class TestVerifyNavidromeAccess:
             asyncio.run(auth.verify_navidrome_access(creds))
         return keys
 
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
-    @pytest.mark.proves("Later integration calls need that credential or the API key")
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+    @pytest.mark.proves("The integration endpoints for Navidrome need the API key or an enrolled plugin credential.")
     def test_api_key_accepted(self) -> None:
         # Accepted on the API key alone: the plugin-credential check is never needed.
         keys = self._run("the-api-key", client_ok=False)
         keys.verify_navidrome_client.assert_not_called()
 
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
-    @pytest.mark.proves("Later integration calls need that credential or the API key")
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+    @pytest.mark.proves("The integration endpoints for Navidrome need the API key or an enrolled plugin credential.")
     def test_enrolled_credential_accepted(self) -> None:
         keys = self._run("nmc1.c1.secret", client_ok=True)
         keys.verify_navidrome_client.assert_called_once_with("nmc1.c1.secret")
 
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    @pytest.mark.spec("20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues")
+    @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+    @pytest.mark.proves("The integration endpoints for Navidrome need the API key or an enrolled plugin credential.")
     @pytest.mark.parametrize(
         ("token", "status"),
         [(None, 401), ("wrong", 403), ("nmc1.c1.secret", 403)],  # last: a credential that was revoked or unknown
     )
-    @pytest.mark.proves("return an authentication error when the header is absent or the credential is wrong")
     def test_anything_else_refused(self, token: str | None, status: int) -> None:
         from fastapi import HTTPException
 

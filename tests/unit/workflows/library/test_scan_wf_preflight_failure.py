@@ -41,14 +41,11 @@ WORKFLOWS = (
 class TestScanPreflightFailureRecovery:
     """Preflight failures must not strand a library in the scanning state."""
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("A dead, stalled or interrupted scan releases its library for the next scan")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
-    @pytest.mark.proves(
-        "Scan state exposes started, progress, completion, and error outcomes, and a failed scan does not report successful completion"
-    )
     def test_root_validation_failure_resets_scan_axis(self, module_path: str, workflow) -> None:
         """An unmounted/inaccessible root must reset scan_state to not_scanned."""
         mock_db = MagicMock()
@@ -66,14 +63,11 @@ class TestScanPreflightFailureRecovery:
         assert "does not exist" in mock_progress.call_args.kwargs["scan_error"]
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("A dead, stalled or interrupted scan releases its library for the next scan")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
-    @pytest.mark.proves(
-        "Scan state exposes started, progress, completion, and error outcomes, and a failed scan does not report successful completion"
-    )
     def test_library_resolution_failure_resets_scan_axis(self, module_path: str, workflow) -> None:
         """A library deleted between admission and execution must record failure and reset scan_state.
 
@@ -100,12 +94,13 @@ class TestScanPreflightFailureRecovery:
         assert mock_progress.call_args.kwargs["scan_error"] == "library gone"
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves(
+        "A missing file counts as gone only when a listing proves it; errors are classified by errno alone"
+    )
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_errno_preflight_failure_names_kind_and_resets_scan_axis(self, module_path: str, workflow) -> None:
         """A classified preflight failure (EACCES -> permission_denied) must carry a
         kind-named message — never a claim that the root does not exist — preserve the
@@ -128,12 +123,11 @@ class TestScanPreflightFailureRecovery:
         assert "permission_denied" in mock_progress.call_args.kwargs["scan_error"]
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("an unknown errno stays unknown")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
-    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_errno_less_preflight_failure_classifies_unknown_and_resets_scan_axis(
         self, module_path: str, workflow
     ) -> None:

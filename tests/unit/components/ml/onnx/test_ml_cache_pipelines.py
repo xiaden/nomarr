@@ -37,8 +37,8 @@ def _manifest(heads: tuple[str, ...]) -> tuple[PipelineManifest, str]:
 
 
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.proves("On the GPU a backbone and its heads run as one fused graph")
 @pytest.mark.unit
-@pytest.mark.proves("the cache then loads one session per backbone and keeps head metadata only")
 def test_on_the_gpu_the_graph_replaces_the_backbone_and_heads_it_covers() -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
@@ -48,7 +48,8 @@ def test_on_the_gpu_the_graph_replaces_the_backbone_and_heads_it_covers() -> Non
     assert models == [cache.pipelines["musicnn"]]
 
 
-@pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.spec("20261222-034757-a-fused-graph-runs-only-with-the-exact-model-files-and-heads-it-was-buil")
+@pytest.mark.proves("it covers every head the cache runs")
 @pytest.mark.unit
 def test_a_graph_missing_a_head_this_cache_runs_is_not_used() -> None:
     cache = _cache("gpu")
@@ -59,8 +60,8 @@ def test_a_graph_missing_a_head_this_cache_runs_is_not_used() -> None:
 
 
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.proves("the CPU never uses one")
 @pytest.mark.unit
-@pytest.mark.proves("The CPU never uses fused graphs")
 def test_the_cpu_keeps_the_separate_models() -> None:
     cache = _cache("cpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))) as load:
@@ -70,8 +71,10 @@ def test_the_cpu_keeps_the_separate_models() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
+@pytest.mark.proves(
+    "A fused graph that fails on a song is dropped, and that song runs again through the separate models"
+)
 @pytest.mark.unit
-@pytest.mark.proves("A backbone whose fused graph raises on a song is dropped from the pipeline cache")
 def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
@@ -86,12 +89,10 @@ def test_dropping_a_failed_graph_loads_the_separate_models() -> None:
     assert len(list(cache._all_models())) == 3
 
 
-@pytest.mark.spec("20261221-073411-a-failing-fused-graph-falls-back-to-the-separate-models-for-the-same-son")
+@pytest.mark.spec("20261222-034757-a-fused-graph-runs-only-with-the-exact-model-files-and-heads-it-was-buil")
+@pytest.mark.proves("Otherwise, or when it fails on a song, the separate models run.")
 @pytest.mark.unit
 @pytest.mark.parametrize("error", [VramFitError("no room"), RuntimeError("bad graph")])
-@pytest.mark.proves(
-    "is dropped from the pipeline cache and that same song is processed through the separate backbone and head models"
-)
 def test_a_graph_the_gpu_cannot_take_is_replaced_by_the_separate_models(error: Exception) -> None:
     cache = _cache("gpu")
     with patch.object(ml_cache, "load_pipeline_manifest", return_value=_manifest(("happy", "sad"))):
@@ -104,9 +105,9 @@ def test_a_graph_the_gpu_cannot_take_is_replaced_by_the_separate_models(error: E
 
 
 @pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.proves("the CPU never uses one")
 @pytest.mark.unit
 @pytest.mark.parametrize("requested", [None, 1 << 30])
-@pytest.mark.proves("The CPU never uses fused graphs.")
 def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu(requested: int | None) -> None:
     graph = ONNXPipelineModel(_manifest(("happy",))[0])
     graph._session, graph._device = MagicMock(), "gpu"
@@ -124,8 +125,8 @@ def test_a_graph_that_runs_out_of_gpu_memory_raises_instead_of_moving_to_the_cpu
 
 
 @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
+@pytest.mark.proves("Models that went to the CPU for lack of GPU memory go back when there is room")
 @pytest.mark.unit
-@pytest.mark.proves("whether the GPU has room for the models it had to load on the CPU")
 def test_a_graph_that_was_given_up_needs_only_what_its_separate_models_do_not_hold() -> None:
     """Loading anew frees the separate models first; counting them as taken would keep the graph off the GPU."""
 

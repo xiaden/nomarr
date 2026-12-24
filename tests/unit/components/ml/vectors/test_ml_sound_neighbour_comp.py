@@ -28,8 +28,8 @@ def _songs(count: int) -> tuple[SongIdentity, ...]:
 
 # Spec: a song's neighbours are the other songs by cosine, most similar first, never itself.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
+@pytest.mark.proves("Nearest neighbours in the stored vectors vote")
 @pytest.mark.unit
-@pytest.mark.proves("stored cold-vector cosine neighbours")
 def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
     vectors = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.5, 0.5], [2.0, 0.0]], dtype=np.float32)
 
@@ -52,8 +52,8 @@ def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
 
 # Spec: the cached arrays come back memory-mapped (not read into RAM) and the file needs no pickle.
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
+@pytest.mark.proves("Large index arrays are mapped from disk, not read into memory")
 @pytest.mark.unit
-@pytest.mark.proves("stored uncompressed and memory-mapped when the index is loaded")
 def test_the_neighbour_arrays_load_memory_mapped_from_a_pickle_free_file(tmp_path: Path) -> None:
     songs = _songs(6)
     signature = ColdVectorSignature(count=6, last_updated_ms=1)
@@ -70,9 +70,9 @@ def test_the_neighbour_arrays_load_memory_mapped_from_a_pickle_free_file(tmp_pat
 
 
 # Spec: stopping a build between blocks abandons it instead of finishing.
-@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("a stopped job ends as cancelled and starts no further work")
 @pytest.mark.unit
-@pytest.mark.proves("The sound-neighbour index can be rebuilt and cancelled")
 def test_build_stops_when_asked() -> None:
     with pytest.raises(InterruptedError):
         nearest_songs(np.ones((4, 2), dtype=np.float32), k=2, should_stop=lambda: True)
@@ -80,9 +80,9 @@ def test_build_stops_when_asked() -> None:
 
 # Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of
 # serving too few neighbours.
-@pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
+@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.proves("An index in an older format is rebuilt without being logged as a fault.")
 @pytest.mark.unit
-@pytest.mark.proves("One written in an older format is rebuilt")
 def test_an_older_format_file_is_refused(tmp_path: Path) -> None:
     import json
 

@@ -14,8 +14,8 @@ def _tags(**values: str) -> list[SongTagAssignment]:
     return [SongTagAssignment(name=n, value=v, namespace="default", source="test") for n, v in values.items()]
 
 
-@pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches.")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
 def test_percent_and_underscore_in_search_text_are_ordinary_characters(db, seed_data) -> None:
     first, second = seed_data["song_identities"][:2]
     db.library.replace_song_tags(first, _tags(title="100% Pure"))
@@ -26,8 +26,8 @@ def test_percent_and_underscore_in_search_text_are_ordinary_characters(db, seed_
     assert [s.normalized_path for s in literal] == [first.normalized_path]
 
 
-@pytest.mark.spec("20261222-034755-caller-text-in-folder-and-tag-searches-matches-literally")
-@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in folder and tag searches.")
+@pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+@pytest.mark.proves("Percent, underscore and backslash are ordinary characters in searches")
 def test_tag_name_prefix_with_underscore_is_literal(db, seed_data) -> None:
     first, second = seed_data["song_identities"][:2]
     db.library.replace_song_tags(first, _tags(a_b="x"))

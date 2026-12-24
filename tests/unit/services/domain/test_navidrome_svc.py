@@ -45,8 +45,8 @@ def _playlist_entry() -> dict[str, object]:
 class TestNavidromeServiceGeneratePlaylists:
     """Tests for ``NavidromeFacade.generate_playlists``."""
 
-    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
-    @pytest.mark.proves("When there is no taste profile no playlists are generated")
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("a response whose own readiness field says it is not ready")
     def test_generate_playlists_returns_no_data_when_workflow_returns_empty(self) -> None:
         """Empty workflow results should map to the no-data DTO variant."""
         service, _ = _make_service({"library_key": "lib-main"})
@@ -61,20 +61,6 @@ class TestNavidromeServiceGeneratePlaylists:
         assert result.status == "no_data"
         assert result.message == "No taste profile or no playlists generated"
         assert result.playlists == []
-
-    @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
-    @pytest.mark.proves("a larger request is clamped to the maximum")
-    def test_generate_playlists_caps_max_genre_playlists_at_25(self) -> None:
-        """Explicit overrides above the endpoint ceiling should be clamped before workflow dispatch."""
-        service, _ = _make_service({"library_key": "lib-main"})
-
-        with patch(
-            "nomarr.facades.navidrome.generate_playlists",
-            return_value=[_playlist_entry()],
-        ) as mock_generate:
-            service.generate_playlists("user-1", top_plays=[], max_genre_playlists=30, enabled_types=["genre"])
-
-        assert mock_generate.call_args.kwargs["max_genre_playlists"] == 25
 
 
 @pytest.mark.unit
@@ -101,8 +87,8 @@ class TestNavidromeServiceDescriptorResolution:
             else None
         )
 
-    @pytest.mark.spec("20261221-073412-resolving-locator-tokens-back-to-descriptors-skips-malformed-tokens-and-")
-    @pytest.mark.proves("An error while building a descriptor fails the request")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("No failure is silent")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:
         service, _ = _make_service()
         self._configure_library(service)

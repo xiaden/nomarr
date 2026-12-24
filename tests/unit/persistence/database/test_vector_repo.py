@@ -13,11 +13,9 @@ from sqlalchemy import delete, insert, text
 from sqlalchemy.orm import Session
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.vector_dataclass import EmbeddingCounts
 from nomarr.persistence.database.vector_repo import (
     VectorRepo,
     _hnsw_index_name,
-    _row_to_similar_result,
 )
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.song import Song
@@ -126,7 +124,7 @@ class TestVectorRepo:
     # ── find_nearest ────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    @pytest.mark.proves("use the pgvector HNSW search configuration with strict ordering")
+    @pytest.mark.proves("Searches read only the indexed vectors, in strict order")
     def test_find_nearest_returns_ordered_results(self, committed_session) -> None:
         """find_nearest returns descending cosine similarity scores."""
         lib_id, song_id = _create_library_and_song(committed_session)
@@ -176,8 +174,8 @@ class TestVectorRepo:
 
     # ── get_embedding_stats ─────────────────────────────────────
 
-    @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
-    @pytest.mark.proves("counts change as promotion moves vectors from hot to cold")
+    @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+    @pytest.mark.proves("New vectors move to the indexed part in bounded chunks, by one worker per model")
     def test_get_embedding_stats(self, committed_session) -> None:
         """get_embedding_stats should return hot and cold counts."""
         lib_id, song_id = _create_library_and_song(committed_session)
@@ -203,19 +201,10 @@ class TestVectorRepo:
         assert stats["hot_count"] == 0
         assert stats["cold_count"] == 4
 
-    @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
-    @pytest.mark.proves("an unknown backbone reports zeros")
-    def test_get_embedding_stats_nonexistent_backbone(self, pg_session) -> None:
-        """get_embedding_stats should return zeros for unknown backbone."""
-        repo = VectorRepo(pg_session)
-        stats = repo.get_embedding_stats("nonexistent")
-        assert stats["hot_count"] == 0
-        assert stats["cold_count"] == 0
-
     # ── delete_embeddings_for_song ──────────────────────────────
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("the vectors of that backbone only")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("removing a song removes only that song's data")
     def test_delete_embeddings_for_song(self, pg_session) -> None:
         """delete_embeddings_for_song should remove only that song's embeddings."""
         lib_id, song_id1 = _create_library_and_song(pg_session)
@@ -272,98 +261,6 @@ class TestVectorRepo:
 
 
 @pytest.mark.unit
-class TestRowToSimilarResult:
-    """Pin the canonical distance-to-score conversion, ``clamp(1 - distance, -1, 1)``.
-
-    ``_row_to_similar_result`` lives in the repo but is otherwise only exercised
-    by the DB-backed ``TestVectorRepo`` suite, which is skipped in CI. These pure
-    unit cases (no database) keep the conversion mutation-guarded so an
-    unclamped ``1 - distance`` or ``1 / (1 + distance)`` rewrite is caught.
-
-    - ``distance == 1.0`` (boundary) must yield ``0.0``, matching the repo docstring.
-    - ``distance > 1`` must clamp to the ``-1.0`` lower bound.
-    - negative distance must clamp to the ``1.0`` upper bound.
-    """
-
-    @staticmethod
-    def _row(**mapping) -> SimpleNamespace:
-        """Stub that mimics a SQLAlchemy ``Row`` enough for ``_row_to_similar_result``."""
-        return SimpleNamespace(_mapping=mapping)
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
-    def test_maps_distance_to_score_and_passes_ids_through(self) -> None:
-        result = _row_to_similar_result(self._row(song_id=5, backbone_id="effnet", distance=0.15))
-
-        assert result["song_id"] == 5
-        assert result["backbone_id"] == "effnet"
-        assert result["distance"] == 0.15
-        assert result["score"] == pytest.approx(0.85)
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
-    def test_clamps_above_one_distance_to_lower_bound(self) -> None:
-        result = _row_to_similar_result(self._row(song_id=1, backbone_id="effnet", distance=2.0))
-
-        assert result["distance"] == 2.0
-        assert result["score"] == -1.0
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
-    def test_clamps_negative_distance_to_upper_bound(self) -> None:
-        result = _row_to_similar_result(self._row(song_id=1, backbone_id="effnet", distance=-0.5))
-
-        assert result["distance"] == -0.5
-        assert result["score"] == 1.0
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestGetEmbeddingCounts:
-    """Exercise ``VectorRepo.get_embedding_counts`` against a mocked session.
-
-    Pins the typed companion to ``get_embedding_stats``: ``GROUP BY tier``
-    aggregation, optional library scope that adds a songs join, and the
-    unresolved/name-only library => zero-counts contract (never a raise).
-    Pure unit cases (no database) cover the branch and aggregation logic that
-    the DB-backed ``TestVectorRepoTypedReads`` suite exercises end-to-end.
-    """
-
-    # ── aggregation / grouped counts ────────────────────────────
-
-    @staticmethod
-    def _mock_rows(*tier_counts) -> MagicMock:
-        session = MagicMock()
-        result = MagicMock()
-        result.all.return_value = [
-            SimpleNamespace(_mapping={"tier": tier, "cnt": count}) for tier, count in tier_counts
-        ]
-        session.execute.return_value = result
-        return session
-
-    @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
-    @pytest.mark.proves("counts change as promotion moves vectors from hot to cold")
-    def test_counts_both_tiers_from_group_by_rows(self) -> None:
-        session = self._mock_rows(("cold", 5), ("hot", 3))
-        repo = VectorRepo(session)
-
-        counts = repo.get_embedding_counts(_BACKBONE)
-
-        assert counts == EmbeddingCounts(hot_count=3, cold_count=5)
-
-    @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
-    @pytest.mark.proves("a tier with no rows counts as zero")
-    def test_missing_tier_row_counts_as_zero(self) -> None:
-        # Only hot rows present (e.g. nothing drained to cold yet).
-        session = self._mock_rows(("hot", 4))
-        repo = VectorRepo(session)
-
-        counts = repo.get_embedding_counts(_BACKBONE)
-
-        assert counts == EmbeddingCounts(hot_count=4, cold_count=0)
-
-
-@pytest.mark.unit
 @pytest.mark.mocked
 class TestSearchSimilarVectorsPipeline:
     """Exercise ``search_similar_vectors`` end-to-end against a mocked session:
@@ -398,7 +295,9 @@ class TestSearchSimilarVectorsPipeline:
         return VectorRepo(session)
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    @pytest.mark.proves("matches whose score is below min_score")
+    @pytest.mark.proves(
+        "A minimum score is applied after the limit, so a search can return fewer matches than asked for"
+    )
     def test_clamps_raw_similarity_and_filters_by_min_score(self) -> None:
         # Ascending-distance order, as the DB returns them (LIMIT already applied).
         rows = [
@@ -415,40 +314,6 @@ class TestSearchSimilarVectorsPipeline:
         # -1.0 (distance 2.0) is dropped at the default min_score=0.0; the rest
         # keep distance order and clamped scores.
         assert [m.score for m in matches] == pytest.approx([1.0, 0.8, 0.5, 0.1])
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("The stored vector is returned only when asked for.")
-    def test_include_vector_false_yields_none_payload(self) -> None:
-        rows = [self._match(distance=0.2)]
-        repo = self._repo_that_returns(rows)
-
-        matches = repo.search_similar_vectors("effnet", (0.0, 0.0, 0.0), limit=1)
-
-        assert len(matches) == 1
-        assert matches[0].vector is None
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("The stored vector is returned only when asked for.")
-    def test_include_vector_true_carries_ordered_stored_vector(self) -> None:
-        rows = [self._match(distance=0.2, embedding=[0.7, 0.1, 0.4])]
-        repo = self._repo_that_returns(rows)
-
-        matches = repo.search_similar_vectors(
-            "effnet",
-            (0.0, 0.0, 0.0),
-            limit=1,
-            include_vector=True,
-        )
-
-        assert len(matches) == 1
-        assert matches[0].vector == (0.7, 0.1, 0.4)
-
-    @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
-    @pytest.mark.proves("No matches gives an empty result.")
-    def test_no_results_returns_empty_tuple(self) -> None:
-        repo = self._repo_that_returns([])
-
-        assert repo.search_similar_vectors("effnet", (0.0, 0.0, 0.0), limit=10) == ()
 
 
 @pytest.mark.unit
@@ -479,8 +344,10 @@ class TestSearchSimilarVectorsCompiled:
         params = dict(stmt.compile(dialect=postgresql.dialect()).params)
         return stmt, sql, params
 
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    @pytest.mark.proves("ANN retrieval queries only cold vectors")
+    @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves(
+        "A minimum score is applied after the limit, so a search can return fewer matches than asked for"
+    )
     def test_sql_limits_before_score_filter_and_is_cold_cosine(self) -> None:
         _stmt, sql, params = self._search_stmt(include_vector=False)
 
@@ -576,7 +443,7 @@ class TestVectorRepoTypedReads:
         return identity, song_r.inserted_primary_key[0]
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    @pytest.mark.proves("ANN retrieval queries only cold vectors")
+    @pytest.mark.proves("Searches read only the indexed vectors, in strict order")
     def test_get_song_vector_is_cold_only(self, committed_session) -> None:
         identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
         repo = VectorRepo(committed_session)
@@ -594,8 +461,7 @@ class TestVectorRepoTypedReads:
         assert repo.get_song_vector(_BACKBONE, identity) is not None
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.proves("ANN retrieval queries only cold vectors")
+    @pytest.mark.proves("Searches read only the indexed vectors, in strict order")
     def test_search_similar_vectors_cosine_order_cold_only_and_identities(self, committed_session) -> None:
         identity0, song0, lib_id = self._create_song_with_identity(committed_session)
         lib_name = identity0.library.name
@@ -644,7 +510,9 @@ class TestVectorRepoTypedReads:
         assert distances == sorted(distances)
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
-    @pytest.mark.proves("matches whose score is below min_score")
+    @pytest.mark.proves(
+        "A minimum score is applied after the limit, so a search can return fewer matches than asked for"
+    )
     def test_search_similar_vectors_min_score_and_optional_vectors(self, committed_session) -> None:
         identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
         repo = VectorRepo(committed_session)

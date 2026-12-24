@@ -29,7 +29,7 @@ def _library(db: Database) -> Library:
 
 
 @pytest.mark.spec("20261222-030522-a-per-file-tag-write-reads-the-scan-state-without-taking-a-lock")
-@pytest.mark.proves("it holds no lock on the library or its pipeline-state rows while the file is written")
+@pytest.mark.proves("A file write checks for a scan without taking a lock")
 def test_the_guard_leaves_no_transaction_and_no_lock_behind(db: Database, pg_engine) -> None:
     library = _library(db)
     db.library.assert_physical_write_allowed(library)
@@ -48,9 +48,7 @@ def test_the_guard_leaves_no_transaction_and_no_lock_behind(db: Database, pg_eng
 
 
 @pytest.mark.spec("20261222-030522-a-per-file-tag-write-reads-the-scan-state-without-taking-a-lock")
-@pytest.mark.proves(
-    "Before writing one file, a tag write checks that its library is not scanning with a plain read that ends its own transaction"
-)
+@pytest.mark.proves("A file write checks for a scan without taking a lock")
 def test_the_guard_still_refuses_a_write_while_the_library_scans(db: Database) -> None:
     library = _library(db)
     db.library.regions.admit_scan(library)

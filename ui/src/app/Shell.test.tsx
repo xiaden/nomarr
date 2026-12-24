@@ -44,13 +44,13 @@ const library = { library_id: "main", library_uuid: "u1", file_count: 46464, fil
 function snapshot(pipeline: Record<string, unknown>): StatusSnapshot {
   return {
     libraries: [{ library_uuid: "u1", name: "Main", pipeline, scan: null }],
-    calibration: { generating: false, generation_error: null, applying: false, apply_progress: { done: 0, total: 0 } },
+    calibration: { generating: false, error: null, applying: false, apply_progress: { done: 0, total: 0 } },
   } as unknown as StatusSnapshot;
 }
 
 describe("app shell", () => {
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: The top bar has five areas and the Settings gear, and its activity line names the running step as Home does.
+  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Proves: Each area of the UI has one job, and Home runs the whole pipeline
   it("has five areas, a Settings gear, the mode switch, and an activity line that links to Home", () => {
     const client = new QueryClient();
     render(
@@ -81,7 +81,7 @@ describe("app shell", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: its activity line names the running step as Home does
+  // Proves: Each says its state in words with real counts, added up over all libraries;
   it("describes a running step with its progress, and nothing when idle", () => {
     const writing = snapshot({
       scan_state: "scanned",

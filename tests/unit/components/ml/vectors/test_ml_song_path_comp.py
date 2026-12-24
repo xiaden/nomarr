@@ -52,8 +52,8 @@ def _far_pair(songs: list[PathSong]) -> tuple[PathSong, PathSong]:
     return songs[0], songs[int(np.argmin(matrix @ songs[0].vector))]
 
 
-@pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
-@pytest.mark.proves("no song and no library copy of one (same normalized title and artist) appears twice")
+@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.proves("The seed and its copies are left out of the result.")
 def test_a_path_leaves_out_a_library_copy_of_its_start() -> None:
     songs = _library()
     copy = songs[-30]  # same title and artist key as songs[-30 % ...]; make it a copy of the start
@@ -66,8 +66,8 @@ def test_a_path_leaves_out_a_library_copy_of_its_start() -> None:
     assert copy is not None
 
 
-@pytest.mark.spec("20261223-055551-a-song-path-lists-each-recording-once-with-its-start-and-end-in-place-an")
-@pytest.mark.proves("each artist's repeat is pushed back by the shared artist re-ranking step")
+@pytest.mark.spec("20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank")
+@pytest.mark.proves("An artist's next song is pushed back by a step in rank instead of being capped")
 def test_a_larger_artist_step_spreads_artists_more() -> None:
     songs = _library(artists=15)  # about 200 songs per artist, so the artist rule has work to do
     start, end = _far_pair(songs)
@@ -83,7 +83,7 @@ def test_a_larger_artist_step_spreads_artists_more() -> None:
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-")
-@pytest.mark.proves("A path built this way has a smaller spread of hop lengths than the plain interpolated pick.")
+@pytest.mark.proves("A song path is smoothed after picking, so its steps are about equally far apart")
 def test_smoothing_makes_the_steps_more_even_than_the_plain_interpolated_pick() -> None:
     songs = _library()
     pairs = [(songs[i], _far_pair(songs[i:] + songs[:i])[1]) for i in range(0, 60, 6)]
@@ -94,9 +94,7 @@ def test_smoothing_makes_the_steps_more_even_than_the_plain_interpolated_pick() 
 
 
 @pytest.mark.spec("20261223-055921-a-song-path-interpolates-between-the-two-songs-embeddings-and-evens-out-")
-@pytest.mark.proves(
-    "the spherical interpolation, on unit-normalised embeddings of the chosen backbone, between the start and end vectors at fraction i/(N-1)"
-)
+@pytest.mark.proves("Each step has a target on the arc between the two songs' embeddings (spherical interpolation).")
 def test_the_targets_lie_on_the_arc_between_the_two_songs() -> None:
     a, b = unit(np.array([1.0, 0.0, 0.0])), unit(np.array([0.0, 1.0, 0.0]))
     middle = slerp(a, b, 0.5)

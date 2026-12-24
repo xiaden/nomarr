@@ -25,9 +25,9 @@ def clear_session_cache() -> Iterator[None]:
 
 
 @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+@pytest.mark.proves("logout, expiry, a password reset and a restart cannot revive an old session")
 @pytest.mark.unit
 @pytest.mark.mocked
-@pytest.mark.proves("so logout, expiry, a password reset, and a restart cannot revive an old session")
 def test_reset_admin_password_revokes_sessions_from_cache_and_database(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -82,11 +82,11 @@ def test_reset_admin_password_revokes_sessions_from_cache_and_database(
 
 
 @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
-@pytest.mark.unit
-@pytest.mark.mocked
 @pytest.mark.proves(
     "and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself."
 )
+@pytest.mark.unit
+@pytest.mark.mocked
 def test_a_session_token_is_stored_only_as_its_digest() -> None:
     """The token signs in; what the database holds does not."""
     saved: list[AuthSession] = []
@@ -106,11 +106,11 @@ def test_a_session_token_is_stored_only_as_its_digest() -> None:
 
 
 @pytest.mark.spec("20261222-231257-sign-in-secrets-are-stored-only-as-verifiers")
-@pytest.mark.unit
-@pytest.mark.mocked
 @pytest.mark.proves(
     "and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself."
 )
+@pytest.mark.unit
+@pytest.mark.mocked
 def test_the_api_key_is_stored_only_as_its_digest() -> None:
     """The made key verifies; the stored digest does not, and nothing stored is the key."""
     stored: dict[str, str] = {}
@@ -132,8 +132,8 @@ def test_the_api_key_is_stored_only_as_its_digest() -> None:
 
 
 @pytest.mark.spec("20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite")
-@pytest.mark.unit
 @pytest.mark.proves("A hash or MAC that protects a secret is SHA-384 or longer.")
+@pytest.mark.unit
 def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
     """CNSA 2.0: a hash or MAC that protects a secret is SHA-384 or longer."""
     import hashlib

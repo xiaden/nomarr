@@ -22,8 +22,8 @@ class _Clock:
 
 
 @pytest.mark.spec("20261223-084721-per-folder-scan-progress-is-written-at-most-once-per-interval")
+@pytest.mark.proves("Scan progress is written at most once a second")
 @pytest.mark.unit
-@pytest.mark.proves("the first value is written at once, later values at most once per SCAN_PROGRESS_INTERVAL_MS")
 def test_progress_is_written_first_then_at_most_once_per_interval() -> None:
     clock = _Clock()
     throttle = ScanProgressThrottle(MagicMock(), _LIB, clock_ms=clock)

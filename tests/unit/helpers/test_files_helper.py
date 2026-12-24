@@ -29,14 +29,14 @@ class TestIsAudioFile:
     """Tests for ``is_audio_file``."""
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
-    @pytest.mark.proves("when its lower-cased extension is in the supported-audio")
+    @pytest.mark.proves("AUDIO_EXTENSIONS holds MP3, M4A, MP4, FLAC, OGG and Opus")
     def test_returns_true_for_supported_extensions(self):
         """Supported audio extensions return True."""
         for ext in AUDIO_EXTENSIONS:
             assert is_audio_file(f"song{ext}") is True
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
-    @pytest.mark.proves("when its lower-cased extension is in the supported-audio")
+    @pytest.mark.proves("Scans and the file watcher ignore everything else")
     def test_returns_false_for_unsupported_extensions(self):
         """Unsupported extensions return False."""
         assert is_audio_file("song.txt") is False
@@ -44,18 +44,14 @@ class TestIsAudioFile:
         assert is_audio_file("song") is False
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves("because a song whose tags cannot be written would wait for its file forever")
     @pytest.mark.parametrize("name", ["a.wav", "a.aac", "a.aiff", "a.aif", "a.wv", "a.ape", "a.wma"])
-    @pytest.mark.proves(
-        "Scans and the file watcher use the same set and ignore everything else, WAV, AAC, AIFF, WavPack, APE and WMA included."
-    )
     def test_ignores_formats_it_cannot_write_tags_into(self, name: str) -> None:
         """An analysed file whose tags can never be written would stay pending for good."""
         assert is_audio_file(name) is False
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
-    @pytest.mark.proves(
-        "a file counts as audio for scanning and path checks when its lower-cased extension is in the supported-audio set"
-    )
+    @pytest.mark.proves("The extension decides, in any letter case.")
     def test_is_case_insensitive(self):
         """Extension check is case-insensitive."""
         assert is_audio_file("song.MP3") is True
@@ -100,16 +96,6 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Library root not configured"):
             resolve_library_path(library_root="", user_path="song.mp3")
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Path resolution checks validity without existence checks.")
-    def test_allows_nonexistent_path_when_must_exist_is_false(self, tmp_path: Path):
-        """When must_exist=False, non-existent paths are resolved without error."""
-        result = resolve_library_path(library_root=tmp_path, user_path="nonexistent.mp3", must_exist=False)
-        assert result == (tmp_path / "nonexistent.mp3").resolve()
-        # Resolve with strict=False because the file does not exist
-        tmp_path.resolve(strict=True)
-        result.resolve(strict=False)  # will fail; let me reconsider
-
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_resolves_symlink_within_boundary(self, tmp_path: Path):
@@ -150,8 +136,8 @@ class TestResolveLibraryPathTypedFailure:
     callers stay valid, while the structured ``.fact`` preserves the failure kind.
     """
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves('ENOENT is therefore only "unconfirmed missing"')
     def test_resolve_library_path_missing_file_raises_filesystem_error_with_fact(self, tmp_path: Path):
         """A missing file is an ``unconfirmed_missing`` fact, not a bool preflight."""
         with pytest.raises(ValueError) as exc_info:
@@ -162,8 +148,8 @@ class TestResolveLibraryPathTypedFailure:
         assert error.fact.presence == "unknown"
         assert error.fact.kind == "unconfirmed_missing"
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("errors are classified by errno alone")
     def test_resolve_library_path_symlink_loop_reports_invalid_path(self, tmp_path: Path):
         """``Path.resolve()``'s ``RuntimeError`` normalises to an ``invalid_path`` fact."""
         loop = tmp_path / "loop.mp3"
@@ -176,8 +162,8 @@ class TestResolveLibraryPathTypedFailure:
         assert isinstance(error, FilesystemError)
         assert error.fact.kind == "invalid_path"
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves("errors are classified by errno alone")
     def test_resolve_library_path_base_root_symlink_loop_reports_invalid_path(self, tmp_path: Path):
         """The base-root canonicalisation failure is classified, not the candidate's."""
         loop = tmp_path / "loop"
@@ -190,8 +176,8 @@ class TestResolveLibraryPathTypedFailure:
         assert isinstance(error, FilesystemError)
         assert error.fact.kind == "invalid_path"
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves('ENOENT is therefore only "unconfirmed missing"')
     def test_resolve_library_path_absent_required_file_raises_presence_fact(self, tmp_path: Path):
         """``must_exist=False`` + ``must_be_file=True`` on an absent path raises the presence fact.
 

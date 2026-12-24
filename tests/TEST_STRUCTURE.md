@@ -4,7 +4,15 @@ How tests are organized in Nomarr, which pytest markers exist, and what a new te
 
 ## Policy
 
-Every test exists to evidence a governance record in Large Luigi (a SPEC, ASR or CSR), or it does not exist. The rules are record `20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement`:
+Every test exists to evidence a governance record in Large Luigi, or it does not exist. There are three kinds:
+
+- A requirement (ASR) binds the whole application.
+- An intent (CSR) is a requirement on code that exists only because this is Nomarr.
+- A specification (SPEC) is a way of meeting one of these that a good developer would not guess, or might undo by mistake. What a requirement already implies needs no specification.
+
+A test whose specification goes away quotes the requirement above it, or is deleted when it proves none.
+
+The rules are record `20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement`:
 
 - No spec, but there should be one: settle the spec with the maintainer first, then the test evidences it.
 - No spec, and it only proves how the code happens to work: delete the test.
@@ -18,8 +26,8 @@ Every test exists to evidence a governance record in Large Luigi (a SPEC, ASR or
 Mark the test, its class or its module with the record's stable id:
 
 ```python
-@pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
-@pytest.mark.proves("returns them in the order they were written")
+@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.proves("read back in the order they were written")
 def test_single_and_batch_reads_keep_write_order(...): ...
 ```
 
@@ -32,8 +40,6 @@ The run checks this before any test starts (`tests/spec_check.py`): a test that 
 ```bash
 LUIGI_SERVICE_URL=http://<luigi>:3000 LUIGI_AGENT_ACCESS_TOKEN_FILE=<key file> python3 scripts/tools/export_specs.py
 ```
-
-Tests that named no record when the check arrived are listed in `tests/spec_baseline.txt`. It only shrinks: when a listed test gets its spec (or is deleted), run `pytest --collect-only -q --spec-baseline=prune` to drop its line. Nothing is ever added to it. `tests/proves_baseline.txt` does the same for tests from before quotes were required.
 
 ## Directory structure
 

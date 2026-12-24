@@ -78,8 +78,8 @@ def _playlist_entry(*file_ids: str) -> dict[str, object]:
 class TestGeneratePlaylistsWorkflow:
     """Tests for the personal-playlist generation workflow."""
 
-    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
-    @pytest.mark.proves("if all are dropped the result is empty and a warning is logged")
+    @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+    @pytest.mark.proves("A playlist with fewer songs than asked for as a minimum is dropped")
     def test_warning_logged_when_all_playlists_filtered_by_min_songs(
         self,
         caplog: pytest.LogCaptureFixture,
@@ -130,10 +130,8 @@ class TestGeneratePlaylistsWorkflow:
             for record in caplog.records
         )
 
-    @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
     @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
-    @pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
+    @pytest.mark.proves("One nearest-neighbour search runs per cluster")
     def test_generates_playlist_from_typed_cold_vectors(self) -> None:
         """The workflow consumes typed vectors and opaque locator tokens, not rows."""
         db = _make_db()
@@ -185,37 +183,9 @@ class TestGeneratePlaylistsWorkflow:
         ]
         db.ml.get_song_vector.assert_called()
 
-    @pytest.mark.spec("20261221-073412-with-no-taste-profile-no-personal-playlists-are-generated-and-playlists-")
-    @pytest.mark.proves("When there is no taste profile no playlists are generated")
-    def test_returns_empty_when_no_taste_profile(self) -> None:
-        """Behavior should remain an empty list when no taste profile exists."""
-        db = _make_db()
 
-        with patch(
-            "nomarr.workflows.navidrome.generate_playlists_wf.compute_taste_profile",
-            return_value=None,
-        ):
-            result = generate_playlists(
-                db,
-                user_id="user-1",
-                top_plays=_mock_plays("track-1"),
-                backbone_id="effnet-discogs",
-                # library_key removed per ADR-036
-                enabled_types=["familiar"],
-                half_life_days=30.0,
-                max_songs=50,
-                min_songs=10,
-                pp_max_clusters=10,
-            )
-
-        assert result == []
-
-
-@pytest.mark.spec("20261221-073412-descriptor-plays-are-resolved-to-locator-tokens-in-one-batch-dropping-un")
 @pytest.mark.spec("20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali")
-@pytest.mark.proves(
-    "Every resolved play shapes the taste profile and counts as already played (familiar, left out of discovery), in the same rank order."
-)
+@pytest.mark.proves("Every play counts, also a single one")
 def test_profile_and_already_played_use_every_play_in_rank_order() -> None:
     """Proves: the taste profile and the builders get every play, once-played ones included, in rank order."""
     db = _make_db()

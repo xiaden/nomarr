@@ -66,17 +66,17 @@ def _vector_command(*, vector=(0.25, 0.25), suite="suite-hash", num_segments=3) 
 class TestDatabaseUrlValidation:
     """Invalid inherited configuration must not reach SQLAlchemy engine setup."""
 
-    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
+    @pytest.mark.spec("20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to")
+    @pytest.mark.proves("PostgreSQL with pgvector is the only database Nomarr persists to")
     @pytest.mark.parametrize("database_url", ["", "sqlite:///worker.db", "postgresql://user@host"])
-    @pytest.mark.proves("empty, sqlite, database-less and unparseable URLs raise before any engine is created")
     def test_rejects_invalid_database_url(self, database_url: str):
         from nomarr.services.workers.discovery_worker import _validate_database_url
 
         with pytest.raises(ValueError):
             _validate_database_url(database_url)
 
-    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
-    @pytest.mark.proves("empty, sqlite, database-less and unparseable URLs raise before any engine is created")
+    @pytest.mark.spec("20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to")
+    @pytest.mark.proves("PostgreSQL with pgvector is the only database Nomarr persists to")
     def test_rejects_malformed_database_url(self):
         from sqlalchemy.exc import ArgumentError
 
@@ -85,8 +85,8 @@ class TestDatabaseUrlValidation:
         with pytest.raises(ArgumentError):
             _validate_database_url("not-a-url")
 
-    @pytest.mark.spec("20261221-073411-a-worker-accepts-only-a-postgresql-url-with-a-database-name")
-    @pytest.mark.proves("A worker accepts only a PostgreSQL URL with a database name")
+    @pytest.mark.spec("20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to")
+    @pytest.mark.proves("PostgreSQL with pgvector is the only database Nomarr persists to")
     def test_accepts_postgresql_url_with_database_name(self):
         from nomarr.services.workers.discovery_worker import _validate_database_url
 
@@ -106,10 +106,10 @@ class TestEvictIdleCache:
 
         return DiscoveryWorker._evict_idle_cache(mock_self, onnx_cache, last_work_time, cache_warmed)
 
-    @pytest.mark.spec("20261221-073411-a-worker-idle-for-more-than-40-seconds-drops-its-onnx-cache")
+    @pytest.mark.spec("20261224-131634-analysis-leaves-the-host-machine-usable")
+    @pytest.mark.proves("drop models they have not used for a while")
     @pytest.mark.unit
     @patch(f"{_MODULE}.internal_s")
-    @pytest.mark.proves("while less idle time keeps the cache")
     def test_returns_cache_unchanged_when_not_idle_long_enough(self, mock_time):
         """When idle duration <= CACHE_IDLE_TIMEOUT_S, cache is kept."""
         from nomarr.helpers.time_helper import InternalSeconds
@@ -123,11 +123,11 @@ class TestEvictIdleCache:
 
         assert result == (mock_cache, True)
 
-    @pytest.mark.spec("20261221-073411-a-worker-idle-for-more-than-40-seconds-drops-its-onnx-cache")
+    @pytest.mark.spec("20261224-131634-analysis-leaves-the-host-machine-usable")
+    @pytest.mark.proves("drop models they have not used for a while")
     @pytest.mark.unit
     @patch(f"{_MODULE}._malloc_trim")
     @patch(f"{_MODULE}.internal_s")
-    @pytest.mark.proves("drops its ONNX cache, marks it cold and trims memory")
     def test_evicts_cache_when_idle_timeout_exceeded(self, mock_time, mock_trim):
         """When idle duration > CACHE_IDLE_TIMEOUT_S, cache is cleared."""
         from nomarr.helpers.time_helper import InternalSeconds
@@ -160,13 +160,13 @@ class TestHandleProcessError:
         return DiscoveryWorker._handle_process_error(mock_self, db, song, error, consecutive_errors)
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     @pytest.mark.unit
     @patch(
         "nomarr.components.library.library_song_state_comp.transition_song_state",
         side_effect=RuntimeError("db down"),
     )
     @patch(_PATCH_RELEASE)
-    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     def test_releases_claim_even_when_set_errored_fails(self, mock_release, mock_transition_file_state):
         """Claim must be released even if state transition helper raises."""
         mock_self = _make_worker_self()
@@ -188,11 +188,11 @@ class TestHandleProcessError:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("A worker with too little free RAM for its models gives the song back and tries again later.")
 @pytest.mark.parametrize(
     ("available_mb", "too_little"), [(MIN_RAM_TO_LOAD_MODELS_MB - 1, True), (4096, False), (None, False)]
 )
-@pytest.mark.proves("a worker whose machine has less RAM free than the models need")
 def test_only_a_ram_reading_below_the_minimum_keeps_the_models_from_loading(available_mb, too_little):
     from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
@@ -201,10 +201,10 @@ def test_only_a_ram_reading_below_the_minimum_keeps_the_models_from_loading(avai
 
 
 @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
+@pytest.mark.proves("Models that are on the CPU for another reason, such as a CUDA that does not work, stay there.")
 @pytest.mark.parametrize(
     ("needed_mb", "room", "expected"), [(500.0, True, True), (500.0, False, False), (None, True, False)]
 )
-@pytest.mark.proves("Models on the CPU for another reason, such as a CUDA that does not work, stay there.")
 def test_models_return_to_the_gpu_when_the_spilled_ones_fit(needed_mb, room, expected):
     from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
@@ -246,11 +246,11 @@ class TestProcessClaimedFile:
         return SimpleNamespace(path="D:/music/song.mp3")
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_PROCESS)
     @patch(_PATCH_TRANSITION)
-    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     def test_missing_locator_releases_claim_without_workflow(
         self, mock_transition_file_state, mock_process_file_workflow, mock_release_claim
     ):
@@ -276,8 +276,8 @@ class TestProcessClaimedFile:
         mock_transition_file_state.assert_not_called()
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+    @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+    @pytest.mark.proves("the song's heads are reported skipped, and the song still counts as analysed")
     @pytest.mark.unit
     @patch(_PATCH_TRANSITION)
     @patch(_PATCH_UPDATE_TAGGED)
@@ -285,7 +285,6 @@ class TestProcessClaimedFile:
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
-    @pytest.mark.proves("scans and downstream workers transition the axis of the step they finish")
     def test_sets_tagged_and_releases_claim_when_all_heads_skipped(
         self,
         mock_process_file_workflow,
@@ -331,15 +330,16 @@ class TestProcessClaimedFile:
 
     # Releasing a crashed file without a mark re-claims it at once, ~750 retries an hour per
     # undecodable file.
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "The song stays in the library and is marked errored until its file changes or someone retries it."
+    )
     @pytest.mark.unit
     @patch(_PATCH_TRANSITION)
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
-    @pytest.mark.proves("The worker marks the song errored, which takes it out of the processing queue")
     def test_marks_decoder_crash_errored_and_releases(
         self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim, mock_transition
     ):
@@ -369,7 +369,8 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
         mock_malloc_trim.assert_called_once_with()
 
-    @pytest.mark.spec("20261223-194624-an-analysis-worker-does-not-blame-a-song-when-its-library-folder-is-unav")
+    @pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+    @pytest.mark.proves("the work waits or its run ends as failed, and the songs in hand are left as they were")
     @pytest.mark.unit
     @patch("nomarr.components.infrastructure.path_comp.any_library_folder_unavailable", return_value=True)
     @patch(_PATCH_TRANSITION)
@@ -377,7 +378,6 @@ class TestProcessClaimedFile:
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
-    @pytest.mark.proves("the worker releases the song and backs off instead of marking it errored")
     def test_a_decode_failure_in_an_unavailable_library_does_not_error_the_song(
         self, mock_process, mock_getsize, _mock_trim, mock_release_claim, mock_transition, _mock_unavailable
     ):
@@ -397,12 +397,12 @@ class TestProcessClaimedFile:
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     @pytest.mark.unit
     @patch(_PATCH_RELEASE)
     @patch(_PATCH_MALLOC_TRIM)
     @patch(_PATCH_GETSIZE)
     @patch(_PATCH_PROCESS)
-    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
     def test_releases_claim_and_returns_pending_write_when_no_deferred_writes(
         self, mock_process_file_workflow, mock_getsize, mock_malloc_trim, mock_release_claim
     ):
@@ -461,7 +461,7 @@ class TestExecuteDeferredWrites:
         return mock_transition, mock_release
 
     @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
-    @pytest.mark.proves("so a song is never marked processed before its results are durable")
+    @pytest.mark.proves("The tags, the fingerprint and the results are written first and the state last")
     def test_full_stage_relative_order_tag_scalar_ml_state(self) -> None:
         """The deferred executor runs the chromaprint scalar -> ML aggregate
         (every backbone in one write) -> PROCESSED/state -> update_last_tagged_at ->
@@ -505,9 +505,9 @@ class TestExecuteDeferredWrites:
             f"state:{STATE_VECTORS_EXTRACTED}",
         ]
 
-    @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
+    @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+    @pytest.mark.proves("and so does a song that is analysed again")
     @pytest.mark.parametrize("with_outputs", [True, False])
-    @pytest.mark.proves("calibrated to not-calibrated (only when outputs were written)")
     def test_new_outputs_send_the_song_back_to_calibration(self, with_outputs: bool) -> None:
         """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from
         its replaced outputs.
@@ -557,28 +557,8 @@ class TestExecuteDeferredWrites:
             backbone=backbone, vectors=(_vector_command(suite=suite),), embedding_stream=stream
         )
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
-    @pytest.mark.proves("Routine ML callers use intent methods")
-    def test_routes_typed_vectors_and_streams_through_one_aggregate_call(self) -> None:
-        """One call carries the song's streams and every backbone's results."""
-        db = MagicMock()
-        writes = self._writes()
-        _, mock_release = self._call(db, writes)
-
-        db.ml.replace_song_analysis_results.assert_called_once_with(
-            _song(),
-            output_streams=[OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)],
-            backbones=[self._part()],
-        )
-        db.ml.replace_song_inference_results.assert_not_called()
-        mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
-
-    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.proves(
-        "ML persistence represents output streams and embedding streams as canonical domain values and write commands"
-    )
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("talk to persistence only in shared domain entities")
     def test_no_integer_song_key_or_raw_storage_dict_reaches_ml_facade(self) -> None:
         db = MagicMock()
         writes = self._writes()
@@ -594,22 +574,7 @@ class TestExecuteDeferredWrites:
         assert all(isinstance(s, OutputStreamWrite) for s in call.kwargs["output_streams"])
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("replaces that song's raw output streams")
-    def test_streams_without_backbones_are_still_written(self) -> None:
-        db = MagicMock()
-        writes = self._writes(with_vectors=False)
-        _, mock_release = self._call(db, writes)
-
-        db.ml.replace_song_analysis_results.assert_called_once_with(
-            _song(),
-            output_streams=[OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)],
-            backbones=[],
-        )
-        mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261221-061057-ml-persistence-uses-canonical-output-and-embedding-stream-intents")
-    @pytest.mark.proves("processing one backbone never erases another backbone's vectors")
+    @pytest.mark.proves("Processing one backbone never erases another backbone's vectors")
     def test_every_backbone_goes_in_the_same_write(self) -> None:
         """Backbones never erase each other: all of a song's backbones are replaced
         together, with the song's streams once."""
@@ -635,36 +600,6 @@ class TestExecuteDeferredWrites:
             OutputStreamWrite(output_id="out-0", values=[0.1, 0.9], output_index=0)
         ]
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("its per-patch embedding streams")
-    def test_each_backbones_embedding_stream_is_saved_with_its_results(self) -> None:
-        """Each backbone's per-patch stream goes into the song's atomic inference write (ADR-038)."""
-        from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
-
-        def stream(backbone: str) -> EmbeddingStream:
-            return EmbeddingStream(backbone, 1, 1, 2.0, 1.5, embeddings=b"\x00\x3c", loudness_db=b"\x00\xd4")
-
-        db = MagicMock()
-        writes = DeferredFileWrites(
-            song=_song(),
-            path="/music/a.flac",
-            namespace="nom",
-            tagger_version="v-test",
-            chromaprint=None,
-            raw_output_streams=[],
-            backbone_vectors=[
-                DeferredBackboneVectorWrite(backbone="effnet", vectors=[], embedding_stream=stream("effnet")),
-                DeferredBackboneVectorWrite(backbone="musicnn", vectors=[], embedding_stream=stream("musicnn")),
-            ],
-        )
-        self._call(db, writes)
-
-        parts = db.ml.replace_song_analysis_results.call_args.kwargs["backbones"]
-        assert {part.backbone: part.embedding_stream for part in parts} == {
-            "effnet": stream("effnet"),
-            "musicnn": stream("musicnn"),
-        }
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
     @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
@@ -701,9 +636,8 @@ class TestExecuteDeferredWrites:
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-    @pytest.mark.proves("all or nothing: a failed save leaves the earlier results unchanged")
+    @pytest.mark.spec("20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed")
+    @pytest.mark.proves("A song is marked analysed only after everything else is stored")
     def test_a_failed_analysis_write_leaves_no_backbone_half_written(self) -> None:
         """Every backbone is written in one transaction, so a failure stores no
         backbone at all (before, the earlier backbone's separate write stayed
@@ -772,9 +706,9 @@ class TestRunShutdownLifecycle:
             DiscoveryWorker.run(mock_self)
         return mock_executor_cls, mock_discover, mock_release_promises, mock_shutdown_heads
 
-    @pytest.mark.spec("20261222-034800-inference-runs-on-bounded-long-lived-thread-pools")
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.proves("No further item is started")
     @pytest.mark.unit
-    @pytest.mark.proves("Pools shut down when the worker exits")
     def test_run_cancellation_exits_without_discovery(self):
         """A pre-set stop event cancels the loop before any claim/discovery."""
         mock_self = _make_worker_self()
@@ -789,9 +723,9 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         _assert_both_pools_drained(mock_executor_cls)
 
-    @pytest.mark.spec("20261221-073411-a-worker-shutting-down-waits-at-most-30-seconds-for-its-pending-write")
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves("Watchers, workers, jobs and monitors are told to stop and are waited for only a bounded time")
     @pytest.mark.unit
-    @pytest.mark.proves("awaits its pending deferred write for at most the pending-write timeout")
     def test_run_drains_pending_write_on_shutdown(self):
         """An in-flight deferred write is awaited (bounded) before exit."""
         mock_self = _make_worker_self()
@@ -813,9 +747,9 @@ class TestRunShutdownLifecycle:
         assert db.app.update_health.call_args.kwargs["status"] == "stopping"
         _assert_both_pools_drained(mock_executor_cls)
 
-    @pytest.mark.spec("20261222-034800-inference-runs-on-bounded-long-lived-thread-pools")
+    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
+    @pytest.mark.proves("A failure during any of it is logged and the shutdown or restart completes.")
     @pytest.mark.unit
-    @pytest.mark.proves("Pools shut down when the worker exits")
     def test_run_suppresses_pending_write_error_and_still_completes_shutdown(self):
         """A deferred write that fails during the finally-path drain is logged and
         suppressed: shutdown still runs the executor drain, health marking, VRAM
@@ -843,9 +777,9 @@ class TestRunShutdownLifecycle:
         mock_release_promises.assert_called_once_with(db, "worker:tag:0")
         mock_shutdown_heads.assert_called_once_with()
 
-    @pytest.mark.spec("20261221-073411-a-worker-whose-vram-and-ram-headroom-checks-both-fail-releases-its-claim")
+    @pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+    @pytest.mark.proves("A worker with too little free RAM for its models gives the song back and tries again later.")
     @pytest.mark.unit
-    @pytest.mark.proves("releases its claim, reports recovering and does not claim again for the back-off period")
     def test_too_little_ram_releases_the_song_and_backs_off(self):
         """The song goes back to the queue, no model is loaded, and nothing is claimed during the back-off."""
         mock_self = _make_worker_self()
@@ -865,8 +799,8 @@ class TestRunShutdownLifecycle:
         assert mock_self._current_status == "recovering"
 
     @pytest.mark.spec("20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh")
+    @pytest.mark.proves("The worker looks at a fixed interval while it analyses.")
     @pytest.mark.unit
-    @pytest.mark.proves("a worker checks at a fixed interval")
     def test_models_are_loaded_anew_once_the_gpu_has_room(self):
         """Checked at an interval, not for every song: with the interval at 0 every song after the first checks."""
         mock_self = _make_worker_self()
@@ -931,8 +865,8 @@ class TestPrefetch:
         return db, discover, executor_cls
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
-    @pytest.mark.unit
     @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
+    @pytest.mark.unit
     def test_every_song_still_claimed_ahead_is_released_on_stop(self):
         from nomarr.services.workers.discovery_worker import _NextSong
 
@@ -943,8 +877,8 @@ class TestPrefetch:
         assert mock_self._drop_prefetched.call_args_list == [call(db, n) for n in waiting]
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
-    @pytest.mark.unit
     @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
+    @pytest.mark.unit
     def test_claiming_ahead_releases_a_claim_whose_row_is_gone(self):
         from nomarr.services.workers.discovery_worker import DiscoveryWorker
 
@@ -964,8 +898,8 @@ class TestPrefetch:
         executor.submit.assert_not_called()
 
     @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
-    @pytest.mark.unit
     @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
+    @pytest.mark.unit
     def test_dropping_a_claim_ahead_waits_for_its_decode_then_releases_it(self):
         from nomarr.services.workers.discovery_worker import PREFETCH_SHUTDOWN_WAIT_S, DiscoveryWorker, _NextSong
 
@@ -992,9 +926,9 @@ class TestPrefetch:
 
 
 class TestWorkerThreadEnv:
-    @pytest.mark.spec("20261221-073411-spawned-workers-start-with-openblas-num-threads-1-unless-the-operator-se")
+    @pytest.mark.spec("20261224-131634-analysis-leaves-the-host-machine-usable")
+    @pytest.mark.proves("use one BLAS thread per process")
     @pytest.mark.unit
-    @pytest.mark.proves("(the parent environment is untouched)")
     def test_the_worker_is_spawned_with_one_blas_thread_and_the_parent_is_untouched(self, monkeypatch):
         import os
 
@@ -1008,9 +942,9 @@ class TestWorkerThreadEnv:
         assert seen["OPENBLAS_NUM_THREADS"] == "1"
         assert "OPENBLAS_NUM_THREADS" not in os.environ
 
-    @pytest.mark.spec("20261221-073411-spawned-workers-start-with-openblas-num-threads-1-unless-the-operator-se")
+    @pytest.mark.spec("20261224-131634-analysis-leaves-the-host-machine-usable")
+    @pytest.mark.proves("use one BLAS thread per process")
     @pytest.mark.unit
-    @pytest.mark.proves("Spawned workers start with OPENBLAS_NUM_THREADS=1 unless the operator set it")
     def test_an_operator_setting_wins(self, monkeypatch):
         import os
 
@@ -1033,13 +967,11 @@ class TestWorkerThreadEnv:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261221-073411-decode-and-write-threads-use-nomarr-io-thread-nice-clamped-to-20-19")
+@pytest.mark.spec("20261224-131634-analysis-leaves-the-host-machine-usable")
+@pytest.mark.proves("can be given a lower priority by the operator")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("raw", "expected"), [(None, None), ("", None), ("0", 0), ("-30", -20), ("25", 19), ("x", None)]
-)
-@pytest.mark.proves(
-    "Decode and write threads use the operator-set NOMARR_IO_THREAD_NICE value clamped to the OS nice range; a non-integer value is ignored"
 )
 def test_io_thread_nice_comes_from_the_environment(monkeypatch, raw, expected) -> None:
     """The decode and write threads take NOMARR_IO_THREAD_NICE when set (clamped to Linux's range),

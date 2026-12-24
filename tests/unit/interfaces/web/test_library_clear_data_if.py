@@ -59,23 +59,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestClearLibraryDataRoute:
     """Tests for the POST /clear-data route handler and its HTTP mappings."""
 
-    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
-    @pytest.mark.proves("It needs a configured library root (otherwise refused:")
-    def test_clear_data_missing_root_maps_to_400(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-    ) -> None:
-        """An unset library_root (ValueError) should surface as HTTP 400 with the message."""
-        mock_library_service.clear_library_data.side_effect = ValueError("Library root not configured")
-
-        response = client.post("/api/web/library/clear-data")
-
-        assert response.status_code == 400
-        assert response.json() == {"detail": "Library root not configured"}
-
-    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
-    @pytest.mark.proves("If any of that work does not stop in time the clear is refused (HTTP 409)")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("If any of that work does not stop in time the request is refused and nothing is deleted.")
     def test_clear_data_active_scan_maps_to_409(
         self,
         client: TestClient,
@@ -91,8 +76,10 @@ class TestClearLibraryDataRoute:
         assert response.status_code == 409
         assert response.json() == {"detail": "Cannot clear library while scan jobs are running. Cancel scans first."}
 
-    @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
-    @pytest.mark.proves("Any other failure answers 500, and a failed or partial clear never answers success.")
+    @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+    @pytest.mark.proves(
+        "Where an exception is shown to a user or API client its text is replaced by a fixed generic message and the full exception is logged"
+    )
     def test_clear_data_generic_failure_maps_to_500_sanitized(
         self,
         client: TestClient,

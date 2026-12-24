@@ -116,8 +116,8 @@ class TestLibraryCrudEndpoints:
         assert response.status_code == 400
         assert response.json() == {"detail": message}
 
-    @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
-    @pytest.mark.proves("the API answers 409 with the reason")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("If any of that work does not stop in time the request is refused and nothing is deleted.")
     def test_delete_library_returns_409_when_quiescence_fails(
         self,
         client: TestClient,

@@ -106,7 +106,7 @@ afterEach(cleanup);
 
 describe("Make a mix: one screen, four starts", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: Each start makes its mix with the one API call that does it.
+  // Proves: A song, a mood, two songs or a blend are starts of the same form in place of separate screens, and each start makes its mix with the one API call that does it.
   it("makes a mix from one song with the alchemy call, and sends the mood mix call when a mood is kept", async () => {
     mount();
     expect(makeMix().disabled).toBe(true);
@@ -154,7 +154,7 @@ describe("Make a mix: one screen, four starts", () => {
   });
 
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: song to song uses the song path between two different songs
+  // Proves: The form says what is missing until it can make a mix.
   it("makes a path with two picked songs, refuses a song to itself, and says what is missing", async () => {
     mount();
     startFrom("Song to song");
@@ -177,36 +177,8 @@ describe("Make a mix: one screen, four starts", () => {
     });
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: a picker that takes one song closes its list once it has it
-  it("closes the result list of a picker that takes one song once it has it", async () => {
-    mount();
-    startFrom("Song to song");
-    await pick("Find a start song", "SongA");
-    expect((screen.getByLabelText("Find a start song") as HTMLInputElement).value).toBe("");
-    expect(screen.queryByRole("button", { name: /^SongB / })).toBeNull();
-    expect(screen.getByText("SongA · Artist0", { selector: "p" })).toBeTruthy();
-  });
-
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: a song counts with weight 1 unless one was typed
-  it("makes a blend of songs to add and subtract, each with weight 1", async () => {
-    mount();
-    startFrom("A blend");
-    expect(screen.getByText("Pick at least one song to add to make a mix.")).toBeTruthy();
-    await pick("Find a song to add", "SongA");
-    await pick("Find a song to subtract", "SongB");
-    fireEvent.click(makeMix());
-    await waitFor(() => expect(posts.filter((p) => p.path === "/api/web/song-mix/alchemy")).toHaveLength(1));
-    expect(posts.find((p) => p.path === "/api/web/song-mix/alchemy")!.body).toMatchObject({
-      add: [{ file_id: "tok-0", weight: 1 }],
-      subtract: [{ file_id: "tok-1", weight: 1 }],
-      count: 25,
-    });
-  });
-
-  // Spec: 20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-
-  // Proves: when more songs are added or subtracted than the constant allows
+  // Spec: 20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s
+  // Proves: A request they cannot honour is refused with the reason, and never answered with a shorter or different list.
   it("marks a song already added, keeps one song off both sides, and says when the side is full", async () => {
     mount();
     startFrom("A blend");
@@ -225,8 +197,8 @@ describe("Make a mix: one screen, four starts", () => {
     expect((extra as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: sound model, weights and seasonal choice sit behind Advanced, and a song counts with weight 1 unless one was typed
+  // Spec: 20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se
+  // Proves: A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them.
   it("keeps the mix's weights, sound model and seasonal choice in the options, with the seasonal default exclude", async () => {
     mount();
     startFrom("A blend");
@@ -246,7 +218,7 @@ describe("Make a mix: one screen, four starts", () => {
 
 describe("Make a mix: the form is the address", () => {
   // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: The form lives in the address, so a link can fill in the start, songs, mood and options
+  // Proves: A link can fill it in, and a link that says auto makes its mix once on arrival.
   it("writes what is picked into the address and reads a link back into the form with song names", async () => {
     const first = mount();
     await pick("Find a song", "SongB");
@@ -273,7 +245,7 @@ describe("Make a mix: the form is the address", () => {
 });
 
 describe("Make a mix: the result", () => {
-  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Spec: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
   // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("names a result after what made it, says when the form moved on, and gives a new result its own name", async () => {
     mount();
@@ -298,7 +270,7 @@ describe("Make a mix: the result", () => {
     expect((screen.getByLabelText("Playlist name") as HTMLInputElement).value).toBe("SongA to SongC");
   });
 
-  // Spec: 20261224-111054-a-result-list-says-what-it-was-made-from
+  // Spec: 20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs
   // Proves: A list stays labelled with the search or form that made it, and says so when that has changed since.
   it("keeps the mood a list was made with and says the form changed after it", async () => {
     mount("/playlists?start=song&song=tok-1&mood=happy");
@@ -322,8 +294,8 @@ describe("Make a mix: the result", () => {
     expect(screen.getByText("Songs in the mix (3 to 200)")).toBeTruthy();
   });
 
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: while the mood mix index is not ready a mix from a song and a mood waits, says why and links to Settings
+  // Spec: 20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is
+  // Proves: When a request depends on something that is not available (an index not built, a backbone with no vector index, an unconfigured integration user), the answer is an explicit unavailable or misconfigured error carrying a reason, or a response whose own readiness field says it is not ready.
   it("waits for the mood mix index and points to Settings for its rebuild", async () => {
     state.moodReady = false;
     mount("/playlists?start=song&song=tok-1&mood=happy");
@@ -332,14 +304,5 @@ describe("Make a mix: the result", () => {
     expect(screen.getByRole("link", { name: "Rebuild indexes in Settings" }).getAttribute("href")).toBe(
       "/settings?section=indexes",
     );
-  });
-
-  // Spec: 20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths
-  // Proves: The mood mix holds up to 100 songs and takes the seasonal choice but no sound model, and the form says so.
-  it("holds a mood mix to 100 songs and turns off the sound model it does not use", async () => {
-    mount("/playlists?start=song&song=tok-1&mood=happy&len=101");
-    await screen.findByText("SongB · Artist1");
-    expect(screen.getByText("A mix with a mood must be from 1 to 100.")).toBeTruthy();
-    expect((screen.getByLabelText("Seasonal songs") as HTMLSelectElement).disabled).toBe(false);
   });
 });

@@ -54,8 +54,8 @@ const show = () =>
   );
 
 describe("Seasonal", () => {
-  // Spec: 20261224-080632-each-season-has-a-switch-in-curate-that-says-whether-its-confirmed-songs
-  // Proves: Curate > Seasonal shows a checkbox 'Keep out of everyday mixes' on every season, saved at once through PUT /api/web/seasonal/seasons/{season}; changing one season leaves the others as they are.
+  // Spec: 20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac
+  // Proves: For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile, or play all year too, because many holidays' songs are ordinary good songs the rest of the year.
   it("shows a switch per season and saves only the one that changed", async () => {
     show();
     const switches = (await screen.findAllByLabelText(/^Keep .* out of everyday mixes$/)) as HTMLInputElement[];

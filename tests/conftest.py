@@ -48,7 +48,6 @@ from alembic.config import Config as AlembicConfig
 from characterization.db_guard import require_test_database
 from pg_testcontainer import loopback_postgres
 from spec_check import (  # noqa: F401  (pytest registers hooks by name from this module)
-    pytest_addoption,
     pytest_collection_modifyitems,
     pytest_configure,
 )

@@ -125,11 +125,9 @@ def comp_shims(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestFindSimilarTracksHappyPath:
     """Successful descriptor-based similarity flow on typed matches."""
 
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+    @pytest.mark.proves("The seed and its copies are left out of the result")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "the descriptive fields a plugin can match on, such as title, artist, album, duration and track position"
-    )
     def test_returns_portable_descriptors_excluding_seed(self) -> None:
         db = _make_db(
             seed_song_vector=_seed_vector(),
@@ -169,8 +167,8 @@ class TestFindSimilarTracksHappyPath:
         assert result["score"] == 0.0
 
     @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
-    @pytest.mark.unit
     @pytest.mark.proves("The seed and its copies are left out of the result")
+    @pytest.mark.unit
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
         """Requirement: similar tracks list each song once and never the seed song.
 
@@ -196,8 +194,8 @@ class TestFindSimilarTracksHappyPath:
         assert [r["nomarr_file_key"] for r in results] == ["songs/a.mp3", "songs/c.mp3"]
 
     @pytest.mark.spec("20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list")
-    @pytest.mark.unit
     @pytest.mark.proves("An artist's later songs move down the list")
+    @pytest.mark.unit
     def test_spreads_out_an_artists_songs(self) -> None:
         """Requirement: Instant Mix follows the artist re-ranking (artist_rerank_comp)."""
         paths = [f"songs/big{i}.mp3" for i in range(7)] + ["songs/other.mp3"]
@@ -213,9 +211,9 @@ class TestFindSimilarTracksHappyPath:
         # count 6 -> step 1: Big's k-th song sits at 2k, so Other (rank 7) beats Big's 5th (8).
         assert [r["nomarr_file_key"] for r in results] == [*paths[:4], "songs/other.mp3", paths[4]]
 
-    @pytest.mark.spec("20261221-061019-navidrome-data-remains-owned-by-the-plugin-and-crosses-nomarr-only-as-re")
+    @pytest.mark.spec("20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b")
+    @pytest.mark.proves("Nomarr never stores Navidrome track identifiers, mappings or play history")
     @pytest.mark.unit
-    @pytest.mark.proves("must not recreate local Navidrome tables, repositories, or synchronization state")
     def test_does_not_use_navidrome_song_map_table(self) -> None:
         db = _make_db(
             seed_song_vector=_seed_vector(),
@@ -231,18 +229,18 @@ class TestFindSimilarTracksHappyPath:
 class TestFindSimilarTracksErrors:
     """Error conditions in the descriptor flow."""
 
-    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     @pytest.mark.unit
-    @pytest.mark.proves("the seed descriptor does not resolve to a library song")
     def test_raises_when_seed_descriptor_not_resolved(self) -> None:
         db = _make_db(seed_token=None, seed_resolution_status="descriptor_unresolved", seed_song_vector=None)
 
         with pytest.raises(ValueError, match="Seed descriptor could not be resolved"):
             find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db)
 
-    @pytest.mark.spec("20261221-073412-a-similar-tracks-request-is-refused-when-the-seed-does-not-resolve-or-ha")
+    @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+    @pytest.mark.proves("answered with an explicit error, never an empty success")
     @pytest.mark.unit
-    @pytest.mark.proves("or the seed has no stored vector")
     def test_raises_when_no_vector_exists(self) -> None:
         db = _make_db(seed_song_vector=None)
 
@@ -271,10 +269,10 @@ class TestFindSimilarTracksSeasonalSongs:
         return seen["seasonal"]
 
     @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
-    @pytest.mark.unit
     @pytest.mark.proves(
-        "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+        "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
     )
+    @pytest.mark.unit
     def test_everyday_seed_excludes_seasonal_songs(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 
@@ -283,10 +281,10 @@ class TestFindSimilarTracksSeasonalSongs:
         )
 
     @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
-    @pytest.mark.unit
     @pytest.mark.proves(
-        "Instant Mix (similar-track), song path and song alchemy exclude unless a seed song is itself confirmed for a kept-out season or seasonal_songs is 'include'."
+        "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
     )
+    @pytest.mark.unit
     def test_seasonal_seed_and_include_flag_lift_the_exclusion(self, monkeypatch: pytest.MonkeyPatch) -> None:
         assert self._run(monkeypatch, confirmed={_SEED_SONG}, kept_out=("christmas",)) is None
         assert self._run(monkeypatch, confirmed=set(), kept_out=()) is None

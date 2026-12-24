@@ -39,9 +39,9 @@ def service() -> WorkerSystemService:
     )
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("is ended while an analysis worker has work")
 @pytest.mark.unit
-@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_analysis_is_active_until_every_running_worker_has_reported_idle(service: WorkerSystemService) -> None:
     """No workers: nothing is analysing. A worker that has not reported, or has gone busy again, counts as active."""
     assert service.is_analysis_active() is False
@@ -57,9 +57,9 @@ def test_analysis_is_active_until_every_running_worker_has_reported_idle(service
     assert service.is_analysis_active() is True
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("is ended while an analysis worker has work")
 @pytest.mark.unit
-@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: WorkerSystemService) -> None:
     """A dead worker (waiting for its restart) holds nobody up."""
     alive, dead = _Worker(0), _Worker(1, alive=False)
@@ -69,9 +69,9 @@ def test_a_worker_that_is_not_running_does_not_count_as_analysing(service: Worke
     assert service.is_analysis_active() is False
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("is ended while an analysis worker has work")
 @pytest.mark.unit
-@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
 def test_a_restarted_worker_is_not_idle_until_it_reports_idle_itself(service: WorkerSystemService) -> None:
     """The restart gives the new process the old id; what the old one reported must not carry over."""
     old = _Worker(0)

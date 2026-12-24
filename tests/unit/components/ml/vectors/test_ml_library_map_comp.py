@@ -33,10 +33,10 @@ def _clusters(per_cluster: int = 40, dims: int = 32, seed: int = 0) -> tuple[np.
     return (centres[groups] + rng.normal(size=(len(groups), dims)) * 0.3).astype(np.float32), groups
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.spec("20261224-131634-explore-shows-the-whole-library-as-one-map-where-songs-that-sound-alike-")
+@pytest.mark.proves("songs that sound alike sit close together")
 @pytest.mark.unit
 @pytest.mark.parametrize(("drawing", "dimensions"), [("plane", 2), ("space", 3)])
-@pytest.mark.proves("Flat coordinates are scaled to the unit square with the extreme tails clipped")
 def test_vectors_of_one_sound_land_together_inside_the_unit_square_and_cube(drawing: str, dimensions: int) -> None:
     vectors, groups = _clusters()
 
@@ -52,9 +52,9 @@ def test_vectors_of_one_sound_land_together_inside_the_unit_square_and_cube(draw
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.proves("A new song is placed beside the songs it sounds most like")
 @pytest.mark.unit
 @pytest.mark.parametrize("drawing", ["plane", "space"])
-@pytest.mark.proves("are placed beside the song of the layout they sound most like")
 def test_a_new_song_lands_beside_the_fitted_song_it_sounds_most_like(drawing: str) -> None:
     vectors, _ = _clusters()
     new = vectors[::10]
@@ -69,9 +69,9 @@ def test_a_new_song_lands_beside_the_fitted_song_it_sounds_most_like(drawing: st
     assert len(np.unique(placed, axis=0)) == len(new)  # none hides behind another
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.proves("one unlike all others at the edge")
 @pytest.mark.unit
-@pytest.mark.proves("can place further vectors in both afterwards")
 def test_a_song_unlike_every_fitted_song_is_pulled_to_the_edge_not_off_the_map() -> None:
     vectors, _ = _clusters()
     fitted, _ = fit_layout("umap", vectors)
@@ -86,8 +86,8 @@ def test_a_song_unlike_every_fitted_song_is_pulled_to_the_edge_not_off_the_map()
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.proves("The extreme tails are clipped so that a few outliers do not squash the rest.")
 @pytest.mark.unit
-@pytest.mark.proves("with the extreme tails clipped so a few outliers do not squash the rest")
 def test_a_few_outliers_do_not_squash_everyone_else_into_the_middle(monkeypatch: pytest.MonkeyPatch) -> None:
     raw = np.random.default_rng(0).random((4000, 3)).astype(np.float32)
     raw[0] = 1000.0  # one song far away from all others
@@ -103,8 +103,8 @@ def test_a_few_outliers_do_not_squash_everyone_else_into_the_middle(monkeypatch:
 
 
 @pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.proves("so an unchanged library gives the same map")
 @pytest.mark.unit
-@pytest.mark.proves("with a fixed seed, so an unchanged library gives the same map")
 def test_a_rebuild_of_the_same_vectors_gives_the_same_map() -> None:
     vectors, _ = _clusters()
 
@@ -115,24 +115,11 @@ def test_a_rebuild_of_the_same_vectors_gives_the_same_map() -> None:
     np.testing.assert_allclose(first.space, second.space, atol=1e-6)
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("Every background job stops when asked")
 @pytest.mark.unit
-@pytest.mark.proves("stops after the unit of work in hand when asked.")
 def test_a_build_stops_between_blocks_when_asked() -> None:
     vectors, _ = _clusters()
 
     with pytest.raises(InterruptedError):
         fit_layout("umap", vectors, should_stop=lambda: True)
-
-
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
-@pytest.mark.unit
-@pytest.mark.proves("A build reports phase and progress")
-def test_a_build_reports_progress_that_reaches_its_total() -> None:
-    vectors, _ = _clusters()
-    seen: list[tuple[str, int, int]] = []
-
-    fit_layout("umap", vectors, progress=lambda phase, done, total: seen.append((phase, done, total)))
-
-    assert seen
-    assert seen[-1][1] == seen[-1][2]

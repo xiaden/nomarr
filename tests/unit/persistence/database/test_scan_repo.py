@@ -31,8 +31,8 @@ def _create_library(session) -> int:
 class TestScanRepository:
     """Tests for ScanRepository CRUD and query methods."""
 
-    @pytest.mark.spec("20261221-073410-a-library-s-scan-status-is-read-from-its-most-recent-scan-record")
-    @pytest.mark.proves("A library's current scan is its most recent scan record")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("Scan status comes from the library's pipeline state and its latest scan record.")
     def test_get_scan_record_returns_most_recent(self, pg_session) -> None:
         """get_scan_record should return the most recent scan when multiple exist."""
         lib_id = _create_library(pg_session)
@@ -65,8 +65,8 @@ class TestScanRepository:
         assert result is not None
         assert result["scan_type"] == "incremental"
 
-    @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-    @pytest.mark.proves("for a scan that is no longer the library's current one")
+    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.proves("A late write of an older scan changes nothing.")
     def test_update_current_scan_does_not_mutate_an_older_scan(self, pg_session) -> None:
         """A stale operation must not update after a newer row is inserted."""
         lib_id = _create_library(pg_session)
@@ -107,11 +107,13 @@ class TestScanRepository:
         assert latest_row.status == "in_progress"
 
 
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.spec("20261224-131634-a-library-stays-the-same-library-when-it-is-renamed-or-moved")
+@pytest.mark.proves(
+    "A scan, a job or a page that started before the change goes on with the same library and reads its current name and folder."
+)
 @pytest.mark.unit
 @pytest.mark.integration
 @pytest.mark.requires_database
-@pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale.")
 def test_progress_of_a_scan_reaches_a_library_renamed_while_it_ran(pg_session) -> None:
     lib_id = _create_library(pg_session)
     library_uuid = pg_session.execute(select(Library.library_uuid).where(Library.id == lib_id)).scalar_one()

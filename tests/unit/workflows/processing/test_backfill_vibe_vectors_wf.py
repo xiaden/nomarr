@@ -110,11 +110,9 @@ class _Run:
         return {path: outcome for outcome, path in self.reports}
 
 
-@pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("Songs without a current one get it from a background run that Nomarr starts on its own")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "Songs that have no vibe vector made by the installed model version are embedded by a background task."
-)
 def test_every_song_without_a_vector_is_made_stored_and_reported_once() -> None:
     """Twelve songs, a batch of five: all get a vector and are reported once each, as made."""
     run = _Run(_Library(12))
@@ -126,9 +124,9 @@ def test_every_song_without_a_vector_is_made_stored_and_reported_once() -> None:
     assert run.library.pending == []
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-an-unreadable-song-alone-for-a-day")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("Only a file that itself cannot be read or decoded counts against its song.")
 @pytest.mark.unit
-@pytest.mark.proves("A song whose file cannot be read is left alone by automatic runs for a day.")
 def test_an_unreadable_file_and_an_invalid_path_are_reported_unreadable_and_not_tried_again() -> None:
     """A file the decoder cannot read and a path that cannot be built are both unreadable; neither is listed again."""
     run = _Run(_Library(4))
@@ -142,9 +140,9 @@ def test_an_unreadable_file_and_an_invalid_path_are_reported_unreadable_and_not_
     assert len(run.reports) == 4
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.proves("holds at most one batch of songs in memory at a time")
 @pytest.mark.unit
-@pytest.mark.proves("a few threads decode songs ahead and one model embeds them")
 def test_no_more_than_the_decode_threads_plus_the_decoded_ahead_songs_are_held_at_a_time() -> None:
     """Waveforms are 27 MB to 1 GB each: songs decoded or being decoded and not yet embedded stay within the bound."""
     run = _Run(_Library(30))
@@ -170,9 +168,9 @@ def test_no_more_than_the_decode_threads_plus_the_decoded_ahead_songs_are_held_a
     assert most[0] <= 3 + VIBE_BACKFILL_DECODED_AHEAD
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
-@pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_starts_no_decode_cancels_the_queued_ones_and_does_not_wait_for_the_running_one() -> None:
     """One decode is stuck on a long file: the workflow still returns at once, and the songs queued behind it never start."""
     run = _Run(_Library(10))
@@ -198,8 +196,8 @@ def test_a_stop_starts_no_decode_cancels_the_queued_ones_and_does_not_wait_for_t
     assert run.reports == []
 
 
-@pytest.mark.spec("20261224-111040-a-fault-of-the-model-or-the-database-fails-the-vibe-run-not-song-after-s")
-@pytest.mark.proves("A fault of the decoder, the model or the database ends the run as failed")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("the work waits or its run ends as failed, and the songs in hand are left as they were")
 @pytest.mark.unit
 def test_a_decoder_error_that_is_not_about_the_file_ends_the_run() -> None:
     """Out of memory or a bug in the decoder is not a corrupt file."""
@@ -213,8 +211,8 @@ def test_a_decoder_error_that_is_not_about_the_file_ends_the_run() -> None:
         run.go()
 
 
-@pytest.mark.spec("20261224-111040-a-fault-of-the-model-or-the-database-fails-the-vibe-run-not-song-after-s")
-@pytest.mark.proves("and so do several failures of the model in a row")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("the database, the GPU or a model fails, the work waits or its run ends as failed")
 @pytest.mark.unit
 def test_a_model_that_fails_on_song_after_song_ends_the_run_as_failed() -> None:
     """embed_song_vibe swallows the model's error per song; several in a row mean the model, not the songs."""
@@ -226,9 +224,9 @@ def test_a_model_that_fails_on_song_after_song_ends_the_run_as_failed() -> None:
     assert len(run.library.stored) == 0
 
 
-@pytest.mark.spec("20261224-111124-songs-behind-an-unavailable-library-folder-make-the-run-fail-not-the-son")
+@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.proves("the work waits or its run ends as failed, and the songs in hand are left as they were")
 @pytest.mark.unit
-@pytest.mark.proves("the run then counts as failed, so the retry policy decides when to try again")
 def test_songs_of_an_unavailable_library_are_left_alone_and_the_other_libraries_are_still_made() -> None:
     """Song 0 sits in an unmounted library: songs 1-3 are made, song 0 is not reported, and the run counts as failed.
 

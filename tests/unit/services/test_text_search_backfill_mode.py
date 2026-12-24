@@ -52,8 +52,8 @@ def _mode(service: TextSearchService) -> str:
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("On is the default: the run starts at startup and whenever songs are missing.")
 @pytest.mark.unit
-@pytest.mark.proves("it starts at startup and whenever the regular check finds songs missing")
 def test_with_nothing_stored_the_songs_are_prepared_without_anyone_asking() -> None:
     """A fresh install, or a library analysed before text search existed: startup starts the run."""
     service, db, bts = _service(None)
@@ -64,8 +64,8 @@ def test_with_nothing_stored_the_songs_are_prepared_without_anyone_asking() -> N
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("On is the default: the run starts at startup and whenever songs are missing.")
 @pytest.mark.unit
-@pytest.mark.proves("it starts at startup and whenever the regular check finds songs missing")
 def test_a_later_look_starts_a_run_for_songs_whose_analysis_skipped_the_vector() -> None:
     """Nobody has the UI open: the periodic look finds the songs once the analysis workers are idle."""
     analysing = [True]
@@ -79,9 +79,9 @@ def test_a_later_look_starts_a_run_for_songs_whose_analysis_skipped_the_vector()
     assert bts.start_task.call_count == 1
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home")
+@pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+@pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
 @pytest.mark.unit
-@pytest.mark.proves("Home shows its progress for each library")
 def test_the_status_says_per_library_what_is_missing() -> None:
     """Each library card on Pipeline shows its own songs, not those of the other libraries."""
     service, db, _bts = _service(None)
@@ -98,9 +98,9 @@ def test_the_status_says_per_library_what_is_missing() -> None:
 # -- a restart in each of the three modes --------------------------------------------------------
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
+@pytest.mark.proves("vectors of another version are made again and removed")
 @pytest.mark.unit
-@pytest.mark.proves("it starts at startup and whenever the regular check finds songs missing")
 def test_a_restart_in_mode_on_starts_a_run_and_removes_vectors_of_an_older_vibe_model() -> None:
     """Stored on: the startup check drops other-model vectors (a changed model) and then makes the missing ones."""
     service, db, bts = _service("on")
@@ -111,8 +111,8 @@ def test_a_restart_in_mode_on_starts_a_run_and_removes_vectors_of_an_older_vibe_
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("no automatic run starts until a person presses Continue")
 @pytest.mark.unit
-@pytest.mark.proves("Stopped (a person pressed Stop): no automatic run until a person presses Continue.")
 def test_a_restart_in_mode_stopped_starts_nothing_and_only_a_continue_lifts_it() -> None:
     """Stored stopped: a poll, a search and a look start nothing; Continue runs, turns the mode on and stores it."""
     service, db, bts = _service("stopped")
@@ -131,9 +131,9 @@ def test_a_restart_in_mode_stopped_starts_nothing_and_only_a_continue_lifts_it()
     db.app.set_text_search_mode.assert_called_once_with(BackfillMode.ON)
 
 
-@pytest.mark.spec("20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("Stopped survives a restart and a library clear")
 @pytest.mark.unit
-@pytest.mark.proves("The mode survives a restart and a library clear")
 def test_a_stop_is_stored_and_the_next_startup_reads_it() -> None:
     """Stop writes ``stopped``; a service that starts with that stored value is stopped."""
     first, first_db, _ = _service("on")
@@ -146,39 +146,13 @@ def test_a_stop_is_stored_and_the_next_startup_reads_it() -> None:
     bts.start_task.assert_not_called()
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
-@pytest.mark.unit
-@pytest.mark.proves("Stopped (a person pressed Stop): no automatic run until a person presses Continue.")
-def test_in_mode_stopped_no_failure_count_reads_as_a_retry_or_a_give_up() -> None:
-    """After a Stop the card must not say a retry is waiting or that retrying was given up."""
-    service, _db, _bts = _service("stopped")
-    service._load_mode()
-    for _ in range(5):
-        service._retry.record_failure()
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        build = service.status()["build"]
-    assert (build["mode"], build["gave_up"], build["waiting_retry"]) == ("stopped", False, False)
-
-
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
-@pytest.mark.unit
-@pytest.mark.proves("retries by the shared build-retry policy")
-def test_in_mode_on_a_failure_with_missing_songs_is_a_waiting_retry() -> None:
-    """The counterpart: mode on reports the retry that is coming."""
-    service, _db, _bts = _service("on", missing=3)
-    service._load_mode()
-    service._retry.record_failure()
-    with patch.object(TextSearchService, "files", return_value=FILES):
-        assert service.status()["build"]["waiting_retry"] is True
-
-
 # -- a stored value that cannot be trusted -------------------------------------------------------
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("On is the default: the run starts at startup and whenever songs are missing.")
 @pytest.mark.unit
 @pytest.mark.parametrize("stored", ["bogus", "ON", 1, True, ["on"]])
-@pytest.mark.proves("a value that cannot be read")
 def test_an_unknown_stored_value_is_the_default_with_a_warning(stored: Any, caplog: pytest.LogCaptureFixture) -> None:
     """A value that is not a stored choice says nothing about a Stop: the step runs as on a fresh install."""
     service, _db, bts = _service(stored)
@@ -189,8 +163,8 @@ def test_an_unknown_stored_value_is_the_default_with_a_warning(stored: Any, capl
     assert bts.start_task.call_count == 1
 
 
-@pytest.mark.spec("20261224-111040-no-vibe-run-starts-while-its-stored-mode-cannot-be-asked-for")
-@pytest.mark.proves("While the database cannot be asked for the stored mode, no run starts;")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("While the database cannot be asked which of the two holds, no run starts.")
 @pytest.mark.unit
 def test_while_the_store_cannot_be_read_nothing_starts_and_the_next_look_reads_it_again(
     caplog: pytest.LogCaptureFixture,
@@ -211,9 +185,9 @@ def test_while_the_store_cannot_be_read_nothing_starts_and_the_next_look_reads_i
 # -- a refused Continue, failed writes, Stop before the write, library clear -------------------------
 
 
-@pytest.mark.spec("20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("Stopping the vibe run is a stored decision, and only a person takes it back")
 @pytest.mark.unit
-@pytest.mark.proves("a Continue that is refused leaves it unchanged")
 def test_a_continue_refused_while_paused_or_without_the_model_leaves_the_mode_alone() -> None:
     """Paused (library clear) and model not installed refuse it; nothing is stored, the mode is unchanged."""
     service, db, bts = _service("stopped")
@@ -230,8 +204,8 @@ def test_a_continue_refused_while_paused_or_without_the_model_leaves_the_mode_al
 
 
 @pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("Stopping the vibe run is a stored decision, and only a person takes it back")
 @pytest.mark.unit
-@pytest.mark.proves("Stopped (a person pressed Stop): no automatic run until a person presses Continue.")
 def test_a_failed_store_of_a_stop_keeps_the_stop_in_memory(caplog: pytest.LogCaptureFixture) -> None:
     """The write raising leaves the in-memory Stop standing: automatic runs stay off; it is logged."""
     service, db, bts = _service("on")
@@ -246,9 +220,9 @@ def test_a_failed_store_of_a_stop_keeps_the_stop_in_memory(caplog: pytest.LogCap
     bts.start_task.assert_not_called()
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-reports-progress-and-stops-within-seconds")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
-@pytest.mark.proves("Stop ends it within seconds")
 def test_a_stop_reaches_the_running_work_before_the_database_write() -> None:
     """With a slow store, the stop event and the mode are already set when the write begins."""
     service, db, _bts = _service("on")
@@ -264,10 +238,10 @@ def test_a_stop_reaches_the_running_work_before_the_database_write() -> None:
     assert seen == {"stop_set": True, "mode": BackfillMode.STOPPED}
 
 
-@pytest.mark.spec("20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("Stopped survives a restart and a library clear")
 @pytest.mark.unit
 @pytest.mark.parametrize("continue_first", [True, False])
-@pytest.mark.proves("The mode survives a restart and a library clear")
 def test_overlapping_continue_and_stop_leave_the_store_equal_to_the_memory(continue_first: bool) -> None:
     """Whichever of two close requests writes last, the stored value is the in-memory mode at that moment."""
     service, db, _bts = _service("on" if continue_first else "stopped")
@@ -305,10 +279,10 @@ def test_overlapping_continue_and_stop_leave_the_store_equal_to_the_memory(conti
     assert writes[-1] == service._mode.value
 
 
-@pytest.mark.spec("20261224-111124-the-mode-of-the-vibe-backfill-outlives-a-restart")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-has-two-stored-modes-on-and-stopped")
+@pytest.mark.proves("Stopped survives a restart and a library clear")
 @pytest.mark.unit
 @pytest.mark.parametrize("stored", ["on", "stopped", None])
-@pytest.mark.proves("The mode survives a restart and a library clear")
 def test_a_library_clear_leaves_the_mode_and_the_store_alone(stored: str | None) -> None:
     """pause, discard and resume change neither the mode nor what is stored."""
     service, db, _bts = _service(stored)

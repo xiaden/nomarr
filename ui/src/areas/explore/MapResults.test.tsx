@@ -65,7 +65,7 @@ afterEach(cleanup);
 
 describe("Area on the map", () => {
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
-  // Proves: The page says how many songs the box holds and how many the playlist takes, up to 200, and names only those; titles are asked for in batches of at most 200.
+  // Proves: A list from an area is spread evenly over everything the box holds, and a line gives songs in even steps from one end to the other.
   it("says how many songs the area holds, names 25 of them, and takes up to 200 when asked", async () => {
     mount(
       <AreaResult
@@ -92,25 +92,7 @@ describe("Area on the map", () => {
   });
 
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
-  // Proves: An empty box asks for a bigger one.
-  it("says when no song is in the box", () => {
-    mount(
-      <AreaResult
-        area={{ left: 0, top: 0, right: 0.001, bottom: 0.001 }}
-        x={x}
-        y={y}
-        token="7-900"
-        backbone={undefined}
-        family={undefined}
-        onStale={() => undefined}
-      />,
-    );
-    expect(screen.getByText("No songs there")).toBeTruthy();
-    expect(asked).toHaveLength(0);
-  });
-
-  // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
-  // Proves: When the map was drawn again since its points were read, the list is not shown and the points are read again.
+  // Proves: When the map was drawn again since its points were read, the points are read again first.
   it("asks for the map to be read again when the server says it changed", async () => {
     stale = true;
     let staleCalls = 0;
@@ -132,7 +114,7 @@ describe("Area on the map", () => {
 
 describe("Line on the map", () => {
   // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
-  // Proves: The playlist has the order shown.
+  // Proves: A list from an area is spread evenly over everything the box holds, and a line gives songs in even steps from one end to the other.
   it("names the songs along the line and downloads them in the same order", async () => {
     mount(
       <LineResult

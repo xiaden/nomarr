@@ -11,10 +11,7 @@ from nomarr.persistence.database.folder_repo import FolderRepository
 from nomarr.persistence.models.library import Library
 from nomarr.persistence.models.library_folder import LibraryFolder
 
-pytestmark = [
-    pytest.mark.requires_database,
-    pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-"),
-]
+pytestmark = pytest.mark.requires_database
 
 
 def _library_with_folder(session) -> int:
@@ -39,7 +36,8 @@ def _mtime(session, library_id: int) -> int:
     ).scalar_one()
 
 
-@pytest.mark.proves("only when the cache still holds the before mtime and file count")
+@pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
+@pytest.mark.proves("only when the cache still holds the before values and the file count is unchanged")
 def test_compare_and_set_moves_only_an_unchanged_row(pg_session) -> None:
     library_id = _library_with_folder(pg_session)
     repo = FolderRepository(pg_session)

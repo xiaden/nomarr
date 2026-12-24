@@ -17,9 +17,9 @@ class TestUpdateLibraryMetadataComp:
     """Tests for ``UpdateLibraryMetadataComp``."""
 
     @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.proves("renaming or updating a library onto an existing name is refused")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("renaming or updating a library onto an existing name is refused")
     def test_update_duplicate_name_is_value_error(self) -> None:
         """Database name collisions are exposed as a client-facing validation error."""
         mock_db = MagicMock()

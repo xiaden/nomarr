@@ -18,9 +18,9 @@ SONG = SongIdentity(
 )
 
 
-@pytest.mark.spec("20261221-073412-a-mood-mix-requested-before-the-mood-index-is-built-answers-503")
+@pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
+@pytest.mark.proves("the answer is an explicit unavailable or misconfigured error carrying a reason")
 @pytest.mark.unit
-@pytest.mark.proves("A mood mix requested before the mood index is built")
 def test_an_unbuilt_index_is_unavailable() -> None:
     sections = MagicMock()
     sections.ensure_mood_subspace.return_value = None

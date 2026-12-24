@@ -54,11 +54,10 @@ def _make_mock_db() -> MagicMock:
 class TestSetFileWritten:
     """Tests for ``set_file_written``."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("update file states so pending, written, and current/stale conditions remain queryable")
     def test_transitions_both_axes_and_releases_claim(self) -> None:
         mock_db = _make_mock_db()
         identity = _identity("song-123.mp3")
@@ -83,8 +82,8 @@ class TestSetFileWritten:
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
 
-    @pytest.mark.spec("20261224-111039-a-song-edited-while-its-file-is-being-written-is-written-again")
-    @pytest.mark.proves("A song whose tags changed while its file was being written stays queued for another write.")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("it is queued again when it is edited while its file is being written")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_an_edit_during_the_write_keeps_the_song_queued(self) -> None:
@@ -114,11 +113,10 @@ class TestSetFileWritten:
             set_file_written(mock_db, identity, "worker:reconcile:0", written=before)
         assert mock_transition.call_args_list[0].args == (mock_db, [identity], STATE_NOT_WRITTEN, STATE_WRITTEN)
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("update file states so pending, written, and current/stale conditions remain queryable")
     def test_only_transitions_written_axis_when_tags_are_current(self) -> None:
         mock_db = _make_mock_db()
         identity = _identity("song-123.mp3")

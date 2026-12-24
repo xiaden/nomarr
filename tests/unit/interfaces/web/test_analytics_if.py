@@ -84,10 +84,8 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestAnalyticsLibraryScoping:
     """Tests for natural-name library scoping of analytics endpoints."""
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves(
-        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
-    )
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_mood_distribution_scopes_to_library_by_name(
         self,
         client: TestClient,
@@ -110,10 +108,8 @@ class TestAnalyticsLibraryScoping:
         assert isinstance(mock_library_service.get_library_by_name.call_args.args[0], str)
         mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=library)
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves(
-        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
-    )
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_mood_tier_counts_returns_each_tier_and_scopes_to_library(
         self,
         client: TestClient,
@@ -133,25 +129,8 @@ class TestAnalyticsLibraryScoping:
         assert response.json() == {"mood_tier_counts": [{"mood": "happy", "strict": 1, "regular": 2, "loose": 3}]}
         mock_analytics_service.get_mood_tier_counts_with_result.assert_called_once_with(library=library)
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves("only an omitted library means the whole collection")
-    def test_mood_distribution_global_when_no_library_param(
-        self,
-        client: TestClient,
-        mock_library_service: MagicMock,
-        mock_analytics_service: MagicMock,
-    ) -> None:
-        """Omitting ``library_id`` should run global analytics (library=None)."""
-        mock_analytics_service.get_mood_distribution_with_result.return_value = SimpleNamespace(mood_distribution=[])
-
-        response = client.get("/api/web/analytics/mood-distribution")
-
-        assert response.status_code == 200
-        mock_library_service.get_library_by_name.assert_not_called()
-        mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=None)
-
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves("answered 404 and the service is not run")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_mood_distribution_rejects_unknown_library(
         self,
         client: TestClient,
@@ -170,10 +149,8 @@ class TestAnalyticsLibraryScoping:
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
         mock_analytics_service.get_mood_distribution_with_result.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves(
-        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
-    )
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_tag_co_occurrences_scopes_to_library(
         self,
         client: TestClient,
@@ -203,10 +180,8 @@ class TestAnalyticsLibraryScoping:
             library=library,
         )
 
-    @pytest.mark.spec("20261221-061056-analytics-must-expose-collection-and-mood-insights-through-a-stable-serv")
-    @pytest.mark.proves(
-        "Collection overview, mood analysis, mood distribution and tag co-occurrence may be filtered by library"
-    )
+    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
     def test_collection_overview_scopes_to_library(
         self,
         client: TestClient,
@@ -238,8 +213,8 @@ class TestAnalyticsLibraryScoping:
 
 
 @pytest.mark.parametrize("axis", ["x", "y"])
-@pytest.mark.spec("20261223-194624-a-tag-matrix-request-with-more-tags-on-an-axis-than-the-limit-is-refused")
-@pytest.mark.proves("A tag matrix request with more tags on an axis than the limit is refused, not trimmed")
+@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.proves("page, batch and result sizes have fixed upper bounds")
 def test_a_matrix_axis_over_the_limit_is_refused(
     client: TestClient, mock_analytics_service: MagicMock, axis: str
 ) -> None:

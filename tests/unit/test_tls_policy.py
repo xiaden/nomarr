@@ -19,9 +19,9 @@ def _tls_section() -> configparser.SectionProxy:
 
 
 @pytest.mark.spec("20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi")
+@pytest.mark.proves("SecP384r1MLKEM1024 and MLKEM1024, then X25519MLKEM768, then X25519, secp384r1 and secp256r1")
 @pytest.mark.unit
 @pytest.mark.checkout_only
-@pytest.mark.proves("SecP384r1MLKEM1024 and MLKEM1024, then X25519MLKEM768, then X25519, secp384r1 and secp256r1")
 def test_ml_kem_1024_groups_come_first_then_hybrid_768_then_classical() -> None:
     groups = [g.lstrip("*?") for g in re.split("[:/]", _tls_section()["Groups"])]
 
@@ -30,9 +30,9 @@ def test_ml_kem_1024_groups_come_first_then_hybrid_768_then_classical() -> None:
 
 
 @pytest.mark.spec("20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi")
+@pytest.mark.proves("The image sets OPENSSL_CONF to build_resources/openssl/nomarr-openssl.cnf")
 @pytest.mark.unit
 @pytest.mark.checkout_only
-@pytest.mark.proves("The image sets OPENSSL_CONF to build_resources/openssl/nomarr-openssl.cnf")
 def test_the_base_image_loads_the_policy_for_every_connection() -> None:
     base = (_ROOT / "dockerfile.base").read_text(encoding="utf-8")
     section = _tls_section()

@@ -32,8 +32,8 @@ def _db(models: list[SimpleNamespace], labels: dict[str, list[str]]) -> SimpleNa
 
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.proves("A head's score is written to files as nom:{label}")
 @pytest.mark.unit
-@pytest.mark.proves("The file writer maps it to nom:{label}")
 def test_distinct_labels_get_the_plain_label_name() -> None:
     """The production case: every head output has its own label, so no backbone is appended."""
     db = _db(
@@ -45,8 +45,8 @@ def test_distinct_labels_get_the_plain_label_name() -> None:
 
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-@pytest.mark.unit
 @pytest.mark.proves("When two registered heads share a label, both get nom:{label}_{backbone}.")
+@pytest.mark.unit
 def test_two_registered_heads_sharing_a_label_both_get_the_backbone() -> None:
     db = _db([_model("a", "mood_happy"), _model("b", "mood_happy_effnet")], {"a": ["happy"], "b": ["happy"]})
     names = load_file_tag_names(db)  # type: ignore[arg-type]
@@ -56,8 +56,8 @@ def test_two_registered_heads_sharing_a_label_both_get_the_backbone() -> None:
 
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-@pytest.mark.unit
 @pytest.mark.proves("When two registered heads share a label")
+@pytest.mark.unit
 def test_a_head_that_is_not_fully_configured_does_not_count() -> None:
     db = _db(
         [_model("a", "mood_happy"), _model("b", "mood_happy_effnet", configured=False)],
@@ -66,8 +66,8 @@ def test_a_head_that_is_not_fully_configured_does_not_count() -> None:
     assert load_file_tag_names(db).file_name(_HAPPY_MUSICNN) == "nom:happy"  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-061056-nomarr-model-tag-keys-are-derived-from-head-metadata-in-a-stable-form-wi")
-@pytest.mark.proves("Labels must be normalized consistently (including the non_/not_ form)")
+@pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.proves("When two registered heads share a label, both get nom:{label}_{backbone}.")
 @pytest.mark.unit
 def test_non_labels_count_as_their_not_form() -> None:
     """``non_happy`` is tagged ``not_happy``, so it collides with another head's ``not_happy``."""
@@ -76,8 +76,8 @@ def test_non_labels_count_as_their_not_form() -> None:
 
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-@pytest.mark.unit
 @pytest.mark.proves("When two registered heads share a label, both get nom:{label}_{backbone}.")
+@pytest.mark.unit
 def test_a_regression_head_tags_its_mood_terms() -> None:
     """Regression heads name their tags by mood term, not by output label."""
     db = _db(

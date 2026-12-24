@@ -56,8 +56,8 @@ def _add_library(repo: LibraryRepository, name: str, path: str, *, seed: int = 2
 class TestLibraryUuidIdentity:
     """The repository round-trips an immutable minted library UUID."""
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("Every library has a required, unique UUID")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves("identifies a library by its unique name or its UUID")
     def test_add_library_mints_a_uuid(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "Uuid Mint", "/music/uuid-mint")
@@ -67,8 +67,8 @@ class TestLibraryUuidIdentity:
         assert isinstance(minted, str) and minted
         uuid.UUID(minted)
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("Every library has a required, unique UUID")
+    @pytest.mark.spec("20261221-101950-storage-identifiers-never-leave-persistence")
+    @pytest.mark.proves("identifies a library by its unique name or its UUID")
     def test_distinct_libraries_receive_distinct_uuids(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         first = repo.get_library(_add_library(repo, "Uuid A", "/music/uuid-a", seed=20001))
@@ -76,8 +76,8 @@ class TestLibraryUuidIdentity:
         assert first is not None and second is not None
         assert first["library_uuid"] != second["library_uuid"]
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("so renaming a library or changing its root path changes no token")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Renaming a library or changing its root folder changes no token.")
     def test_uuid_is_immutable_across_rename_and_root_path_update(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "Immutable", "/music/immutable", seed=20003)
@@ -90,8 +90,8 @@ class TestLibraryUuidIdentity:
         assert after["path"] == "/music/moved"
         assert after["library_uuid"] == before["library_uuid"]
 
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    @pytest.mark.proves("A library is resolved by its UUID")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_get_library_by_uuid_round_trips_and_rejects_unknown(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "By Uuid", "/music/by-uuid", seed=20006)
@@ -141,7 +141,7 @@ class TestLibraryRemoval:
         )
 
     @pytest.mark.spec("20261223-194624-removing-a-library-deletes-its-songs-in-batches-before-the-library-itsel")
-    @pytest.mark.proves("An interrupted removal can be requested again and continues with the songs that are left.")
+    @pytest.mark.proves("An interrupted removal can be requested again and goes on with the songs that are left.")
     def test_songs_go_in_batches_and_an_interrupted_removal_resumes(self, pg_session, monkeypatch) -> None:
         monkeypatch.setattr("nomarr.persistence.database.library_repo.SONG_DELETE_BATCH", 2)
         repo = LibraryRepository(pg_session)

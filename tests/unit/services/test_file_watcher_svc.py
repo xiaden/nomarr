@@ -131,8 +131,8 @@ def mock_library_service(temp_library):
 class TestLibraryEventHandler:
     """Test file event filtering."""
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("changes are filtered to supported audio, playlist, and image files")
+    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.proves("only audio, playlist and image files count")
     def test_filters_audio_files(self, temp_library):
         """Handler should accept audio files."""
         received_events = []
@@ -163,8 +163,8 @@ class TestLibraryEventHandler:
         received_path = received_events[0][1].replace("\\", "/")
         assert received_path == "Rock/song.mp3"
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("filtered to supported audio, playlist, and image files")
+    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.proves("only audio, playlist and image files count")
     def test_ignores_non_audio_files(self, temp_library):
         """Handler should ignore non-audio files."""
         received_events = []
@@ -191,8 +191,8 @@ class TestLibraryEventHandler:
         # Should NOT receive event
         assert len(received_events) == 0
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("hidden and temporary files are ignored")
+    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.proves("Hidden and temporary files start nothing")
     def test_ignores_temp_files(self, temp_library):
         """Handler should ignore temporary files."""
         received_events = []
@@ -219,8 +219,8 @@ class TestLibraryEventHandler:
         # Should NOT receive event
         assert len(received_events) == 0
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("filtered to supported audio, playlist, and image files")
+    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.proves("only audio, playlist and image files count")
     def test_ignores_directory_events(self, temp_library):
         """Handler should ignore directory events."""
         received_events = []
@@ -247,12 +247,12 @@ class TestLibraryEventHandler:
 class TestRelevantFiles:
     """The watcher reacts to the music a scan would read, and to playlists and covers."""
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
+    @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves("Scans and the file watcher ignore everything else")
     @pytest.mark.parametrize(
         ("name", "relevant"),
         [("a.opus", True), ("a.mp4", True), ("a.m3u", True), ("cover.jpg", True), ("a.wav", False), ("a.aac", False)],
     )
-    @pytest.mark.proves("event-mode changes are filtered to supported audio, playlist, and image files")
     def test_reacts_to_the_same_music_files_as_a_scan(self, temp_library, name: str, relevant: bool) -> None:
         handler = LibraryEventHandler("Test Library", temp_library, lambda *_: None)
         assert handler._is_relevant_file(temp_library / name) is relevant
@@ -262,7 +262,7 @@ class TestThreadSafety:
     """Test thread-safe event handling."""
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("debounced and coalesced into one scan request per affected library")
+    @pytest.mark.proves("with one waiting thread and one scan per library however many events arrive")
     def test_handles_concurrent_events(self, mock_db, mock_library_service):
         """Should handle events from multiple threads safely."""
         watcher = FileWatcherService(
@@ -288,8 +288,7 @@ class TestPerLibraryWatchMode:
     """Test per-library watch mode configuration (off, event, poll)."""
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-    @pytest.mark.proves("watch_mode is one of off, event, or poll and defaults to off")
+    @pytest.mark.proves("With the mode off nothing is watched")
     def test_watch_mode_off_no_watcher_started(self, mock_db, mock_library_service):
         """Libraries with watch_mode='off' should not start watcher."""
         # Set library watch_mode to 'off'
@@ -310,8 +309,7 @@ class TestPerLibraryWatchMode:
         assert "Test Library" not in watcher.observers
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-    @pytest.mark.proves("watch_mode is one of off, event, or poll")
+    @pytest.mark.proves("A watched library is scanned by file events, or by a timer where events do not arrive")
     def test_watch_mode_event_starts_observer(self, mock_db, mock_library_service, temp_library):
         """Libraries with watch_mode='event' should start watchdog Observer."""
         # Set library watch_mode to 'event'
@@ -336,8 +334,7 @@ class TestPerLibraryWatchMode:
         watcher.stop_watching_library("Test Library")
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
-    @pytest.mark.proves("Poll mode periodically requests a quick library scan")
+    @pytest.mark.proves("poll mode asks for a quick scan at an interval instead")
     def test_watch_mode_poll_starts_task(self, mock_db, mock_library_service):
         """Libraries with watch_mode='poll' should start polling task."""
         # Set library watch_mode to 'poll'
@@ -363,7 +360,7 @@ class TestPerLibraryWatchMode:
         watcher.stop_watching_library("Test Library")
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("Poll mode periodically requests a quick library scan")
+    @pytest.mark.proves("poll mode asks for a quick scan at an interval instead")
     def test_polling_triggers_periodic_scans(self, mock_db, mock_library_service):
         """Polling mode should trigger full-library scans at intervals."""
         # Set library watch_mode to 'poll'
@@ -402,7 +399,7 @@ class TestPerLibraryWatchMode:
             assert call["scan_type"] == "quick"
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("switching a library to off must stop its watcher")
+    @pytest.mark.proves("With the mode off nothing is watched, and switching it off drops what was collected.")
     def test_polling_stop_cancels_task(self, mock_db, mock_library_service):
         """Stopping polling mode should cancel the polling task."""
         mock_db.library.update_library("Test Library", watch_mode="poll")
@@ -436,8 +433,8 @@ class TestPerLibraryWatchMode:
         # Should no longer be in observers
         assert "Test Library" not in watcher.observers
 
-    @pytest.mark.spec("20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl")
-    @pytest.mark.proves("Watchers, workers and monitors stop before database bookkeeping")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("stops the watchers, workers and jobs that touch it")
     def test_stop_all_handles_mixed_modes(self, mock_db, mock_library_service, temp_library):
         """stop_all() should handle both event and polling modes gracefully."""
         # Create library with event mode
@@ -479,7 +476,7 @@ class TestSyncWatchers:
     """Tests for FileWatcherService.sync_watchers."""
 
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("switching a library to off must stop its watcher")
+    @pytest.mark.proves("With the mode off nothing is watched, and switching it off drops what was collected.")
     def test_polling_loop_exits_when_watch_mode_becomes_off(self, mock_db, mock_library_service):
         """_polling_loop should stop when watch_mode flips to off mid-poll."""
         mock_db.library.update_library("Test Library", watch_mode="poll")
@@ -513,10 +510,10 @@ class TestSyncWatchers:
 class TestRootPresenceContract:
     """Part-B §8.8: root presence is a classified fact, not a boolean preflight."""
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves('ENOENT is therefore only "unconfirmed missing"')
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_start_watching_library_missing_root_raises_filesystem_error_with_fact(self, tmp_path, monkeypatch) -> None:
         """A genuinely missing root raises ``FilesystemError`` with a classified fact."""
         library = Library(name="Missing", root_path=str(tmp_path / "not_there"), is_enabled=True)
@@ -534,10 +531,10 @@ class TestRootPresenceContract:
         assert error.fact.presence == "unknown"
         assert error.fact.kind == "unconfirmed_missing"
 
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
+    @pytest.mark.proves('stale handles and dead hosts are "storage unavailable"')
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_start_watching_library_transient_root_oserror_is_not_a_missing_root(self, tmp_path, monkeypatch) -> None:
         """A transient NAS error is ``storage_unavailable``, not a permanent missing root."""
         library = Library(name="Stale", root_path=str(tmp_path), is_enabled=True)
@@ -563,7 +560,6 @@ if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
 
-@pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
 @pytest.mark.unit
 class TestWatcherSelfRepair:
     """A watcher that could not start, or died, is brought back without a settings change."""
@@ -575,7 +571,7 @@ class TestWatcherSelfRepair:
             db=MagicMock(), pipeline=MagicMock(), debounce_seconds=0.05, polling_interval_seconds=0.05
         )
 
-    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    @pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
     @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_root_that_was_not_mounted_at_startup_is_watched_once_it_appears(
         self, monkeypatch: pytest.MonkeyPatch
@@ -611,7 +607,7 @@ class TestWatcherSelfRepair:
         finally:
             service.stop_all()
 
-    @pytest.mark.spec("20261223-194624-a-library-watcher-retries-a-refused-scan-and-is-restarted-when-it-is-not")
+    @pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
     @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_watcher_that_died_is_replaced(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = self._service(monkeypatch)
@@ -633,8 +629,8 @@ class TestWatcherSelfRepair:
         dead.stop.assert_called_once()
         service.start_watching_library.assert_called_once_with("Main")
 
-    @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
-    @pytest.mark.proves("switching a library to off must stop its watcher and clear its pending changes.")
+    @pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+    @pytest.mark.proves("stops the watchers, workers and jobs that touch it")
     def test_stop_all_stops_the_resync(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A clear or delete stops every watcher; none may be restarted behind its back."""
         service = self._service(monkeypatch)
@@ -651,7 +647,8 @@ class TestWatcherSelfRepair:
 
         assert listing.call_count == calls
 
-    @pytest.mark.proves("Poll mode periodically requests a quick library scan")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
     def test_a_poll_loop_survives_a_database_error(self) -> None:
         service = FileWatcherService(db=MagicMock(), pipeline=MagicMock(), polling_interval_seconds=0.05)
         library = MagicMock()

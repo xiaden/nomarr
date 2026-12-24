@@ -27,7 +27,7 @@ def _tier(spec: HeadSpec, happy: float, std: float = 0.0) -> str | None:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
-@pytest.mark.proves("decided by its own loose, regular and strict cut-offs")
+@pytest.mark.proves("Each head has its own loose, regular and strict cut-offs")
 def test_a_heads_own_cut_offs_decide_its_tier() -> None:
     own = HeadThresholds(loose=0.5, regular=0.55, strict=0.6)
     spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"], own)
@@ -35,7 +35,7 @@ def test_a_heads_own_cut_offs_decide_its_tier() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
-@pytest.mark.proves("limited by its own stability caps")
+@pytest.mark.proves("A score whose spread exceeds a cap drops to a lower tier")
 def test_a_heads_own_stability_caps_are_used() -> None:
     lenient = HeadThresholds(max_std_strict=0.3, max_std_regular=0.4, max_std_any=0.5)
     default_spec = HeadSpec.build("mood_happy", "multiclass", ["Happy", "Not happy"])
@@ -58,7 +58,7 @@ class _Head:
 
 
 @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
-@pytest.mark.proves("Tag reconstruction applies the thresholds by head name")
+@pytest.mark.proves("Each head has its own loose, regular and strict cut-offs")
 def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
     heads = [_Head("mood_happy", ["Happy", "Not happy"]), _Head("mood_party", ["Party", "Not party"])]
     streams = [
@@ -77,7 +77,8 @@ def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
     assert tiers == {("mood_happy", "Happy"): "high", ("mood_party", "Party"): "low"}
 
 
-@pytest.mark.spec("20261221-073411-a-head-threshold-set-with-out-of-range-unordered-or-unknown-fields-is-re")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.parametrize(
     "values",
     [
@@ -88,16 +89,13 @@ def test_reconstruction_applies_thresholds_by_head_name_only() -> None:
         {"gap": 0.1},
     ],
 )
-@pytest.mark.proves(
-    "when the cut-offs are not non-decreasing (loose, regular, strict) or the caps not non-decreasing, or when a field is unknown"
-)
 def test_invalid_thresholds_are_rejected(values: dict[str, float]) -> None:
     with pytest.raises(ValueError):
         HeadThresholds.from_dict(values)
 
 
-@pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-@pytest.mark.proves("keyed stably by model, head and label")
+@pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
+@pytest.mark.proves("Heads use only a part of their range and each a different one.")
 def test_calibration_is_looked_up_per_head_when_labels_repeat() -> None:
     """mood_aggressive and mood_relaxed both emit "Relaxed"; each head's Relaxed is rescaled with
     its own p5/p95, never the other head's.

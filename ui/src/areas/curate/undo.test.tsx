@@ -56,8 +56,8 @@ describe("Curate undo window", () => {
     expect(screen.queryByText("Undo")).toBeNull();
   });
 
-  // Spec: 20261224-111040-leaving-curate-sends-a-change-that-waits-in-its-undo-window
-  // Proves: Leaving Curate while a change waits in its undo window sends it.
+  // Spec: 20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes
+  // Proves: Leaving Curate while a change waits sends it.
   it("sends a waiting request when you leave Curate instead of dropping it", () => {
     const view = mount();
     fireEvent.click(screen.getByText("Remove"));

@@ -42,11 +42,9 @@ def _models(tmp_path: Path) -> Path:
     return tmp_path
 
 
-@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
+@pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.proves("The CUDA options and the padding of the last block come from the graph's manifest")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "a changed, removed or added head or backbone file, a missing graph file or a missing manifest retires it"
-)
 def test_a_graph_matching_the_installed_models_is_used_with_its_settings(tmp_path: Path) -> None:
     manifest, why = load_pipeline_manifest(str(_models(tmp_path)), "bb")
     assert why == "ok" and manifest is not None
@@ -55,10 +53,8 @@ def test_a_graph_matching_the_installed_models_is_used_with_its_settings(tmp_pat
 
 
 @pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
+@pytest.mark.proves("a changed, removed or added head or backbone retires the graph")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "a changed, removed or added head or backbone file, a missing graph file or a missing manifest retires it"
-)
 def test_a_changed_model_file_retires_the_graph(tmp_path: Path) -> None:
     models = _models(tmp_path)
     (models / "bb/heads/softmax/sad.onnx").write_bytes(b"retrained")
@@ -67,11 +63,9 @@ def test_a_changed_model_file_retires_the_graph(tmp_path: Path) -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
+@pytest.mark.proves("a changed, removed or added head or backbone retires the graph")
 @pytest.mark.unit
 @pytest.mark.parametrize("change", ["removed", "added"])
-@pytest.mark.proves(
-    "a changed, removed or added head or backbone file, a missing graph file or a missing manifest retires it"
-)
 def test_a_removed_or_added_head_retires_the_graph(tmp_path: Path, change: str) -> None:
     models = _models(tmp_path)
     if change == "removed":
@@ -82,9 +76,9 @@ def test_a_removed_or_added_head_retires_the_graph(tmp_path: Path, change: str) 
     assert manifest is None and "differ" in why
 
 
-@pytest.mark.spec("20261221-073411-a-fused-graph-is-valid-only-while-every-source-model-file-is-installed-a")
+@pytest.mark.spec("20261222-034757-a-fused-graph-runs-only-with-the-exact-model-files-and-heads-it-was-buil")
+@pytest.mark.proves("Otherwise, or when it fails on a song, the separate models run.")
 @pytest.mark.unit
-@pytest.mark.proves("a missing graph file or a missing manifest retires it")
 def test_no_manifest_or_no_graph_file_means_separate_models(tmp_path: Path) -> None:
     models = _models(tmp_path)
     (models / "bb" / PIPELINE_DIR / "pipeline-x.onnx").unlink()

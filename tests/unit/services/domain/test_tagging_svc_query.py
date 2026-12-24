@@ -78,11 +78,10 @@ def _wire_projection(db: MagicMock, songs: list[Song]) -> None:
 class TestGetTagSongs:
     """Tests for ``TaggingQueryMixin.get_tag_songs``."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_threads_natural_identity_without_integer_conversion(self) -> None:
         """A complete TagRef flows to the components; no tag PK is ever parsed."""
         service = _make_service()
@@ -119,9 +118,9 @@ class TestGetTagSongs:
         ]
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("it is refused or returns nothing")
     def test_missing_natural_identity_is_not_found(self) -> None:
         """A tag that no longer exists is refused as not found, which the route answers 404."""
         service = _make_service()
@@ -138,10 +137,10 @@ class TestGetTagSongs:
 class TestPendingWrites:
     """The pending count and the commit button see every file the write job would take."""
 
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
+    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.proves("What still waits to be written can always be seen.")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.proves("pending work must be observable and committable without blocking the request")
     def test_files_with_stale_tags_count_and_commit_starts_the_write(self) -> None:
         """After clean_nom_tags the songs are only tags_not_fresh: they still count and commit writes them."""
         service = _make_service()

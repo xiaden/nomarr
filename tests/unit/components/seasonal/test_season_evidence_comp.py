@@ -20,9 +20,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, S
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-pytestmark = pytest.mark.spec(
-    "20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr"
-)
 
 _LIST = {
     "christmas": {
@@ -60,7 +57,8 @@ def _found(**songs: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, str, str
     return {s.song.normalized_path: (s.season, s.source, s.reason) for s in result}
 
 
-@pytest.mark.proves("If a genre also names that season, the source is tag and scores 1.0.")
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves("a genre that the title or album backs")
 def test_a_seasonal_genre_that_the_title_or_album_backs_is_the_strongest_evidence() -> None:
     found = _found(
         a={"genre": ("Pop", "Christmas Music"), "title": ("Last Christmas",)},
@@ -72,9 +70,8 @@ def test_a_seasonal_genre_that_the_title_or_album_backs_is_the_strongest_evidenc
     assert found["c"] == ("halloween", "text", 'title "Halloween Night"')  # the title names the season, not the genre
 
 
-@pytest.mark.proves(
-    "A season genre that nothing backs is its own source, genre, the weakest evidence: it scores 0, is listed last, and its reason says that only the genre was found and among how many genres."
-)
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves("and last a genre nothing backs, which scores 0")
 def test_a_seasonal_genre_alone_is_the_weakest_evidence_and_says_so() -> None:
     """A country singer's every album can carry "Christmas Music"; so can a real Christmas album with a plain name."""
     songs = {
@@ -91,7 +88,8 @@ def test_a_seasonal_genre_alone_is_the_weakest_evidence_and_says_so() -> None:
     assert scores["alone"] == scores["sole"] < scores["album"]
 
 
-@pytest.mark.proves("a title that names one song scores 0.9 for any recording, so covers count.")
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves("the list of well-known songs")
 def test_a_well_known_song_is_found_whoever_plays_it() -> None:
     found = _found(
         cover={"title": ("Carol Of The Bells (Live) [feat. A Choir]",), "artist": ("A Metal Band",)},
@@ -101,8 +99,9 @@ def test_a_well_known_song_is_found_whoever_plays_it() -> None:
     assert found["brackets"][:2] == ("christmas", "list")
 
 
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
 @pytest.mark.proves(
-    "A listed title that other songs share, by another artist, counts (0.85) only with a genre tag of the season."
+    "A well-known title that ordinary songs share counts only with its artist or a genre of the season."
 )
 def test_a_title_other_songs_share_needs_its_artist_or_a_genre_of_the_season() -> None:
     found = _found(
@@ -121,7 +120,8 @@ def test_a_title_other_songs_share_needs_its_artist_or_a_genre_of_the_season() -
     )
 
 
-@pytest.mark.proves("title and artist, or album and artist, score 0.95")
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves("the list of well-known songs")
 def test_every_song_of_a_well_known_holiday_album_is_found() -> None:
     found = _found(
         a={"title": ("Let There Be Peace",), "album": ("My Gift (Special Edition)",), "artist": ("Carrie Underwood",)},
@@ -130,7 +130,10 @@ def test_every_song_of_a_well_known_holiday_album_is_found() -> None:
     assert found == {"a": ("christmas", "list", 'well-known Christmas album "My Gift"')}
 
 
-@pytest.mark.proves("Else the list of well-known holiday songs is asked (source list)")
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves(
+    "The list is components/seasonal/holiday_songs.json, built by scripts/tools/build_holiday_songs.py."
+)
 def test_the_shipped_list_has_songs_for_every_season() -> None:
     shipped = json.loads((Path(holiday_songs_comp.__file__).parent / "holiday_songs.json").read_text())
     assert shipped.keys() == SEASONS.keys()
@@ -139,9 +142,8 @@ def test_the_shipped_list_has_songs_for_every_season() -> None:
         assert all(song["title"] and song.get("artist", "x") for song in parts["songs"]), season
 
 
-@pytest.mark.proves(
-    "Each season has a narrow phrase list, matched as whole words in the title, then in the album; the earliest match wins."
-)
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
+@pytest.mark.proves("season words in the title or album as whole words")
 def test_a_seasonal_word_in_the_title_or_album_is_a_suggestion_by_text() -> None:
     found = _found(
         a={"title": ("Last Christmas",)},
@@ -159,6 +161,7 @@ def test_a_seasonal_word_in_the_title_or_album_is_a_suggestion_by_text() -> None
     "title",
     ["Santa Monica", "Boogie Wonderland", "Zombie", "Vampire", "Snowman", "Christmasless Days", "Noelle"],
 )
+@pytest.mark.spec("20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr")
 @pytest.mark.proves("Ambiguous words (Santa Monica, Zombie, Snowman, Wonderland) are not matched.")
 def test_look_alikes_and_other_songs_are_left_alone(title: str) -> None:
     assert _found(a={"title": (title,)}) == {}

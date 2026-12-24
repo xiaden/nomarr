@@ -11,9 +11,9 @@ from fake_lidarr import API_KEY, FakeLidarr, fake_lidarr  # noqa: F401  (fixture
 from nomarr.components.lidarr.lidarr_client_comp import LidarrClient, LidarrError, normalize_url
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
+@pytest.mark.proves("Traces and log lines never carry credentials")
 @pytest.mark.unit
-@pytest.mark.proves("sent to Lidarr only in the X-Api-Key header, never in a URL")
 def test_calls_carry_the_key_in_a_header_and_never_in_the_url(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     client = LidarrClient(fake_lidarr.url + "/", API_KEY)
 
@@ -22,9 +22,9 @@ def test_calls_carry_the_key_in_a_header_and_never_in_the_url(fake_lidarr: FakeL
     assert API_KEY not in fake_lidarr.calls[0][1]
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
+@pytest.mark.proves("Traces and log lines never carry credentials")
 @pytest.mark.unit
-@pytest.mark.proves("never in a URL, a log line or an error message")
 def test_a_refused_key_is_reported_without_echoing_it(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     client = LidarrClient(fake_lidarr.url, "wrong-key-value")
 
@@ -33,9 +33,9 @@ def test_a_refused_key_is_reported_without_echoing_it(fake_lidarr: FakeLidarr) -
     assert "wrong-key-value" not in str(caught.value)
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
+@pytest.mark.proves("Traces and log lines never carry credentials")
 @pytest.mark.unit
-@pytest.mark.proves("never in a URL, a log line or an error message")
 def test_an_unreachable_lidarr_is_a_lidarr_error_that_carries_no_secret() -> None:
     client = LidarrClient("http://127.0.0.1:9", "unreachable-secret-key")
 
@@ -44,20 +44,20 @@ def test_an_unreachable_lidarr_is_a_lidarr_error_that_carries_no_secret() -> Non
     assert "unreachable-secret-key" not in str(caught.value)
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
+@pytest.mark.proves("Its address must be a plain http or https URL without credentials; anything else is refused.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "url", ["", "lidarr:8686", "ftp://lidarr", "http://", "http://user:pw@lidarr:8686", "javascript:alert(1)"]
 )
-@pytest.mark.proves("The address must be a plain http(s) URL without credentials.")
 def test_an_address_that_is_not_a_plain_http_url_is_refused(url: str) -> None:
     with pytest.raises(LidarrError):
         normalize_url(url)
 
 
-@pytest.mark.spec("20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check")
+@pytest.mark.spec("20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured")
+@pytest.mark.proves("a redirect is followed only to a host the source allows")
 @pytest.mark.unit
-@pytest.mark.proves("sent to Lidarr only in the X-Api-Key header")
 def test_a_redirect_is_an_error_and_the_key_never_follows_it(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
     elsewhere = FakeLidarr()
     elsewhere.start()

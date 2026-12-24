@@ -33,7 +33,7 @@ const done: Pipeline = {
 function snapshot(pipeline: Partial<Pipeline>): StatusSnapshot {
   return {
     libraries: [{ library_uuid: "u1", name: "Music", pipeline: { ...done, ...pipeline }, scan: null }],
-    calibration: { generating: false, generation_error: null, applying: false, apply_progress: { done: 0, total: 0 } },
+    calibration: { generating: false, error: null, applying: false, apply_progress: { done: 0, total: 0 } },
   };
 }
 
@@ -69,7 +69,7 @@ function steps(pipeline: Partial<Pipeline>, rest: Partial<PipelineInput> = {}) {
 
 describe("pipeline steps", () => {
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: Each step says its state in words with real counts, added up over all libraries
+  // Proves: Each says its state in words with real counts, added up over all libraries;
   it("says every step is done, with when the files were last checked", () => {
     const all = steps({});
     expect(all.map((step) => step.key)).toEqual(["scan", "analyse", "calibrate", "write", "search"]);
@@ -92,7 +92,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: files that could not be written
+  // Proves: What needs a person is listed with the button that solves it.
   it("marks Write tags as needing the person when a write left files behind", () => {
     const all = steps({ write_outcome: "partial", pending_write_count: 37, tag_write_state: "pending" });
     expect(all[3].state).toBe("warn");
@@ -111,8 +111,8 @@ describe("pipeline steps", () => {
     expect(all[3].state).toBe("off");
   });
 
-  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: Edits from Curate that are not in the files yet are said on Write tags
+  // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-
+  // Proves: What still waits to be written can always be seen.
   it("says Curate edits are waiting without calling the step late", () => {
     const all = steps({}, { curateWaiting: 12 });
     expect(all[3]).toMatchObject({ state: "done", action: "write" });
@@ -120,7 +120,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: a stopped Prepare search
+  // Proves: What needs a person is listed with the button that solves it.
   it("shows a stopped search as needing the person, with Continue", () => {
     const stopped: TextSearchStatus = {
       ...ready,
@@ -138,7 +138,7 @@ describe("pipeline steps", () => {
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: a library that was never read
+  // Proves: What needs a person is listed with the button that solves it.
   it("offers Scan now for a library that was never read", () => {
     const all = steps({ scan_state: "never", ml_state: "pending", calibration_state: "none" });
     expect(all[0]).toMatchObject({ state: "waiting", action: "scan" });

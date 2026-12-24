@@ -67,8 +67,8 @@ def _claim(db, song, claim_type: str | None = None) -> None:
     )
 
 
-@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
-@pytest.mark.proves("Items are claimed deterministically before work")
+@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.proves("orders results the same way every time")
 def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
     _libraries, songs = queue
     db.app.set_song_state([songs[3], songs[9]], STATE_ERRORED)
@@ -90,8 +90,8 @@ def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
     assert picked[0].library.name == "Alpha"  # byte order: "Alpha" < "Zeta" < "alpha" < "beta"
 
 
-@pytest.mark.spec("20261221-073411-undecodable-audio-ends-as-a-retryable-crash-with-no-tags-and-the-song-ke")
-@pytest.mark.proves("The worker marks the song errored, which takes it out of the processing queue")
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("The song stays in the library and is marked errored until its file changes or someone retries it.")
 def test_an_errored_song_is_not_counted_as_waiting_for_analysis(db, queue) -> None:
     """Workers never claim an errored song. One that still counted as waiting kept its library in
     analysis forever, so calibration and tag writing never started."""

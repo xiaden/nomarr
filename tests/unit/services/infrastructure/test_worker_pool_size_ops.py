@@ -20,10 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 pytestmark = pytest.mark.unit
-
-_SIZE = "20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor"
-_STEPS = "20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on"
-_LIMIT = "20261221-073411-a-changed-tagger-worker-count-adds-or-removes-the-difference-while-nomar"
 _OPS = "nomarr.services.worker_system_svc.pool_size_ops"
 _MAIN = "nomarr.services.worker_system_svc.main"
 _pids = itertools.count(100)
@@ -117,8 +113,10 @@ def _check(machine: _Machine, times: int = POOL_STEADY_CHECKS) -> int:
     return machine.service.get_worker_count()
 
 
-@pytest.mark.spec(_SIZE)
-@pytest.mark.proves("Another worker fits while its need is still free")
+@pytest.mark.spec("20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor")
+@pytest.mark.proves(
+    "Another worker fits while the need of one is still free in RAM (with a reserve), GPU memory and cores."
+)
 def test_a_start_fills_the_gpu_and_the_status_says_what_set_the_size(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(3)
     machine.service.start_all_workers()
@@ -127,16 +125,16 @@ def test_a_start_fills_the_gpu_and_the_status_says_what_set_the_size(machine: _M
     assert "GPU memory" in status["size_reason"]
 
 
-@pytest.mark.spec("20261221-101950-worker-processes-are-supervised")
-@pytest.mark.proves("the number of workers follows the room the machine has, up to the configured limit")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.proves("The number of workers follows the free memory and cores, up to the limit the user set")
 def test_a_configured_number_is_the_most_that_starts(machine: _Machine) -> None:
     machine.service.worker_limit = 2
     machine.service.start_all_workers()
     assert machine.service.get_worker_count() == 2
 
 
-@pytest.mark.spec(_SIZE)
-@pytest.mark.proves("none starts while RAM is too short to load the models at all")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.proves("Analysis keeps running unattended, with as many workers as the machine has room for")
 def test_a_pool_without_ram_starts_later_when_there_is_some(machine: _Machine) -> None:
     machine.ram_mb = 100
     machine.service.start_all_workers()
@@ -146,8 +144,8 @@ def test_a_pool_without_ram_starts_later_when_there_is_some(machine: _Machine) -
     assert _check(machine) == 1
 
 
-@pytest.mark.spec(_SIZE)
-@pytest.mark.proves("The vibe backfill's memory counts as free, because it leaves when songs are waiting.")
+@pytest.mark.spec("20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor")
+@pytest.mark.proves("The vibe run's memory counts as free, because it leaves when songs are waiting.")
 def test_the_backfill_does_not_keep_workers_from_starting(machine: _Machine) -> None:
     """It holds the memory of one worker and leaves as soon as songs are analysed."""
     machine.gpu_mb = _gpu_for(2)
@@ -158,8 +156,8 @@ def test_the_backfill_does_not_keep_workers_from_starting(machine: _Machine) -> 
     assert machine.service.get_worker_count() == 2
 
 
-@pytest.mark.spec(_STEPS)
-@pytest.mark.proves("only several equal answers in a row change the pool")
+@pytest.mark.spec("20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on")
+@pytest.mark.proves("The pool changes by one worker, and only after several equal readings")
 def test_room_that_lasts_adds_one_worker_at_a_time(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(1)
     machine.service.start_all_workers()
@@ -178,8 +176,8 @@ def _promise(machine: _Machine, promised_mb: float) -> None:
     ]
 
 
-@pytest.mark.spec(_SIZE)
-@pytest.mark.proves("has settled at more, which means that its promises stayed the same for several checks")
+@pytest.mark.spec("20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor")
+@pytest.mark.proves("A worker is counted with what it will need, not with what it holds now")
 def test_the_pool_counts_with_what_a_worker_settled_at_when_that_is_more_than_usual(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(1)
     machine.service.start_all_workers()
@@ -188,9 +186,9 @@ def test_the_pool_counts_with_what_a_worker_settled_at_when_that_is_more_than_us
     assert _check(machine, 20) == 2
 
 
-@pytest.mark.spec(_SIZE)
+@pytest.mark.spec("20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor")
 @pytest.mark.proves(
-    "It is never counted with less than the usual need, because a worker with models on the CPU promises less than it needs."
+    "A running worker is never counted with less than the usual need, because one with its models on the CPU promises less than it needs later."
 )
 def test_a_worker_with_models_on_the_cpu_does_not_make_the_need_look_small(machine: _Machine) -> None:
     """Its promises leave out the models that found no room."""
@@ -200,8 +198,8 @@ def test_a_worker_with_models_on_the_cpu_does_not_make_the_need_look_small(machi
     assert _check(machine, 20) == 2
 
 
-@pytest.mark.spec(_STEPS)
-@pytest.mark.proves("only several equal answers in a row change the pool")
+@pytest.mark.spec("20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on")
+@pytest.mark.proves("The pool changes by one worker, and only after several equal readings")
 def test_room_that_comes_and_goes_changes_nothing(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(1)
     machine.service.start_all_workers()
@@ -212,11 +210,11 @@ def test_room_that_comes_and_goes_changes_nothing(machine: _Machine) -> None:
         assert _check(machine, 1) == 1
 
 
-@pytest.mark.spec(_STEPS)
-@pytest.mark.parametrize("reason", ["gpu busy", "cpu busy", "a worker is idle", "a worker is dead"])
+@pytest.mark.spec("20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on")
 @pytest.mark.proves(
-    "A worker is added only when every worker is running and busy and neither the GPU nor the CPU is already saturated; one is removed only when memory is really short."
+    "A worker is added only while every worker has songs and neither the GPU nor the CPU is busy to its limit, and the pool is left alone when there is nothing to analyse."
 )
+@pytest.mark.parametrize("reason", ["gpu busy", "cpu busy", "a worker is idle", "a worker is dead"])
 def test_no_worker_is_added_when_it_would_not_help(machine: _Machine, reason: str) -> None:
     machine.gpu_mb = _gpu_for(2)
     machine.service.start_all_workers()
@@ -241,8 +239,10 @@ def _fail_for_good(machine: _Machine, position: int) -> None:
         machine.service._handle_worker_death(worker.worker_id)
 
 
-@pytest.mark.spec("20261224-111040-workers-that-failed-for-good-are-not-started-again-by-themselves")
-@pytest.mark.proves("When every analysis worker has failed for good, the regular check starts no more.")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.proves(
+    "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
+)
 def test_a_pool_whose_workers_all_failed_for_good_starts_no_more(machine: _Machine) -> None:
     """Whatever kills every worker would kill the next one too; the status shows the failed ones."""
     machine.service.worker_limit = 2
@@ -254,10 +254,8 @@ def test_a_pool_whose_workers_all_failed_for_good_starts_no_more(machine: _Machi
     assert machine.workers() == []
 
 
-@pytest.mark.spec(_STEPS)
-@pytest.mark.proves(
-    "A worker is added only when every worker is running and busy and neither the GPU nor the CPU is already saturated; one is removed only when memory is really short."
-)
+@pytest.mark.spec("20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor")
+@pytest.mark.proves("One worker always runs, since models without room on the GPU run on the CPU.")
 def test_another_program_on_the_gpu_takes_workers_away_down_to_one(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(3)
     machine.service.start_all_workers()
@@ -269,7 +267,9 @@ def test_another_program_on_the_gpu_takes_workers_away_down_to_one(machine: _Mac
 
 
 @pytest.mark.spec("20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on")
-@pytest.mark.proves("While songs are analysed the pool is checked regularly")
+@pytest.mark.proves(
+    "A worker is added only while every worker has songs and neither the GPU nor the CPU is busy to its limit, and the pool is left alone when there is nothing to analyse."
+)
 def test_the_pool_is_left_alone_while_there_is_nothing_to_analyse(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(2)
     machine.service.start_all_workers()
@@ -278,9 +278,9 @@ def test_the_pool_is_left_alone_while_there_is_nothing_to_analyse(machine: _Mach
     assert _check(machine) == 2
 
 
-@pytest.mark.spec("20261224-111040-stopped-analysis-workers-stay-stopped")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
 @pytest.mark.proves(
-    "Analysis workers that were stopped are started again neither by the regular check nor by a new worker limit."
+    "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
 )
 def test_a_stopped_pool_stays_stopped(machine: _Machine) -> None:
     machine.service.start_all_workers()
@@ -288,8 +288,8 @@ def test_a_stopped_pool_stays_stopped(machine: _Machine) -> None:
     assert _check(machine) == 0
 
 
-@pytest.mark.spec(_LIMIT)
-@pytest.mark.proves("workers above it are stopped and workers that fit under it are started at once")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.proves("a new limit takes effect at once")
 def test_a_new_limit_is_used_at_once_in_both_directions(machine: _Machine) -> None:
     machine.gpu_mb = _gpu_for(4)
     machine.service.start_all_workers()
@@ -301,9 +301,9 @@ def test_a_new_limit_is_used_at_once_in_both_directions(machine: _Machine) -> No
     assert machine.service.get_worker_count() == 4  # what fits
 
 
-@pytest.mark.spec("20261224-111040-stopped-analysis-workers-stay-stopped")
+@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
 @pytest.mark.proves(
-    "Analysis workers that were stopped are started again neither by the regular check nor by a new worker limit."
+    "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
 )
 def test_a_new_limit_does_not_start_a_pool_that_is_stopped(machine: _Machine) -> None:
     machine.service.set_worker_limit(3)

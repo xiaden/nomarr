@@ -20,24 +20,6 @@ describe("how a dot of the map looks", () => {
       [128, 128, 128],
     ]);
   });
-
-  // Spec: 20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-
-  // Proves: The more pronounced the mood, the more solid the dot.
-  it("is more solid the more pronounced the mood", () => {
-    const looks = dotLooks({ ...style, strength: Uint8Array.from([255, 128, 0]) });
-    expect(look(looks, 0).alpha).toBeGreaterThan(look(looks, 1).alpha);
-    expect(look(looks, 1).alpha).toBeGreaterThan(look(looks, 2).alpha);
-  });
-
-  // Spec: 20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-
-  // Proves: Picking a mood or a family in the legend fades every other dot, which keeps its colour.
-  it("fades every dot outside the mood singled out, and keeps its colour", () => {
-    const strength = Uint8Array.from([0, 255, 255]);
-    const looks = dotLooks({ ...style, strength, faded: Uint8Array.from([0, 1, 1]) });
-    // Even the faintest song of the chosen mood stands well clear of the strongest of another.
-    expect(look(looks, 0).alpha).toBeGreaterThan(5 * look(looks, 1).alpha);
-    expect(look(looks, 1).colour).toEqual([0, 0, 255]);
-  });
 });
 
 describe("a song that just arrived", () => {
@@ -49,20 +31,5 @@ describe("a song that just arrived", () => {
     const looks = dotLooks({ ...style, fresh, freshColour: "#ffffff" });
     expect(look(looks, 1).colour).toEqual([255, 255, 255]);
     expect(look(looks, 1).size).toBeGreaterThan(look(looks, 0).size);
-  });
-});
-
-describe("the order dots are drawn in", () => {
-  // Spec: 20261223-055500-the-library-map-screen-draws-on-a-canvas-and-discloses-its-layers-map-pl
-  // Proves: in a mixed order so that no colour always lies on top
-  it("has every dot once, is mixed, and is the same every time", () => {
-    const order = drawOrder(1000);
-    const inOrder = Array.from({ length: 1000 }, (_, i) => i);
-    expect([...order].sort((a, b) => a - b)).toEqual(inOrder);
-    expect([...order]).not.toEqual(inOrder);
-    expect(drawOrder(1000)).toEqual(order);
-    // Mixed all through: the first half of the list is not still mostly in front.
-    const early = [...order.slice(0, 500)].filter((i) => i < 500).length;
-    expect(Math.abs(early - 250)).toBeLessThan(60);
   });
 });

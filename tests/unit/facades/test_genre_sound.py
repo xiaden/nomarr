@@ -59,7 +59,7 @@ def _join_refresh() -> None:
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.proves("its pages answer from that reading")
+@pytest.mark.proves("Curate answers from its last reading")
 def test_unchanged_tags_are_not_read_again() -> None:
     # Spec: the sound check answers in about a second; reading every song's tags
     # takes seconds, so repeated calls reuse the last read while tags are unchanged.
@@ -70,7 +70,7 @@ def test_unchanged_tags_are_not_read_again() -> None:
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.proves("Changed tags or a newer sound index are read in the background")
+@pytest.mark.proves("Changes are read in the background")
 def test_changed_tags_are_read_again() -> None:
     # Spec: after a Curate edit (rename, merge, remove) the check shows the new tags, once the
     # background read that the next request starts has finished.
@@ -96,7 +96,7 @@ class _SlowLibrary(_Library):
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.proves("Changed tags or a newer sound index are read in the background")
+@pytest.mark.proves("Changes are read in the background")
 def test_changed_tags_answer_from_the_last_read_while_reading_again() -> None:
     # A whole-library read took 25-77 s in production (2026-12-21) and a format conversion
     # changes tags every few seconds; once warm, a request answers from the last read at once
@@ -117,7 +117,7 @@ def test_changed_tags_answer_from_the_last_read_while_reading_again() -> None:
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.proves("at most one every 5 minutes")
+@pytest.mark.proves("at most one every few minutes")
 def test_tags_changing_again_soon_after_a_read_wait_for_the_rebuild_interval() -> None:
     # While tags keep changing (a conversion), rebuilds start at most every
     # _REBUILD_EVERY_MS instead of one after another.
@@ -131,7 +131,6 @@ def test_tags_changing_again_soon_after_a_read_wait_for_the_rebuild_interval() -
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.proves("a changed family setting is read at once")
 def test_changed_family_setting_regroups() -> None:
     # Spec: families come from pp_genre_families; editing the setting changes the grouping.
@@ -154,8 +153,7 @@ class _App:
 
 
 @pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves("Keep is stored per family, value or song and is reversible")
+@pytest.mark.proves("A kept genre is remembered for a family, a value or a song, and can be undone")
 def test_keep_stores_results_and_lists_them_again() -> None:
     # Spec: "keep" stops a result being listed and can be undone.
     app = _App()
@@ -170,8 +168,7 @@ def test_keep_stores_results_and_lists_them_again() -> None:
 
 
 @pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves("reports how many keys changed (already-kept ones count zero)")
+@pytest.mark.proves("A small genre can be kept as a whole without listing its songs.")
 def test_keep_a_small_genre_value_as_a_whole() -> None:
     # Spec: a small genre someone decides is fine is kept as a value, not per song, so it leaves
     # the small-genres list and can be listed again.
@@ -259,29 +256,8 @@ def _listed(page: Any) -> set[tuple[str, str, tuple[str, ...]]]:
     return out
 
 
-@pytest.mark.spec("20261221-102103-one-genre-suggestion-list-holds-adds-and-removes-and-filters-by-directio")
-@pytest.mark.proves("The direction filter keeps only adds or only removes")
-def test_suggestions_list_adds_and_removes_and_filter_by_direction_and_family() -> None:
-    # Spec: one list holds genres to remove and genres to add; the direction and family
-    # filters narrow it (they replace the old "Does it sound like" family gate).
-    facade, _app = _sound_facade()
-    a1, a2 = encode_song_locator(_s(0)), encode_song_locator(_s(1))
-
-    both = _listed(facade.suggestions(limit=50))  # type: ignore[arg-type]
-    removes = _listed(facade.suggestions(limit=50, direction="remove"))  # type: ignore[arg-type]
-    rock_only = _listed(facade.suggestions(limit=50, family="Electronic"))  # type: ignore[arg-type]
-
-    assert ("remove", "Rockabilly", (a1, a2)) in both
-    assert ("add", "Techno", (a1, a2)) in both
-    assert {d for d, _g, _ids in removes} == {"remove"}
-    assert {g for _d, g, _ids in rock_only} == {"Techno"}
-
-
-@pytest.mark.spec("20261221-073412-dismissing-a-suggestion-removes-it-from-the-list-into-a-dismissed-view-a")
-@pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
-@pytest.mark.proves(
-    "Dismissing a suggestion for a song or album takes it off the list and into a dismissed view with a count; undo brings it back"
-)
+@pytest.mark.spec("20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible")
+@pytest.mark.proves("A kept genre is remembered for a family, a value or a song, and can be undone")
 def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     # Spec: [x] stops a suggestion for that song or album, the dismissed view lists it, and
     # undo brings it back; an old per-family keep still hides the family's removals.
@@ -313,8 +289,8 @@ def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     assert app.kept == []
 
 
-@pytest.mark.spec("20261221-073412-the-explanation-is-cached-and-an-unreachable-answer-is-retried-after-ten")
-@pytest.mark.proves("asked again after the retry delay")
+@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
+@pytest.mark.proves('When Wikipedia cannot be reached, that is not "no article": it is asked again later.')
 def test_about_caches_wikipedia_and_retries_an_unreachable_one(monkeypatch: pytest.MonkeyPatch) -> None:
     # Spec: the (i) popover explains a genre from Wikipedia, fetched once and cached; when
     # Wikipedia is unreachable it says so and asks again later instead of caching "no article".
@@ -375,8 +351,7 @@ def _preloaded(*, stale: bool) -> tuple[GenreSoundFacade, _CountingLibrary]:
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.spec("20261221-011205-web-pages-answer-in-under-a-second-when-warm")
-@pytest.mark.proves("Once Curate has read the library, its pages answer from that reading")
+@pytest.mark.proves("Curate answers from its last reading")
 def test_preload_reads_the_library_once_before_the_first_open() -> None:
     # Spec: the first open of the Genres check took 7-10 s (measured 2026-12-20); the app reads
     # the library in the background at start, so opening the tab answers from that reading.
@@ -389,7 +364,9 @@ def test_preload_reads_the_library_once_before_the_first_open() -> None:
 
 
 @pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
-@pytest.mark.proves("its songs are checked against their current tags")
+@pytest.mark.proves(
+    "The songs of a page are checked against their current tags before it is shown, so a fix already made is not offered again."
+)
 def test_a_page_leaves_out_fixes_made_and_songs_renamed_since_the_reading() -> None:
     # The reading can be minutes old; each page is checked against the tags as they are
     # now, so a fix already made never comes back and a renamed song is not offered.

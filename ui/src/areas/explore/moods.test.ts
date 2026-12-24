@@ -18,8 +18,8 @@ const song = {
 } as unknown as Song;
 
 describe("mood chips", () => {
-  // Spec: 20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-
-  // Proves: tiers are inclusive, so the highest tier found wins
+  // Spec: 20261224-131634-mood-and-tag-charts-count-songs-not-tags
+  // Proves: Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value.
   it("lists each mood once, under its strongest tier", () => {
     const byTier = strongestTierMoods(song);
     expect(byTier.get("strict")).toEqual(["Happy"]);

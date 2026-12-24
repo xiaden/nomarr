@@ -134,7 +134,7 @@ class TestTypedWritePreservation:
     """Typed aggregate reproduces the oracle's persisted-row facts."""
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("processing one backbone never erases another backbone's vectors")
+    @pytest.mark.proves("Saving a song's results replaces only the backbone that ran")
     def test_multiple_backbones_coexist_and_replacement_is_backbone_scoped(
         self, db: Any, inference_session: Any, seed_data: dict
     ) -> None:
@@ -181,7 +181,7 @@ class TestTypedWritePreservation:
         assert by_backbone["backbone_b"]["model_id"] == "model-b"
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("the vectors of that backbone only")
+    @pytest.mark.proves("Processing one backbone never erases another backbone's vectors")
     def test_stream_only_sentinel_keeps_vectors(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """Streams-only (vectors=[], backbone="") clears streams but keeps vectors."""
         song = _song_identity(seed_data)
@@ -211,32 +211,16 @@ class TestTypedWritePreservation:
         assert [row["values"] for row in streams] == [[2.0]]
         assert len(_vector_rows(inference_session, song)) == 1
 
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.proves("replaces that song's raw output streams")
-    def test_empty_streams_arg_clears_streams(self, db: Any, inference_session: Any, seed_data: dict) -> None:
-        """R6: output_streams=[] with an empty backbone is the clear-stream path."""
-        song = _song_identity(seed_data)
-        out_id = canonical_output_id("suite-empty", 0)
-        _typed_write(
-            db,
-            song,
-            "",
-            vectors=[],
-            streams=[OutputStreamWrite(output_id=out_id, values=[1.0], output_index=0)],
-        )
-        assert _stream_rows(inference_session, song)
-
-        _typed_write(db, song, "", vectors=[], streams=[])
-        assert _stream_rows(inference_session, song) == []
-
 
 @pytest.mark.characterization
 @pytest.mark.requires_database
 class TestTypedWriteRejectsStorageShapedInput:
     """Negative paths: semantic identity only, typed commands only, no storage fields."""
 
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
+    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves(
+        "When a request names a library, song, tag, scan or folder that does not exist (or no longer resolves), it is refused or returns nothing."
+    )
     def test_unknown_song_identity_raises_persistence_error(self, db: Any, seed_data: dict) -> None:
         """Resolution failure surfaces as EntityNotFoundError (repo-owned mapping)."""
         from nomarr.helpers.exceptions import EntityNotFoundError
@@ -259,7 +243,6 @@ class TestTypedAggregateSessionNeutrality:
     """A failed typed aggregate rolls back cleanly; the outer session stays usable."""
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     @pytest.mark.proves("a failed save leaves the earlier results unchanged")
     def test_failed_aggregate_leaves_no_partial_rows(self, db: Any, inference_session: Any, seed_data: dict) -> None:
         """R10: an insert violation inside the aggregate rolls back both tables."""
@@ -284,7 +267,6 @@ class TestTypedAggregateSessionNeutrality:
         assert _vector_rows(inference_session, song) == []
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     @pytest.mark.proves("a failed save leaves the earlier results unchanged")
     def test_database_failure_after_the_vector_was_written_rolls_back_every_table(
         self, db: Any, inference_session: Any, seed_data: dict

@@ -9,6 +9,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+@pytest.mark.proves("Searches read only the indexed vectors, in strict order")
 @pytest.mark.parametrize(
     ("backbone", "vectors"),
     [
@@ -16,7 +17,6 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
         ("bb_narrow", [[1.0, 0.0], [0.8, 0.2], [0.0, 1.0]]),
     ],
 )
-@pytest.mark.proves("PostgreSQL vector searches constrain by backbone")
 def test_each_backbone_stores_its_own_size_and_searches_by_cosine(db, seed_data, backbone, vectors) -> None:
     """effnet (1280-dim) and musicnn (200-dim) embeddings are stored together."""
     repo = db._vector_repo
@@ -36,7 +36,7 @@ def test_each_backbone_stores_its_own_size_and_searches_by_cosine(db, seed_data,
 
 
 @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
-@pytest.mark.proves("Promotion moves them to the cold tier in chunks of VECTOR_DRAIN_BATCH")
+@pytest.mark.proves("Each chunk is committed by itself")
 def test_a_drain_moves_its_rows_in_chunks_each_its_own_statement(db, seed_data) -> None:
     """One UPDATE over 25,809 hot effnet rows hits the 30 s statement timeout.
 
@@ -68,7 +68,7 @@ def test_a_drain_moves_its_rows_in_chunks_each_its_own_statement(db, seed_data) 
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
-@pytest.mark.proves("runs on its own autocommit connection with statement_timeout = 0")
+@pytest.mark.proves("A search index is built without the statement timeout")
 def test_an_index_rebuild_runs_with_the_statement_timeout_off(db, seed_data) -> None:
     """Building the effnet index of a large library takes longer than the 30 s statement timeout.
 
@@ -103,8 +103,8 @@ def test_an_index_rebuild_runs_with_the_statement_timeout_off(db, seed_data) -> 
         db._scoped.commit()
 
 
-@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
-@pytest.mark.proves("runs on its own autocommit connection")
+@pytest.mark.spec("20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r")
+@pytest.mark.proves("No database operation overloads the database: 1 s per statement, 1 s per row lock")
 def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, seed_data) -> None:
     """The build's own settings must not reach the later requests that reuse its connection."""
     repo = db._vector_repo
@@ -131,7 +131,7 @@ def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, se
 
 
 @pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
-@pytest.mark.proves("the rebuild drops such copies before it starts and again if it fails")
+@pytest.mark.proves("such copies are dropped before a build and after a failed one")
 def test_a_rebuild_drops_the_invalid_copy_an_interrupted_rebuild_left(db, seed_data) -> None:
     """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large library)."""
     repo = db._vector_repo

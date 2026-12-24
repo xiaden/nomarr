@@ -23,24 +23,24 @@ const ready: TextSearchStatus = {
 };
 
 describe("text search state", () => {
-  // Spec: 20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis
-  // Proves: the run says that it is waiting and continues, with its progress kept, when the workers are idle
+  // Spec: 20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority
+  // Proves: It runs at the lowest priority, and is ended while an analysis worker has work, with its progress kept because every vector is stored by itself.
   it("treats a run that waits for analysis as a run, so Stop stays offered", () => {
     const waiting = { ...ready, build: { ...ready.build, running: true, waiting_for_analysis: true } };
     expect(textSearchState(waiting)).toBe("waiting-for-analysis");
     expect(textSearchState({ ...waiting, build: { ...waiting.build, waiting_for_analysis: false } })).toBe("running");
   });
 
-  // Spec: 20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home
-  // Proves: lists it under what needs a person when it was stopped or failed
+  // Spec: 20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-
+  // Proves: Songs without a current one get it from a background run that Nomarr starts on its own, also after a restart, until a person stops it.
   it("says stopped only while songs are still missing", () => {
     const stopped = { ...ready, build: { ...ready.build, mode: "stopped" as const } };
     expect(textSearchState({ ...stopped, missing: 7 })).toBe("stopped");
     expect(textSearchState({ ...stopped, unreadable: 2 })).toBe("only-unreadable");
   });
 
-  // Spec: 20261224-111124-the-vibe-backfill-is-the-prepare-search-step-on-home
-  // Proves: lists it under what needs a person when it was stopped or failed
+  // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
+  // Proves: What needs a person is listed with the button that solves it.
   it("says given up only while songs are missing, and not after the last song was made", () => {
     const failed = { ...ready, build: { ...ready.build, error: "disk full", gave_up: true } };
     expect(textSearchState({ ...failed, missing: 12 })).toBe("gave-up");

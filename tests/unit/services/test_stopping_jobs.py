@@ -31,8 +31,8 @@ def _pipeline(bts: object) -> LibraryPipelineService:
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.unit
 @pytest.mark.proves("Every background job stops when asked; a job that cannot be stopped is a bug.")
+@pytest.mark.unit
 def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
     bts = MagicMock()
     bts.cancel_and_join.side_effect = lambda task_id, _timeout: task_id != CALIBRATION_APPLY_TASK_ID
@@ -45,8 +45,8 @@ def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.unit
 @pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
+@pytest.mark.unit
 def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not_calibrated() -> None:
     pipeline = _pipeline(MagicMock())
     stopped = ApplyCalibrationResult(processed=1, failed=0, total=3, message="", cancelled=True)
@@ -65,8 +65,8 @@ def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.unit
 @pytest.mark.proves("the job's completion hook does not run")
+@pytest.mark.unit
 def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -> None:
     pipeline = _pipeline(MagicMock())
     with (
@@ -83,10 +83,10 @@ def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
-@pytest.mark.unit
 @pytest.mark.proves(
     "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
 )
+@pytest.mark.unit
 def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Path) -> None:
     from nomarr.services.section_index_svc import SectionIndexService
     from nomarr.services.sound_neighbour_svc import SoundNeighbourService
@@ -109,10 +109,8 @@ def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Pat
     assert (tmp_path / "playback" / "song.opus").exists()
 
 
-@pytest.mark.spec("20261224-111040-a-paused-background-worker-claims-nothing-until-it-is-resumed")
-@pytest.mark.proves(
-    "A background worker that is paused finishes the song in hand, claims nothing more while it is paused, and goes on when it is resumed."
-)
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("No further item is started, the job's completion hook does not run")
 @pytest.mark.unit
 def test_the_tag_reader_pauses_after_the_song_in_hand_and_resumes() -> None:
     from nomarr.services.workers import tag_extraction_worker as module

@@ -41,8 +41,8 @@ def _cache(*, vibe_device: str | None = "gpu") -> MagicMock:
 # --- the decision, made once ---------------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261224-111040-a-vibe-vector-counts-only-if-the-installed-model-made-it")
-@pytest.mark.proves("A song's vibe vector is current only if the installed vibe model made it;")
+@pytest.mark.spec("20261224-131634-text-search-only-uses-vectors-made-by-the-installed-model")
+@pytest.mark.proves("A song's vibe vector counts only if the installed vibe model made it.")
 @pytest.mark.parametrize(
     ("vibe", "fingerprint_stored", "has_vector", "expected", "song"),
     [
@@ -86,8 +86,8 @@ def _promises(*worker_ids: str) -> list[SimpleNamespace]:
     return [SimpleNamespace(worker_id=w) for w in worker_ids]
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
-@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("An analysis worker waits a short, bounded time for it to leave, and then goes on.")
 def test_the_worker_waits_until_the_backfill_promise_is_gone() -> None:
     worker = _worker_self()
     db = MagicMock()
@@ -102,8 +102,8 @@ def test_the_worker_waits_until_the_backfill_promise_is_gone() -> None:
     assert sleep.call_args_list == [call(BACKFILL_YIELD_POLL_S)] * 2
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
-@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("An analysis worker waits a short, bounded time for it to leave, and then goes on.")
 def test_the_worker_goes_on_with_a_warning_when_the_backfill_does_not_leave(caplog: pytest.LogCaptureFixture) -> None:
     worker = _worker_self()
     db = MagicMock()
@@ -120,9 +120,9 @@ def test_the_worker_goes_on_with_a_warning_when_the_backfill_does_not_leave(capl
     assert "still holds GPU memory" in caplog.text
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
+@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.proves("Analysis comes first, for the GPU and for the song")
 @pytest.mark.parametrize("prefer_gpu", [True, False])
-@pytest.mark.proves("an analysis worker waits a short, bounded time for that before it loads its models")
 def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_gpu: bool) -> None:
     worker = _worker_self()
     worker.prefer_gpu = prefer_gpu
@@ -138,8 +138,8 @@ def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_g
     assert names == (["wait", "create"] if prefer_gpu else ["create"])
 
 
-@pytest.mark.spec("20261224-111124-the-vibe-backfill-leaves-the-gpu-to-analysis")
-@pytest.mark.proves("While an analysis worker has work the process is ended and its GPU memory is given back")
+@pytest.mark.spec("20261224-111124-the-vibe-backfill-runs-in-one-process-of-its-own-at-the-lowest-priority")
+@pytest.mark.proves("is ended while an analysis worker has work")
 def test_a_worker_that_went_idle_reports_not_idle_before_it_warms_its_models() -> None:
     """The not-idle frame is what makes the backfill leave, so it must precede the wait inside the warm-up."""
     worker = _worker_self()

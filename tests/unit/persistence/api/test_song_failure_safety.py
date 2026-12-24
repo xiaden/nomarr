@@ -152,8 +152,8 @@ class TestAddSongToLibraryBoundary:
     intent; the facade never compensates with a delete.
     """
 
-    @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-    @pytest.mark.proves("the whole add is rolled back with no compensating delete")
+    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_state_init_failure_rolls_back_whole_transaction(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         # The row upsert returns a generated song id without committing; the
@@ -174,8 +174,8 @@ class TestAddSongToLibraryBoundary:
         songs._session.commit.assert_not_called()
         song_repo.delete_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-    @pytest.mark.proves("if state initialisation (or the row write) fails the whole add is rolled back")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("No failure is silent.")
     def test_uniqueness_failure_propagates_and_skips_state_init(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         song_repo.upsert_songs_for_library.side_effect = DuplicateEntityError("dup")
@@ -187,8 +187,8 @@ class TestAddSongToLibraryBoundary:
         songs._session.rollback.assert_called_once_with()
         songs._session.commit.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-    @pytest.mark.proves("a command without scan data is refused before any write")
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_scanless_command_rejected_before_any_repo_write(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
         scanless = SongUpsertInput(library=_LIB, path="/music/a.mp3", scan=None)
@@ -264,8 +264,8 @@ class TestRemoveSongBoundary:
     def _resolvable(self, songs: LibrarySongsDb, song_repo: MagicMock) -> None:
         song_repo.get_song_by_normalized_path.return_value = {"id": 5, "normalized_path": "a.mp3"}
 
-    @pytest.mark.spec("20261221-073410-removing-a-song-by-locator-deletes-only-that-song-and-its-derived-data")
-    @pytest.mark.proves("nothing else is deleted")
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("removing a song removes only that song's data")
     def test_remove_is_single_delete_no_recreate(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         self._resolvable(songs, song_repo)
@@ -287,10 +287,8 @@ class TestRemoveSongBoundary:
 class TestScalarIntentFailureSafety:
     """Scalar validation, outcomes, and operational relay."""
 
-    @pytest.mark.spec("20261221-073410-song-timestamp-and-fingerprint-writes-return-a-typed-outcome")
-    @pytest.mark.proves(
-        "INVALID_VALUE (non-integer, boolean or negative timestamp, or malformed chromaprint; nothing touched)"
-    )
+    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_validation_happens_before_sql_for_all_scalar_intents(self) -> None:
         songs, song_repo, _, _ = _make_songs()
         assert songs.set_modified_time(_identity(), -1).status == "INVALID_VALUE"

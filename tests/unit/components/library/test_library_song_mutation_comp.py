@@ -16,8 +16,8 @@ class TestUpsertLibraryFile:
     """Tests for single-file insert/update writes."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    @pytest.mark.unit
     @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
+    @pytest.mark.unit
     def test_raises_value_error_for_invalid_path(self) -> None:
         """An invalid path short-circuits before the facade is called."""
         mock_db = MagicMock()

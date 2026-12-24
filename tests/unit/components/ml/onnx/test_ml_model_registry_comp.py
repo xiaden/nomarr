@@ -60,8 +60,8 @@ class TestEnsureModelOutputs:
             fully_labeled=False,
         )
 
-    @pytest.mark.spec("20261221-073411-registering-a-model-by-path-is-idempotent-and-never-overwrites-configure")
-    @pytest.mark.proves("re-registering outputs keeps an output's existing label and fully-labeled flag")
+    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("Registering a model again keeps what was configured for it.")
     def test_preserves_existing_label_and_fully_labeled_flag(self) -> None:
         mock_db = MagicMock()
         output_key = hashlib.sha256(b"model-1:0").hexdigest()[:16]

@@ -17,24 +17,22 @@ from nomarr.components.tagging.tag_normalization_comp import (
 class TestNormalizationIsrc:
     """ISRC metadata is normalized for every supported tag representation."""
 
-    @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("mean the same and have one form in Nomarr, whether the file is MP3, MP4 or a Vorbis format")
     @pytest.mark.unit
-    @pytest.mark.proves(
-        "A song's ISRC is read from ID3 TSRC, the MP4 freeform ISRC atom and the Vorbis ISRC comment into the same canonical isrc tag"
-    )
     def test_normalizes_id3_tsrc(self) -> None:
         assert normalize_id3_tags({"TSRC": "USRC17607839"})["isrc"] == '["USRC17607839"]'
 
-    @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("mean the same and have one form in Nomarr, whether the file is MP3, MP4 or a Vorbis format")
     @pytest.mark.unit
-    @pytest.mark.proves("the MP4 freeform ISRC atom")
     def test_normalizes_mp4_freeform_isrc(self) -> None:
         tags = {"----:com.apple.iTunes:ISRC": [b"USRC17607839"]}
         assert normalize_mp4_tags(tags)["isrc"] == '["USRC17607839"]'
 
-    @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
+    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.proves("mean the same and have one form in Nomarr, whether the file is MP3, MP4 or a Vorbis format")
     @pytest.mark.unit
-    @pytest.mark.proves("the Vorbis ISRC comment into the same canonical isrc tag")
     def test_normalizes_vorbis_isrc(self) -> None:
         assert normalize_vorbis_tags({"ISRC": ["USRC17607839"]})["isrc"] == '["USRC17607839"]'
 
@@ -44,8 +42,8 @@ class TestNormalizationIsrc:
     ("pair", "text"),
     [((3, 12), "3/12"), ((3, 0), "3")],
 )
-@pytest.mark.spec("20261223-194624-track-and-disc-numbers-are-read-from-every-container-as-number-or-number")
-@pytest.mark.proves("the number/total pairs in MP4 files are read as numbers")
+@pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+@pytest.mark.proves("mean the same and have one form in Nomarr, whether the file is MP3, MP4 or a Vorbis format")
 def test_mp4_track_and_disc_pairs_read_as_number_and_total(pair: tuple[int, int], text: str) -> None:
     """mutagen returns MP4 track and disc numbers as a list of (number, total) tuples."""
     tags = normalize_mp4_tags({"trkn": [pair], "disk": [pair]})

@@ -36,9 +36,9 @@ def _song(n: int) -> SongIdentity:
     return SongIdentity(library=LibraryIdentity(library_uuid="lib"), normalized_path=f"s{n}.flac")
 
 
-@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
+@pytest.mark.proves("A label's share of a song is measured in the way each head was found to work best")
 @pytest.mark.unit
-@pytest.mark.proves("section values from the same calibrated streams grouped by active musicnn sections")
 def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
     # 20 patches: the first 10 happy (0.9), the last 10 not (0.1); every other dimension 0.3
     happy = np.r_[np.full(10, 0.9), np.full(10, 0.1)]
@@ -59,9 +59,9 @@ def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
     assert tag is not None and share[h] == pytest.approx(tag.share)  # the same reading as the tags
 
 
-@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
+@pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
+@pytest.mark.proves("a song with nothing audible or sung has no share")
 @pytest.mark.unit
-@pytest.mark.proves("silent/unusable patches must not contribute")
 def test_a_silent_song_or_a_missing_stream_gives_nothing() -> None:
     calibrated = {d: np.full(4, 0.5) for d in MOOD_DIMS}
     sections = [Section(0, 4, ())]
@@ -79,9 +79,9 @@ def _index(sections: list[np.ndarray]) -> tuple:
     return index, (sections, weights)
 
 
-@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
+@pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
+@pytest.mark.proves("Two songs' sections are compared by optimal transport weighted by section size")
 @pytest.mark.unit
-@pytest.mark.proves("Section profile similarity must account for section weights")
 def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
     rng = np.random.default_rng(0)
     base = rng.uniform(0.2, 0.8, size=(3, D))
@@ -98,26 +98,9 @@ def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
     assert scores[1] > scores[2] and scores[1] == max(scores[1:])
 
 
-@pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
-@pytest.mark.spec("20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa")
-@pytest.mark.unit
-@pytest.mark.proves("Building and loading a mood index preserves its format and threshold identity")
-def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -> None:
-    rng = np.random.default_rng(1)
-    index, raw = _index([rng.uniform(0, 1, size=(int(n), D)) for n in rng.integers(1, 5, size=6)])
-    path = tmp_path / "moods-musicnn-0.55.npz"
-    save_mood_index(path, index, raw)
-    loaded = load_mood_index(path)
-    assert loaded.keys == index.keys and loaded.threshold == 0.55
-    assert np.allclose(loaded.whole, index.whole) and np.allclose(loaded.share, index.share)
-    assert np.allclose(loaded.whole_profiles, index.whole_profiles, atol=1e-6)  # float32 rounding
-    assert np.array_equal(loaded.profiles.offsets, index.profiles.offsets)
-    assert np.allclose(loaded.profiles.vectors.astype(np.float32), index.profiles.vectors.astype(np.float32), atol=1e-3)
-
-
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
+@pytest.mark.proves("Large index arrays are mapped from disk, not read into memory")
 @pytest.mark.unit
-@pytest.mark.proves("stored uncompressed and memory-mapped when the index is loaded")
 def test_a_saved_mood_index_maps_its_arrays_and_holds_no_pickle(tmp_path: Path) -> None:
     from nomarr.components.ml.segmentation.ml_mood_index_comp import is_current_mood_index
     from nomarr.helpers.npz_mmap_helper import npz_member

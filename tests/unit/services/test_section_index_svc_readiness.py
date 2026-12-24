@@ -12,8 +12,8 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.spec("20261221-101950-a-request-that-cannot-be-served-because-something-it-needs-is-missing-is")
-@pytest.mark.unit
 @pytest.mark.proves("a response whose own readiness field says it is not ready")
+@pytest.mark.unit
 def test_a_stale_format_cache_file_does_not_report_ready(tmp_path: Path) -> None:
     """Readiness is true only for a file the loader accepts: an old-format file reads as not ready."""
     import json

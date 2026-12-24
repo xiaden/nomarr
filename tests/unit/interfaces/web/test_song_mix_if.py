@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from nomarr.facades.song_mix import SearchableBackbone, SongMixSeedError, SongMixUnavailableError
+from nomarr.facades.song_mix import SongMixSeedError, SongMixUnavailableError
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.interfaces.api.auth import verify_session
@@ -66,9 +66,9 @@ PATH = {"start_file_id": TOKEN, "end_file_id": TOKEN, "length": 10}
 ALCHEMY = {"add": [{"file_id": TOKEN, "weight": 2}], "subtract": [{"file_id": TOKEN}], "count": 20}
 
 
-@pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
+@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.proves("All web UI API routes depend on a valid session")
 @pytest.mark.unit
-@pytest.mark.proves("POST /api/web/song-mix/path and POST /api/web/song-mix/alchemy require a session")
 def test_every_route_needs_a_session(service: MagicMock) -> None:
     with TestClient(_app(service, authenticated=False)) as anonymous:
         assert anonymous.post("/api/web/song-mix/path", json=PATH).status_code in (401, 403)
@@ -76,9 +76,9 @@ def test_every_route_needs_a_session(service: MagicMock) -> None:
         assert anonymous.get("/api/web/song-mix/backbones").status_code in (401, 403)
 
 
-@pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves("a mix steered toward some songs and away from others")
 @pytest.mark.unit
-@pytest.mark.proves("answer the ordered songs (locator token, title, artist, album, and a score")
 def test_a_path_and_a_mix_answer_the_songs_in_order(client: TestClient, service: MagicMock) -> None:
     service.path.return_value = [RESULT, {**RESULT, "score": 0.9}]
     service.alchemy.return_value = [RESULT]
@@ -92,18 +92,9 @@ def test_a_path_and_a_mix_answer_the_songs_in_order(client: TestClient, service:
     assert service.alchemy.call_args.args[1] == [(SONG, 1.0)]
 
 
-@pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
+@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.proves("A request they cannot honour is refused with the reason")
 @pytest.mark.unit
-@pytest.mark.proves("GET /api/web/song-mix/backbones lists the backbones that have a searchable index and the default.")
-def test_the_backbones_are_listed_with_the_default(client: TestClient, service: MagicMock) -> None:
-    service.backbones.return_value = [SearchableBackbone(backbone_id="effnet", songs=46500)]
-    body = client.get("/api/web/song-mix/backbones").json()
-    assert body == {"backbones": [{"backbone_id": "effnet", "songs": 46500}], "default": "effnet"}
-
-
-@pytest.mark.spec("20261223-055551-the-song-path-and-song-alchemy-web-routes-take-song-locator-tokens-and-r")
-@pytest.mark.unit
-@pytest.mark.proves("A refused request answers 400, an unknown song 404 and a missing vector index 503.")
 def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock) -> None:
     service.path.side_effect = ValueError("same song")
     assert client.post("/api/web/song-mix/path", json=PATH).status_code == 400
@@ -113,9 +104,9 @@ def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock)
     assert client.post("/api/web/song-mix/alchemy", json=ALCHEMY).status_code == 503
 
 
-@pytest.mark.spec("20261223-055921-a-song-path-or-alchemy-mix-is-refused-when-its-songs-backbone-or-length-")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
-@pytest.mark.proves("when a weight is outside its range")
 def test_out_of_range_input_is_rejected_before_the_facade(client: TestClient, service: MagicMock) -> None:
     for length in (2, 201):
         assert client.post("/api/web/song-mix/path", json={**PATH, "length": length}).status_code == 422

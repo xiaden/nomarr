@@ -162,10 +162,8 @@ def _make_regions(
     return regions, session
 
 
-@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
-@pytest.mark.proves(
-    "the new mode and the move of every song in the library from tags-current to tags-not-fresh commit together"
-)
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     store = _Store()
     regions, session = _make_regions(store)
@@ -181,8 +179,8 @@ def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     assert mode_index < stale_index
 
 
-@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
-@pytest.mark.proves("refused with a lifecycle conflict while a tag write is admitted")
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a conflicting request is answered with a conflict and the current detail")
 def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     store = _Store(tag_write_state="writing")
     regions, session = _make_regions(store)
@@ -201,8 +199,8 @@ def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     )
 
 
-@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
-@pytest.mark.proves("a failure in either commits nothing")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"stale"}))
@@ -217,8 +215,8 @@ def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> Non
     assert set(store.assignments.values()) == {"tags_current"}
 
 
-@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
-@pytest.mark.proves("a failure in either commits nothing")
+@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 def test_change_write_mode_failure_during_mode_update_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"mode"}))

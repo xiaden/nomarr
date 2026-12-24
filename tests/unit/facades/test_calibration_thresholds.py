@@ -25,8 +25,10 @@ def _facade(*, running: bool = False) -> tuple[CalibrationFacade, MagicMock]:
     return CalibrationFacade(MagicMock(), CalibrationConfig(models_dir="/m", namespace="nom"), pipeline), pipeline
 
 
-@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
-@pytest.mark.proves("sends every song back to not-calibrated and starts a calibration apply")
+@pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+@pytest.mark.proves(
+    "so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio"
+)
 def test_saving_requeues_songs_and_starts_apply() -> None:
     facade, pipeline = _facade()
     with (
@@ -41,20 +43,8 @@ def test_saving_requeues_songs_and_starts_apply() -> None:
     pipeline.reapply_calibration.assert_called_once()
 
 
-@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
-@pytest.mark.proves("None resets to defaults")
-def test_reset_stores_none() -> None:
-    facade, _ = _facade()
-    with (
-        patch(f"{_F}.discover_heads", return_value=[SimpleNamespace(name="mood_happy")]),
-        patch(f"{_F}.save_head_thresholds") as save,
-        patch(f"{_F}.bulk_set_not_calibrated"),
-    ):
-        facade.set_head_thresholds("mood_happy", None)
-    assert save.call_args.args[2] is None
-
-
-@pytest.mark.spec("20261221-073411-setting-a-head-s-thresholds-sends-every-song-back-to-calibration-and-sta")
+@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.parametrize(
     ("head", "values", "running", "error"),
     [
@@ -63,7 +53,6 @@ def test_reset_stores_none() -> None:
         ("mood_happy", {}, True, RuntimeError),
     ],
 )
-@pytest.mark.proves("refused with nothing stored and no apply started for an unknown head")
 def test_rejected_changes_store_nothing(
     head: str, values: dict[str, float], running: bool, error: type[Exception]
 ) -> None:

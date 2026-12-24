@@ -21,12 +21,9 @@ def _generate(monkeypatch: pytest.MonkeyPatch, names: list[str], shared: list[st
     return wf.generate_navidrome_config_workflow(db)  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
 @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+@pytest.mark.proves("Navidrome's custom-tag configuration and smart-playlist fields use the same names")
 @pytest.mark.unit
-@pytest.mark.proves(
-    "The Navidrome configuration lists each file name once with its three format aliases and a numeric type for scores."
-)
 def test_head_score_has_the_label_name_three_aliases_and_a_float_type(monkeypatch: pytest.MonkeyPatch) -> None:
     config = _generate(monkeypatch, [_HAPPY, "nom:mood-strict"])
     assert 'Tags.nom_happy.Aliases = ["nom:happy", "----:com.apple.iTunes:nom:happy", "NOM_HAPPY"]' in config
@@ -38,10 +35,10 @@ def test_head_score_has_the_label_name_three_aliases_and_a_float_type(monkeypatc
 
 
 @pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
-@pytest.mark.unit
 @pytest.mark.proves(
     "Navidrome's custom-tag configuration and smart-playlist fields use the same names, so the file, the configuration and the playlists agree"
 )
+@pytest.mark.unit
 def test_mood_tiers_keep_their_names_and_stay_strings(monkeypatch: pytest.MonkeyPatch) -> None:
     config = _generate(monkeypatch, ["nom:mood-strict"])
     assert (
@@ -52,8 +49,8 @@ def test_mood_tiers_keep_their_names_and_stay_strings(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.proves("When two registered heads share a label, both get nom:{label}_{backbone}")
 @pytest.mark.unit
-@pytest.mark.proves("The Navidrome configuration lists each file name once with its three format aliases")
 def test_a_shared_label_is_listed_once_per_label_and_backbone(monkeypatch: pytest.MonkeyPatch) -> None:
     config = _generate(monkeypatch, [_HAPPY, _HAPPY_EFFNET], shared=["happy"])
     assert config.count("Tags.nom_happy_musicnn.Aliases") == 1
@@ -61,9 +58,9 @@ def test_a_shared_label_is_listed_once_per_label_and_backbone(monkeypatch: pytes
     assert "Tags.nom_happy.Aliases" not in config
 
 
-@pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
+@pytest.mark.spec("20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi")
+@pytest.mark.proves("not for the model build that produced it")
 @pytest.mark.unit
-@pytest.mark.proves("The Navidrome configuration lists each file name once with its three format aliases")
 def test_versioned_keys_with_one_file_name_are_listed_once(monkeypatch: pytest.MonkeyPatch) -> None:
     rebuilt = _HAPPY.replace("musicnn-1", "musicnn-2")
     config = _generate(monkeypatch, [_HAPPY, rebuilt])
