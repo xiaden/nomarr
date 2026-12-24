@@ -221,7 +221,6 @@ class TestClearAllCalibrationData:
             result = clear_all_calibration_data(mock_db)
 
         mock_db.ml.maintenance.truncate_calibration_states.assert_called_once_with()
-        mock_db.ml.maintenance.truncate_calibration_history.assert_called_once_with()
         mock_bulk_set_not_calibrated.assert_called_once_with(mock_db)
         assert result["changed_songs"] == 10
         assert result["bookkeeping_values_cleared"] == 2

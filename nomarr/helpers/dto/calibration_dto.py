@@ -16,7 +16,6 @@ class WriteCalibratedTagsParams:
     models_dir: str
     namespace: str
     version_tag_key: str
-    calibrate_heads: bool
 
 
 @dataclass

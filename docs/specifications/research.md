@@ -34,6 +34,7 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_duels.py`
+- `tests/unit/interfaces/web/test_research_duels_if.py`
 
 <a id="20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached"></a>
 
@@ -58,6 +59,13 @@ Served by:
 - [Two songs' sections are compared by optimal transport weighted by section size](research.md#20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section)
 - [While mood duels are paused the mood-duel offer is refused as unavailable](research.md#20261221-073411-while-mood-duels-are-paused-the-mood-duel-offer-is-refused-as-unavailabl)
 - [Building and loading a mood index preserves its identity, rejects incompatible data and cancels without publishing](research.md#20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa)
+
+Proven by:
+
+- `tests/unit/facades/test_research_moods.py`
+- `tests/unit/interfaces/web/test_research_compare_if.py`
+- `tests/unit/interfaces/web/test_research_duels_if.py`
+- `tests/unit/interfaces/web/test_research_moods_if.py`
 
 <a id="20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho"></a>
 
@@ -92,6 +100,7 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_compare.py`
+- `tests/unit/interfaces/web/test_research_compare_if.py`
 
 <a id="20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa"></a>
 
@@ -159,6 +168,8 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_duels.py`
+- `tests/unit/interfaces/web/test_research_duels_if.py`
+- `tests/unit/interfaces/web/test_research_moods_if.py`
 
 <a id="20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl"></a>
 
@@ -175,9 +186,6 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_moods.py`
-- `tests/unit/interfaces/web/test_research_compare_if.py`
-- `tests/unit/interfaces/web/test_research_duels_if.py`
-- `tests/unit/interfaces/web/test_research_moods_if.py`
 
 <a id="20261223-224409-research-lists-only-experiments-and-work-on-models"></a>
 
@@ -229,6 +237,7 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_compare.py`
+- `tests/unit/interfaces/web/test_research_duels_if.py`
 
 <a id="20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads"></a>
 
@@ -278,6 +287,7 @@ Serves:
 Proven by:
 
 - `tests/unit/facades/test_research_compare.py`
+- `tests/unit/interfaces/web/test_research_compare_if.py`
 
 <a id="20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section"></a>
 

@@ -130,7 +130,6 @@ library_root: "/media"
  | --------- | --------- | ------------- |
  | `library_root` | `/media` | Base path of the library folder picker, inside the container |
  | `tagger_worker_count` | automatic | The most ML worker processes that may run (1–8). Unset: as many as GPU memory, RAM and CPU have room for |
- | `calibrate_heads` | `false` | Development calibration bundles; leave off |
  | `admin_password` | unset | Initial admin password (at most 72 bytes); only used on first start. Otherwise one is generated and logged once |
 
 Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_user`, `navidrome_api_password`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.

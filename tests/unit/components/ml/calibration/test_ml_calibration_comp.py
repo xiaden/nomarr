@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,15 +11,32 @@ from nomarr.components.ml.calibration.ml_calibration_comp import (
     compute_calibration_def_hash,
     compute_global_calibration_hash,
     derive_percentiles_from_sparse_histogram,
-    export_calibration_state_to_json,
     get_sparse_histogram,
-    import_calibration_state_from_json,
     mood_tags_to_assignments,
 )
 from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags
+
+
+def _registered_model() -> RegisteredModel:
+    """A minimal registered model for the histogram's model lookup."""
+    return RegisteredModel(
+        id="model-1",
+        path="/models/model-1.onnx",
+        model_type="cls",
+        backbone_id="b-ast",
+        backbone="ast",
+        head_type="mood",
+        model_stem="model-1",
+        output_count=2,
+        fully_configured=True,
+        is_known=True,
+        source="local",
+        head_release_date="2026-01-01",
+        embedder_release_date="2026-01-01",
+    )
 
 
 @pytest.mark.unit
@@ -281,211 +297,3 @@ class TestComputeGlobalCalibrationHash:
             model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="h1", p5=0.11, p95=0.9
         )
         assert compute_global_calibration_hash([base]) != compute_global_calibration_hash([changed])
-
-
-def _registered_model(
-    *,
-    model_id: str = "model-1",
-    backbone: str = "ast",
-    embedder_release_date: str = "2026-01-01",
-) -> RegisteredModel:
-    """Build a minimal domain model for import/export model resolution."""
-    return RegisteredModel(
-        id=model_id,
-        path=f"/models/{model_id}.onnx",
-        model_type="cls",
-        backbone_id="b-ast",
-        backbone=backbone,
-        head_type="mood",
-        model_stem=model_id,
-        output_count=2,
-        fully_configured=True,
-        is_known=True,
-        source="local",
-        head_release_date="2026-01-01",
-        embedder_release_date=embedder_release_date,
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestExportCalibrationStateToJson:
-    """Tests for ``export_calibration_state_to_json`` v2 wire shape.
-
-    The export is an adapter-boundary projection: the JSON file uses backbone +
-    ``embedder_release_date`` (not ``model_id``) for model resolution, the wire
-    field ``n`` carries ``sample_count``, and the ``version: 2`` envelope is
-    preserved. No storage row id / ``state_data`` envelope is ever written.
-    """
-
-    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
-    @pytest.mark.proves('version 2 "nomarr_calibration_state" envelope with one entry per stored state')
-    def test_exports_v2_envelope_with_n_equals_sample_count(self, tmp_path) -> None:
-        mock_db = MagicMock()
-        state = CalibrationState(
-            model_id="model-1",
-            head_name="mood_happy",
-            label="happy",
-            calibration_def_hash="hash-1",
-            histogram={"lo": 0.0, "hi": 1.0, "bins": 10},
-            histogram_bins=[{"val": 0.1, "count": 2}],
-            p5=0.1,
-            p95=0.9,
-            sample_count=12,
-            underflow_count=1,
-            overflow_count=2,
-        )
-        mock_db.ml.list_calibration_states.return_value = [state]
-        mock_db.ml.list_models.return_value = [_registered_model()]
-        out = tmp_path / "calibration.json"
-
-        result = export_calibration_state_to_json(mock_db, str(out))
-
-        assert result == {"calibrations_exported": 1, "path": str(out)}
-        payload = json.loads(out.read_text())
-        assert payload["version"] == 2
-        assert payload["format"] == "nomarr_calibration_state"
-        assert len(payload["calibrations"]) == 1
-        entry = payload["calibrations"][0]
-        # Model resolved via backbone + embedder_release_date, not model_id.
-        assert entry["backbone"] == "ast"
-        assert entry["embedder_release_date"] == "2026-01-01"
-        assert entry["head_name"] == "mood_happy"
-        assert entry["label"] == "happy"
-        assert entry["p5"] == 0.1
-        assert entry["p95"] == 0.9
-        assert entry["n"] == 12  # wire field n = sample_count
-        assert entry["underflow_count"] == 1
-        assert entry["overflow_count"] == 2
-        assert entry["histogram_bins"] == [{"val": 0.1, "count": 2}]
-        # No persistence identity or storage envelope leaks into the wire file.
-        assert "model_id" not in entry
-        assert "state_data" not in entry
-        assert "id" not in entry
-        assert "_key" not in entry
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
-class TestImportCalibrationStateFromJson:
-    """Tests for ``import_calibration_state_from_json`` model-scoped import.
-
-    The importer resolves ``model_id`` via ``(backbone, embedder_release_date)``,
-    checks existence via the canonical 3-arg ``get_calibration_state_view`` and
-    converts the wire field ``n`` back to ``sample_count`` at the boundary.
-    """
-
-    def _write_v2(self, path, calibrations: list[dict]) -> None:
-        path.write_text(
-            json.dumps(
-                {
-                    "version": 2,
-                    "format": "nomarr_calibration_state",
-                    "calibrations": calibrations,
-                }
-            )
-        )
-
-    @staticmethod
-    def _v2_entry() -> dict:
-        return {
-            "backbone": "ast",
-            "embedder_release_date": "2026-01-01",
-            "head_name": "mood_happy",
-            "label": "happy",
-            "calibration_def_hash": "hash-1",
-            "histogram": {"lo": 0.0, "hi": 1.0, "bins": 10},
-            "p5": 0.1,
-            "p95": 0.9,
-            "n": 12,
-            "underflow_count": 1,
-            "overflow_count": 2,
-            "histogram_bins": [{"val": 0.1, "count": 2}],
-        }
-
-    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
-    @pytest.mark.proves("otherwise it is stored with n read back as the sample count")
-    def test_imports_using_3arg_lookup_and_n_to_sample_count(self, tmp_path) -> None:
-        path = tmp_path / "calibration.json"
-        self._write_v2(path, [self._v2_entry()])
-        mock_db = MagicMock()
-        mock_db.ml.list_models.return_value = [_registered_model()]
-        mock_db.ml.get_calibration_state_view.return_value = None
-
-        result = import_calibration_state_from_json(mock_db, str(path))
-
-        assert result == {"calibrations_imported": 1, "skipped": 0, "no_model": 0}
-        # Canonical 3-arg model-scoped lookup.
-        mock_db.ml.get_calibration_state_view.assert_called_once_with("model-1", "mood_happy", "happy")
-        mock_db.ml.replace_calibration_state.assert_called_once_with(
-            CalibrationState(
-                model_id="model-1",
-                head_name="mood_happy",
-                label="happy",
-                calibration_def_hash="hash-1",
-                histogram={"lo": 0.0, "hi": 1.0, "bins": 10},
-                histogram_bins=[{"val": 0.1, "count": 2}],
-                p5=0.1,
-                p95=0.9,
-                sample_count=12,
-                underflow_count=1,
-                overflow_count=2,
-            )
-        )
-
-    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
-    @pytest.mark.proves("an entry whose stored state has the same definition hash is skipped")
-    def test_skips_when_existing_def_hash_matches_without_overwrite(self, tmp_path) -> None:
-        path = tmp_path / "calibration.json"
-        self._write_v2(path, [self._v2_entry()])
-        mock_db = MagicMock()
-        mock_db.ml.list_models.return_value = [_registered_model()]
-        existing = CalibrationState(
-            model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="hash-1"
-        )
-        mock_db.ml.get_calibration_state_view.return_value = existing
-
-        result = import_calibration_state_from_json(mock_db, str(path))
-
-        assert result == {"calibrations_imported": 0, "skipped": 1, "no_model": 0}
-        mock_db.ml.replace_calibration_state.assert_not_called()
-
-    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
-    @pytest.mark.proves("unless overwrite is requested")
-    def test_overwrite_when_existing_def_hash_matches(self, tmp_path) -> None:
-        path = tmp_path / "calibration.json"
-        self._write_v2(path, [self._v2_entry()])
-        mock_db = MagicMock()
-        mock_db.ml.list_models.return_value = [_registered_model()]
-        existing = CalibrationState(
-            model_id="model-1", head_name="mood_happy", label="happy", calibration_def_hash="hash-1"
-        )
-        mock_db.ml.get_calibration_state_view.return_value = existing
-
-        result = import_calibration_state_from_json(mock_db, str(path), overwrite=True)
-
-        assert result == {"calibrations_imported": 1, "skipped": 0, "no_model": 0}
-        mock_db.ml.replace_calibration_state.assert_called_once()
-
-    @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
-    @pytest.mark.proves("an entry with no matching model is skipped and counted as no_model and never saved")
-    def test_skips_when_no_matching_model(self, tmp_path) -> None:
-        path = tmp_path / "calibration.json"
-        self._write_v2(path, [self._v2_entry()])
-        mock_db = MagicMock()
-        mock_db.ml.list_models.return_value = []
-
-        result = import_calibration_state_from_json(mock_db, str(path))
-
-        assert result == {"calibrations_imported": 0, "skipped": 0, "no_model": 1}
-        mock_db.ml.get_calibration_state_view.assert_not_called()
-        mock_db.ml.replace_calibration_state.assert_not_called()
-
-    @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
-    @pytest.mark.proves("Importing a calibration-state export must validate its declared format")
-    def test_raises_on_unknown_format(self, tmp_path) -> None:
-        path = tmp_path / "calibration.json"
-        path.write_text(json.dumps({"version": 1, "format": "other", "calibrations": []}))
-
-        with pytest.raises(ValueError, match="Invalid calibration export format"):
-            import_calibration_state_from_json(MagicMock(), str(path))

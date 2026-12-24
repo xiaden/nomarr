@@ -43,6 +43,7 @@ Proven by:
 
 - `tests/unit/components/library/test_library_song_state_batches.py`
 - `tests/unit/services/test_pipeline_job_endings.py`
+- `tests/unit/services/test_pipeline_jobs.py`
 
 <a id="20261221-073410-a-discovered-file-whose-stored-row-cannot-be-rebased-in-place-is-added-a"></a>
 
@@ -75,6 +76,7 @@ Serves:
 
 Proven by:
 
+- `tests/unit/components/infrastructure/test_path_comp.py`
 - `tests/unit/helpers/test_files_helper.py`
 
 <a id="20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic"></a>
@@ -216,7 +218,7 @@ Served by:
 - [A scan left in progress is reported as interrupted and recovered on restart or on the next scan](library.md#20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest)
 - [Clearing library data stops all library work first and never reports success for a failed clear](library.md#20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r)
 - [Deleting a library first stops its watcher and quiesces its tasks, and is refused if a task does not stop](library.md#20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is)
-- [Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted](build.md#20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other)
+- [Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted](library.md#20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other)
 - [A per-file tag write reads the scan state without taking a lock](build.md#20261222-030522-a-per-file-tag-write-reads-the-scan-state-without-taking-a-lock)
 - [A dead, stalled or interrupted scan releases its library for the next scan](library.md#20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca)
 - [Library lifecycle work is admitted through one shared boundary](library.md#20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary)
@@ -347,24 +349,6 @@ Proven by:
 - `tests/unit/services/test_pipeline_job_endings.py`
 - `tests/unit/services/test_pipeline_jobs.py`
 
-<a id="20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s"></a>
-
-## A scan removes songs whose files are no longer on disk, only within the scanned library
-
-Specification `20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s`, version 3
-
-Files no longer present are removed by looking up each path inside the scanning library only, so a song with the same relative path in another library is never touched.
-
-Serves:
-
-- [Removing or clearing library data leaves nothing built from the removed songs](requirements.md#20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-)
-- [Only a scan that proves a file absent removes its library record](requirements.md#20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record)
-
-Proven by:
-
-- `tests/unit/components/library/test_library_song_mutation_comp.py`
-- `tests/unit/persistence/database/test_song_repo.py`
-
 <a id="20261221-073410-a-scan-retries-a-failed-folder-read-once"></a>
 
 ## A scan retries a failed folder read once
@@ -482,7 +466,6 @@ Serves:
 Proven by:
 
 - `tests/characterization/pg_schema/test_resolve_song_ids_pg.py`
-- `tests/characterization/test_ml_write_typed_aggregate.py`
 - `tests/characterization/test_song_move_atomic_intent.py`
 - `tests/characterization/test_song_semantic_boundary.py`
 - `tests/characterization/test_song_typed_boundary_failure_safety.py`
@@ -490,26 +473,21 @@ Proven by:
 - `tests/unit/components/library/test_song_carrier_locator_projection.py`
 - `tests/unit/components/navidrome/test_locator_projection_lifecycle.py`
 - `tests/unit/components/tagging/test_tag_query_comp.py`
-- `tests/unit/helpers/dataclasses/test_song_tag_dataclass.py`
 - `tests/unit/helpers/test_song_locator_codec.py`
 - `tests/unit/interfaces/api/test_library_id_codec.py`
+- `tests/unit/interfaces/web/test_navidrome_if.py`
 - `tests/unit/interfaces/web/test_songs_if.py`
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
 - `tests/unit/interfaces/web/test_vectors_if.py`
 - `tests/unit/persistence/api/test_facade_domain_boundary.py`
 - `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/api/test_song_failure_safety.py`
 - `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/persistence/database/test_vector_repo.py`
-- `tests/unit/persistence/mappers/test_song_mapper.py`
-- `tests/unit/services/domain/test_library_svc_admin.py`
 - `tests/unit/services/domain/test_library_svc_query.py`
 - `tests/unit/services/domain/test_library_svc_songs.py`
 - `tests/unit/services/domain/test_metadata_svc.py`
-- `tests/unit/services/domain/test_tagging_svc_curation.py`
 - `tests/unit/services/domain/test_tagging_svc_query.py`
 - `tests/unit/services/domain/test_tagging_svc_search.py`
-- `tests/unit/services/domain/test_vector_search_svc.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
 - `tests/unit/services/test_pipeline_jobs.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
@@ -656,6 +634,25 @@ Proven by:
 
 - `tests/characterization/pg_schema/test_uncalibrated_paths_pg.py`
 
+<a id="20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other"></a>
+
+## Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted
+
+Specification `20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other`, version 2
+
+Changing a library's file-write mode is refused with a lifecycle conflict while a tag write is admitted; otherwise the new mode and the move of every song in the library from tags-current to tags-not-fresh commit together (a failure in either commits nothing) and the call reports how many songs were marked for reconciliation.
+
+Serves:
+
+- [Tag writeback SHALL be explicit, observable, and separate from tag computation](requirements.md#20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa)
+- [A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance](library.md#20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ)
+
+Proven by:
+
+- `tests/characterization/test_issue_192_write_mode_transition.py`
+- `tests/unit/interfaces/web/test_library_scan_if.py`
+- `tests/unit/persistence/api/test_issue_192_write_mode_transition.py`
+
 <a id="20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r"></a>
 
 ## Clearing library data stops all library work first and never reports success for a failed clear
@@ -734,16 +731,12 @@ Proven by:
 - `tests/unit/components/navidrome/test_locator_projection_lifecycle.py`
 - `tests/unit/helpers/test_song_locator_codec.py`
 - `tests/unit/interfaces/api/test_library_id_codec.py`
-- `tests/unit/persistence/api/test_facade_domain_boundary.py`
-- `tests/unit/persistence/api/test_facade_identity_bridge.py`
 - `tests/unit/persistence/api/test_library_db.py`
 - `tests/unit/persistence/api/test_library_scans_domain.py`
 - `tests/unit/persistence/database/test_library_repo.py`
 - `tests/unit/persistence/database/test_scan_repo.py`
 - `tests/unit/persistence/mappers/test_library_mapper.py`
-- `tests/unit/persistence/mappers/test_song_mapper.py`
 - `tests/unit/persistence/migrations/test_current_schema_baseline.py`
-- `tests/unit/services/domain/test_library_svc_admin.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
 
 <a id="20261222-034800-filesystem-outcomes-use-one-typed-vocabulary"></a>
@@ -769,6 +762,7 @@ Proven by:
 - `tests/unit/components/library/test_reconcile_paths_comp.py`
 - `tests/unit/components/library/test_scan_absence_comp.py`
 - `tests/unit/components/tagging/test_safe_write_comp.py`
+- `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/helpers/test_files_helper.py`
 - `tests/unit/helpers/test_fs_contract.py`
 - `tests/unit/services/test_file_watcher_svc.py`
@@ -844,8 +838,6 @@ Proven by:
 
 - `tests/unit/components/library/test_library_scan_file_ops_folder_record.py`
 - `tests/unit/components/library/test_scan_lifecycle_comp.py`
-- `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/api/test_library_songs_folder_domain.py`
 - `tests/unit/persistence/database/test_folder_repo.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
 
@@ -897,10 +889,8 @@ Proven by:
 
 - `tests/characterization/test_issue_192_write_mode_transition.py`
 - `tests/unit/components/library/test_library_admin_comp.py`
-- `tests/unit/components/library/test_library_admin_comp_pipeline.py`
 - `tests/unit/components/library/test_library_records_comp.py`
 - `tests/unit/helpers/dataclasses/test_library_domain_contracts.py`
-- `tests/unit/interfaces/v1/test_library_types.py`
 - `tests/unit/interfaces/web/test_library_scan_if.py`
 - `tests/unit/persistence/api/test_library_regions_domain.py`
 - `tests/unit/services/domain/test_library_svc_admin.py`
@@ -925,7 +915,6 @@ Proven by:
 - `tests/characterization/test_pipeline_admission_concurrency.py`
 - `tests/unit/interfaces/web/test_library_scan_if.py`
 - `tests/unit/persistence/api/test_issue_162_lifecycle_oracles.py`
-- `tests/unit/persistence/api/test_issue_192_write_mode_transition.py`
 - `tests/unit/persistence/database/test_song_hydration_repo.py`
 - `tests/unit/services/test_pipeline_jobs.py`
 - `tests/unit/workflows/library/test_scan_setup_wf_pipeline.py`
@@ -985,10 +974,7 @@ Serves:
 Proven by:
 
 - `tests/unit/components/library/test_library_records_comp.py`
-- `tests/unit/components/library/test_scan_lifecycle_comp.py`
 - `tests/unit/components/library/test_work_status_comp.py`
-- `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/api/test_library_regions_domain.py`
 
 <a id="20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr"></a>
 
@@ -1084,30 +1070,6 @@ Serves:
 Proven by:
 
 - `tests/unit/services/domain/test_library_svc_admin.py`
-
-<a id="20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation"></a>
-
-## Orphaned tag cleanup deletes only tag definitions no song uses
-
-Specification `20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation`, version 5
-
-The maintenance action deletes every tag definition that no song carries and reports how many it found and deleted. A definition any song still carries is never deleted, so the cleanup is safe by design and has no preview mode.
-
-Serves:
-
-- [A write changes only what differs](requirements.md#20261221-101950-a-write-changes-only-what-differs)
-- [Every operation that changes data reports what it changed](requirements.md#20261221-173300-every-operation-that-changes-data-reports-what-it-changed)
-
-Proven by:
-
-- `tests/unit/components/library/test_song_tags_comp.py`
-- `tests/unit/interfaces/web/test_songs_if.py`
-- `tests/unit/persistence/api/test_facade_contracts.py`
-- `tests/unit/persistence/api/test_facade_regression.py`
-- `tests/unit/persistence/api/test_library_db.py`
-- `tests/unit/persistence/database/test_tag_repo.py`
-- `tests/unit/workflows/library/test_cleanup_orphaned_tags_wf.py`
-- `tests/unit/workflows/library/test_file_tags_io_wf.py`
 
 <a id="20261223-084721-per-folder-scan-progress-is-written-at-most-once-per-interval"></a>
 
@@ -1257,7 +1219,6 @@ Proven by:
 - `tests/integration/test_song_upsert_state_boundary_pg.py`
 - `tests/unit/persistence/api/test_library_db.py`
 - `tests/unit/persistence/database/test_song_repo.py`
-- `tests/unit/persistence/database/test_song_state_repo.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
 
 <a id="20261221-073412-retrying-errored-songs-resets-their-error-and-processed-state"></a>

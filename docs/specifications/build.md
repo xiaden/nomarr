@@ -51,23 +51,6 @@ Proven by:
 
 - `tests/unit/helpers/test_telemetry.py`
 
-<a id="20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other"></a>
-
-## Changing a library's file-write mode is refused during a tag write, otherwise atomic and counted
-
-Specification `20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other`, version 2
-
-Changing a library's file-write mode is refused with a lifecycle conflict while a tag write is admitted; otherwise the new mode and the move of every song in the library from tags-current to tags-not-fresh commit together (a failure in either commits nothing) and the call reports how many songs were marked for reconciliation.
-
-Serves:
-
-- [Tag writeback SHALL be explicit, observable, and separate from tag computation](requirements.md#20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa)
-- [A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance](library.md#20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ)
-
-Proven by:
-
-- `tests/characterization/test_issue_192_write_mode_transition.py`
-
 <a id="20261223-194624-choosing-whose-tags-win-names-the-winner-and-asks-before-files-are-writt"></a>
 
 ## Choosing whose tags win names the winner and asks before files are written over
@@ -114,6 +97,24 @@ Serves:
 Proven by:
 
 - `tests/unit/components/platform/test_resource_monitor_comp.py`
+
+<a id="20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row"></a>
+
+## Mood replacements for the same song serialize on the song row
+
+Specification `20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row`, version 3
+
+A mood replacement locks the song rows it writes, in a fixed order, before replacing their mood tags, so an overlapping write for the same song waits and then replaces the result completely; a failed write releases the locks by rolling back.
+
+Serves:
+
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+
+Proven by:
+
+- `tests/characterization/test_mood_owner_pg.py`
+- `tests/characterization/test_read_transactions_close_pg.py`
+- `tests/unit/persistence/api/test_mood_owner.py`
 
 <a id="20261222-023511-new-songs-are-inserted-in-bounded-transactions"></a>
 

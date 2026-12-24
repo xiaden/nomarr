@@ -570,9 +570,6 @@ Proven by:
 - `tests/characterization/pg_schema/test_claim_race_pg.py`
 - `tests/characterization/pg_schema/test_next_song_in_state_pg.py`
 - `tests/unit/components/workers/test_worker_discovery_comp.py`
-- `tests/unit/components/workers/test_worker_tag_comp.py`
 - `tests/unit/helpers/dataclasses/test_worker_claim_dataclass.py`
 - `tests/unit/persistence/database/test_app_repo.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
-- `tests/unit/workflows/library/test_clean_container_tags_wf.py`
-- `tests/unit/workflows/library/test_convert_library_format_wf.py`

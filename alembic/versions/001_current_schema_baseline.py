@@ -336,19 +336,6 @@ def upgrade() -> None:
     op.create_index("ix_calibration_states_model_id", "calibration_states", ["model_id"])
     op.create_index("ix_calibration_states_updated_at", "calibration_states", ["updated_at"])
 
-    # calibration_history
-    op.create_table(
-        "calibration_history",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("model_id", sa.String(length=255), nullable=False),
-        sa.Column("event", sa.String(length=255), nullable=False),
-        sa.Column("data", postgresql.JSONB(), nullable=False),
-        sa.Column("created_at", sa.BigInteger(), nullable=False),
-        sa.ForeignKeyConstraint(["model_id"], ["ml_models.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index("ix_calibration_history_model_id", "calibration_history", ["model_id"])
-
     # meta
     op.create_table(
         "meta",
@@ -535,8 +522,6 @@ def downgrade() -> None:
     op.drop_index("ix_sessions_expires_at", table_name="sessions")
     op.drop_table("sessions")
     op.drop_table("meta")
-    op.drop_index("ix_calibration_history_model_id", table_name="calibration_history")
-    op.drop_table("calibration_history")
     op.drop_index("ix_calibration_states_updated_at", table_name="calibration_states")
     op.drop_index("ix_calibration_states_model_id", table_name="calibration_states")
     op.drop_table("calibration_states")

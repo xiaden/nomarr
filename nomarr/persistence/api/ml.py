@@ -19,7 +19,6 @@ from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.api.library_map import LibraryMapDb
 from nomarr.persistence.database.library_map_repo import LibraryMapRepo
 from nomarr.persistence.mappers.calibration_mapper import (
-    calibration_history_from_record,
     calibration_state_from_joined_record,
     calibration_state_from_record,
     calibration_state_payload,
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     import numpy as np
     from sqlalchemy.orm import Session, scoped_session
 
-    from nomarr.helpers.dataclasses.calibration_history_dataclass import CalibrationHistorySnapshot
     from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
@@ -68,7 +66,7 @@ logger = logging.getLogger(__name__)
 class MlMaintenanceDb:
     """Destructive whole-table resets for ``db.ml.maintenance``.
 
-    Calibration state/history truncation is an explicit maintenance act and is
+    Calibration state truncation is an explicit maintenance act and is
     therefore kept out of the routine calibration intent surface on ``MlDb``.
     """
 
@@ -79,18 +77,13 @@ class MlMaintenanceDb:
         """Truncate all calibration states (whole-table reset)."""
         self._calibration_repo.truncate_states()
 
-    def truncate_calibration_history(self) -> None:
-        """Truncate all calibration history snapshots (whole-table reset)."""
-        self._calibration_repo.truncate_history()
-
 
 class MlDb:
     """Persistence sub-facade for ML model, stream, vector, and calibration operations.
 
     Routine callers use the normalized ML intent methods on this facade.
-    Destructive whole-table resets for calibration state/history live under
-    ``maintenance`` (``db.ml.maintenance.truncate_calibration_states``,
-    ``db.ml.maintenance.truncate_calibration_history``).
+    The destructive whole-table reset of calibration states lives under
+    ``maintenance`` (``db.ml.maintenance.truncate_calibration_states``).
     """
 
     def __init__(
@@ -113,9 +106,8 @@ class MlDb:
         are required by the routine top-level API and are validated during
         construction.
 
-        Destructive calibration resets live under ``maintenance``
-        (``db.ml.maintenance.truncate_calibration_states`` and
-        ``db.ml.maintenance.truncate_calibration_history``).
+        The destructive calibration reset lives under ``maintenance``
+        (``db.ml.maintenance.truncate_calibration_states``).
         """
         self._vector_repo = vector_repo
         self._model_repo = model_repo
@@ -399,53 +391,10 @@ class MlDb:
         assert self._output_repo is not None, "OutputRepo not wired"
         return [model_output_from_record(record) for record in self._output_repo.list_model_outputs(model_id)]
 
-    def get_calibration_state_view(self, model_id: str, head_name: str, label: str) -> CalibrationState | None:
-        """Return a calibration state by its model, head, and label identity.
-
-        The state is located by the stable model identity and its logical
-        head/label calibration identity — never by a storage primary key.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        record = self._calibration_repo.get_state_by_identity(model_id, head_name, label)
-        return calibration_state_from_record(record) if record else None
-
     def list_calibration_states(self) -> list[CalibrationState]:
         """Return calibration states as domain objects."""
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
         return [calibration_state_from_record(r) for r in self._calibration_repo.list_states()]
-
-    def list_calibration_history(self, model_id: str, head_name: str, label: str) -> list[CalibrationHistorySnapshot]:
-        """Return calibration history snapshots for one model/head/label, newest first.
-
-        Records are mapped through the persistence mapper into domain
-        :class:`CalibrationHistorySnapshot` values so no row id, ``event``, or
-        JSONB ``data`` envelope is ever surfaced to callers.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return [
-            calibration_history_from_record(record)
-            for record in self._calibration_repo.list_calibration_history(model_id, head_name, label)
-        ]
-
-    def get_latest_calibration_history_snapshot(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-    ) -> CalibrationHistorySnapshot | None:
-        """Return the single newest calibration history snapshot for one identity, or None."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        record = self._calibration_repo.get_latest_calibration_history_snapshot(model_id, head_name, label)
-        return calibration_history_from_record(record) if record else None
-
-    def count_calibration_history(self, model_id: str, head_name: str, label: str) -> int:
-        """Return the count of calibration history snapshots for one identity.
-
-        Delegates to the repository's database-side count — no Python-side
-        fetch-and-len.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.count_calibration_history(model_id, head_name, label)
 
     def embedding_stream_signature(self, backbone: str) -> tuple[int, int]:
         """Count and newest write time of *backbone*'s embedding streams; a cache key for indexes built from them."""
@@ -633,23 +582,6 @@ class MlDb:
         assert self._calibration_repo is not None, "CalibrationRepo not wired"
         record = self._calibration_repo.set_state(state.model_id, state_data=calibration_state_payload(state))
         return calibration_state_from_record(record)
-
-    def remove_calibration_history(
-        self,
-        model_id: str,
-        head_name: str,
-        label: str,
-        keep_count: int,
-    ) -> int:
-        """Retain the newest ``keep_count`` snapshots for one identity and delete the rest.
-
-        ``keep_count`` is the number of newest snapshots retained; ``keep_count=0``
-        deletes all snapshots for the identity.  A negative ``keep_count`` raises
-        ``ValueError`` (mirrors the repository's retention intent).  Returns the
-        number of entries removed.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return self._calibration_repo.remove_calibration_history(model_id, head_name, label, keep_count)
 
     # Legacy dependency gate (RETAINED — NOT the corrected read surface):
     # ``get_embedding_stats`` is kept as a dependency gate for the out-of-scope

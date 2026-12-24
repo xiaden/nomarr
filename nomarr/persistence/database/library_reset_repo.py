@@ -6,7 +6,7 @@ documented reset set (``embeddings``, ``ml_output_streams``,
 ``ml_embedding_streams``, ``song_mood_calibration_markers``, ``pipeline_states``,
 ``song_tags``, ``song_state_assignments``, ``songs``, ``library_folders``,
 ``tags``, ``library_scans``, ``library_map_points``, ``library_map_layouts``,
-``song_duplicate_dismissals``, ``lidarr_requests``, ``calibration_states``, ``calibration_history`` and the
+``song_duplicate_dismissals``, ``lidarr_requests``, ``calibration_states`` and the
 calibration version/last-run meta keys) while preserving configured ``libraries``,
 model/model-output rows, health, and worker claims. Every table that
 references ``songs`` goes with it; PostgreSQL would cascade them anyway. The Lidarr re-acquire
@@ -37,7 +37,6 @@ from sqlalchemy import Table, delete, text
 
 from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
 from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
-from nomarr.persistence.models.calibration_history import CalibrationHistory
 from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library_folder import LibraryFolder
@@ -73,7 +72,6 @@ _T_LIBRARY_SCANS = cast("Table", LibraryScan.__table__)
 _T_LIBRARY_FOLDERS = cast("Table", LibraryFolder.__table__)
 _T_TAGS = cast("Table", Tag.__table__)
 _T_CALIBRATION_STATES = cast("Table", CalibrationState.__table__)
-_T_CALIBRATION_HISTORY = cast("Table", CalibrationHistory.__table__)
 _T_MAP_POINTS = cast("Table", LibraryMapPoint.__table__)
 _T_MAP_LAYOUTS = cast("Table", LibraryMapLayout.__table__)
 _T_DUPLICATE_DISMISSALS = cast("Table", SongDuplicateDismissal.__table__)
@@ -97,7 +95,6 @@ _RESET_TABLES = (
     _T_LIBRARY_SCANS,
     _T_LIBRARY_FOLDERS,
     _T_TAGS,
-    _T_CALIBRATION_HISTORY,
     _T_CALIBRATION_STATES,
 )
 

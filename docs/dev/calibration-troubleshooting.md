@@ -115,8 +115,6 @@ Table `calibration_states` (`nomarr/persistence/models/calibration_state.py`):
 }
 ```
 
-Calibration history is kept in `calibration_history`.
-
 ---
 
 ## Development Workflow

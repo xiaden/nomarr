@@ -1,38 +1,17 @@
 """Calibration generation workflow.
 
-This workflow generates calibrations for all model heads with drift tracking:
-- Queries library tags to compute min/max calibrations
-- Calculates drift metrics by comparing to reference calibrations
-- Stores calibration history in database
-- Saves versioned calibration sidecar files
-- Updates reference calibration files for unstable heads
+Measures, for every label of every discovered head, the 5th and 95th percentile
+of its pooled raw scores from a sparse histogram over the stored output streams,
+and stores each as a calibration state. When the resulting calibration version
+differs from the stored one, songs go back to not calibrated for re-apply.
 
-ARCHITECTURE:
-- This is a PURE WORKFLOW that orchestrates: ML calibration, DB tracking, file I/O
-- It does NOT import services, interfaces, or the application object
-- Callers must provide all dependencies: db, models_dir, namespace, thresholds
-
-EXPECTED DEPENDENCIES:
-- `db: Database` - Database instance with calibration and library accessors
-- `models_dir: str` - Path to models directory (for saving/loading calibrations)
-- `namespace: str` - Tag namespace (e.g., "nom")
-- `thresholds: dict[str, float] | None` - Custom drift thresholds
-
-USAGE:
-    from nomarr.workflows.calibration.generate_calibration_wf import generate_calibration_workflow
-
-    result = generate_calibration_workflow(
-        db=database_instance,
-        models_dir="/app/models",
-        namespace="nom",
-        thresholds={"apd_p5": 0.01, "srd": 0.05, ...}
-    )
+This is a PURE WORKFLOW: it takes the database and the models directory and does
+not import services, interfaces or the application object.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
@@ -58,25 +37,6 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
-
-
-# ----------------------------------------------------------------------
-# Workflow-Internal Helper DTOs
-# ----------------------------------------------------------------------
-
-
-@dataclass
-class ParseTagKeyResult:
-    """Result from _parse_tag_key() private helper (workflow-internal)."""
-
-    model_name: str
-    head_name: str
-    label: str
-
-
-# ----------------------------------------------------------------------
-# Drift Metrics Functions (Internal to Calibration Workflow)
-# ----------------------------------------------------------------------
 
 
 # =============================================================================

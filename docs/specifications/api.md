@@ -51,7 +51,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/helpers/test_fs_contract.py`
 - `tests/unit/interfaces/api/test_api_app_filesystem_error_handler.py`
 - `tests/unit/interfaces/web/test_fs_if.py`
 - `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`

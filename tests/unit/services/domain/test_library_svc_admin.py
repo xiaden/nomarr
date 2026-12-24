@@ -25,9 +25,7 @@ class _ConcreteAdminMixin(LibraryAdminMixin):
         self.file_watcher_service = None
         self.background_tasks = MagicMock()
         self.background_tasks.cancel_and_join.return_value = True
-        self.pipeline = LibraryPipelineService(
-            db=db, bts=self.background_tasks, cfg=MagicMock(), config_service=MagicMock()
-        )
+        self.pipeline = LibraryPipelineService(db=db, bts=self.background_tasks, cfg=MagicMock())
         self.data_services = LibraryDataServices()
 
 

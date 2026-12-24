@@ -635,7 +635,6 @@ Proven by:
 - `tests/unit/interfaces/v1/test_navidrome_mood_mix.py`
 - `tests/unit/interfaces/v1/test_navidrome_v1_if.py`
 - `tests/unit/interfaces/web/test_navidrome_if.py`
-- `tests/unit/services/domain/test_navidrome_svc.py`
 - `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 - `tests/unit/workflows/navidrome/test_generate_playlists_wf.py`
 

@@ -67,7 +67,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head = cast("Any", _FakeHeadInfo(name="mood_happy", labels=["happy"], model_path="/models/happy.onnx"))
         key = "happy_musicnn_mood_happy-msd-musicnn-1"
@@ -115,7 +114,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy", "sad"], model_path="/models/mood.onnx")]
         output_streams = [
@@ -203,7 +201,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy", "sad"], model_path="/models/mood.onnx")]
         output_streams = [
@@ -271,7 +268,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy", "sad"], model_path="/models/mood.onnx")]
         output_streams = [
@@ -331,7 +327,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy", "sad"], model_path="/models/mood.onnx")]
         _resolve_song_identity_for_path = MagicMock(return_value=_song_identity())
@@ -367,7 +362,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy"], model_path="/models/mood.onnx")]
         monkeypatch.setattr(wf_module, "_resolve_song_identity_for_path", MagicMock(return_value=_song_identity()))
@@ -404,7 +398,6 @@ class TestWriteCalibratedTagsWorkflow:
             models_dir="/models",
             namespace="nom",
             version_tag_key="version",
-            calibrate_heads=False,
         )
         head_infos = [_FakeHeadInfo(name="mood_multiclass", labels=["happy", "sad"], model_path="/models/mood.onnx")]
         output_streams = [

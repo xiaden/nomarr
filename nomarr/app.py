@@ -289,7 +289,6 @@ class Application:
                 version_tag_key=self.version_tag_key,
                 tagger_version=self.tagger_version,
             ),
-            config_service=self._config_service,
             on_tags_written=navidrome_service.trigger_rescan,
         )
         self.register_service("pipeline", pipeline_svc)

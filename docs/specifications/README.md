@@ -14,12 +14,12 @@ they mention belong to requirements that these replaced.
 | [Requirements](requirements.md) | 85 |
 | [Playlists and Navidrome](playlists.md) | 63 |
 | [Research](research.md) | 18 |
-| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 113 |
+| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 115 |
 | [Search, similarity and the library map](explore.md) | 55 |
 | [Analysis and calibration](analysis.md) | 53 |
-| [Library, scans and files](library.md) | 82 |
+| [Library, scans and files](library.md) | 81 |
 | [Workers and background jobs](workers.md) | 35 |
 | [The web pages](interface.md) | 15 |
 | [API, sign-in and settings](api.md) | 15 |
-| [Storage](storage.md) | 15 |
+| [Storage](storage.md) | 14 |
 | [Build, release and tests](build.md) | 13 |

@@ -332,6 +332,10 @@ Serves:
 - [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
 - [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
 
+Proven by:
+
+- `tests/characterization/pg_schema/test_vector_backbones_pg.py`
+
 <a id="20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-"></a>
 
 ## Idle vector promotion runs one promotion per backbone at a time under a distributed lock

@@ -48,13 +48,13 @@ class TestCoerceValue:
     @pytest.mark.proves("booleans from true/yes/1/on and false/no/0/off")
     def test_coerces_common_boolean_strings(self, value: str, expected: bool) -> None:
         """Common boolean spellings should become actual booleans."""
-        assert ConfigService._coerce_value("calibrate_heads", value) is expected
+        assert ConfigService._coerce_value("lidarr_enabled", value) is expected
 
     @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("key", "value"),
-        [("calibrate_heads", "maybe"), ("format_target_kbps", "lots"), ("pp_half_life_days", "soon")],
+        [("lidarr_enabled", "maybe"), ("format_target_kbps", "lots"), ("pp_half_life_days", "soon")],
     )
     @pytest.mark.proves("an unparseable value for a typed key raises ValueError and is never cached")
     def test_rejects_unparseable_typed_values(self, key: str, value: str) -> None:
@@ -235,11 +235,11 @@ class TestSet:
     def test_coerces_web_form_values_before_caching(self) -> None:
         service = _make_service()
         with patch.object(service, "_write_to_db"):
-            service.set("calibrate_heads", "false")
+            service.set("lidarr_enabled", "false")
             service.set("format_target_kbps", "192")
             service.set("pp_half_life_days", "12.5")
 
-        assert service.get("calibrate_heads") is False
+        assert service.get("lidarr_enabled") is False
         assert service.get("format_target_kbps") == 192
         assert service.get("pp_half_life_days") == 12.5
 
@@ -302,7 +302,7 @@ class TestGetConfigForWeb:
         """get_config_for_web() filters config to WEB_EDITABLE_KEYS only."""
         service = _make_service()
         service._cache = {
-            "calibrate_heads": True,
+            "lidarr_enabled": True,
             "tagger_worker_count": 2,
             "models_dir": "/test/models",  # static key — NOT web-editable
         }
@@ -310,7 +310,7 @@ class TestGetConfigForWeb:
         result = service.get_config_for_web()
 
         assert isinstance(result, WebConfigResult)
-        assert "calibrate_heads" in result.config
+        assert "lidarr_enabled" in result.config
         assert "tagger_worker_count" in result.config
         assert "models_dir" not in result.config
 
@@ -324,14 +324,14 @@ class TestGetConfigForWeb:
         service._cache = {
             "navidrome_api_password": "secret123",
             "spotify_client_secret": "topsecret",
-            "calibrate_heads": False,
+            "lidarr_enabled": False,
         }
 
         result = service.get_config_for_web()
 
         assert result.config["navidrome_api_password"] is None
         assert result.config["spotify_client_secret"] is None
-        assert result.config["calibrate_heads"] is False
+        assert result.config["lidarr_enabled"] is False
 
 
 class TestSecretsAtRest:

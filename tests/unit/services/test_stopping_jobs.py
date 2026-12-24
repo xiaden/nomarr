@@ -27,7 +27,6 @@ def _pipeline(bts: object) -> LibraryPipelineService:
         db=MagicMock(),
         bts=bts,  # type: ignore[arg-type]
         cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
-        config_service=MagicMock(),
     )
 
 
