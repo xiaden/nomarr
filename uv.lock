@@ -1204,7 +1204,7 @@ wheels = [
 
 [[package]]
 name = "nomarr"
-version = "1.0.0.dev0"
+version = "1.0.0rc1"
 source = { editable = "." }
 default-groups = ["cpu", "dev"]
 dependencies = [
