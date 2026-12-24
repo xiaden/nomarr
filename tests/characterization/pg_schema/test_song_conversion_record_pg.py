@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
+
 ALEMBIC_INI = Path(__file__).resolve().parents[3] / "alembic.ini"
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
@@ -29,7 +31,7 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     # out what an earlier run already did.
     assert db.library.list_assessed_paths(first.library) == {first.normalized_path, second.normalized_path}
     listed = db.library.list_reacquire(limit_per_reason=10)
-    assert [(s.normalized_path, reason, source, total) for s, reason, source, total, _, _ in listed] == [
+    assert [(row.song.normalized_path, row.reason, row.source, row.total) for row in listed] == [
         (first.normalized_path, "mp3 under 224k", "mp3 128k 44.1kHz", 1)
     ]
     # Spec: the listing carries the song's file path and its title/artist/album, so the
@@ -37,8 +39,10 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     song = db.library.get_song(first)
     assert song is not None
     shown = {t.name: t.value for t in db.library.list_tags_for_song(first) if t.namespace == "default"}
-    assert listed[0][4] == song.path
-    assert listed[0][5] == {k: str(shown.get(k, "")) for k in ("title", "artist", "album")}
+    assert listed[0].path == song.path
+    assert (listed[0].title, listed[0].artist, listed[0].album) == tuple(
+        str(shown.get(k, "")) for k in ("title", "artist", "album")
+    )
     assert not [t for t in db.library.list_tags_for_song(first) if "source" in t.name or "reacquire" in t.name]
 
     assert db.library.clear_reacquire(first) is True
@@ -58,11 +62,38 @@ def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
 
     by_path = sorted(s.normalized_path for s in songs)
     pages = [
-        [row[0].normalized_path for row in db.library.list_reacquire(1, offset=offset, reason="lowpass")]
+        [row.song.normalized_path for row in db.library.list_reacquire(1, offset=offset, reason="lowpass")]
         for offset in (0, 1, 2)
     ]
     assert pages == [by_path[:1], by_path[1:], []]
     # Spec: each row still carries the reason's full count, so the list knows how far there is to go.
-    assert {row[3] for row in db.library.list_reacquire(1, offset=1, reason="lowpass")} == {2}
+    assert {row.total for row in db.library.list_reacquire(1, offset=1, reason="lowpass")} == {2}
     # Spec: without a reason, every reason gets its own page.
-    assert {row[1] for row in db.library.list_reacquire(1)} == {"lowpass", "mp3 under 224k"}
+    assert {row.reason for row in db.library.list_reacquire(1)} == {"lowpass", "mp3 under 224k"}
+
+
+@pytest.mark.spec("20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-")
+def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(db, seed_data) -> None:
+    """Spec: a search keeps the flagged songs holding every word, and totals and pages count only those.
+
+    """
+    first, second, unflagged = seed_data["song_identities"][:3]
+    for song in (first, second):
+        db.library.set_conversion(song, source="mp3 128k", reacquire="lowpass")
+    db.library.set_conversion(unflagged, source="flac", reacquire=None)
+    tags = {"title": "Perfect Strangers", "artist": "Jonas Blue", "genre": "House"}
+    db.library.replace_song_tags(second, [SongTagAssignment(name=k, value=v, source="file") for k, v in tags.items()])
+
+    def found(search: str) -> list[tuple[str, int]]:
+        return [(row.song.normalized_path, row.total) for row in db.library.list_reacquire(10, search=search)]
+
+    stem = Path(first.normalized_path).stem
+    assert found(stem.upper()) == [(first.normalized_path, 1)]
+    # Words may be spread over the path and the tags; other tags are not searched.
+    assert found("jonas") == [(second.normalized_path, 1)]
+    assert found(f"perfect {Path(second.normalized_path).stem} BLUE") == [(second.normalized_path, 1)]
+    assert found("house") == []
+    assert found(f"{stem} no-such-word") == []
+    assert found("%") == []  # typed characters are matched as they are
+    assert found(Path(unflagged.normalized_path).stem) == []
+    assert len(found("  ")) == 2

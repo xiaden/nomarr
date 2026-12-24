@@ -1662,7 +1662,7 @@
  "20261223-050026-every-song-flagged-for-re-acquiring-can-be-reached-by-paging-its-reason-": {
   "kind": "SPEC",
   "title": "Every song flagged for re-acquiring can be reached by paging its reason's list",
-  "version": "1"
+  "version": "3"
  },
  "20261223-053001-a-tag-write-stores-the-rewritten-file-s-modified-time-and-size-together": {
   "kind": "SPEC",
@@ -1756,13 +1756,13 @@
  },
  "20261223-055551-lidarr-settings-four-keys-a-sealed-and-redacted-api-key-an-address-check": {
   "kind": "SPEC",
-  "title": "Lidarr settings: four keys, a sealed and redacted API key, an address checked before use, and a connection test",
-  "version": "2"
+  "title": "Lidarr settings: five keys, a sealed and redacted API key, an address checked before use, and a connection test",
+  "version": "3"
  },
  "20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a": {
   "kind": "SPEC",
   "title": "Re-acquire asks Lidarr for the song's album, grabs one lossless release, and leaves quality profiles alone",
-  "version": "2"
+  "version": "6"
  },
  "20261223-055551-song-alchemy-steers-a-target-vector-toward-added-songs-and-away-from-sub": {
   "kind": "SPEC",
@@ -2113,5 +2113,15 @@
   "kind": "SPEC",
   "title": "An area with no songs to work with says why it is empty and links to Home",
   "version": "1"
+ },
+ "20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e": {
+  "kind": "SPEC",
+  "title": "Sending a song to Lidarr can add its missing artist, unmonitored, on one exact name match",
+  "version": "2"
+ },
+ "20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-": {
+  "kind": "SPEC",
+  "title": "Songs sent to Lidarr wait in a stored line that is worked off one album at a time, with its state shown and a stop",
+  "version": "2"
  }
 }

@@ -9,15 +9,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, delete, exists, func, literal_column, select, update
+from sqlalchemy import Table, case, delete, exists, func, literal, literal_column, null, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nomarr.helpers.constants.lidarr_limits import LIDARR_NOTICE_MAX_DOUBLINGS
+from nomarr.helpers.constants.lidarr_limits import (
+    LIDARR_NOTICE_MAX_DOUBLINGS,
+    REQUEST_ARTIST_ADDED,
+    REQUEST_IN_LINE,
+    REQUEST_NEXT,
+    REQUEST_SEARCHING,
+    REQUESTS_SENDABLE,
+    REQUESTS_WAITING,
+)
 from nomarr.persistence.models.library import Library as LibraryModel
 from nomarr.persistence.models.lidarr_notice import LidarrNotice as LidarrNoticeModel
 from nomarr.persistence.models.lidarr_request import LidarrRequest as LidarrRequestModel
 from nomarr.persistence.models.song import Song as SongModel
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
+from nomarr.persistence.sql.flagged_songs import flagged_songs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -29,6 +38,9 @@ _NOTICES = cast("Table", LidarrNoticeModel.__table__)
 _REQUESTS = cast("Table", LidarrRequestModel.__table__)
 _SONGS = cast("Table", SongModel.__table__)
 _LIBRARIES = cast("Table", LibraryModel.__table__)
+
+#: The folder a requested song lies in: an album, near enough, and what the line takes at a time.
+_FOLDER = func.regexp_replace(_REQUESTS.c.normalized_path, "/[^/]*$", "")
 
 
 class LidarrRepository:
@@ -143,10 +155,98 @@ class LidarrRepository:
                 self._session.execute(stmt)
             self._session.commit()
 
-    def list_requests(self) -> list[dict[str, Any]]:
-        """Every stored request."""
+    def list_requests(self, outcomes: Sequence[str]) -> list[dict[str, Any]]:
+        """Every request with one of *outcomes*, by path."""
+        stmt = select(_REQUESTS).where(_REQUESTS.c.outcome.in_(list(outcomes))).order_by(_REQUESTS.c.normalized_path)
         with map_persistence_exceptions(self._session):
-            return [dict(r._mapping) for r in self._session.execute(select(_REQUESTS))]
+            return [dict(r._mapping) for r in self._session.execute(stmt)]
+
+    def recent_requests(self, limit: int) -> list[dict[str, Any]]:
+        """The *limit* requests changed last, latest first, without those still in line."""
+        stmt = (
+            select(_REQUESTS)
+            .where(_REQUESTS.c.outcome.not_in(REQUESTS_WAITING))
+            .order_by(_REQUESTS.c.requested_at.desc(), _REQUESTS.c.normalized_path)
+            .limit(limit)
+        )
+        with map_persistence_exceptions(self._session):
+            return [dict(r._mapping) for r in self._session.execute(stmt)]
+
+    def count_requests(self) -> dict[str, tuple[int, int]]:
+        """Per outcome, how many songs and how many folders have it."""
+        folders = func.count(func.distinct(_REQUESTS.c.library_uuid + "/" + _FOLDER))
+        stmt = select(_REQUESTS.c.outcome, func.count(), folders).group_by(_REQUESTS.c.outcome)
+        with map_persistence_exceptions(self._session):
+            return {str(r[0]): (int(r[1]), int(r[2])) for r in self._session.execute(stmt)}
+
+    def line_up_flagged(self, reason: str, search: str, *, now: int) -> int:
+        """Put every flagged song of *reason* matching *search* in line; returns how many.
+
+        A song already in line, being worked on or sent with success is left as it is.
+        """
+        songs = (
+            select(
+                _LIBRARIES.c.library_uuid,
+                _SONGS.c.normalized_path,
+                null(),
+                literal(REQUEST_IN_LINE),
+                null(),
+                literal(now),
+            )
+            .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
+            .where(*flagged_songs(reason, search))
+        )
+        insert = pg_insert(_REQUESTS).from_select(
+            ["library_uuid", "normalized_path", "album_id", "outcome", "detail", "requested_at"], songs
+        )
+        stmt = insert.on_conflict_do_update(
+            index_elements=["library_uuid", "normalized_path"],
+            set_={c: insert.excluded[c] for c in ("album_id", "outcome", "detail", "requested_at")},
+            where=_REQUESTS.c.outcome.in_(REQUESTS_SENDABLE),
+        )
+        return self._change(stmt)
+
+    def next_in_line(self) -> dict[str, Any] | None:
+        """The request whose turn it is, with its ``folder``; ``None`` when nothing waits."""
+        turn = case({outcome: n for n, outcome in enumerate(REQUESTS_WAITING)}, value=_REQUESTS.c.outcome)
+        stmt = (
+            select(_REQUESTS.c.library_uuid, _REQUESTS.c.outcome, _FOLDER.label("folder"))
+            .where(_REQUESTS.c.outcome.in_(REQUESTS_WAITING))
+            .order_by(turn, _REQUESTS.c.requested_at, _REQUESTS.c.normalized_path)
+            .limit(1)
+        )
+        with map_persistence_exceptions(self._session):
+            row = self._session.execute(stmt).first()
+            return dict(row._mapping) if row is not None else None
+
+    def take_folder(self, library_uuid: str, folder: str, *, now: int) -> list[str]:
+        """Mark the songs waiting in one folder as being worked on; returns their paths."""
+        stmt = (
+            update(_REQUESTS)
+            .where(
+                _REQUESTS.c.library_uuid == library_uuid,
+                _FOLDER.in_([folder]),
+                _REQUESTS.c.outcome.in_(REQUESTS_WAITING),
+            )
+            .values(outcome=REQUEST_SEARCHING, detail=None, requested_at=now)
+            .returning(_REQUESTS.c.normalized_path)
+        )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                paths = sorted(str(r[0]) for r in self._session.execute(stmt))
+            self._session.commit()
+            return paths
+
+    def clear_line(self) -> int:
+        """Forget every request still waiting, for its turn or for Lidarr to scan a new artist; returns how many."""
+        return self._change(delete(_REQUESTS).where(_REQUESTS.c.outcome.in_((*REQUESTS_WAITING, REQUEST_ARTIST_ADDED))))
+
+    def _change(self, stmt: Any) -> int:
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]
 
     def album_request(self, album_id: int, outcomes: Sequence[str]) -> dict[str, Any] | None:
         """The latest request for a Lidarr album with one of *outcomes*, ``None`` when there is none."""
@@ -160,14 +260,11 @@ class LidarrRepository:
             row = self._session.execute(stmt).first()
             return dict(row._mapping) if row is not None else None
 
-    def fail_interrupted(self, detail: str) -> int:
-        """Requests left ``searching`` by a restart become ``failed``; returns how many."""
-        stmt = update(_REQUESTS).where(_REQUESTS.c.outcome == "searching").values(outcome="failed", detail=detail)
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                result = self._session.execute(stmt)
-            self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]
+    def resume_interrupted(self) -> int:
+        """Requests a restart left half done go back to the front of the line; returns how many."""
+        return self._change(
+            update(_REQUESTS).where(_REQUESTS.c.outcome == REQUEST_SEARCHING).values(outcome=REQUEST_NEXT)
+        )
 
     def prune_requests(self) -> int:
         """Drop requests of songs that are no longer flagged for re-acquiring (replaced, rescanned or dismissed)."""
@@ -180,10 +277,4 @@ class LidarrRepository:
                 _SONGS.c.reacquire_reason.is_not(None),
             )
         )
-        with map_persistence_exceptions(self._session):
-            with self._session.begin_nested():
-                result = self._session.execute(
-                    delete(_REQUESTS).where(~still_flagged, _REQUESTS.c.outcome != "searching")
-                )
-            self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]
+        return self._change(delete(_REQUESTS).where(~still_flagged, _REQUESTS.c.outcome != REQUEST_SEARCHING))

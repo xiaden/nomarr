@@ -411,17 +411,18 @@ Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `c
 
 **Owns:**
 
-- Tables `lidarr_notices` (changed folders waiting to be reported to Lidarr, with attempts and the last error) and `lidarr_requests` (what became of each song sent to Lidarr, keyed by library uuid and library-relative path)
-- The optional connection's four settings (`lidarr_enabled`, `lidarr_url`, `lidarr_api_key` (sealed), `lidarr_path_map`)
+- Tables `lidarr_notices` (changed folders waiting to be reported to Lidarr, with attempts and the last error) and `lidarr_requests` (each song sent to Lidarr and what became of it, keyed by library uuid and library-relative path; the rows still waiting are the line)
+- The optional connection's five settings (`lidarr_enabled`, `lidarr_url`, `lidarr_api_key` (sealed), `lidarr_path_map`, `lidarr_add_artists`)
 
 **Key components:**
 
 - `lidarr_client_comp.py` — Lidarr v1 HTTP client; the key goes only in a header
 - `lidarr_paths_comp.py` / `lidarr_match_comp.py` — Nomarr path to Lidarr artist, album and track file
-- `lidarr_release_comp.py` — which interactive-search release to grab (lossless, overridable rejections only)
+- `lidarr_artist_comp.py` — which missing artist to add for a song (its top folder, one exact name), and whether Lidarr still has to scan the folder
+- `lidarr_release_comp.py` — which interactive-search release to grab (lossless, overridable rejections only, and as long as the edition on disk)
 - `lidarr_notice_comp.py` — `note_converted_file` (the hook a conversion calls; queues a folder, never raises, no-op while off) and `flush_notices` (RescanFolders commands, retried with backoff)
 
-`LidarrService` runs two idle-while-off threads (notice flush every 30 s; the re-acquire queue). Nothing here changes Lidarr's quality profiles.
+`LidarrService` runs two idle-while-off threads (notice flush every 30 s; the re-acquire line, one album folder at a time, on hold while Lidarr is full, away or cannot search). Nothing here changes Lidarr's quality profiles.
 
 ---
 

@@ -656,7 +656,7 @@ class VectorRepo:
 
     @staticmethod
     def _missing_vector_filter(backbone: str, model_tag: str) -> Any:
-        """Valid, analysed songs with no vector of *backbone* made by the model version *model_tag*."""
+        """Analysed songs with no vector of *backbone* made by the model version *model_tag*."""
         has_current = (
             select(1)
             .where(_T.c.song_id == Song.__table__.c.id, _T.c.backbone_id == backbone, _T.c.model_id == model_tag)
@@ -668,7 +668,7 @@ class VectorRepo:
             .where(SongStateAssignment.__table__.c.song_id == Song.__table__.c.id, SongState.name == STATE_PROCESSED)
             .exists()
         )
-        return (Song.__table__.c.is_valid == 1) & analysed & ~has_current
+        return analysed & ~has_current
 
     def list_songs_missing_vector(self, backbone: str, model_tag: str, limit: int) -> list[SongToEmbed]:
         """Up to *limit* songs that have no current *backbone* vector, in a stable order, with their file paths."""

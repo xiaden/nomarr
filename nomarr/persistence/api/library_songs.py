@@ -42,6 +42,7 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
 )
 from nomarr.helpers.dataclasses.song_dataclass import ChromaprintSongMatches
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
+from nomarr.helpers.dto.format_conversion_dto import FlaggedSong
 from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.mappers.song_mapper import song_row_to_domain
@@ -210,23 +211,25 @@ class LibrarySongsDb:
         return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
 
     def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None
-    ) -> list[tuple[SongIdentity, str, str | None, int, str, dict[str, str]]]:
-        """Flagged songs as ``(song, reason, source, songs with that reason, path, display tags)``.
+        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+    ) -> list[FlaggedSong]:
+        """Per reason, the *limit_per_reason* flagged songs after the first *offset* by path.
 
-        Per reason, the *limit_per_reason* songs after the first *offset* by path;
-        only *reason* when given. Display tags are title, artist and album.
+        Only *reason* when given, and only songs holding every word of *search* in their
+        path, title, artist or album.
         """
         libraries = {
             int(row["id"]): LibraryIdentity(library_uuid=row["library_uuid"], name=row["name"], root_path=row["path"])
             for row in self._library_repo.list_libraries()
         }
+        rows = self._song_repo.list_reacquire(limit_per_reason, offset=offset, reason=reason, search=search)
         return [
-            (SongIdentity(library=libraries[library_id], normalized_path=npath), why, source, total, path, shown)
-            for library_id, npath, why, source, total, path, shown in self._song_repo.list_reacquire(
-                limit_per_reason, offset=offset, reason=reason
+            FlaggedSong(
+                song=SongIdentity(library=library, normalized_path=row.pop("normalized_path")),
+                **row,
             )
-            if library_id in libraries
+            for row in rows
+            if (library := libraries.get(row.pop("library_id"))) is not None
         ]
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:

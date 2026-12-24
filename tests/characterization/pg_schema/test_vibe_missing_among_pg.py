@@ -14,11 +14,9 @@ TAG = "vibe:testtag00001"
 
 
 @pytest.mark.spec("20261223-060106-a-background-backfill-makes-the-vibe-vector-of-every-song-that-lacks-a-c")
-def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apart(db, seed_data, pg_engine) -> None:
+def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apart(db, seed_data) -> None:
     """Unreadable paths are counted apart, an unknown path not at all, and a song given its vector no more."""
     songs = list(seed_data["song_identities"])
-    with pg_engine.begin() as connection:
-        connection.execute(text("UPDATE songs SET is_valid = 1"))
     db.app.set_song_state(songs, STATE_PROCESSED)
     listed = {item.song: item.path for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)}
     paths = [listed[s] for s in songs]
@@ -44,5 +42,5 @@ def test_an_analysed_song_whose_tagged_time_a_rescan_cleared_still_gets_a_vector
     assert others
     db.app.set_song_state([analysed], STATE_PROCESSED)
     with pg_engine.begin() as connection:
-        connection.execute(text("UPDATE songs SET is_valid = 1, last_tagged_at = NULL"))
+        connection.execute(text("UPDATE songs SET last_tagged_at = NULL"))
     assert [item.song for item in db.ml.list_songs_missing_vector("vibe", TAG, 100)] == [analysed]

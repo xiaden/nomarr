@@ -252,7 +252,7 @@ def reconcile_tags_batch(
                 _record_failure(file_key, result)
             else:
                 failed += 1
-                logger.warning("[reconcile] Failed to write tags for locator: %s", file_key)
+                logger.warning("[reconcile] Failed to write tags (%s) for locator: %s", result.outcome, file_key)
                 _record_failure(file_key, result)
     if conflict is not None:
         raise conflict

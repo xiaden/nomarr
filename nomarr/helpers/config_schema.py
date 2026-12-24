@@ -64,6 +64,7 @@ class DynamicConfig:
     lidarr_url: str | None = None
     lidarr_api_key: str | None = None
     lidarr_path_map: str = ""
+    lidarr_add_artists: bool = False
     m3u_output_path: str = ""
 
     # Personal playlists
@@ -157,9 +158,15 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
     },
     "lidarr_path_map": {
         "label": "Lidarr path mapping",
-        "description": "Only needed when Lidarr sees your music at a different path than Nomarr does. "
-        "Comma-separated lidarr:nomarr prefix pairs, e.g. /data/music:/music",
+        "description": "Leave empty at first: Nomarr looks under Lidarr's own root folders. Fill it in only if songs "
+        "Lidarr does have come back as not in its library. Comma-separated lidarr:nomarr prefix pairs, e.g. /data/media/music:/music",
         "ui_type": "text",
+    },
+    "lidarr_add_artists": {
+        "label": "Add missing artists to Lidarr",
+        "description": "When a song is sent to Lidarr and Lidarr lacks its artist, add the artist, unmonitored, if "
+        "exactly one has the folder's name. Off by default.",
+        "ui_type": "boolean",
     },
     "m3u_output_path": {
         "label": "M3U Output Path",

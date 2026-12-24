@@ -99,24 +99,30 @@ class FormatConversionFacade:
     def status(self, library: Library) -> dict[str, Any]:
         return self._pipeline.get_format_conversion_status(library)
 
-    def reacquire(self, limit: int = 500, *, offset: int = 0, reason: str | None = None) -> list[ReacquireGroup]:
+    def reacquire(
+        self, limit: int = 500, *, offset: int = 0, reason: str | None = None, search: str = ""
+    ) -> list[ReacquireGroup]:
         """Songs flagged for re-acquiring, grouped by reason, largest group first.
 
         Each group holds the *limit* songs after the first *offset* by path, so a
-        group of any size can be paged through; *reason* narrows to one group.
+        group of any size can be paged through; *reason* narrows to one group, *search*
+        to songs holding every word of it in their path, title, artist or album.
         """
         by_reason: dict[str, ReacquireGroup] = {}
-        rows = self._db.library.list_reacquire(limit, offset=offset, reason=reason)
-        for locator, reason_, source, total, path, shown in rows:
-            group = by_reason.setdefault(reason_, ReacquireGroup(reason=reason_, songs=[], total=total))
+        for row in self._db.library.list_reacquire(limit, offset=offset, reason=reason, search=search):
+            group = by_reason.setdefault(
+                row.reason, ReacquireGroup(reason=row.reason, songs=[], total=row.total, sendable=row.sendable)
+            )
             group.songs.append(
                 ReacquireSong(
-                    file_id=encode_song_locator(locator),
-                    title=shown["title"],
-                    artist=shown["artist"],
-                    album=shown["album"],
-                    path=path,
-                    source=source,
+                    file_id=encode_song_locator(row.song),
+                    title=row.title,
+                    artist=row.artist,
+                    album=row.album,
+                    path=row.path,
+                    source=row.source,
+                    outcome=row.outcome,
+                    detail=row.detail,
                 )
             )
         for group in by_reason.values():

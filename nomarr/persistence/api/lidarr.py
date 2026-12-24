@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord
+from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrTurn
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from nomarr.persistence.database.lidarr_repo import LidarrRepository
+
+
+def _record(row: dict[str, Any]) -> LidarrRequestRecord:
+    return LidarrRequestRecord(
+        library_uuid=str(row["library_uuid"]),
+        normalized_path=str(row["normalized_path"]),
+        album_id=row["album_id"],
+        outcome=str(row["outcome"]),
+        detail=row["detail"],
+        requested_at=int(row["requested_at"]),
+    )
 
 
 class LidarrDb:
@@ -63,35 +74,45 @@ class LidarrDb:
             keep_outcomes=keep,
         )
 
-    def list_requests(self) -> list[LidarrRequestRecord]:
-        return [
-            LidarrRequestRecord(
-                library_uuid=str(r["library_uuid"]),
-                normalized_path=str(r["normalized_path"]),
-                album_id=r["album_id"],
-                outcome=str(r["outcome"]),
-                detail=r["detail"],
-                requested_at=int(r["requested_at"]),
-            )
-            for r in self._repo.list_requests()
-        ]
+    def list_requests(self, outcomes: Sequence[str]) -> list[LidarrRequestRecord]:
+        """Every request with one of *outcomes*, by path."""
+        return [_record(r) for r in self._repo.list_requests(outcomes)]
+
+    def recent_requests(self, limit: int) -> list[LidarrRequestRecord]:
+        """The *limit* requests changed last, latest first, without those still in line."""
+        return [_record(r) for r in self._repo.recent_requests(limit)]
+
+    def count_requests(self) -> dict[str, tuple[int, int]]:
+        """Per outcome, how many songs and how many album folders have it."""
+        return self._repo.count_requests()
 
     def album_request(self, album_id: int, outcomes: Sequence[str]) -> LidarrRequestRecord | None:
         """A request already made for this Lidarr album with one of *outcomes*."""
         r = self._repo.album_request(album_id, outcomes)
-        if r is None:
-            return None
-        return LidarrRequestRecord(
-            library_uuid=str(r["library_uuid"]),
-            normalized_path=str(r["normalized_path"]),
-            album_id=r["album_id"],
-            outcome=str(r["outcome"]),
-            detail=r["detail"],
-            requested_at=int(r["requested_at"]),
-        )
+        return _record(r) if r is not None else None
 
-    def fail_interrupted_requests(self, detail: str) -> int:
-        return self._repo.fail_interrupted(detail)
+    # The line -------------------------------------------------------------
+
+    def line_up_flagged(self, reason: str, search: str) -> int:
+        """Put every song flagged for *reason* and matching *search* in line, unless it was sent already."""
+        return self._repo.line_up_flagged(reason, search, now=now_ms().value)
+
+    def next_in_line(self) -> LidarrTurn | None:
+        """The album folder whose turn it is."""
+        r = self._repo.next_in_line()
+        return LidarrTurn(str(r["library_uuid"]), str(r["folder"]), str(r["outcome"])) if r is not None else None
+
+    def take_folder(self, turn: LidarrTurn) -> list[str]:
+        """Mark the folder's waiting songs as being worked on; returns their library-relative paths."""
+        return self._repo.take_folder(turn.library_uuid, turn.folder, now=now_ms().value)
+
+    def clear_line(self) -> int:
+        """Forget the requests still waiting; what was already sent keeps its outcome."""
+        return self._repo.clear_line()
+
+    def resume_interrupted_requests(self) -> int:
+        """Put requests a restart left half done back in line."""
+        return self._repo.resume_interrupted()
 
     def prune_requests(self) -> int:
         """Forget requests of songs no longer flagged for re-acquiring."""

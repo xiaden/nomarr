@@ -36,6 +36,13 @@ LIDARR_NOTICE_MAX_QUEUED = 100_000
 #: Lidarr's qualities that count as lossless when picking a release to grab.
 LIDARR_LOSSLESS_QUALITIES = frozenset({"FLAC", "FLAC 24bit", "ALAC", "ALAC 24bit"})
 
+#: Qualities whose size gives a release's playing time away, with their bits per second, the most exact last.
+LIDARR_MP3_BITRATES = (("MP3-128", 128_000), ("MP3-320", 320_000))
+
+#: Seconds a release may run longer or shorter than the edition on disk and still be it. Measured 2026-12-24 on
+#: 44 albums: the right edition was within 19 s, and the nearest wrong release 42 s off.
+LIDARR_LENGTH_TOLERANCE_S = 20
+
 #: Rejections a deliberate grab overrides (the profile does not allow upgrades while files exist);
 #: any other rejection rules a release out.
 LIDARR_OVERRIDABLE_REJECTIONS = (
@@ -43,10 +50,61 @@ LIDARR_OVERRIDABLE_REJECTIONS = (
     "Existing files on disk",
 )
 
+#: Top folders that hold many artists' songs, so their name is no artist to add (casefolded).
+LIDARR_SHARED_FOLDERS = frozenset(
+    {"compilations", "various artists", "various", "soundtrack", "soundtracks", "unknown artist", "unknown"}
+)
+
+#: Seconds between two artist lookups or adds: each makes Lidarr ask its metadata server.
+LIDARR_ARTIST_PAUSE_S = 2
+
+#: Tries of one artist lookup (the metadata server is often briefly busy), and the seconds between them.
+LIDARR_LOOKUP_TRIES = 3
+LIDARR_LOOKUP_RETRY_S = 10
+
+#: Seconds between looks at songs waiting for Lidarr to scan a new artist's folder.
+LIDARR_WAITING_POLL_S = 120
+
+#: Seconds an album sent to download has to be missing from Lidarr's queue, its files unchanged, to count as dropped.
+#: Lidarr's queue is also empty for a while after a restart, and an import takes a moment to reach the files.
+LIDARR_DROPPED_AFTER_S = 3600
+
+#: Albums in Lidarr's download queue at which the line waits; a song sent by hand does not wait for it.
+LIDARR_MAX_DOWNLOADS = 40
+
+#: Seconds before the line tries again when Lidarr is full, away, or unable to search.
+LIDARR_HOLD_S = 60
+
+#: Seconds Lidarr's list of artists is reused while the line is worked off (thousands of artists make it slow to read).
+LIDARR_CATALOG_KEEP_S = 900
+
+#: Latest outcomes returned with the state of the line.
+LIDARR_RECENT_REQUESTS = 200
+
 #: Outcomes of a re-acquire request, as stored and shown.
+REQUEST_NEXT = "next"  # sent by hand: before everything else in line
+REQUEST_SCANNED = "scanned"  # Lidarr has scanned the new artist's folder; to be searched without adding again
+REQUEST_IN_LINE = "in_line"  # sent with a whole list
 REQUEST_SEARCHING = "searching"
 REQUEST_GRABBED = "grabbed"
 REQUEST_QUEUED = "queued"
+REQUEST_DROPPED = "dropped"  # sent to download, but Lidarr has it no longer and the file is the old one
 REQUEST_NO_LOSSLESS = "no_lossless"
+REQUEST_OTHER_EDITION = "other_edition"  # lossless releases, but none as long as the edition on disk
 REQUEST_NOT_IN_LIDARR = "not_in_lidarr"
+REQUEST_ARTIST_ADDED = "artist_added"  # waiting for Lidarr to scan the new artist's folder
+REQUEST_CHANGED = "changed"  # the file is no longer the one Nomarr scanned: probably replaced already
 REQUEST_FAILED = "failed"
+
+#: Requests waiting for their turn, in the order they are taken.
+REQUESTS_WAITING = (REQUEST_NEXT, REQUEST_SCANNED, REQUEST_IN_LINE)
+
+#: Outcomes after which a song can be sent again (as can a song never sent).
+REQUESTS_SENDABLE = (
+    REQUEST_FAILED,
+    REQUEST_DROPPED,
+    REQUEST_NO_LOSSLESS,
+    REQUEST_OTHER_EDITION,
+    REQUEST_NOT_IN_LIDARR,
+    REQUEST_CHANGED,
+)

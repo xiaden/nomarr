@@ -229,7 +229,7 @@ export const CONTROLS = {
   },
   vram: {
     title: "Re-measure GPU memory",
-    help: "Nomarr learns how much GPU memory each model needs. Forget it after changing GPU or drivers; it is learned again the next time the models load. This does not lower how much is used.",
+    help: "Nomarr learns how much GPU memory each model needs. That amount only goes up, so it can end up higher than needed. Re-measure forgets it, and Nomarr learns it again the next time the models load. Use it when Nomarr takes more GPU memory than you expect, or after changing GPU or drivers.",
     words: ["Re-measure", "Graphics card"],
     expert: true,
   },

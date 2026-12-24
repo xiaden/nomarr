@@ -31,7 +31,12 @@ def _facade(
             count_queued_folders=lambda: queued,
             last_folder_error=lambda: None,
             prune_requests=lambda: 0,
-            list_requests=lambda: [LidarrRequestRecord(LIB, "Abba/x.opus", 11, "grabbed", "Abba - Arrival [FLAC]", 5)],
+            recent_requests=lambda _limit: [
+                LidarrRequestRecord(LIB, "Abba/x.opus", 11, "grabbed", "Abba - Arrival [FLAC]", 5)
+            ],
+            list_requests=lambda _outcomes: [LidarrRequestRecord(LIB, "Abba/Gold/y.opus", None, "searching", None)],
+            count_requests=lambda: {"next": (1, 1), "in_line": (30, 4), "searching": (2, 1), "grabbed": (9, 2)},
+            line_up_flagged=MagicMock(return_value=30),
             save_requests=MagicMock(),
         ),
         library=SimpleNamespace(
@@ -102,12 +107,12 @@ def test_test_connection_reads_version_and_root_folders_and_says_why_it_failed(f
 @pytest.mark.spec("20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-")
 @pytest.mark.unit
 def test_sending_songs_is_refused_while_the_connection_is_off_or_incomplete() -> None:
-    off, _ = _facade()
-    no_key, _ = _facade("http://lidarr:8686", enabled=True, key="")
-
-    for facade in (off, no_key):
+    for facade, db in (_facade(), _facade("http://lidarr:8686", enabled=True, key="")):
         with pytest.raises(ValueError, match="off or incomplete"):
             facade.reacquire([_token()])
+        with pytest.raises(ValueError, match="off or incomplete"):
+            facade.reacquire_all("mp3 under 224k")
+        db.lidarr.line_up_flagged.assert_not_called()
 
 
 @pytest.mark.spec("20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a")
@@ -128,13 +133,16 @@ def test_only_songs_still_flagged_are_sent_and_a_bad_token_or_too_many_songs_are
         facade.reacquire([_token()] * 501)
 
 
-@pytest.mark.spec("20261223-055551-with-the-lidarr-connection-off-nothing-in-the-ui-mentions-lidarr-except-")
+@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
 @pytest.mark.unit
-def test_requests_come_back_with_the_songs_locator_token() -> None:
+def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_song_token() -> None:
     facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
 
-    ((token, record),) = facade.requests()
+    line = facade.line()
 
+    assert (line.waiting_songs, line.waiting_albums, line.current) == (31, 5, "Abba/Gold")
+    assert line.counts == {"next": 1, "in_line": 30, "searching": 2, "grabbed": 9}
+    ((token, record),) = line.recent
     assert decode_song_locator(token).path == "Abba/x.opus"
     assert (record.outcome, record.detail) == ("grabbed", "Abba - Arrival [FLAC]")
 

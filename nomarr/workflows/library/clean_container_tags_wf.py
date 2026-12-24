@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Literal
 from nomarr.components.conversion.container_tags_comp import CLEANABLE_EXTENSIONS, clean_file
 from nomarr.components.conversion.format_plan_comp import songs_in_scope
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
+from nomarr.components.library.file_changed_comp import changed_on_disk
 from nomarr.components.library.move_detection_comp import relocate_song, song_identity_for
 from nomarr.components.tagging.safe_write_comp import safe_write_tags
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
@@ -137,7 +138,7 @@ def _clean_one(db: Database, library: Library, library_root: Path, song: Song, w
 
 def _clean(db: Database, library: Library, library_root: Path, song: Song, worker_id: str) -> _Outcome:
     path = Path(song.path)
-    if _changed_on_disk(path, song):
+    if changed_on_disk(path, song):
         return _Outcome("skipped")
     try:
         found = clean_file(path, dry_run=True)
@@ -150,7 +151,7 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
     if not claim_file(db, identity, worker_id):
         return _Outcome("busy")
     try:
-        if _changed_on_disk(path, song):  # it changed between the read and the claim
+        if changed_on_disk(path, song):  # it changed between the read and the claim
             return _Outcome("skipped")
         library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
         removed: list[str] = []
@@ -174,12 +175,3 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
         return _Outcome("cleaned", removed=tuple(removed))
     finally:
         release_claim(db, identity, worker_id)
-
-
-def _changed_on_disk(path: Path, song: Song) -> bool:
-    """Whether the file is gone or differs from the database's record (a scan should see it first)."""
-    try:
-        stat = path.stat()
-    except OSError:
-        return True
-    return stat.st_size != song.file_size or int(stat.st_mtime * 1000) != song.modified_time
