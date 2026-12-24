@@ -12,13 +12,12 @@ import pytest
 
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
-ALEMBIC_INI = Path(__file__).resolve().parents[3] / "alembic.ini"
-
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
+@pytest.mark.proves("clearing that status removes only the re-acquisition marker, not the original source record")
 def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     # Spec: set, read, list by reason and clear the record without touching the song's tags.
     first, second = seed_data["song_identities"][:2]

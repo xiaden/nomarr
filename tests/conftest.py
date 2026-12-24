@@ -63,9 +63,7 @@ from nomarr.helpers.exceptions import DatabaseStateError, DuplicateEntityError
 from nomarr.persistence.db import Database
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterable
-
-    MakeCandidate = Callable[..., SongStateCandidate]
+    from collections.abc import Generator, Iterable
 
 # The image's test stage (dockerfile, `--target test`) has the shipped code and
 # tests/ but no source checkout. These modules read checkout-only files (research
@@ -285,9 +283,3 @@ def song_state_contract() -> SimpleNamespace:
         DuplicateEntityError=DuplicateEntityError,
         DatabaseStateError=DatabaseStateError,
     )
-
-
-@pytest.fixture(scope="session")
-def make_song_state_candidate() -> Callable[..., SongStateCandidate]:
-    """Factory fixture returning the ``make_candidate`` builder for a typed state-read result."""
-    return _make_candidate

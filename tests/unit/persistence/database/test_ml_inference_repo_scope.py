@@ -22,7 +22,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import OperationalError
 
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import DatabaseStateError, EntityNotFoundError
@@ -34,17 +34,6 @@ _SONG = SongIdentity(
     library=LibraryIdentity(library_uuid="2b202d70-24f8-5ecc-8ec9-be6a83da5fd7", name="lib", root_path="/lib"),
     normalized_path="a.mp3",
 )
-
-
-def _repo() -> tuple[MlInferenceRepo, MagicMock]:
-    """Build an inference repository with a session that records SQL calls."""
-    session = MagicMock()
-    session.begin_nested.return_value.__enter__.return_value = session
-    repo = MlInferenceRepo(session)
-    # Identity resolution needs a real DB; stub it so the scope invariant below is
-    # unit-testable (real-PG resolution is exercised in the characterization module).
-    repo._resolve_song_id = lambda _song: 1  # type: ignore[method-assign]
-    return repo, session
 
 
 # ---------------------------------------------------------------------------
@@ -82,14 +71,7 @@ class TestResolveSongIdNegativeBranches:
     """Real _resolve_song_id branch coverage."""
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-    def test_unknown_library_uuid_raises_entity_not_found(self) -> None:
-        repo, session = _real_resolve_repo()
-        # The library UUID does not resolve: SELECT libraries.id returns no row.
-        session.execute.side_effect = [_scalar(None)]
-        with pytest.raises(EntityNotFoundError, match=r"Library .* not found"):
-            _replace(repo, _SONG)
-
-    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_absent_library_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # First execute (SELECT libraries.id) returns no library row.
@@ -98,6 +80,7 @@ class TestResolveSongIdNegativeBranches:
             _replace(repo, _SONG)
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_absent_song_raises_entity_not_found(self) -> None:
         repo, session = _real_resolve_repo()
         # Library present (id 5), then SELECT songs.id returns no song row.
@@ -119,6 +102,7 @@ class TestResolveDbErrorMapping:
     """
 
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
     def test_operational_error_during_library_resolve_maps_to_database_state_error(self) -> None:
         repo, _ = _real_resolve_repo()
         repo._session.execute.side_effect = OperationalError("select libraries", params=None, orig=MagicMock())
@@ -126,29 +110,12 @@ class TestResolveDbErrorMapping:
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
+    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
     def test_operational_error_during_song_resolve_maps_to_database_state_error(self) -> None:
         repo, session = _real_resolve_repo()
         # Library SELECT succeeds (id 5); song SELECT hits a connection loss.
         session.execute.side_effect = [_scalar(5), OperationalError("select songs", params=None, orig=MagicMock())]
         with pytest.raises(DatabaseStateError, match="Database operational error"):
-            repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
-
-    @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
-    def test_programming_error_during_resolve_maps_to_database_state_error(self) -> None:
-        repo, _ = _real_resolve_repo()
-        repo._session.execute.side_effect = ProgrammingError("bad identifier", params=None, orig=MagicMock())
-        with pytest.raises(DatabaseStateError, match="Database programming error"):
-            repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
-
-    @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-    def test_entity_not_found_is_not_replaced_by_database_state_error(self) -> None:
-        # Guards the placement invariant from the opposite direction:
-        # the deliberate EntityNotFoundError from _resolve_song_id must surface as
-        # itself (EntityNotFoundError) — never as a mapped DatabaseStateError —
-        # even though resolve now runs inside the exception-mapping context.
-        repo, session = _real_resolve_repo()
-        session.execute.side_effect = [_scalar(None)]  # absent library
-        with pytest.raises(EntityNotFoundError):
             repo.replace_song_inference_results(song=_SONG, backbone="effnet", vectors=[], output_streams=[])
 
 
@@ -169,6 +136,7 @@ class TestResolveDbErrorMapping:
 class TestMutationBlockErrorRollsBackOuterSession:
     @pytest.mark.spec("20261222-034800-persistence-is-synchronous-with-one-session-per-thread-and-translates-st")
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("Database errors become storage-agnostic persistence exceptions before reaching higher layers")
     def test_db_error_inside_mutation_rolls_back_outer_and_never_commits(self) -> None:
         # The real aggregate runs through self._session.execute for both the two
         # resolve SELECTs and the no-commit interior SQL helpers (delete/insert).

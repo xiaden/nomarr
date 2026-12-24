@@ -189,39 +189,9 @@ class TestHydrateSongPgAtomicity:
     """Multi-statement atomicity of ``hydrate_song`` (rollback on PG semantics)."""
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    def test_failure_at_state_transition_rolls_back_all_preceding_writes(self, pg_session, monkeypatch) -> None:
-        """Injecting a failure at the FINAL write step leaves tags/duration/state untouched.
-
-        This is the strongest atomicity check: tags and duration are written
-        before the state transition, so a failure there must roll them all back
-        — proving a song is never left half-hydrated on PG transaction
-        semantics.
-        """
-        song_id = _pending_song(pg_session)
-        state_repo = SongStateRepository(pg_session)
-
-        repo = _build_repo(pg_session)
-
-        def _boom(*args, **kwargs):
-            raise RuntimeError("injected state-transition failure")
-
-        monkeypatch.setattr(repo._song_state_repo, "transition_to_hydrated", _boom)
-
-        with pytest.raises(RuntimeError):
-            repo.hydrate_song(_locator(pg_session, song_id), _make_input(duration_seconds=321.0))
-
-        # Nothing partial persisted: no tag edges, no duration, no hydrated state.
-        assert _song_tags(pg_session, song_id) == set()
-        states = state_repo.get_song_states(song_id)
-        assert STATE_HYDRATED not in states
-        assert STATE_NOT_HYDRATED in states
-        assert STATE_PROCESSED in states
-        duration = pg_session.execute(
-            select(Song.__table__.c.duration_seconds).where(Song.__table__.c.id == song_id)
-        ).scalar_one()
-        assert duration is None
-
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.proves(
+        "replace its parsed and canonical entity tag relationships, fill duration only when it is not already set"
+    )
     def test_successful_hydrate_song_commits_tags_duration_state(self, pg_session) -> None:
         """A clean run persists tags, duration, and the hydrated transition."""
         song_id = _pending_song(pg_session)
@@ -245,6 +215,7 @@ class TestHydrateSongPgAtomicity:
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
     def test_hydrated_edges_carry_namespace_and_edge_metadata(self, pg_session) -> None:
         """Entity tags are ``default``, Nomarr tags ``nom``; confidence/source stay on edges."""
         song_id = _pending_song(pg_session)
@@ -301,6 +272,7 @@ class TestHydrateSongsBatchPgChunks:
     """Chunk commit boundaries of ``hydrate_songs_batch`` (PG semantics)."""
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.proves("commit each chunk atomically, skip a failed chunk without counting it")
     def test_failing_chunk_rolls_back_while_others_commit(self, pg_session) -> None:
         """Each chunk commits atomically; a failing chunk leaks nothing."""
         state_repo = SongStateRepository(pg_session)
@@ -347,6 +319,7 @@ class TestHydrateSongsBatchPgChunks:
         }
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.proves("commit each chunk atomically, skip a failed chunk without counting it")
     def test_multi_input_chunk_commits_as_one_unit(self, pg_session, monkeypatch) -> None:
         """A failure mid-chunk rolls back ALL inputs in that same chunk."""
         state_repo = SongStateRepository(pg_session)

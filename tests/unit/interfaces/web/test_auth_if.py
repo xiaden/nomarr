@@ -49,6 +49,7 @@ class TestAuthEndpoints:
     """Test auth interface endpoints."""
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+    @pytest.mark.proves("Web sessions are stored with an expiry time")
     def test_login_returns_session_token(
         self,
         client: TestClient,
@@ -67,6 +68,7 @@ class TestAuthEndpoints:
         assert data["expires_in"] == 86400
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+    @pytest.mark.proves('Login with a wrong password answers 403 "Invalid password"')
     def test_login_returns_403_when_password_incorrect(
         self,
         client: TestClient,
@@ -82,6 +84,7 @@ class TestAuthEndpoints:
         assert response.json() == {"detail": "Invalid password"}
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+    @pytest.mark.proves('login when no admin password hash exists answers 500 "Admin authentication not configured"')
     def test_login_returns_500_when_admin_password_not_configured(
         self,
         client: TestClient,
@@ -94,6 +97,7 @@ class TestAuthEndpoints:
         assert response.json() == {"detail": "Admin authentication not configured"}
 
     @pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+    @pytest.mark.proves("so logout, expiry, a password reset, and a restart cannot revive an old session")
     def test_logout_returns_success(
         self,
         client: TestClient,

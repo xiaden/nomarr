@@ -12,7 +12,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from nomarr.helpers.dataclasses.vector_dataclass import MissingVectors
-from nomarr.helpers.time_helper import internal_s
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone
 from nomarr.workflows.processing.backfill_vibe_vectors_wf import VibeOutcome
 
@@ -77,14 +76,6 @@ class FakeChild:
     def kill(self) -> None:
         self.killed = True
         self.hard_stop.set()
-
-    def wait_for(self, condition: Callable[[], bool], seconds: float = 10.0) -> bool:
-        deadline = internal_s().value + seconds
-        while internal_s().value < deadline:
-            if condition():
-                return True
-            time.sleep(0.005)
-        return False
 
 
 class Children:

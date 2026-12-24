@@ -31,6 +31,7 @@ class TestFolderRepository:
     """Tests for FolderRepository CRUD and hierarchy query methods."""
 
     @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+    @pytest.mark.proves("holding modification time and file count")
     def test_add_library_folder(self, pg_session) -> None:
         """add_library_folder should create a folder linked to a library."""
         lib_id = _create_library(pg_session)
@@ -57,6 +58,7 @@ class TestFolderRepository:
         assert result.last_scanned_at == 456
 
     @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+    @pytest.mark.proves("found by library and relative path")
     def test_get_folder_by_path(self, pg_session) -> None:
         """get_folder_by_path should find folder by library_id and path."""
         lib_id = _create_library(pg_session)
@@ -75,6 +77,7 @@ class TestFolderRepository:
         assert result.name == "unique"
 
     @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
+    @pytest.mark.proves("records for folders that no longer exist on disk are deleted")
     def test_replace_library_folders(self, pg_session) -> None:
         """replace_library_folders should reconcile the library's folders."""
         lib_id = _create_library(pg_session)

@@ -19,41 +19,13 @@ from nomarr.components.ml.segmentation.ml_segmentation_comp import (
     unit_rows,
 )
 
-
-def _load_research():
-    """The research implementation, loaded from its file (``scripts`` is not an installed package)."""
-    import importlib.util
-    import sys
-    from pathlib import Path
-
-    path = Path(__file__).resolve().parents[5] / "scripts/embedding_research/helpers/gram_segmentation.py"
-    spec = importlib.util.spec_from_file_location("research_gram_segmentation", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses resolve their module while it loads
-    spec.loader.exec_module(module)
-    return module
-
-
-_research = _load_research()
-derive_temporal_global_from_gram = _research.derive_temporal_global_from_gram
-gram_from_stream = _research.gram_from_stream
-
 pytestmark = pytest.mark.unit
 
 
-def _song(seed: int, n: int = 160, dim: int = 24) -> np.ndarray:
-    """A stream with a few distinct sections, short strays, and noise."""
-    rng = np.random.default_rng(seed)
-    centres = rng.normal(size=(5, dim)).astype(np.float32)
-    labels = np.repeat(rng.integers(0, 5, size=8), n // 8)
-    stream = centres[labels] + rng.normal(scale=0.35, size=(n, dim)).astype(np.float32)
-    for at in rng.choice(n - 4, size=4, replace=False):
-        stream[at : at + rng.integers(1, 4)] = rng.normal(size=dim) * 2
-    return stream.astype(np.float32)
-
-
 @pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
+@pytest.mark.proves(
+    "short stray runs are absorbed into the surrounding section and counted but not used while longer runs split it"
+)
 def test_short_stray_runs_are_absorbed_and_long_ones_split() -> None:
     a, b = np.eye(4, dtype=np.float32)[0], np.eye(4, dtype=np.float32)[1]
     stream = np.stack([a] * 10 + [b] * 2 + [a] * 10 + [b] * 10)
@@ -63,6 +35,7 @@ def test_short_stray_runs_are_absorbed_and_long_ones_split() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
+@pytest.mark.proves("patches that are silent relative to the song's own level are dropped from members")
 def test_silence_is_dropped_from_members_and_relative_to_the_song() -> None:
     levels = np.array([-12, -14, -13, -50, -90, -13], dtype=np.float32)
     usable = silence_mask(levels)
@@ -71,6 +44,7 @@ def test_silence_is_dropped_from_members_and_relative_to_the_song() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
+@pytest.mark.proves("a section's representative is an observed patch at its centre (medoid), none when empty")
 def test_medoid_is_an_observed_patch_at_the_centre() -> None:
     unit = unit_rows(np.array([[1, 0], [1, 0.1], [1, -0.1], [0, 1]], dtype=np.float32))
     assert medoid(unit, np.array([0, 1, 2])) == 0
@@ -78,6 +52,7 @@ def test_medoid_is_an_observed_patch_at_the_centre() -> None:
 
 
 @pytest.mark.spec("20261221-073411-a-song-s-patch-stream-is-segmented-into-sections-by-a-similarity-thresho")
+@pytest.mark.proves("head score streams use the same rule")
 def test_head_scores_are_cut_with_the_same_rule() -> None:
     scores = np.array([0.1] * 8 + [0.9, 0.95] + [0.1] * 8 + [0.8] * 8)
     sections = segment_scores(scores, 0.3)
@@ -85,6 +60,7 @@ def test_head_scores_are_cut_with_the_same_rule() -> None:
 
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
+@pytest.mark.proves("Section profile similarity must account for section weights")
 def test_section_similarity_rewards_shared_sections_without_favouring_long_songs() -> None:
     """The cheap two-way version of section similarity: a large part of one song matching a small
     part of another gets no unfair advantage.

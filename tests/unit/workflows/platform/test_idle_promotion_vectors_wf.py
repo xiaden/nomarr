@@ -16,6 +16,7 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
+    @pytest.mark.proves("the return value is the number of backbones promoted")
     def test_promotes_when_lock_acquired(
         self,
         mock_targets: MagicMock,
@@ -56,6 +57,7 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
+    @pytest.mark.proves("a backbone whose lock is held elsewhere is skipped")
     def test_skips_when_lock_not_acquired(
         self,
         mock_targets: MagicMock,
@@ -89,6 +91,7 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261221-073411-idle-vector-promotion-runs-one-promotion-per-backbone-at-a-time-under-a-")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
+    @pytest.mark.proves("the lock is always released, including when promotion fails")
     def test_releases_lock_on_workflow_failure(
         self,
         mock_targets: MagicMock,
@@ -122,6 +125,7 @@ class TestIdlePromotionVectorsWorkflow:
     @pytest.mark.spec("20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
+    @pytest.mark.proves("Before each vector-promotion pass, vector_promotion locks whose lifetime has ended are reaped")
     def test_reaps_stale_locks(
         self,
         mock_targets: MagicMock,

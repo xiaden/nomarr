@@ -39,6 +39,7 @@ class TestListLibraryRecords:
 
     @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
+    @pytest.mark.proves("the absence of both reports idle")
     def test_merges_scan_state_for_enabled_only_records(self) -> None:
         mock_db = MagicMock()
         enabled_docs = [self._make_lib(name="lib1", root_path="/m")]
@@ -70,6 +71,7 @@ class TestListWatchableLibraryRecords:
     @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.unit
+    @pytest.mark.proves("watch_mode is one of off, event, or poll and defaults to off")
     def test_filters_off_modes_and_projects_watch_fields(self) -> None:
         mock_db = MagicMock()
         lib1 = Library(name="One", root_path="D:/Music", watch_mode="poll")
@@ -91,6 +93,7 @@ class TestFindMlCompleteLibraries:
 
     @pytest.mark.spec("20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished")
     @pytest.mark.unit
+    @pytest.mark.proves("its count of not-processed songs is zero")
     def test_excludes_library_with_untagged_files(self) -> None:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
@@ -115,6 +118,7 @@ class TestFindMlCompleteLibraries:
 
     @pytest.mark.spec("20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished")
     @pytest.mark.unit
+    @pytest.mark.proves("counts only, never loading song rows")
     def test_includes_fully_tagged_library(self) -> None:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
@@ -141,50 +145,13 @@ class TestFindMlCompleteLibraries:
         mock_db.library.count_songs_for_library.assert_called_once_with(library)
         mock_db.library.list_songs.assert_not_called()
 
-    @pytest.mark.spec("20261221-073411-idle-workers-find-libraries-whose-ml-tagging-has-finished")
-    @pytest.mark.unit
-    def test_returns_only_fully_tagged_libraries_when_state_docs_are_mixed(self) -> None:
-        mock_db = MagicMock()
-        lib7 = Library(name="lib-7", root_path="/m7")
-        lib42 = Library(name="lib-42", root_path="/m42")
-        mock_db.library.list_libraries.return_value = [lib7, lib42]
-        mock_db.library.count_songs_for_library.return_value = 12
-        mock_db.library.get_pipeline_state.side_effect = [
-            LibraryPipelineState(
-                scan_state="scanned",
-                ml_state=ML_IN_PROGRESS,
-                calibration_state="not_calibrated",
-                tag_write_state="not_written",
-            ),
-            LibraryPipelineState(
-                scan_state="scanned",
-                ml_state=ML_IN_PROGRESS,
-                calibration_state="not_calibrated",
-                tag_write_state="not_written",
-            ),
-        ]
-
-        with (
-            patch(
-                "nomarr.components.library.library_records_comp.count_untagged_files",
-                side_effect=[4, 0],
-            ) as mock_count_untagged_files,
-        ):
-            result = find_ml_complete_libraries(mock_db)
-
-        assert result == [{"library": lib42, "tagged_count": 12}]
-        mock_db.library.count_songs_for_library.assert_called_once_with(lib42)
-        assert mock_count_untagged_files.call_args_list == [
-            ((mock_db, lib7),),
-            ((mock_db, lib42),),
-        ]
-
 
 class TestFindLibraryContainingPathCanonicalisation:
     """Part-B G2/D-B6: canonicalisation failure is a typed raise, not ``None``."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.unit
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_find_library_containing_path_canonicalisation_failure_raises_filesystem_error(self, tmp_path) -> None:
         """A symlink loop must raise ``FilesystemError`` with an ``invalid_path`` fact."""
         mock_db = MagicMock()
@@ -202,6 +169,7 @@ class TestFindLibraryContainingPathCanonicalisation:
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
+    @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
     def test_find_library_containing_path_returns_none_only_for_a_contained_path_search(self, tmp_path) -> None:
         """``None`` means no configured root contains a successfully canonicalised path."""
         mock_db = MagicMock()

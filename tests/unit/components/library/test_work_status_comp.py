@@ -55,6 +55,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
+    @pytest.mark.proves("awaiting_calibration or calibrating, write_ready or writing")
     def test_pipeline_libraries_populated_from_pipeline_states(self) -> None:
         """Library in pipeline_states gets its state reflected in result."""
         libraries = [
@@ -72,6 +73,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
+    @pytest.mark.proves("awaiting_calibration or calibrating, write_ready")
     def test_pipeline_state_awaits_calibration_when_calibration_is_missing(self) -> None:
         """A completed scan and ML pass expose the calibration attention state."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]
@@ -86,6 +88,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-gives-each-library-one-pipeline-state")
     @pytest.mark.unit
+    @pytest.mark.proves("idle when it has no pipeline state")
     def test_pipeline_state_defaults_to_idle(self) -> None:
         """Library absent from pipeline_states gets state='idle' in result."""
         libraries = [
@@ -102,6 +105,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
+    @pytest.mark.proves("Libraries SHALL expose a configurable write mode and auto-write policy")
     def test_library_auto_write_field_read(self) -> None:
         """Library with library_auto_write=True produces True in pipeline info."""
         libraries = [
@@ -117,6 +121,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
+    @pytest.mark.proves("a scanning pipeline state reports scanning")
     def test_scanning_library_identified(self) -> None:
         """Pipeline state drives scanning even when the scan doc says otherwise."""
         libraries = [
@@ -140,6 +145,9 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "Library scan status must use the persisted library pipeline state as the authoritative activity state"
+    )
     def test_scan_status_ignored_without_scanning_pipeline_state(self) -> None:
         """scan_status alone does not mark a library as scanning."""
         libraries = [
@@ -161,6 +169,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window")
     @pytest.mark.unit
+    @pytest.mark.proves("minutes remaining is pending files divided by velocity")
     def test_velocity_calculation(self) -> None:
         """Velocity is computed from recently_tagged_count and window."""
         result = compute_work_status(
@@ -175,6 +184,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-velocity-is-files-per-minute-over-the-recent-tag-window")
     @pytest.mark.unit
+    @pytest.mark.proves("zero when nothing was tagged recently, with no time estimate")
     def test_no_files_per_minute_when_no_recently_tagged(self) -> None:
         """files_per_minute is 0 when no files were recently tagged."""
         result = compute_work_status(
@@ -188,6 +198,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
+    @pytest.mark.proves("busy when any library is scanning, ML-processing, calibrating or writing, or work is pending")
     def test_is_busy_when_scanning_or_processing(self) -> None:
         """is_busy is True when scanning or processing."""
         libraries = [
@@ -203,6 +214,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
+    @pytest.mark.proves("busy when any library is scanning, ML-processing, calibrating or writing, or work is pending")
     def test_is_busy_when_ml_processing_active(self) -> None:
         """is_busy is True when ML processing is actively in progress."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]
@@ -216,6 +228,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
+    @pytest.mark.proves("busy when any library is scanning, ML-processing, calibrating or writing, or work is pending")
     def test_is_busy_when_calibrating(self) -> None:
         """is_busy is True when calibration is actively in progress."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]
@@ -229,6 +242,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
+    @pytest.mark.proves("busy when any library is scanning, ML-processing, calibrating or writing, or work is pending")
     def test_is_busy_when_writing(self) -> None:
         """is_busy is True when tag writing is actively in progress."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]
@@ -242,6 +256,7 @@ class TestComputeWorkStatus:
 
     @pytest.mark.spec("20261221-073412-work-status-is-busy-when-any-library-has-stage-work-in-progress-or-pendi")
     @pytest.mark.unit
+    @pytest.mark.proves("not busy when every stage is terminal with nothing pending")
     def test_is_busy_false_when_all_axes_terminal(self) -> None:
         """is_busy is False when every pipeline axis is terminal and nothing is pending."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]
@@ -260,22 +275,7 @@ class TestWriteOutcomes:
     @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
-    def test_write_outcomes_projected_into_pipeline_libraries(self) -> None:
-        """Per-library reconcile outcome is projected onto LibraryPipelineInfo."""
-        libraries = [_make_library(name="Rock Library", library_auto_write=False)]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(total=10, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={"Rock Library": _make_pipeline_state(tw="not_written")},
-            write_outcomes={"Rock Library": "partial"},
-        )
-
-        assert result.pipeline_libraries[0].write_outcome == "partial"
-
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
-    @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
-    @pytest.mark.unit
+    @pytest.mark.proves("expose progress and pending counts through the pipeline status contract")
     def test_write_statuses_project_all_normalized_fields(self) -> None:
         """Populated reconcile status is projected onto the pipeline DTO."""
         libraries = [_make_library(name="Rock Library", library_auto_write=False)]

@@ -1613,6 +1613,12 @@
   "title": "Until 1.0 the schema is one baseline revision; from 1.0 on revisions stack on one head and are never edited",
   "version": "2"
  },
+ "20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea": {
+  "content": "Calibration is stored state derived from the stored raw scores. It can be generated, applied, exported, imported and cleared as separate operations, none of which reruns model inference, and long operations return at once and report their status.",
+  "kind": "ASR",
+  "title": "Calibration is persisted state that can be regenerated, exported and cleared without rerunning inference",
+  "version": "1"
+ },
  "20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden": {
   "content": "Components, services and workflows talk to persistence only in shared domain entities (Song, Library, Tag, Scan), which may be partly filled. Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL, so the database behind it could change without touching a caller. One user intent is one persistence call that completes or fails as a whole; callers never assemble table writes or transactions themselves.",
   "kind": "ASR",
@@ -1624,6 +1630,12 @@
   "kind": "SPEC",
   "title": "Folder listing returns a folder's subtree or its direct members, scoped to one library",
   "version": "2"
+ },
+ "20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks": {
+  "content": "Newly inserted vectors are hot. Promotion moves them to the cold tier in chunks of VECTOR_DRAIN_BATCH (a constant in nomarr/helpers/constants/db_batches.py), each chunk committed separately, so no statement or row lock exceeds the database load limits.",
+  "kind": "SPEC",
+  "title": "Hot vectors are promoted to the cold tier in bounded chunks",
+  "version": "1"
  },
  "20261222-023509-stale-promotion-locks-are-reaped-before-each-promotion-pass": {
   "content": "Before each vector-promotion pass, vector_promotion locks whose lifetime has ended are reaped so a dead worker cannot block promotion; no other lock kind is reaped.",
@@ -1725,6 +1737,18 @@
   "content": "For one library, incompatible lifecycle work takes turns: a conflicting request is answered with a conflict and the current detail, background work waits and resumes, and a finished or failed operation frees its place.",
   "kind": "CSR",
   "title": "A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance",
+  "version": "1"
+ },
+ "20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached": {
+  "content": "Neither the method behind a choice nor any tally is shown before the target number of counted votes or an early reveal.",
+  "kind": "CSR",
+  "title": "A research comparison hides method and tally until the target is reached",
+  "version": "1"
+ },
+ "20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-": {
+  "content": "A song's claim is held by one worker, released on success and failure, and left for a later run when busy. Pending work stays discoverable after a restart.",
+  "kind": "CSR",
+  "title": "A song is worked on by one background worker at a time, and pending work survives restarts",
   "version": "1"
  },
  "20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set": {

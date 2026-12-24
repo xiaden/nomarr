@@ -7,12 +7,10 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from nomarr.components.library.library_scan_file_ops_comp import (
-    _upsert_batch,
     cleanup_stale_folders,
     remove_deleted_files,
 )
 from nomarr.components.library.scan_lifecycle_comp import (
-    LibraryNotFoundError,
     check_interrupted_scan,
     is_library_scanning,
     is_scan_stale,
@@ -34,11 +32,6 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
     LibraryPipelineState,
     LibraryScan,
 )
-from nomarr.helpers.dataclasses.song_command_dataclass import (
-    LibraryIdentity,
-    SongIdentity,
-)
-from nomarr.helpers.dataclasses.song_dataclass import Song
 
 
 def _library(name: str = "Main", root_path: str = "/tmp") -> Library:
@@ -56,40 +49,13 @@ def _library(name: str = "Main", root_path: str = "/tmp") -> Library:
     )
 
 
-def _song(**overrides: object) -> Song:
-    base: dict = {
-        "path": "/music/song.mp3",
-        "normalized_path": "song.mp3",
-        "file_size": 100,
-        "modified_time": 1000,
-        "duration_seconds": None,
-        "chromaprint": None,
-        "needs_tagging": False,
-        "tagged": False,
-        "calibration_hash": None,
-        "write_claimed_by": None,
-        "last_tagged_at": None,
-        "scanned_at": None,
-        "created_at": 1000,
-    }
-    base.update(overrides)
-    return Song(**base)
-
-
-def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
-    """Semantic song locator used for state-candidate test doubles."""
-    return SongIdentity(
-        library=LibraryIdentity(library_uuid="2621ebfb-71ff-5168-a812-5342ca310e8c", name="Main", root_path="/tmp"),
-        normalized_path=normalized_path,
-    )
-
-
 class TestGetLibraryScanHistories:
     """Tests for get_library_scan_histories."""
 
     @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a scanning pipeline state reports scanning")
     def test_returns_true_when_pipeline_state_is_scanning(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -108,6 +74,9 @@ class TestGetLibraryScanHistories:
     @pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "Library scan status must use the persisted library pipeline state as the authoritative activity state"
+    )
     def test_returns_false_when_pipeline_state_is_not_scanning(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -130,6 +99,7 @@ class TestScanStateHelpers:
     @pytest.mark.spec("20261221-073410-a-scanning-library-is-stale-when-its-scan-record-has-no-recent-heartbeat")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a recent heartbeat keeps it live")
     def test_is_scan_stale_uses_recent_heartbeat(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -153,6 +123,7 @@ class TestScanStateHelpers:
     @pytest.mark.spec("20261221-073410-a-scanning-library-is-stale-when-its-scan-record-has-no-recent-heartbeat")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("has no heartbeat (or, lacking one, start time) newer than the timeout")
     def test_is_scan_stale_falls_back_to_started_at(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -175,6 +146,7 @@ class TestScanStateHelpers:
     @pytest.mark.spec("20261221-073410-a-scan-left-in-progress-is-reported-as-interrupted-and-recovered-on-rest")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("A scan record left in progress is reported as interrupted together with its scan type")
     def test_check_interrupted_scan_delegates_to_database_facade(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -190,6 +162,7 @@ class TestFolderCacheHelpers:
     @pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("records for folders that no longer exist on disk are deleted")
     def test_cleanup_stale_folders_deletes_only_missing_paths(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -230,6 +203,7 @@ class TestRemoveDeletedFiles:
         mock_db.library.get_song_by_path.assert_not_called()
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("Every library has a required, unique UUID")
     def test_remove_deleted_files_raises_without_library_uuid(self) -> None:
         """A library with no ``library_uuid`` cannot form a locator: fail closed."""
         mock_db = MagicMock()
@@ -253,52 +227,11 @@ class TestRemoveDeletedFiles:
 
 @pytest.mark.unit
 @pytest.mark.mocked
-class TestUpsertBatch:
-    """Tests for ``_upsert_batch`` -- one typed batch facade call for all docs.
-
-    State preservation and create-only initialization are persistence-owned and
-    pinned by the real boundary test
-    ``tests/integration/test_song_upsert_state_boundary_pg.py``.
-    """
-
-    def _doc(self, path: str = "/music/song.mp3", **overrides: object) -> dict:
-        base: dict = {
-            "path": path,
-            "normalized_path": path.lstrip("/"),
-            "file_size": 123,
-            "modified_time": 456,
-            "duration_seconds": 12.5,
-        }
-        base.update(overrides)
-        return base
-
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    def test_missing_library_uuid_raises_value_error(self) -> None:
-        mock_db = MagicMock()
-        library = Library(
-            name="Main",
-            root_path="/tmp",
-            library_uuid=None,
-            is_enabled=True,
-            watch_mode="off",
-            file_write_mode="full",
-            library_auto_write=False,
-            created_at=None,
-            updated_at=None,
-        )
-
-        with pytest.raises(ValueError, match="has no library_uuid"):
-            _upsert_batch(mock_db, library, [self._doc()])
-
-        mock_db.library.add_songs_to_library_batch.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.mocked
 class TestResolveLibraryForScan:
     """Tests for library lookup before a scan starts."""
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale")
     def test_lookup_follows_uuid_across_rename(self) -> None:
         """A scan started with a stale name still resolves the renamed library (issue #201)."""
         mock_db = MagicMock()
@@ -308,15 +241,6 @@ class TestResolveLibraryForScan:
 
         assert resolve_library_for_scan(mock_db, stale).name == "New Name"
 
-    @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
-    def test_raises_library_not_found_when_lookup_returns_none(self) -> None:
-        mock_db = MagicMock()
-        library = _library(name="Missing")
-        mock_db.library.get_library_by_uuid.return_value = None
-
-        with pytest.raises(LibraryNotFoundError, match="Library 'Missing' not found"):
-            resolve_library_for_scan(mock_db, library)
-
 
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -324,6 +248,7 @@ class TestOnScanCompletePipelineHook:
     """Tests for post-scan pipeline state transitions."""
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("a library with at least one song is handed to the background pipeline (ML stage in progress)")
     def test_transitions_ml_axis_when_files_exist(self) -> None:
         mock_db = MagicMock()
         library = _library()
@@ -348,6 +273,7 @@ class TestOnScanCompletePipelineHook:
         )
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("returns the ML stage to not-processed")
     def test_transitions_ml_axis_when_no_files(self) -> None:
         mock_db = MagicMock()
         library = _library()

@@ -74,6 +74,7 @@ class TestLibraryAutoWriteToggle:
     """Tests for reactive pipeline behavior when library_auto_write changes."""
 
     @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
+    @pytest.mark.proves("from off to on, the write pipeline is told to start writing for that library immediately")
     def test_enabling_auto_write_dispatches_write_when_write_ready(
         self,
         client: TestClient,
@@ -101,6 +102,7 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.handle_auto_write_disabled.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
+    @pytest.mark.proves("from on to off, a write in progress is asked to cancel")
     def test_disabling_auto_write_stops_write_when_currently_writing(
         self,
         client: TestClient,
@@ -127,6 +129,7 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
 
     @pytest.mark.spec("20261221-073410-changing-a-library-s-auto-write-setting-reacts-only-to-a-real-change")
+    @pytest.mark.proves("Updates that do not change auto-write (rename, other fields) never touch the write pipeline")
     def test_updating_other_library_fields_does_not_trigger_pipeline_calls(
         self,
         client: TestClient,

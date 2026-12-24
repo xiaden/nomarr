@@ -68,6 +68,7 @@ def _claim(db, song, claim_type: str | None = None) -> None:
 
 
 @pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+@pytest.mark.proves("Items are claimed deterministically before work")
 def test_claiming_one_song_at_a_time_follows_the_old_order(db, queue) -> None:
     _libraries, songs = queue
     db.app.set_song_state([songs[3], songs[9]], STATE_ERRORED)

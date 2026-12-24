@@ -83,6 +83,9 @@ class TestWriteModeTransitionLifecycle:
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+    @pytest.mark.proves(
+        "the new mode and the move of every song in the library from tags-current to tags-not-fresh commit together"
+    )
     def test_mode_change_persists_and_invalidates_together(self, db: Database, pg_engine) -> None:
         library, identities = _seed(db)
         try:
@@ -98,6 +101,9 @@ class TestWriteModeTransitionLifecycle:
             db.library.remove_library(library)
 
     @pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+    @pytest.mark.proves(
+        "Changing a library's file-write mode is refused with a lifecycle conflict while a tag write is admitted"
+    )
     def test_mode_change_conflicts_while_tag_write_admitted(self, db: Database, pg_engine) -> None:
         library, identities = _seed(db)
         try:
@@ -119,6 +125,7 @@ class TestWriteModeTransitionLifecycle:
             db.library.remove_library(library)
 
     @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
+    @pytest.mark.proves("Each library shall persist and expose explicit watch_mode and file_write_mode settings")
     def test_mode_change_is_visible_to_a_fresh_connection(self, db: Database, test_db_url: str) -> None:
         library, identities = _seed(db)
         fresh = Database(url=test_db_url, echo=False, pool_size=1, max_overflow=0)

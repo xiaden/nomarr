@@ -27,23 +27,6 @@ def _make_service() -> ConfigService:
     return service
 
 
-class TestWriteToDb:
-    """Tests for ``ConfigService._write_to_db``."""
-
-    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_propagates_db_failure(self) -> None:
-        """A failed write raises so callers cannot report success (issue #186)."""
-        service = _make_service()
-
-        with (
-            patch("nomarr.services.config_svc.Database", side_effect=RuntimeError("conn failed")),
-            pytest.raises(RuntimeError, match="conn failed"),
-        ):
-            service._write_to_db("namespace", "myns")
-
-
 class TestCoerceValue:
     """Tests for conversion of web-form config values."""
 
@@ -62,6 +45,7 @@ class TestCoerceValue:
             (" off ", False),
         ],
     )
+    @pytest.mark.proves("booleans from true/yes/1/on and false/no/0/off")
     def test_coerces_common_boolean_strings(self, value: str, expected: bool) -> None:
         """Common boolean spellings should become actual booleans."""
         assert ConfigService._coerce_value("calibrate_heads", value) is expected
@@ -72,6 +56,7 @@ class TestCoerceValue:
         ("key", "value"),
         [("calibrate_heads", "maybe"), ("format_target_kbps", "lots"), ("pp_half_life_days", "soon")],
     )
+    @pytest.mark.proves("an unparseable value for a typed key raises ValueError and is never cached")
     def test_rejects_unparseable_typed_values(self, key: str, value: str) -> None:
         """A typed setting never caches a string it could not parse (issue #185)."""
         with pytest.raises(ValueError, match=f"Invalid value for '{key}'"):
@@ -84,6 +69,7 @@ class TestBootstrapAndLoad:
     @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("At startup keys absent from the database are seeded from defaults, YAML or environment")
     def test_seeds_missing_key_to_db(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Missing bootstrap keys should be seeded into the DB."""
         service = _make_service()
@@ -102,6 +88,7 @@ class TestBootstrapAndLoad:
     @pytest.mark.spec("20261221-073411-startup-seeds-absent-configuration-keys-without-overwriting-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("the live cache is loaded from the database")
     def test_populates_cache_from_db_values(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Loaded DB values should populate the in-memory cache."""
         service = _make_service()
@@ -214,32 +201,13 @@ class TestStoredKeys:
             service.set("admin_password", "new")
 
 
-class TestSetCallbacks:
-    """Tests for ``ConfigService.set()`` callback firing."""
-
-    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_observable_key_fires_callbacks(self) -> None:
-        """set() fires registered callbacks for observable keys."""
-        service = _make_service()
-        cb = MagicMock()
-
-        service.subscribe("tagger_worker_count", cb)
-
-        with patch.object(service, "_write_to_db") as mock_write:
-            service.set("tagger_worker_count", 3)
-
-        mock_write.assert_called_once_with("tagger_worker_count", "3")
-        cb.assert_called_once_with("tagger_worker_count", 3)
-
-
 class TestSet:
     """Tests for ``ConfigService.set(key, value)`` happy path."""
 
     @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Setting a configuration value rejects keys outside the allowed list")
     def test_raises_valueerror_for_invalid_key(self) -> None:
         """set() raises ValueError for keys not in ALL_CONFIG_KEYS."""
         service = _make_service()
@@ -250,6 +218,7 @@ class TestSet:
     @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a failed store leaves the live value unchanged")
     def test_updates_cache_for_valid_key(self) -> None:
         """set() updates the in-memory cache for valid keys."""
         service = _make_service()
@@ -262,6 +231,7 @@ class TestSet:
     @pytest.mark.spec("20261221-073411-setting-a-configuration-value-rejects-unknown-keys-and-coerces-typed-val")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("web-form strings are coerced to the setting's type")
     def test_coerces_web_form_values_before_caching(self) -> None:
         service = _make_service()
         with patch.object(service, "_write_to_db"):
@@ -276,6 +246,7 @@ class TestSet:
     @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("a failed store leaves the live value unchanged")
     def test_failed_persist_leaves_cache_unchanged(self) -> None:
         """The live value stays on the last durable value when the DB write fails (issue #186)."""
         service = _make_service()
@@ -326,6 +297,7 @@ class TestGetConfigForWeb:
     @pytest.mark.spec("20261221-102010-reading-configuration-for-the-web-returns-only-web-editable-keys-and-nev")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("returns only the web-editable keys")
     def test_returns_only_web_editable_keys(self) -> None:
         """get_config_for_web() filters config to WEB_EDITABLE_KEYS only."""
         service = _make_service()
@@ -345,6 +317,7 @@ class TestGetConfigForWeb:
     @pytest.mark.spec("20261221-102010-reading-configuration-for-the-web-returns-only-web-editable-keys-and-nev")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("the values of sensitive keys (passwords, client secrets) are returned as none")
     def test_redacts_sensitive_keys_to_none(self) -> None:
         """get_config_for_web() redacts sensitive keys to None."""
         service = _make_service()

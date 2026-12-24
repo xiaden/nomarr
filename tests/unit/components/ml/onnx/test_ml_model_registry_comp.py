@@ -20,6 +20,7 @@ class TestListFullyLabeledModelOutputs:
     """Tests for ``list_fully_labeled_model_outputs``."""
 
     @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("A head runs only when every output is registered and labelled")
     def test_filters_to_only_fully_labeled(self) -> None:
         mock_db = MagicMock()
         mock_db.ml.list_model_outputs.return_value = [
@@ -41,6 +42,7 @@ class TestEnsureModelOutputs:
     """Tests for ``ensure_model_outputs``."""
 
     @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("every output is registered and labelled")
     def test_inserts_missing_output_and_preserves_domain_metadata(self) -> None:
         mock_db = MagicMock()
         output_key = hashlib.sha256(b"model-1:0").hexdigest()[:16]
@@ -59,6 +61,7 @@ class TestEnsureModelOutputs:
         )
 
     @pytest.mark.spec("20261221-073411-registering-a-model-by-path-is-idempotent-and-never-overwrites-configure")
+    @pytest.mark.proves("re-registering outputs keeps an output's existing label and fully-labeled flag")
     def test_preserves_existing_label_and_fully_labeled_flag(self) -> None:
         mock_db = MagicMock()
         output_key = hashlib.sha256(b"model-1:0").hexdigest()[:16]
@@ -83,6 +86,7 @@ class TestUpdateModelOutputLabel:
     """Tests for ``update_model_output_label``."""
 
     @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("every output is registered and labelled")
     def test_updates_existing_output(self) -> None:
         mock_db = MagicMock()
         existing = ModelOutput(output_id="output-1", output_index=7)

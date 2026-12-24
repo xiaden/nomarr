@@ -19,6 +19,7 @@ def _rss_mb() -> int:
 # arena blocks). Mid-size allocations are the ones glibc, not pymalloc, serves.
 @pytest.mark.spec("20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste")
 @pytest.mark.unit
+@pytest.mark.proves("Memory freed by bursts of threaded work goes back to the system")
 def test_freed_heap_goes_back_to_the_system() -> None:
     if memory_helper._libc() is None:
         pytest.skip("needs glibc")
@@ -44,6 +45,7 @@ def test_freed_heap_goes_back_to_the_system() -> None:
 # Spec: the trimmer runs in the background and stops when asked.
 @pytest.mark.spec("20261221-073411-a-background-heap-trimmer-returns-freed-thread-arena-memory-to-the-syste")
 @pytest.mark.unit
+@pytest.mark.proves("a background heap trimmer returns it periodically and stops on request")
 def test_trimmer_runs_and_stops() -> None:
     if memory_helper._libc() is None:
         pytest.skip("needs glibc")

@@ -93,6 +93,9 @@ _MAKERS = [
 
 class TestStandardTagChanges:
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves(
+        "A field is rewritten only when its values (as Nomarr's reader reads the file now) differ from the database"
+    )
     def test_unedited_song_rewrites_nothing(self) -> None:
         # Spec: tag writes carry every changed tag, and only changed ones; a song
         # nobody edited keeps its fields as they are.
@@ -127,11 +130,7 @@ class TestStandardTagChanges:
         assert changes == {"genre": ["Pop", "Folk"]}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
-    def test_last_value_removed_clears_the_field(self) -> None:
-        # Spec: removing a song's only genre leaves the file with no genre.
-        assert standard_tag_changes({}, {"genre": ["Artcore"]}) == {"genre": []}
-
-    @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("artist and artists are written together")
     def test_artist_edit_writes_artist_and_artists_together(self) -> None:
         # Spec: the reader derives artist and artists from each other, so a rename writes both.
         changes = standard_tag_changes(
@@ -145,6 +144,7 @@ class TestStandardTagChanges:
 @pytest.mark.parametrize("make", _MAKERS)
 class TestCuratedEditsReachTheFile:
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("afterwards the file reads back as the database for MP3, M4A, FLAC and Opus")
     def test_written_file_reads_back_as_the_database(self, tmp_path: Path, make) -> None:
         # Spec: after a tag write, reading the file gives the curated database values.
         path = make(tmp_path)
@@ -163,6 +163,9 @@ class TestCuratedEditsReachTheFile:
         assert standard_tag_changes(db_values, read) == {}
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves(
+        "A field is rewritten only when its values (as Nomarr's reader reads the file now) differ from the database"
+    )
     def test_unchanged_fields_keep_their_raw_form(self, tmp_path: Path, make) -> None:
         # Spec: only edited fields are rewritten; an untouched "Rock; Artcore" string stays one string.
         path = make(tmp_path)
@@ -182,6 +185,7 @@ class TestCuratedEditsReachTheFile:
         assert _read(path)["title"] == ["Another Title"]
 
     @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("Removing the last value deletes the field from the file")
     def test_removing_every_genre_clears_it(self, tmp_path: Path, make) -> None:
         # Spec: Remove of a song's last genre leaves the file with no genre.
         path = make(tmp_path)

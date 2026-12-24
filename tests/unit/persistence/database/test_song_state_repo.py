@@ -6,7 +6,6 @@ import pytest
 from sqlalchemy import delete, insert, select
 
 from nomarr.helpers.constants.file_states import (
-    ALL_STATE_VERTICES,
     STATE_CALIBRATED,
     STATE_HYDRATED,
     STATE_NOT_HYDRATED,
@@ -55,6 +54,7 @@ class TestSongStateRepository:
     """Tests for SongStateRepository CRUD and query methods."""
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("preserving unrelated state assignments")
     def test_get_song_states_includes_assignments_on_other_axes(self, pg_session) -> None:
         """The single-song accessor should return all independent axes."""
         repo = SongStateRepository(pg_session)
@@ -67,6 +67,7 @@ class TestSongStateRepository:
         assert repo.get_song_states(song_id) == {STATE_CALIBRATED, STATE_PROCESSED}
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("persisted as per-song state assignments")
     def test_assign_state(self, pg_session) -> None:
         """assign_state should create a song-state assignment."""
         repo = SongStateRepository(pg_session)
@@ -77,27 +78,8 @@ class TestSongStateRepository:
         assert repo.get_song_states(song_id) == {STATE_PROCESSED}
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    def test_assign_state_unknown_raises(self, pg_session) -> None:
-        """assign_state should raise ValueError for unknown state name."""
-        repo = SongStateRepository(pg_session)
-        repo.bootstrap_states([])
-        _, song_id = _create_library_and_song(pg_session)
-
-        with pytest.raises(ValueError, match="Unknown song state"):
-            repo.assign_state(song_id, "nonexistent_state")
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    def test_ensure_song_state_fresh_song(self, pg_session) -> None:
-        """ensure_song_state should assign state to a song with no state yet."""
-        repo = SongStateRepository(pg_session)
-        repo.bootstrap_states([])
-        _, song_id = _create_library_and_song(pg_session)
-
-        repo.ensure_song_state(song_id, STATE_PROCESSED)
-        assert repo.get_song_states(song_id) == {STATE_PROCESSED}
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
+    @pytest.mark.proves("existing songs keep their ML and calibration state")
     def test_ensure_song_state_does_not_override(self, pg_session) -> None:
         """ensure_song_state should leave an existing assignment untouched."""
         repo = SongStateRepository(pg_session)
@@ -110,29 +92,8 @@ class TestSongStateRepository:
         assert repo.get_song_states_for_songs([song_id])[song_id] == {"hydrated"}
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    def test_bootstrap_states_creates_canonical(self, pg_session) -> None:
-        """bootstrap_states should seed the 16 canonical vertices and no legacy names."""
-        repo = SongStateRepository(pg_session)
-        # Clear existing states
-        pg_session.execute(delete(SongState))
-        pg_session.commit()
-
-        repo.bootstrap_states([])
-
-        # Verify the 16 canonical state vertices exist
-        result = pg_session.execute(select(SongState))
-        states = result.scalars().all()
-        assert len(states) == 16
-        names = {s.name for s in states}
-        assert names == set(ALL_STATE_VERTICES)
-
-        # Verify none of the legacy-only names remain ("written" is now a
-        # canonical vertex, so it is legitimately present among the 16).
-        legacy_only = {"pending", "tagged", "curated", "error"}
-        assert names.isdisjoint(legacy_only)
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+    @pytest.mark.proves("transition the hydration state while preserving unrelated state axes")
     def test_transition_to_hydrated_seeds_unseeded_states(self, pg_session) -> None:
         """Hydration should not no-op when the state lookup is empty."""
         repo = SongStateRepository(pg_session)

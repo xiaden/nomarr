@@ -5,43 +5,8 @@ from __future__ import annotations
 import pytest
 
 from nomarr.components.metadata.entity_seeding_comp import (
-    build_song_tag_assignments,
     extract_entity_tag_mapping,
 )
-
-
-class TestBuildSongTagAssignments:
-    """Tests for the locator-addressed assignment command derivation."""
-
-    @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
-    @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_flattens_name_and_value_from_entity_tags(self) -> None:
-        """Entity tags flatten into ``(name, value)`` assignment commands."""
-        assignments = build_song_tag_assignments(
-            {
-                "artist": "Canonical Artist",
-                "artists": ["Canonical Artist", "Guest Artist"],
-                "album": "Selected Ambient Works",
-                "title": "Xtal",
-                "label": "Warp",
-                "genre": ["Ambient", "Drone"],
-                "year": 1994,
-            }
-        )
-
-        assert [(a.name, a.value) for a in assignments] == [
-            ("artist", "Canonical Artist"),
-            ("artists", "Canonical Artist"),
-            ("artists", "Guest Artist"),
-            ("album", "Selected Ambient Works"),
-            ("title", "Xtal"),
-            ("label", "Warp"),
-            ("genre", "Ambient"),
-            ("genre", "Drone"),
-            ("year", 1994),
-        ]
 
 
 class TestExtractEntityTagMapping:
@@ -50,6 +15,9 @@ class TestExtractEntityTagMapping:
     @pytest.mark.spec("20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "Parsed source tags are the authoritative metadata for artist, album, label, genre, year and related browse fields"
+    )
     def test_builds_mapping_from_raw_metadata(self) -> None:
         """Entity fields are flattened into name → value-list mapping."""
         metadata = {

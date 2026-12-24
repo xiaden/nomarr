@@ -109,6 +109,7 @@ def _claimed(db: MagicMock) -> list[str]:
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves("must remove only recognized container or encoding metadata")
 def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(library_root: Path) -> None:
     dirty, clean = _song(library_root, "Band/dirty.opus"), _song(library_root, "Band/clean.opus")
     clean_before = (library_root / "Band/clean.opus").read_bytes()
@@ -134,6 +135,7 @@ def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(libra
 
 @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves("the write aborts if the original changed since the caller read it")
 def test_a_file_changed_since_the_scan_is_skipped(library_root: Path) -> None:
     dirty = _song(library_root, "Band/dirty.opus")
     stale = replace(dirty, file_size=dirty.file_size + 1)
@@ -145,7 +147,8 @@ def test_a_file_changed_since_the_scan_is_skipped(library_root: Path) -> None:
     assert (library_root / "Band/dirty.opus").read_bytes() == before
 
 
-@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+@pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+@pytest.mark.proves("and left for a later run when busy")
 def test_a_song_another_worker_holds_is_left_alone(library_root: Path) -> None:
     dirty = _song(library_root, "Band/dirty.opus")
     before = (library_root / "Band/dirty.opus").read_bytes()
@@ -157,6 +160,7 @@ def test_a_song_another_worker_holds_is_left_alone(library_root: Path) -> None:
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("No further item is started")
 def test_a_stop_request_ends_the_job_before_the_next_file(library_root: Path) -> None:
     stop = threading.Event()
     stop.set()
@@ -169,6 +173,7 @@ def test_a_stop_request_ends_the_job_before_the_next_file(library_root: Path) ->
 
 @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves("A tag write goes to a temporary copy of the original in the same directory")
 def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
     real = clean_container_tags_wf.safe_write_tags
@@ -188,6 +193,7 @@ def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch
 
 
 @pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.proves("native MP4 container metadata untouched")
 def test_m4a_files_are_not_opened(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m4a = library_root / "Band" / "song.m4a"
     m4a.write_bytes(b"not really an m4a")

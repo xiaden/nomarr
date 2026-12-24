@@ -95,6 +95,7 @@ class TestLibraryCrudEndpoints:
     """Tests for library CRUD and vector endpoints."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("Library roots are canonical, disjoint and non-empty")
     def test_create_library_explains_overlapping_roots(
         self,
         client: TestClient,
@@ -116,6 +117,7 @@ class TestLibraryCrudEndpoints:
         assert response.json() == {"detail": message}
 
     @pytest.mark.spec("20261221-073410-deleting-a-library-first-stops-its-watcher-and-quiesces-its-tasks-and-is")
+    @pytest.mark.proves("the API answers 409 with the reason")
     def test_delete_library_returns_409_when_quiescence_fails(
         self,
         client: TestClient,

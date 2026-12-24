@@ -20,21 +20,13 @@ def _real_library_path(target: Path) -> LibraryPath:
     return LibraryPath(relative=target.name, absolute=target, library_id=1, status="valid")
 
 
-def _valid_library_path(relative: str) -> LibraryPath:
-    return LibraryPath(
-        relative=relative,
-        absolute=Path("/music") / relative,
-        library_id=1,
-        status="valid",
-    )
-
-
 class TestReadFileTagsWorkflow:
     """Tests for ``read_file_tags_workflow()``."""
 
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
+    @pytest.mark.spec("20261221-073412-reading-removing-or-writing-nomarr-tags-on-an-unusable-file-is-refused")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("whose path is not valid (missing on disk) is refused with a ValueError")
     def test_raises_value_error_for_invalid_path(self) -> None:
         mock_db = MagicMock()
         lib_path = LibraryPath(
@@ -67,6 +59,7 @@ class TestReadFileTagsWorkflowRealCallerPath:
     @pytest.mark.integration
     @pytest.mark.requires_audio
     @pytest.mark.parametrize("ext", ["flac", "ogg", "opus"])
+    @pytest.mark.proves("FLAC/OGG/Opus output uses native Vorbis comments")
     def test_vorbis_write_then_read_back_through_workflow(self, tmp_path: Path, ext: str) -> None:
         target = tmp_path / f"cooltrack.{ext}"
         shutil.copy2(_FIXTURE_DIR / f"cooltrack.{ext}", target)

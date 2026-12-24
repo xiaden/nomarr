@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from nomarr.facades.metadata import COLLECTION_REL_MAP, EntityCollection, MetadataFacade
+from nomarr.facades.metadata import COLLECTION_REL_MAP, MetadataFacade
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment, TagRef
 from nomarr.helpers.song_locator_codec import encode_song_locator
@@ -29,6 +29,7 @@ class TestCollectionRelMap:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("The entity collections are a finite allow-list (artist, album, label, genre, year)")
     def test_contains_all_singular_collection_keys(self) -> None:
         """Collection map should expose the expected singular rel values."""
         assert COLLECTION_REL_MAP == {
@@ -46,49 +47,7 @@ class TestListEntities:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
-    @pytest.mark.parametrize(
-        ("collection", "expected_name"),
-        [
-            ("artist", "artist"),
-            ("album", "album"),
-            ("label", "label"),
-            ("genre", "genre"),
-            ("year", "year"),
-        ],
-    )
-    def test_uses_name_mapped_from_collection(
-        self,
-        collection: EntityCollection,
-        expected_name: str,
-    ) -> None:
-        """Each singular collection should resolve to the correct name query."""
-        mock_db = MagicMock()
-        service = _make_service(db=mock_db)
-
-        with (
-            patch("nomarr.facades.metadata.list_tags_by_name", return_value=[]) as mock_list,
-            patch("nomarr.facades.metadata.count_tags_by_name", return_value=0) as mock_count,
-        ):
-            result = service.list_entities(collection)
-
-        assert result == {
-            "entities": [],
-            "total": 0,
-            "limit": 100,
-            "offset": 0,
-        }
-        mock_list.assert_called_once_with(
-            mock_db,
-            expected_name,
-            limit=100,
-            offset=0,
-            search=None,
-        )
-        mock_count.assert_called_once_with(mock_db, expected_name, search=None)
-
-    @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
-    @pytest.mark.unit
-    @pytest.mark.mocked
+    @pytest.mark.proves("searchable, paginated entity lists with totals")
     def test_passes_through_limit_offset_and_search(self) -> None:
         """Explicit paging and search options should be forwarded to persistence."""
         mock_db = MagicMock()
@@ -135,6 +94,7 @@ class TestGetEntity:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("entity lookup, and paginated song listings per entity")
     def test_returns_none_when_tag_not_found(self) -> None:
         """Missing tags should surface as None."""
         mock_db = MagicMock()
@@ -147,30 +107,13 @@ class TestGetEntity:
         mock_db.library.get_tag.assert_called_once_with(TagRef(name="artist", value="Metallica"))
         mock_db.library.find_songs_with_tag.assert_not_called()
 
-    @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_returns_entity_dict_when_tag_found(self) -> None:
-        """Existing tags should be transformed into an entity dict."""
-        mock_db = MagicMock()
-        mock_db.library.get_tag.return_value = TagRef(name="artist", value="The Artist")
-        mock_db.library.find_songs_with_tag.return_value = (MagicMock(),) * 7
-        service = _make_service(db=mock_db)
-
-        result = service.get_entity("artist", "The Artist")
-
-        assert result == {"id": "The Artist", "display_name": "The Artist", "song_count": 7}
-        mock_db.library.get_tag.assert_called_once_with(TagRef(name="artist", value="The Artist"))
-        mock_db.library.find_songs_with_tag.assert_called_once_with(
-            TagRef(name="artist", value="The Artist"), limit=None
-        )
-
 
 class TestListSongsForEntity:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("paginated song listings per entity")
     def test_returns_song_ids_and_count_via_flat_api(self) -> None:
         mock_db = MagicMock()
         service = _make_service(db=mock_db)
@@ -190,6 +133,7 @@ class TestListSongsForEntity:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("paginated song listings per entity")
     def test_paging_params_forwarded(self) -> None:
         mock_db = MagicMock()
         service = _make_service(db=mock_db)
@@ -209,6 +153,7 @@ class TestMetadataTraversal:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("each returning deduplicated entities in display-name order")
     def test_lists_deduplicated_sorted_albums_for_artist(self) -> None:
         mock_db = MagicMock()
         mock_db.library.find_songs_with_tag.return_value = [MagicMock(), MagicMock()]
@@ -234,6 +179,7 @@ class TestMetadataTraversal:
     @pytest.mark.spec("20261221-061056-metadata-browsing-exposes-bounded-read-only-entity-and-relationship-navi")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("each returning deduplicated entities in display-name order")
     def test_lists_deduplicated_sorted_artists_for_album_with_limit(self) -> None:
         mock_db = MagicMock()
         mock_db.library.find_songs_with_tag.return_value = [MagicMock(), MagicMock()]

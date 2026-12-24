@@ -74,21 +74,7 @@ class TestApiKeyRoutes:
         assert response.json() == {"is_set": True}
 
     @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
-    def test_regenerate_api_key_returns_new_key(
-        self,
-        client: TestClient,
-        mock_key_service: MagicMock,
-    ) -> None:
-        """POST /api-key/regenerate should return the regenerated key."""
-        mock_key_service.regenerate_api_key.return_value = "regenerated-key"
-
-        response = client.post("/api/web/api-key/regenerate")
-
-        assert response.status_code == 200
-        assert response.json() == {"api_key": "regenerated-key"}
-        mock_key_service.regenerate_api_key.assert_called_once_with()
-
-    @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
+    @pytest.mark.proves("The API key may be read and regenerated only through session-authenticated web endpoints")
     def test_requires_session_auth_without_override(self) -> None:
         """Both routes must reject an unauthenticated request with 401."""
         test_app = FastAPI()

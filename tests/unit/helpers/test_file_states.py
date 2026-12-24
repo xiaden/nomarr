@@ -6,7 +6,6 @@ import pytest
 
 from nomarr.helpers.constants.file_states import (
     ALL_STATE_VERTICES,
-    AXIS_PAIRS,
     STATE_CALIBRATED,
     STATE_ERRORED,
     STATE_HYDRATED,
@@ -32,6 +31,9 @@ class TestFileStateConstants:
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "The axes are processed, calibrated, written, tags_current/tags_not_fresh, hydrated, scanned, vectors_extracted and errored"
+    )
     def test_all_state_vertices_are_bare_axis_names(self) -> None:
         expected_bare_axis_names = {
             "processed",
@@ -73,14 +75,3 @@ class TestFileStateConstants:
         assert constant_values == expected_bare_axis_names
         # No ArangoDB doc-ID prefix remains on any canonical value.
         assert all("/" not in vertex for vertex in ALL_STATE_VERTICES)
-
-
-class TestAxisPairs:
-    """Tests for AXIS_PAIRS."""
-
-    @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
-    @pytest.mark.unit
-    @pytest.mark.mocked
-    def test_axis_pairs_poles_are_opposites(self) -> None:
-        assert AXIS_PAIRS["processed"] == (STATE_PROCESSED, STATE_NOT_PROCESSED)
-        assert AXIS_PAIRS["errored"] == (STATE_ERRORED, STATE_NOT_ERRORED)

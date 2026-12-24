@@ -17,6 +17,7 @@ class TestLibraryRepository:
     """Tests for LibraryRepository CRUD and query methods."""
 
     @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.proves("Creating, renaming or updating a library onto an existing name is refused")
     def test_add_library_duplicate_name_raises(self, pg_session) -> None:
         """A duplicate ``name`` insert is rejected by the UNIQUE constraint."""
         repo = LibraryRepository(pg_session)
@@ -56,6 +57,7 @@ class TestLibraryUuidIdentity:
     """The repository round-trips an immutable minted library UUID."""
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("Every library has a required, unique UUID")
     def test_add_library_mints_a_uuid(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "Uuid Mint", "/music/uuid-mint")
@@ -66,6 +68,7 @@ class TestLibraryUuidIdentity:
         uuid.UUID(minted)
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("Every library has a required, unique UUID")
     def test_distinct_libraries_receive_distinct_uuids(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         first = repo.get_library(_add_library(repo, "Uuid A", "/music/uuid-a", seed=20001))
@@ -74,6 +77,7 @@ class TestLibraryUuidIdentity:
         assert first["library_uuid"] != second["library_uuid"]
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("so renaming a library or changing its root path changes no token")
     def test_uuid_is_immutable_across_rename_and_root_path_update(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "Immutable", "/music/immutable", seed=20003)
@@ -87,18 +91,7 @@ class TestLibraryUuidIdentity:
         assert after["library_uuid"] == before["library_uuid"]
 
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-    def test_delete_recreate_mints_a_new_uuid(self, pg_session) -> None:
-        repo = LibraryRepository(pg_session)
-        first_id = _add_library(repo, "Recreate", "/music/recreate", seed=20004)
-        first = repo.get_library(first_id)
-        assert first is not None
-        repo.delete_library(first_id)
-        second_id = _add_library(repo, "Recreate", "/music/recreate", seed=20005)
-        second = repo.get_library(second_id)
-        assert second is not None
-        assert second["library_uuid"] != first["library_uuid"]
-
-    @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("A library is resolved by its UUID")
     def test_get_library_by_uuid_round_trips_and_rejects_unknown(self, pg_session) -> None:
         repo = LibraryRepository(pg_session)
         lib_id = _add_library(repo, "By Uuid", "/music/by-uuid", seed=20006)

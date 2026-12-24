@@ -62,6 +62,7 @@ def _ok(_file: str) -> Any:
 # at once.
 @pytest.mark.spec("20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once")
 @pytest.mark.unit
+@pytest.mark.proves("writes a fixed number of files at once")
 def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> None:
     barrier = threading.Barrier(wf.WRITE_CONCURRENCY, timeout=5)
 
@@ -83,6 +84,7 @@ def test_a_batch_writes_files_in_parallel(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
 @pytest.mark.unit
+@pytest.mark.proves("failed writes release the claim, leave the file eligible for retry")
 def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:
         if file_key == "ok.m4a":
@@ -109,6 +111,7 @@ def test_parallel_batch_keeps_the_accounting(monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.unit
+@pytest.mark.proves("failed writes release the claim, leave the file eligible for retry")
 def test_a_conflict_stops_the_batch(monkeypatch: pytest.MonkeyPatch) -> None:
     def write(file_key: str) -> Any:
         if file_key == "0.m4a":

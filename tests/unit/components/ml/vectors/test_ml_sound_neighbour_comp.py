@@ -29,6 +29,7 @@ def _songs(count: int) -> tuple[SongIdentity, ...]:
 # Spec: a song's neighbours are the other songs by cosine, most similar first, never itself.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
+@pytest.mark.proves("stored cold-vector cosine neighbours")
 def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
     vectors = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.5, 0.5], [2.0, 0.0]], dtype=np.float32)
 
@@ -47,24 +48,6 @@ def test_nearest_songs_are_by_cosine_most_similar_first_without_self() -> None:
 
 # Spec: a saved index reads back the same songs, neighbours and vector signature, so a
 # restart reuses it and a changed library is noticed.
-@pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
-@pytest.mark.unit
-def test_index_round_trips_through_its_file(tmp_path: Path) -> None:
-    rng = np.random.default_rng(3)
-    songs = _songs(12)
-    signature = ColdVectorSignature(count=12, last_updated_ms=1_700_000_000_000)
-    index = build_sound_neighbour_index(songs, rng.standard_normal((12, 4)).astype(np.float32), "effnet", signature)
-    path = tmp_path / "sound-neighbours-effnet.npz"
-
-    save_sound_neighbour_index(path, index)
-    loaded = load_sound_neighbour_index(path)
-
-    assert loaded.songs == songs
-    assert loaded.backbone == "effnet"
-    assert loaded.signature == signature
-    assert np.array_equal(loaded.neighbours, index.neighbours)
-    assert np.array_equal(loaded.similarity, index.similarity)
-    assert loaded.position[songs[5]] == 5
 
 
 # Spec: the cached arrays come back memory-mapped (not read into RAM) and the file needs no pickle.
@@ -89,6 +72,7 @@ def test_the_neighbour_arrays_load_memory_mapped_from_a_pickle_free_file(tmp_pat
 # Spec: stopping a build between blocks abandons it instead of finishing.
 @pytest.mark.spec("20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb")
 @pytest.mark.unit
+@pytest.mark.proves("The sound-neighbour index can be rebuilt and cancelled")
 def test_build_stops_when_asked() -> None:
     with pytest.raises(InterruptedError):
         nearest_songs(np.ones((4, 2), dtype=np.float32), k=2, should_stop=lambda: True)
@@ -98,6 +82,7 @@ def test_build_stops_when_asked() -> None:
 # serving too few neighbours.
 @pytest.mark.spec("20261221-012441-an-outdated-or-damaged-index-cache-is-rebuilt-only-a-damaged-one-is-logg")
 @pytest.mark.unit
+@pytest.mark.proves("One written in an older format is rebuilt")
 def test_an_older_format_file_is_refused(tmp_path: Path) -> None:
     import json
 

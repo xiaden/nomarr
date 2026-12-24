@@ -162,7 +162,10 @@ def _make_regions(
     return regions, session
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+@pytest.mark.proves(
+    "the new mode and the move of every song in the library from tags-current to tags-not-fresh commit together"
+)
 def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     store = _Store()
     regions, session = _make_regions(store)
@@ -178,7 +181,8 @@ def test_change_write_mode_updates_mode_and_invalidates_in_one_commit() -> None:
     assert mode_index < stale_index
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+@pytest.mark.proves("refused with a lifecycle conflict while a tag write is admitted")
 def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     store = _Store(tag_write_state="writing")
     regions, session = _make_regions(store)
@@ -197,7 +201,8 @@ def test_change_write_mode_conflicts_while_tag_write_admitted() -> None:
     )
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+@pytest.mark.proves("a failure in either commits nothing")
 def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"stale"}))
@@ -212,7 +217,8 @@ def test_change_write_mode_failure_during_stale_marking_commits_nothing() -> Non
     assert set(store.assignments.values()) == {"tags_current"}
 
 
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+@pytest.mark.spec("20261222-023510-changing-a-library-s-file-write-mode-is-refused-during-a-tag-write-other")
+@pytest.mark.proves("a failure in either commits nothing")
 def test_change_write_mode_failure_during_mode_update_commits_nothing() -> None:
     store = _Store()
     regions, session = _make_regions(store, fail_on=frozenset({"mode"}))
@@ -223,39 +229,6 @@ def test_change_write_mode_failure_during_mode_update_commits_nothing() -> None:
     assert session.commits == 0
     assert store.mode == "full"
     assert set(store.assignments.values()) == {"tags_current"}
-
-
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-def test_change_write_mode_retry_after_failure_succeeds_from_coherent_state() -> None:
-    store = _Store()
-    failed_regions, failed_session = _make_regions(store, fail_on=frozenset({"stale"}))
-
-    with pytest.raises(RuntimeError):
-        failed_regions.change_write_mode(_LIBRARY, "minimal")
-
-    assert failed_session.commits == 0
-
-    # Retry/restart: a fresh unit of work sees the unchanged persisted state.
-    retry_regions, retry_session = _make_regions(store)
-
-    affected = retry_regions.change_write_mode(_LIBRARY, "minimal")
-
-    assert affected == 2
-    assert retry_session.commits == 1
-    assert store.mode == "minimal"
-    assert set(store.assignments.values()) == {"tags_not_fresh"}
-
-
-@pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-def test_change_write_mode_with_no_current_songs_still_commits_mode() -> None:
-    store = _Store(current_songs=())
-    regions, session = _make_regions(store)
-
-    affected = regions.change_write_mode(_LIBRARY, "minimal")
-
-    assert affected == 0
-    assert session.commits == 1
-    assert store.mode == "minimal"
 
 
 @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")

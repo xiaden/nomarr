@@ -16,6 +16,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
         ("bb_narrow", [[1.0, 0.0], [0.8, 0.2], [0.0, 1.0]]),
     ],
 )
+@pytest.mark.proves("PostgreSQL vector searches constrain by backbone")
 def test_each_backbone_stores_its_own_size_and_searches_by_cosine(db, seed_data, backbone, vectors) -> None:
     """effnet (1280-dim) and musicnn (200-dim) embeddings are stored together."""
     repo = db._vector_repo
@@ -34,7 +35,8 @@ def test_each_backbone_stores_its_own_size_and_searches_by_cosine(db, seed_data,
         db._scoped.commit()
 
 
-@pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+@pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+@pytest.mark.proves("Promotion moves them to the cold tier in chunks of VECTOR_DRAIN_BATCH")
 def test_a_drain_moves_its_rows_in_chunks_each_its_own_statement(db, seed_data) -> None:
     """One UPDATE over 25,809 hot effnet rows hits the 30 s statement timeout.
 

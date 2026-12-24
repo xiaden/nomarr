@@ -32,6 +32,7 @@ def _as_batch(*songs: SongSections) -> tuple[np.ndarray, np.ndarray]:
 
 @pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
+@pytest.mark.proves("so similarity is the weight of the seed that is actually matched")
 def test_a_large_part_cannot_ride_on_a_small_matching_part() -> None:
     """The seed is 90% X and 10% Y. Song P has the same two sounds the other way round:
     10% X, 90% Y. The cheap two-way best match calls P a perfect match, because every section
@@ -54,6 +55,7 @@ def test_a_large_part_cannot_ride_on_a_small_matching_part() -> None:
 
 @pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
+@pytest.mark.proves("a song is fully similar to itself")
 def test_a_song_is_fully_similar_to_itself() -> None:
     rng = np.random.default_rng(1)
     v = rng.normal(size=(6, 16)).astype(np.float32)
@@ -77,6 +79,7 @@ def _exact(seed: SongSections, other: SongSections) -> float:
 
 @pytest.mark.spec("20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section")
 @pytest.mark.unit
+@pytest.mark.proves("solved within a small tolerance of the exact answer")
 def test_it_matches_exact_transport_on_random_songs() -> None:
     """Entropic transport (epsilon 0.02) against an exact linear-programming solution."""
     rng = np.random.default_rng(7)

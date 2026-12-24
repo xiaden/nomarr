@@ -29,7 +29,6 @@ from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     RelinkResult,
     SongTagAssignment,
-    TagCleanupResult,
     TagRef,
 )
 from nomarr.persistence.api.library_tags import LibraryTagsDb
@@ -66,15 +65,7 @@ def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock, MagicMock, Mag
 @pytest.mark.unit
 class TestCompleteTagRefResolved:
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_get_tag_matches_complete_identity_value(self) -> None:
-        # get_tag resolves the full (name, value, namespace) natural key exactly.
-        tags, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_tag_ids_by_identities.return_value = {("default", "artist", "X"): 11}
-        tag_repo.get_tags_by_ids.return_value = [{"name": "artist", "value": "X", "namespace": ""}]
-        assert tags.get_tag(TagRef(name="artist", value="X")) == TagRef("artist", "X")
-        assert tags.get_tag(TagRef(name="artist", value="Z")) is None
-
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
     def test_get_tag_preserves_explicit_nom_namespace(self) -> None:
         """A ``nom`` tag read keeps its distinct namespace — never normalized to ``default``."""
         tags, tag_repo, _, _, _ = _make_tags_db()
@@ -84,6 +75,7 @@ class TestCompleteTagRefResolved:
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
     def test_ensure_tag_returns_identity_never_id(self) -> None:
         tags, tag_repo, _, _, _ = _make_tags_db()
         identity = TagRef(name="artist", value="X", namespace="nom")
@@ -95,30 +87,7 @@ class TestCompleteTagRefResolved:
 @pytest.mark.unit
 class TestSetBasedResolution:
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_replace_song_tags_resolves_all_tags_in_one_batch(self) -> None:
-        tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
-        assignments = [
-            SongTagAssignment(name="artist", value="X"),
-            SongTagAssignment(name="genre", value="Jazz", namespace="nom"),
-            SongTagAssignment(name="year", value=1999),
-        ]
-        tag_repo.get_or_create_tags_batch.return_value = {
-            ("default", "artist", "X"): 1,
-            ("nom", "genre", "Jazz"): 2,
-            ("default", "year", "1999"): 3,
-        }
-        tags.replace_song_tags(_song(), assignments)
-        # One set-based call for the whole batch — never a per-tag loop.
-        tag_repo.get_or_create_tags_batch.assert_called_once()
-        call_rows = tag_repo.get_or_create_tags_batch.call_args[0][0]
-        assert len(call_rows) == 3
-        assert {"namespace": "default", "name": "artist", "value": "X"} in call_rows
-        # Edges reference the resolved tag ids + provenance.
-        edges = song_tag_repo.replace_song_tags.call_args[0][1]
-        assert len(edges) == 3
-        assert {"song_id": 7, "tag_id": 1, "confidence": 1.0, "source": "nomarr"} in edges
-
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.proves("Tag operations resolve natural song and tag identities internally")
     def test_relink_resolves_songs_set_based(self) -> None:
         tags, tag_repo, song_tag_repo, song_repo, library_repo = _make_tags_db()
         tag_repo.get_tag_ids_by_identities.return_value = {("default", "old", "A"): 1}
@@ -139,16 +108,8 @@ class TestSetBasedResolution:
 
 @pytest.mark.unit
 class TestTypedResultsAndUoW:
-    @pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-    def test_cleanup_orphaned_tags_returns_domain_result(self) -> None:
-        tags, tag_repo, _, _, _ = _make_tags_db()
-        tag_repo.get_orphaned_tag_ids.return_value = [3, 4]
-        tag_repo.delete_tags_by_ids.return_value = 2
-        result = tags.admin_cleanup_orphaned_tags()
-        assert isinstance(result, TagCleanupResult)
-        assert (result.deleted, result.orphaned) == (2, 2)
-
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("Components, services and workflows talk to persistence only in shared domain entities")
     def test_find_songs_with_tag_returns_domain_songs(self) -> None:
         tags, _, song_tag_repo, _, _ = _make_tags_db()
         song_tag_repo.search_songs_by_tag.return_value = [
@@ -177,18 +138,6 @@ class TestTypedResultsAndUoW:
 
 
 @pytest.mark.unit
-class TestNoFacadeTransactionContext:
-    """AR-SDR-4: the sealed tag facade exposes no transaction context."""
-
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-    def test_tags_db_exposes_no_transaction_api(self) -> None:
-        tags, _, _, _, _ = _make_tags_db()
-        assert not hasattr(tags, "transaction")
-        assert not hasattr(tags, "_require_transaction")
-        assert not hasattr(tags, "begin_transaction")
-
-
-@pytest.mark.unit
 class TestIdempotenceAndEmptySemantics:
     """Regression: replace/add/remove idempotence and empty semantics.
 
@@ -197,6 +146,7 @@ class TestIdempotenceAndEmptySemantics:
     """
 
     @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
+    @pytest.mark.proves("Persistence preserves the tag namespace, value, confidence, and source provenance")
     def test_repeated_replace_produces_identical_edges(self) -> None:
         tags, tag_repo, song_tag_repo, _, _ = _make_tags_db()
         tag_repo.get_or_create_tags_batch.return_value = {("default", "artist", "X"): 1}

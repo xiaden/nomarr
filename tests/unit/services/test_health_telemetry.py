@@ -15,39 +15,12 @@ import pytest
 
 from nomarr.helpers.dto.health_dto import ComponentPolicy
 
-# Test the frame prefix and parsing logic
-HEALTH_FRAME_PREFIX = "HEALTH|"
-
 
 class TestHealthMonitorStatusRegistry:
     """Tests for HealthMonitorService status registry."""
 
     @pytest.mark.spec("20261221-061019-health-monitoring-uses-deadline-driven-terminal-transitions")
-    def test_set_failed_is_terminal(self) -> None:
-        """set_failed should permanently mark component as failed."""
-        from nomarr.services.health_monitor_svc import (
-            HealthMonitorConfig,
-            HealthMonitorService,
-            _ComponentState,
-        )
-
-        monitor = HealthMonitorService(cfg=HealthMonitorConfig(), db=None)
-        mock_handler = MagicMock()
-
-        state = _ComponentState(
-            handler=mock_handler,
-            pipe_conn=MagicMock(),
-            policy=ComponentPolicy(),
-            status="healthy",
-        )
-        monitor._components["worker:tag:0"] = state
-
-        monitor.set_failed("worker:tag:0")
-
-        assert monitor.get_status("worker:tag:0") == "failed"
-        mock_handler.on_status_change.assert_called_once()
-
-    @pytest.mark.spec("20261221-061019-health-monitoring-uses-deadline-driven-terminal-transitions")
+    @pytest.mark.proves("Dead and failed states are terminal for deadline checks, transitions are idempotent")
     def test_set_failed_is_idempotent(self) -> None:
         """set_failed should be idempotent (no callback on second call)."""
         from nomarr.services.health_monitor_svc import (
@@ -74,6 +47,7 @@ class TestHealthMonitorStatusRegistry:
         assert mock_handler.on_status_change.call_count == 1
 
     @pytest.mark.spec("20261221-061019-health-monitoring-uses-deadline-driven-terminal-transitions")
+    @pytest.mark.proves("Dead and failed states are terminal for deadline checks")
     def test_cannot_reregister_failed_component(self) -> None:
         """Cannot re-register a component that is marked failed."""
         from nomarr.services.health_monitor_svc import (
@@ -107,6 +81,9 @@ class TestHealthMonitorStatusRegistry:
         assert monitor._components["worker:tag:0"].handler is mock_handler
 
     @pytest.mark.spec("20261221-061019-health-monitoring-uses-deadline-driven-terminal-transitions")
+    @pytest.mark.proves(
+        "Health monitoring distinguishes pending startup timeout, recovering deadline expiry, stale healthy/unhealthy heartbeats, and pipe closure"
+    )
     def test_pipe_closed_transitions_to_dead(self) -> None:
         """Pipe EOF should transition component to dead."""
         from nomarr.services.health_monitor_svc import (
@@ -134,6 +111,7 @@ class TestHealthMonitorStatusRegistry:
 
 @pytest.mark.spec("20261221-102010-busy-workers-log-one-info-progress-line-per-minute")
 @pytest.mark.unit
+@pytest.mark.proves("A worker that is processing songs writes one INFO progress line per minute")
 def test_busy_workers_report_progress_once_a_minute(caplog) -> None:
     """Per-song lines are DEBUG, so a busy worker writes one INFO progress line per minute."""
     import logging

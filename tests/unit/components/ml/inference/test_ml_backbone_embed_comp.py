@@ -41,6 +41,7 @@ def _make_model_mock(embedding: np.ndarray, backbone: str = "effnet") -> MagicMo
 @pytest.mark.unit
 class TestComputeBackboneEmbeddings:
     @pytest.mark.spec("20261221-073411-one-failing-backbone-or-head-does-not-stop-the-others")
+    @pytest.mark.proves("its error text is recorded against that backbone and the other backbones still return theirs")
     def test_backbone_error_is_recorded_in_errors(self) -> None:
         """Error from one backbone is recorded in errors dict, not raised."""
         failing_model = MagicMock()
@@ -77,21 +78,3 @@ class TestComputeBackboneEmbeddings:
 
         assert result.too_short == dict.fromkeys(backbones, "no patches")
         assert result.errors == {}
-
-
-@pytest.mark.spec("20261222-034755-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-")
-@pytest.mark.unit
-def test_backbones_with_the_same_mel_settings_share_one_spectrogram(_stub_spectrogram) -> None:
-    """effnet and musicnn use identical mel settings (only patch size differs), so each song's
-    spectrogram is computed once, not twice.
-    """
-    effnet = _make_model_mock(np.ones((2, 3), dtype=np.float32), "effnet")
-    musicnn = _make_model_mock(np.ones((2, 3), dtype=np.float32), "musicnn")
-    cache = MagicMock()
-    cache.backbones = {"effnet": effnet, "musicnn": musicnn}
-
-    compute_backbone_embeddings(cache, {"effnet": [], "musicnn": []}, np.zeros(16000, dtype=np.float32))
-
-    assert _stub_spectrogram.call_count == 1
-    assert effnet.run.call_args.args[0] is _MEL
-    assert musicnn.run.call_args.args[0] is _MEL

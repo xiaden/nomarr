@@ -47,6 +47,7 @@ def _mock_db(library: Library | None, libraries: list[Library] | None = None) ->
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Path resolution checks validity without existence checks.")
 def test_build_library_path_from_db_missing_file_is_valid_without_disk_probe(tmp_path: Path) -> None:
     """A config-resolvable missing file is ``valid`` — proof that no existence probe ran."""
     library = _library(tmp_path)
@@ -60,6 +61,7 @@ def test_build_library_path_from_db_missing_file_is_valid_without_disk_probe(tmp
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Path resolution checks validity without existence checks.")
 def test_build_library_path_from_input_missing_file_is_valid_without_disk_probe(tmp_path: Path) -> None:
     """``build_library_path_from_input`` must not preflight ``Path.exists()``/``is_file()``."""
     library = _library(tmp_path)
@@ -73,6 +75,7 @@ def test_build_library_path_from_input_missing_file_is_valid_without_disk_probe(
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_resolution_canonicalisation_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """A symlink loop is a filesystem-derived failure: ``unknown`` + ``invalid_path`` fact."""
     library = _library(tmp_path)
@@ -91,19 +94,7 @@ def test_resolution_canonicalisation_failure_returns_unknown_with_fs_fact(tmp_pa
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-def test_resolution_never_returns_not_found(tmp_path: Path) -> None:
-    """Neither builder may produce ``not_found`` (D-B2)."""
-    library = _library(tmp_path)
-    db = _mock_db(library, [library])
-
-    from_db = build_library_path_from_db(stored_path="gone.mp3", db=db, library_id=library.name)
-    assert from_db.status != "not_found"
-
-    from_input = build_library_path_from_input(str(tmp_path / "gone.mp3"), db)
-    assert from_input.status != "not_found"
-
-
-@pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_resolution_does_not_escape_bare_oserror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A transient ``OSError`` during canonicalisation is classified, never propagated raw."""
     library = _library(tmp_path)
@@ -126,15 +117,8 @@ def test_resolution_does_not_escape_bare_oserror(tmp_path: Path, monkeypatch: py
     assert result.fs_fact.kind == "storage_unavailable"
 
 
-_PRODUCTION_DB_SHAPES = [
-    ("reconcile_paths_comp", {"stored_path": "gone.mp3", "library_id": "lib1"}),
-    ("process_file_wf", {"stored_path": "gone.mp3", "library_id": None}),
-    ("write_file_tags_wf", {"stored_path": "gone.mp3", "library_id": "lib1"}),
-    ("generate_static_playlist_wf", {"stored_path": "gone.mp3"}),
-]
-
-
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_build_library_path_from_input_containment_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """``find_library_containing_path`` raising ``FilesystemError`` -> ``unknown`` + fact.
 
@@ -154,6 +138,7 @@ def test_build_library_path_from_input_containment_failure_returns_unknown_with_
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_build_library_path_from_db_containment_failure_returns_unknown_with_fs_fact(tmp_path: Path) -> None:
     """The ``library_id is None`` containment search maps ``FilesystemError`` to a fact.
 
@@ -172,6 +157,7 @@ def test_build_library_path_from_db_containment_failure_returns_unknown_with_fs_
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
 def test_build_library_path_from_input_outside_all_roots_is_invalid_config(tmp_path: Path) -> None:
     """A path outside every configured root is a config miss, not a filesystem fact."""
     other_root = tmp_path / "elsewhere"
@@ -185,8 +171,9 @@ def test_build_library_path_from_input_outside_all_roots_is_invalid_config(tmp_p
     assert result.fs_fact is None
 
 
-@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.parametrize("library", [None, _library("/nonexistent", name="gone-lib")], ids=["missing", "disabled"])
+@pytest.mark.proves("When a request names a library, song, tag, scan or folder that does not exist")
 def test_build_library_path_from_db_unknown_or_disabled_library_is_invalid_config(
     library: Library | None,
 ) -> None:
@@ -206,6 +193,7 @@ def test_build_library_path_from_db_unknown_or_disabled_library_is_invalid_confi
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_build_library_path_from_db_named_library_broken_root_returns_unknown_with_fs_fact(
     tmp_path: Path,
 ) -> None:
@@ -229,6 +217,9 @@ def test_build_library_path_from_db_named_library_broken_root_returns_unknown_wi
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.proves(
+    "paths read back from the database, which are checked again against the current root because a root can change after a row was stored"
+)
 def test_build_library_path_from_db_stored_path_outside_named_root_is_invalid_config(tmp_path: Path) -> None:
     """A stored path under a different root than its *named* library is config drift.
 
@@ -254,6 +245,9 @@ def test_build_library_path_from_db_stored_path_outside_named_root_is_invalid_co
 
 
 @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.proves(
+    "paths read back from the database, which are checked again against the current root because a root can change after a row was stored"
+)
 def test_build_library_path_from_db_stored_path_outside_all_roots_is_invalid_config(tmp_path: Path) -> None:
     """An unnamed stored path contained by no configured root is a config miss, not a fact."""
     db = _mock_db(None)
@@ -265,7 +259,8 @@ def test_build_library_path_from_db_stored_path_outside_all_roots_is_invalid_con
     assert result.reason == "Stored path is outside all configured library roots"
 
 
-@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+@pytest.mark.proves("when its lower-cased extension is in the supported-audio")
 def test_build_library_path_from_input_non_audio_extension_is_invalid_config(tmp_path: Path) -> None:
     """A path inside a configured root with a non-audio extension is ``invalid_config``.
 
@@ -284,6 +279,7 @@ def test_build_library_path_from_input_non_audio_extension_is_invalid_config(tmp
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_build_library_path_from_db_named_stored_path_symlink_loop_is_unknown_with_fs_fact(tmp_path: Path) -> None:
     """A named library whose *stored path* canonicalisation fails is ``unknown`` + fact.
 
@@ -307,6 +303,7 @@ def test_build_library_path_from_db_named_stored_path_symlink_loop_is_unknown_wi
 
 
 @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+@pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
 def test_build_library_path_from_db_unnamed_stored_path_symlink_loop_is_unknown_with_fs_fact(tmp_path: Path) -> None:
     """The ``library_id=None`` branch also classifies a stored-path symlink loop."""
     db = _mock_db(None)

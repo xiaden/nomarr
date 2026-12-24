@@ -103,7 +103,10 @@ class TestSpecCheck:
             ("", "names no spec"),
             (f"// Spec: {KNOWN}\n  // Proves: {SAID}\n  const x = 1;", "names no spec"),  # not right above the test
             (f"// Spec: {KNOWN}", "quotes no sentence of its record"),
-            (f"// Spec: {KNOWN}\n  // Proves: A stopped task starts again", "quotes a sentence its record does not say"),
+            (
+                f"// Spec: {KNOWN}\n  // Proves: A stopped task starts again",
+                "quotes a sentence its record does not say",
+            ),
         ],
     )
     @pytest.mark.proves("The UI tests are held to the same rule wherever the UI source is present")

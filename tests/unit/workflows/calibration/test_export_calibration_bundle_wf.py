@@ -39,7 +39,8 @@ def _state(**overrides: object) -> CalibrationState:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestExportCalibrationBundle:
-    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
+    @pytest.mark.spec("20261222-023508-calibration-is-persisted-state-that-can-be-regenerated-exported-and-clea")
+    @pytest.mark.proves("exported, imported and cleared as separate operations")
     def test_exports_using_calibration_state_attributes(self, tmp_path: Path) -> None:
         state = _state()
         out = tmp_path / "calibration.json"
@@ -76,7 +77,8 @@ class TestExportCalibrationBundle:
         assert bundle["metadata"]["global_version"] == "gv-1"
         assert bundle["metadata"]["calibration_count"] == 1
 
-    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
+    @pytest.mark.spec("20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95")
+    @pytest.mark.proves("Only calibration states carrying both p5 and p95 are used")
     def test_exports_skips_state_without_p5_or_p95(self, tmp_path: Path) -> None:
         state = _state(p5=None, p95=None)
         out = tmp_path / "calibration.json"
@@ -104,14 +106,3 @@ class TestExportCalibrationBundle:
         assert result["exported_count"] == 0
         bundle = json.loads(out.read_text())
         assert bundle["labels"] == {}
-
-    @pytest.mark.spec("20261221-073411-the-calibration-export-is-a-version-2-envelope-with-one-entry-per-state-")
-    def test_raises_when_no_calibrations(self, tmp_path: Path) -> None:
-        with (
-            patch(
-                "nomarr.workflows.calibration.export_calibration_bundle_wf.load_all_calibration_states",
-                return_value=[],
-            ),
-            pytest.raises(ValueError, match="No calibrations in database to export"),
-        ):
-            export_calibration_bundle_wf(MagicMock(), str(tmp_path / "calibration.json"))

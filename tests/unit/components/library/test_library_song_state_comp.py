@@ -22,7 +22,6 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
-from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
 
 LIBRARY_UUID = "6313b0d3-d270-57a8-9e0d-21e8255107e3"
 
@@ -77,18 +76,6 @@ def _candidate(
     )
 
 
-def _claim(normalized_path: str) -> WorkerClaim:
-    """Build an untyped domain claim addressed by a semantic locator."""
-    return WorkerClaim(
-        identity=WorkerClaimIdentity(
-            song=SongIdentity(library=_lib_identity(), normalized_path=normalized_path),
-            worker_id="worker",
-            claim_type=None,
-        ),
-        claimed_at_ms=0,
-    )
-
-
 def _make_mock_db() -> MagicMock:
     """Wire a ``MagicMock`` to the typed state-read/intent boundaries."""
     mock_db = MagicMock()
@@ -108,6 +95,7 @@ class TestTransitionFileState:
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
     @pytest.mark.unit
+    @pytest.mark.proves("transitions validate that both endpoints belong to the same axis")
     def test_raises_value_error_for_invalid_axis_pair_without_touching_facade(self) -> None:
         mock_db = _make_mock_db()
 

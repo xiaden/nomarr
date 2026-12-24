@@ -27,6 +27,7 @@ class _FakeDb:
 
 @pytest.mark.spec("20261221-073412-ui-preferences-start-simple-update-partially-and-refuse-malformed-values")
 @pytest.mark.unit
+@pytest.mark.proves('A new install\'s UI mode is "simple"; an update changes only the supplied fields')
 def test_new_install_starts_simple_and_updates_are_partial() -> None:
     facade = PreferencesFacade(_FakeDb())  # type: ignore[arg-type]
     assert facade.get().mode == "simple"
@@ -41,6 +42,9 @@ def test_new_install_starts_simple_and_updates_are_partial() -> None:
 @pytest.mark.spec("20261221-073412-ui-preferences-start-simple-update-partially-and-refuse-malformed-values")
 @pytest.mark.unit
 @pytest.mark.parametrize("changes", [{"mode": "wizard"}, {"open_layers": "explain"}, {"seen_intros": [1]}])
+@pytest.mark.proves(
+    "A mode other than simple or expert, a non-list open_layers or seen_intros, or a list with non-string items is refused with ValueError"
+)
 def test_invalid_preferences_are_rejected(changes: dict[str, Any]) -> None:
     facade = PreferencesFacade(_FakeDb())  # type: ignore[arg-type]
     with pytest.raises(ValueError):

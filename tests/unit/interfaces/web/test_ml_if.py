@@ -70,6 +70,7 @@ class TestMlIfRoutes:
     """Tests for the renamed machine-learning routes."""
 
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
+    @pytest.mark.proves("expose progress and pending counts through the pipeline status contract")
     def test_work_status_projects_normalized_status_at_http_boundary(
         self,
         client: TestClient,

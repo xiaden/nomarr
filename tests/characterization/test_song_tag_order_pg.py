@@ -49,6 +49,7 @@ def no_seeded_moods(db, seed_data) -> None:
 
 
 @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
+@pytest.mark.proves("whether the song is read alone or in a batch with others")
 def test_single_and_batch_reads_keep_write_order(db, seed_data, pg_engine) -> None:
     # Spec: list_tags_for_song and list_song_tags_for_songs return each song's tags in the
     # order they were written, so a file's genres keep their order and pages are stable,
@@ -69,6 +70,7 @@ def test_single_and_batch_reads_keep_write_order(db, seed_data, pg_engine) -> No
 
 
 @pytest.mark.spec("20261221-011205-song-tags-read-back-in-the-order-they-were-written")
+@pytest.mark.proves("Reading a song's tags returns them in the order they were written")
 def test_rewrite_takes_the_new_order(db, seed_data) -> None:
     # Spec: replacing a song's tags replaces their order too (the read follows the latest write).
     song = seed_data["song_identities"][0]

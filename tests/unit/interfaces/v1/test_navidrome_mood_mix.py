@@ -46,6 +46,7 @@ def client(service: MagicMock) -> Iterator[TestClient]:
 
 @pytest.mark.spec("20261221-061019-integration-endpoints-require-the-api-key-bearer-while-the-health-check-")
 @pytest.mark.unit
+@pytest.mark.proves("return an authentication error when the header is absent or the credential is wrong")
 def test_the_endpoint_is_guarded_by_navidrome_access() -> None:
     app = FastAPI()
     app.include_router(navidrome_router, prefix="/api")
@@ -59,6 +60,7 @@ def test_the_endpoint_is_guarded_by_navidrome_access() -> None:
 
 @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
+@pytest.mark.proves("Nomarr's Navidrome-facing API identifies tracks by portable descriptors")
 def test_success_returns_descriptors_with_scores(client: TestClient, service: MagicMock) -> None:
     service.mix_for_descriptor.return_value = [
         {
@@ -79,6 +81,7 @@ def test_success_returns_descriptors_with_scores(client: TestClient, service: Ma
 @pytest.mark.spec("20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-")
 @pytest.mark.unit
 @pytest.mark.parametrize("count", [0, 101])
+@pytest.mark.proves("when count is outside 1..100")
 def test_count_is_one_to_one_hundred(client: TestClient, count: int) -> None:
     assert client.post(URL, json={**BODY, "count": count}).status_code == 422
 
@@ -93,6 +96,7 @@ HISTORY_BODY = {
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("The Navidrome mood-mix endpoint accepts portable track descriptors and the play history")
 def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClient, service: MagicMock) -> None:
     """Requirement: a history-seeded mix answers with the chosen seed and window (plugin logs why a mix looks so)."""
     song = {
@@ -120,6 +124,7 @@ def test_history_body_returns_the_mix_with_its_seed_and_window(client: TestClien
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("the request is answered as not found")
 def test_history_with_no_seed_answers_404(client: TestClient, service: MagicMock) -> None:
     service.mix_for_history.side_effect = ValueError("No song carrying party was played in the last year.")
 
@@ -129,5 +134,6 @@ def test_history_with_no_seed_answers_404(client: TestClient, service: MagicMock
 @pytest.mark.spec("20261221-073412-the-navidrome-mood-mix-endpoint-requires-exactly-one-of-seed-or-history-")
 @pytest.mark.unit
 @pytest.mark.parametrize("body", [{"mood": "happy"}, {**HISTORY_BODY, **BODY}])
+@pytest.mark.proves("unless exactly one of a seed descriptor or a play history is given")
 def test_exactly_one_of_seed_or_history_is_required(client: TestClient, body: dict[str, object]) -> None:
     assert client.post(URL, json=body).status_code == 422

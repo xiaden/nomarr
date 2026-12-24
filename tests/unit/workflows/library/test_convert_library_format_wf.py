@@ -129,6 +129,9 @@ def _recorded(db: MagicMock) -> dict[str, tuple[str, str | None]]:
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves(
+    "A converted file is stored in the same folder under the same name with the target format's extension"
+)
 def test_flac_and_mp3_become_opus_and_the_originals_go_once_the_database_follows(library_root: Path) -> None:
     songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3"), _song(library_root, "Band/c.opus")]
     db = _db(songs)
@@ -168,6 +171,9 @@ def test_only_a_file_put_in_place_queues_its_folder_for_lidarr(library_root: Pat
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves(
+    "A path collision or a file changed during conversion leaves the original in place, and a failed database update is reported"
+)
 def test_when_the_database_move_fails_the_original_stays(library_root: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A failure is logged with its path and reason, not only kept for the end-of-run result."""
     db = _db([_song(library_root, "Band/a.flac")], move_ok=False)
@@ -250,6 +256,7 @@ def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.proves("a file changed during conversion leaves the original in place")
 def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> None:
     song = _song(library_root, "Band/a.flac")
     (library_root / "Band/a.flac").write_bytes((library_root / "Band/a.flac").read_bytes() + b"\x00")
@@ -262,7 +269,8 @@ def test_a_file_changed_since_the_last_scan_is_skipped(library_root: Path) -> No
     db.library.move_library_song.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release")
+@pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+@pytest.mark.proves("and left for a later run when busy")
 def test_a_song_another_worker_holds_is_left_for_the_next_run(library_root: Path) -> None:
     db = _db([_song(library_root, "Band/a.flac")], busy={"Band/a.flac"})
 
@@ -274,6 +282,9 @@ def test_a_song_another_worker_holds_is_left_for_the_next_run(library_root: Path
 
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
+@pytest.mark.proves(
+    "Format conversion must record the original source description once and preserve it across later conversions"
+)
 def test_an_already_assessed_song_keeps_its_recorded_source(library_root: Path) -> None:
     db = _db([_song(library_root, "Band/c.opus")])
     db.library.get_conversion.return_value = ("mp3 128k 44.1kHz", None)
@@ -285,6 +296,7 @@ def test_an_already_assessed_song_keeps_its_recorded_source(library_root: Path) 
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("marks the song written so no second tag write is queued")
 def test_the_converted_file_carries_the_nom_tags_and_needs_no_second_write(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -310,6 +322,7 @@ def test_the_converted_file_carries_the_nom_tags_and_needs_no_second_write(
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("the song is marked not-written and queued for a tag write instead")
 def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Spec: when the song's tags change while it converts, the file holds the old ones, so the
     # song is queued for a tag write instead of being marked written.
@@ -328,6 +341,7 @@ def test_tags_edited_during_conversion_queue_a_write(library_root: Path, monkeyp
 
 
 @pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
+@pytest.mark.proves("Those songs are counted as skipped, and the progress total counts only the songs still to look at")
 def test_a_restart_leaves_out_songs_an_earlier_run_converted(
     library_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

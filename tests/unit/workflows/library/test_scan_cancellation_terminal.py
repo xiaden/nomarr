@@ -35,6 +35,9 @@ class TestScanCancellationTerminal:
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "the job's completion hook does not run, and the job's lifecycle state is reset so that new work can start"
+    )
     def test_cancellation_records_cancelled_and_skips_on_complete(self) -> None:
         """A set stop_event must surface ScanCancelledError as 'cancelled', skip on_complete, reset axis."""
         mock_db = MagicMock()
@@ -103,6 +106,9 @@ class TestScanCancellationTerminal:
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves(
+        "the job's completion hook does not run, and the job's lifecycle state is reset so that new work can start"
+    )
     def test_full_scan_cancellation_records_cancelled_and_skips_on_complete(self) -> None:
         """Full scans use the same cancelled terminal contract as quick scans."""
         mock_db = MagicMock()

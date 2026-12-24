@@ -28,6 +28,7 @@ def _audio(codec: str, kbps: int | None = None, rate: int = 44100, channels: int
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
 @pytest.mark.parametrize("codec", ["flac", "alac", "pcm_s16le", "wavpack", "mp3", "aac", "vorbis"])
+@pytest.mark.proves("Conversion uses the configured target codec/bitrate")
 def test_every_source_not_already_opus_converts_to_opus_160(codec: str) -> None:
     decision = decide(_audio(codec, 128 if codec in ("mp3", "aac", "vorbis") else None), FormatPolicy())
 
@@ -37,6 +38,7 @@ def test_every_source_not_already_opus_converts_to_opus_160(codec: str) -> None:
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("do not re-encode files already in the target codec")
 def test_opus_sources_are_left_alone_whatever_their_bitrate() -> None:
     assert decide(_audio("opus", 256), FormatPolicy()).action == "skip"
     assert decide(_audio("opus", 64), FormatPolicy()).reason == "already Opus"
@@ -44,6 +46,7 @@ def test_opus_sources_are_left_alone_whatever_their_bitrate() -> None:
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("do not convert lossy sources to a lossless target")
 def test_a_lossy_source_is_never_converted_to_flac() -> None:
     decision = decide(_audio("mp3", 320), FormatPolicy(target="flac"))
 
@@ -53,6 +56,7 @@ def test_a_lossy_source_is_never_converted_to_flac() -> None:
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("respect the configured lossless/lossy conversion and low-bitrate skip choices")
 def test_lossless_and_lossy_sources_can_each_be_kept() -> None:
     assert decide(_audio("flac"), FormatPolicy(convert_lossless=False)).action == "skip"
     assert decide(_audio("mp3", 320), FormatPolicy(convert_lossy=False)).action == "skip"
@@ -61,6 +65,7 @@ def test_lossless_and_lossy_sources_can_each_be_kept() -> None:
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("respect the configured lossless/lossy conversion and low-bitrate skip choices")
 def test_lossy_sources_under_the_keep_bitrate_stay_as_they_are() -> None:
     policy = FormatPolicy(skip_lossy_below_kbps=192)
 
@@ -71,6 +76,7 @@ def test_lossy_sources_under_the_keep_bitrate_stay_as_they_are() -> None:
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("A source judged below the configured quality bars must be marked for re-acquisition with a reason")
 def test_lossy_sources_under_their_codecs_bar_are_flagged_and_still_converted() -> None:
     policy = FormatPolicy()
     mp3_128 = _audio("mp3", 128)
@@ -103,6 +109,7 @@ def test_a_file_in_the_target_codec_is_not_flagged_for_the_low_average_of_variab
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.unit
+@pytest.mark.proves("A source judged below the configured quality bars must be marked for re-acquisition with a reason")
 def test_a_lossy_source_above_its_bar_is_not_flagged() -> None:
     assert reacquire_reason(_audio("mp3", 320), 20000, FormatPolicy()) is None
     assert reacquire_reason(_audio("aac", 256), None, FormatPolicy()) is None
@@ -111,6 +118,7 @@ def test_a_lossy_source_above_its_bar_is_not_flagged() -> None:
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("A source judged below the configured quality bars must be marked for re-acquisition with a reason")
 def test_a_lossless_file_with_a_lossy_lowpass_is_flagged() -> None:
     assert reacquire_reason(_audio("flac"), 16000, FormatPolicy()) == "lowpass under 19 kHz"
     assert reacquire_reason(_audio("flac"), None, FormatPolicy()) is None
@@ -119,6 +127,7 @@ def test_a_lossless_file_with_a_lossy_lowpass_is_flagged() -> None:
 
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.unit
+@pytest.mark.proves("A source judged below the configured quality bars must be marked for re-acquisition with a reason")
 def test_a_low_sample_rate_is_flagged_and_the_cutoff_checks_can_be_turned_off() -> None:
     assert reacquire_reason(_audio("flac", rate=32000), None, FormatPolicy()) == "sample rate under 38 kHz"
     assert reacquire_reason(_audio("flac", rate=32000), 15000, FormatPolicy(reacquire_cutoff_hz=0)) is None
@@ -126,6 +135,7 @@ def test_a_low_sample_rate_is_flagged_and_the_cutoff_checks_can_be_turned_off() 
 
 @pytest.mark.spec("20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co")
 @pytest.mark.unit
+@pytest.mark.proves("Planning must not open or modify audio files")
 def test_the_dry_run_tells_alac_from_aac_by_bitrate() -> None:
     assert estimate_source("a/b.m4a", 30_000_000, 240.0).codec == "alac"
     aac = estimate_source("a/b.m4a", 7_680_000, 240.0)
@@ -134,6 +144,7 @@ def test_the_dry_run_tells_alac_from_aac_by_bitrate() -> None:
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
 @pytest.mark.unit
+@pytest.mark.proves("stored in the same folder under the same name with the target format's extension")
 def test_the_converted_file_keeps_its_folder_and_name() -> None:
     assert target_paths("/music/A/01. Song.flac", "A/01. Song.flac", FormatPolicy()) == (
         "/music/A/01. Song.opus",

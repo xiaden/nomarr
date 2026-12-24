@@ -9,7 +9,6 @@ must not resurface.
 
 from __future__ import annotations
 
-import ast
 from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
@@ -108,6 +107,7 @@ def _seed(**overrides: object) -> TrackDescriptor:
 @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
 def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
     locator = _locator("music/42.flac")
     carrier = TaggedSong(
@@ -138,6 +138,7 @@ def test_build_track_descriptor_projects_locator_token_not_integer() -> None:
 @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("describe their seeds and plays by descriptor")
 def test_resolve_seed_descriptor_preserves_requested_uuid_for_colliding_paths() -> None:
     other_uuid = "223e4567-e89b-42d3-a456-426614174000"
     requested = Library(name="requested", root_path="/one", library_uuid=_UUID)
@@ -166,26 +167,12 @@ def test_resolve_seed_descriptor_preserves_requested_uuid_for_colliding_paths() 
     assert descriptor["nomarr_file_key"] == resolved
 
 
-@pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-@pytest.mark.unit
-@pytest.mark.mocked
-def test_resolve_seed_descriptor_returns_locator_token() -> None:
-    song = _song("music/1.flac")
-    tags = {"music/1.flac": _assignments(title="Song A", artist="Artist A", album="Album A")}
-    db = _make_db({"music/1.flac": song}, tags)
-
-    resolved, status = resolve_seed_descriptor_to_file(db, _seed())
-
-    assert status == ""
-    assert resolved == encode_song_locator(_locator("music/1.flac"))
-    assert resolved != "1"
-
-
 # Spec: a play-history request resolves every descriptor with one title query, not one per play
 # (the plugin's generate call must answer inside Navidrome's 30 s limit).
 @pytest.mark.spec("20261221-073412-a-play-history-request-resolves-all-its-descriptors-with-one-title-query")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("resolves all its descriptors with one title query, in input order")
 def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
     song_a, song_b = _song("music/a.flac"), _song("music/b.flac", duration_seconds=180.0)
     tags = {
@@ -217,6 +204,7 @@ def test_resolve_many_seeds_reads_titles_in_one_query_and_keeps_order() -> None:
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("A descriptor with no candidate")
 def test_resolve_seed_descriptor_unresolved_when_no_candidates() -> None:
     db = _make_db({}, {})
 
@@ -229,6 +217,7 @@ def test_resolve_seed_descriptor_unresolved_when_no_candidates() -> None:
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("or whose candidates cannot be projected, is answered descriptor_unresolved")
 def test_resolve_seed_descriptor_degrades_when_projected_carrier_is_missing() -> None:
     song = _song("music/missing.flac")
     db = _make_db({"music/missing.flac": song}, {})
@@ -244,6 +233,7 @@ def test_resolve_seed_descriptor_degrades_when_projected_carrier_is_missing() ->
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Candidates are library songs with the same title ignoring case")
 def test_resolve_seed_descriptor_normalizes_case_and_whitespace() -> None:
     song = _song("music/normalized.flac")
     tags = {"music/normalized.flac": _assignments(title="Song A", artist="Artist A")}
@@ -262,6 +252,7 @@ def test_resolve_seed_descriptor_normalizes_case_and_whitespace() -> None:
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Several library copies matching at the same step resolve to one copy")
 def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projection() -> None:
     first = _song("music/first.flac")
     second = _song("music/second.flac")
@@ -290,6 +281,7 @@ def test_resolve_seed_descriptor_preserves_candidate_order_for_partial_projectio
 @pytest.mark.spec("20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song")
 @pytest.mark.unit
 @pytest.mark.mocked
+@pytest.mark.proves("Several library copies matching at the same step resolve to one copy")
 def test_resolve_seed_descriptor_picks_one_copy_of_duplicate_songs() -> None:
     """Requirement: several library copies of the seed song resolve to one copy.
 
@@ -306,25 +298,3 @@ def test_resolve_seed_descriptor_picks_one_copy_of_duplicate_songs() -> None:
     assert status == ""
     assert resolved is not None
     assert decode_song_locator(resolved).path == "music/1.flac"
-
-
-def _executable_source_tokens(source: str) -> set[str]:
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.body
-            and isinstance(node.body[0], ast.Expr)
-            and isinstance(node.body[0].value, ast.Constant)
-            and isinstance(node.body[0].value.value, str)
-        ):
-            node.body.pop(0)
-    tokens: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            tokens.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            tokens.add(node.attr)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            tokens.add(node.value)
-    return tokens

@@ -30,6 +30,9 @@ def _days_ago(*days: float) -> list[float]:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A play window of one week is widened a week at a time to four weeks until it holds at least three plays"
+)
 def test_one_song_played_three_times_this_week_fills_the_week() -> None:
     chosen = seed_weights({"a": (_days_ago(0, 0, 0), 3), "b": (_days_ago(10), 1)}, NOW)
 
@@ -41,6 +44,9 @@ def test_one_song_played_three_times_this_week_fills_the_week() -> None:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A play window of one week is widened a week at a time to four weeks until it holds at least three plays"
+)
 def test_the_window_widens_a_week_at_a_time() -> None:
     plays = {"a": (_days_ago(1), 1), "b": (_days_ago(12), 1), "c": (_days_ago(20, 27), 2)}
 
@@ -54,6 +60,9 @@ def test_the_window_widens_a_week_at_a_time() -> None:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "If four weeks hold fewer than three plays, the whole year is used with each song weighted by its play count"
+)
 def test_under_three_plays_in_four_weeks_falls_back_to_the_year() -> None:
     plays = {"a": (_days_ago(3), 40), "b": ([], 5), "c": ([], 0)}
 
@@ -64,6 +73,7 @@ def test_under_three_plays_in_four_weeks_falls_back_to_the_year() -> None:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("If no qualifying song was played during the year, no mix is produced")
 def test_no_plays_in_the_year_gives_no_seed() -> None:
     assert seed_weights({"a": ([], 0)}, NOW) is None
     assert seed_weights({}, NOW) is None
@@ -71,6 +81,7 @@ def test_no_plays_in_the_year_gives_no_seed() -> None:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("plays are weighted by exponential decay with the configured half-life")
 def test_plays_fade_by_age_with_the_half_life() -> None:
     chosen = seed_weights({"a": (_days_ago(0, 7, 7), 3)}, NOW, half_life_days=7.0)
     slower = seed_weights({"a": (_days_ago(0, 7, 7), 3)}, NOW, half_life_days=14.0)
@@ -87,6 +98,7 @@ def _unit(angle: float) -> list[float]:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("The seed is the weighted cosine medoid of those songs' mood vectors")
 def test_the_seed_is_the_weighted_medoid() -> None:
     vectors = np.array([_unit(0.0), _unit(0.2), _unit(1.5)])
 
@@ -96,6 +108,7 @@ def test_the_seed_is_the_weighted_medoid() -> None:
 
 @pytest.mark.spec("20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent")
 @pytest.mark.unit
+@pytest.mark.proves("ties going to the higher weight")
 def test_a_tie_goes_to_the_higher_weight() -> None:
     vectors = np.array([_unit(0.0), _unit(0.0)])
 

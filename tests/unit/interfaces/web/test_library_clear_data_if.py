@@ -60,6 +60,7 @@ class TestClearLibraryDataRoute:
     """Tests for the POST /clear-data route handler and its HTTP mappings."""
 
     @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+    @pytest.mark.proves("It needs a configured library root (otherwise refused:")
     def test_clear_data_missing_root_maps_to_400(
         self,
         client: TestClient,
@@ -74,6 +75,7 @@ class TestClearLibraryDataRoute:
         assert response.json() == {"detail": "Library root not configured"}
 
     @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+    @pytest.mark.proves("If any of that work does not stop in time the clear is refused (HTTP 409)")
     def test_clear_data_active_scan_maps_to_409(
         self,
         client: TestClient,
@@ -90,6 +92,7 @@ class TestClearLibraryDataRoute:
         assert response.json() == {"detail": "Cannot clear library while scan jobs are running. Cancel scans first."}
 
     @pytest.mark.spec("20261221-073410-clearing-library-data-is-refused-when-its-preconditions-fail-and-never-r")
+    @pytest.mark.proves("Any other failure answers 500, and a failed or partial clear never answers success.")
     def test_clear_data_generic_failure_maps_to_500_sanitized(
         self,
         client: TestClient,

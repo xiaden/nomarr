@@ -9,23 +9,8 @@ import pytest
 from nomarr.helpers.constants.worker_limits import INTERNAL_CALIBRATION_MIN_FILES
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
-from nomarr.helpers.dto.processing_dto import ProcessorConfig
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
-
-
-@pytest.fixture
-def processor_config() -> ProcessorConfig:
-    """Provide a minimal processor config for WorkerSystemService construction."""
-    return ProcessorConfig(
-        models_dir="/mock/models",
-        min_duration_s=30,
-        allow_short=False,
-        batch_size=11,
-        namespace="nom",
-        version_tag_key="nom_version",
-        tagger_version="test",
-    )
 
 
 @pytest.fixture
@@ -43,6 +28,7 @@ class TestIdlePipelineCompletion:
     """Tests for discovery worker idle-path pipeline completion checks."""
 
     @pytest.mark.spec("20261221-073411-a-library-with-no-ml-work-left-is-completed-by-an-idle-worker-and-queues")
+    @pytest.mark.proves("sends one calibration trigger frame to the parent")
     def test_transitions_completed_libraries_and_signals_parent(
         self,
         worker_db: MagicMock,
@@ -79,6 +65,7 @@ class TestIdlePipelineCompletion:
         health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "calibration_trigger")
 
     @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
+    @pytest.mark.proves("transition the axis of the step they finish rather than infer completion from unrelated axes")
     def test_real_transition_path_updates_state_and_emits_trigger(
         self,
         worker_db: MagicMock,
@@ -149,6 +136,7 @@ class TestIdlePipelineCompletion:
             )
 
     @pytest.mark.spec("20261221-073411-a-library-with-no-ml-work-left-is-completed-by-an-idle-worker-and-queues")
+    @pytest.mark.proves("a broken pipe on the trigger is swallowed")
     def test_broken_pipe_error_on_send_is_swallowed(
         self,
         worker_db: MagicMock,
@@ -173,6 +161,7 @@ class TestIdlePipelineCompletion:
         assert mock_transition.call_count == 2
 
     @pytest.mark.spec("20261221-073411-a-library-with-no-ml-work-left-is-completed-by-an-idle-worker-and-queues")
+    @pytest.mark.proves("a library failing with LookupError (deleted) is skipped and later libraries still complete")
     def test_failed_library_does_not_abort_other_completions(
         self,
         worker_db: MagicMock,

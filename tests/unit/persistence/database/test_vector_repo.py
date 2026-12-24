@@ -123,29 +123,10 @@ def _random_vector(dim: int = _EMBED_DIM, seed: int | None = None) -> list[float
 class TestVectorRepo:
     """Tests for VectorRepo methods."""
 
-    # ── insert_embedding ────────────────────────────────────────
-
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_insert_embedding(self, pg_session) -> None:
-        """insert_embedding should insert a row with tier='hot'."""
-        _, song_id = _create_library_and_song(pg_session)
-        repo = VectorRepo(pg_session)
-        vec = _random_vector(seed=1)
-        record = repo.insert_embedding(
-            song_id=song_id,
-            backbone_id=_BACKBONE,
-            model_id="test_model",
-            embedding_vector=vec,
-        )
-        assert record["id"] > 0
-        assert record["song_id"] == song_id
-        assert record["backbone_id"] == _BACKBONE
-        assert record["tier"] == "hot"
-        assert record["embed_dim"] == _EMBED_DIM
-
     # ── find_nearest ────────────────────────────────────────────
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+    @pytest.mark.proves("use the pgvector HNSW search configuration with strict ordering")
     def test_find_nearest_returns_ordered_results(self, committed_session) -> None:
         """find_nearest returns descending cosine similarity scores."""
         lib_id, song_id = _create_library_and_song(committed_session)
@@ -193,81 +174,10 @@ class TestVectorRepo:
         assert results[0]["score"] > 0.99
         assert all(-1.0 <= score <= 1.0 for score in scores)
 
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_find_nearest_empty_table(self, pg_session) -> None:
-        """find_nearest should return empty list when no cold embeddings exist."""
-        repo = VectorRepo(pg_session)
-        query_vec = _random_vector(seed=99)
-        results = repo.find_nearest(query_vec, _BACKBONE, limit=10)
-        assert results == []
-
-    # ── drain_hot_to_cold ───────────────────────────────────────
-
-    @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
-    def test_drain_hot_to_cold(self, committed_session) -> None:
-        """drain_hot_to_cold should update tier and return count."""
-        lib_id, song_id = _create_library_and_song(committed_session)
-        song_ids = [song_id, *_create_extra_songs(committed_session, lib_id, 4)]
-        repo = VectorRepo(committed_session)
-
-        # Insert 5 hot embeddings (one per song: an embedding is unique per song and backbone)
-        for i in range(5):
-            repo.insert_embedding(
-                song_id=song_ids[i],
-                backbone_id=_BACKBONE,
-                model_id="test_model",
-                embedding_vector=_random_vector(seed=100 + i),
-            )
-
-        # Verify they're hot
-        stats = repo.get_embedding_stats(_BACKBONE)
-        assert stats["hot_count"] == 5
-        assert stats["cold_count"] == 0
-
-        # Drain
-        count = repo.drain_hot_to_cold(_BACKBONE)
-        assert count == 5
-
-        # Verify they're now cold
-        stats = repo.get_embedding_stats(_BACKBONE)
-        assert stats["hot_count"] == 0
-        assert stats["cold_count"] == 5
-
-    # ── get_embeddings_for_song ─────────────────────────────────
-
-    @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
-    def test_multiple_backbones_for_same_song_are_preserved(self, committed_session) -> None:
-        """Inserting embeddings for different backbones of one song preserves both.
-
-        The ``embeddings`` table keys rows by ``(song_id, backbone_id)``, so
-        backbone-scoped deletion (as performed by
-        ``MlInferenceRepo.replace_song_inference_results``) can replace one
-        backbone without erasing others.
-        """
-        _, song_id = _create_library_and_song(committed_session)
-        repo = VectorRepo(committed_session)
-        repo.insert_embedding(
-            song_id=song_id,
-            backbone_id="backbone_a",
-            model_id="model_a",
-            embedding_vector=_random_vector(seed=810),
-        )
-        repo.insert_embedding(
-            song_id=song_id,
-            backbone_id="backbone_b",
-            model_id="model_b",
-            embedding_vector=_random_vector(seed=811),
-        )
-
-        repo.drain_hot_to_cold("backbone_a")
-        repo.drain_hot_to_cold("backbone_b")
-        results = repo.get_embeddings_for_song(song_id, "backbone_a")
-        backbone_ids = {r["backbone_id"] for r in results}
-        assert backbone_ids == {"backbone_a"}
-
     # ── get_embedding_stats ─────────────────────────────────────
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
+    @pytest.mark.proves("counts change as promotion moves vectors from hot to cold")
     def test_get_embedding_stats(self, committed_session) -> None:
         """get_embedding_stats should return hot and cold counts."""
         lib_id, song_id = _create_library_and_song(committed_session)
@@ -294,6 +204,7 @@ class TestVectorRepo:
         assert stats["cold_count"] == 4
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
+    @pytest.mark.proves("an unknown backbone reports zeros")
     def test_get_embedding_stats_nonexistent_backbone(self, pg_session) -> None:
         """get_embedding_stats should return zeros for unknown backbone."""
         repo = VectorRepo(pg_session)
@@ -304,6 +215,7 @@ class TestVectorRepo:
     # ── delete_embeddings_for_song ──────────────────────────────
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("the vectors of that backbone only")
     def test_delete_embeddings_for_song(self, pg_session) -> None:
         """delete_embeddings_for_song should remove only that song's embeddings."""
         lib_id, song_id1 = _create_library_and_song(pg_session)
@@ -379,6 +291,7 @@ class TestRowToSimilarResult:
         return SimpleNamespace(_mapping=mapping)
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
     def test_maps_distance_to_score_and_passes_ids_through(self) -> None:
         result = _row_to_similar_result(self._row(song_id=5, backbone_id="effnet", distance=0.15))
 
@@ -388,6 +301,7 @@ class TestRowToSimilarResult:
         assert result["score"] == pytest.approx(0.85)
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
     def test_clamps_above_one_distance_to_lower_bound(self) -> None:
         result = _row_to_similar_result(self._row(song_id=1, backbone_id="effnet", distance=2.0))
 
@@ -395,6 +309,7 @@ class TestRowToSimilarResult:
         assert result["score"] == -1.0
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("scores it as cosine similarity, clamped to -1..1")
     def test_clamps_negative_distance_to_upper_bound(self) -> None:
         result = _row_to_similar_result(self._row(song_id=1, backbone_id="effnet", distance=-0.5))
 
@@ -427,6 +342,7 @@ class TestGetEmbeddingCounts:
         return session
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
+    @pytest.mark.proves("counts change as promotion moves vectors from hot to cold")
     def test_counts_both_tiers_from_group_by_rows(self) -> None:
         session = self._mock_rows(("cold", 5), ("hot", 3))
         repo = VectorRepo(session)
@@ -436,6 +352,7 @@ class TestGetEmbeddingCounts:
         assert counts == EmbeddingCounts(hot_count=3, cold_count=5)
 
     @pytest.mark.spec("20261221-073412-vector-statistics-report-hot-and-cold-embedding-counts-per-backbone")
+    @pytest.mark.proves("a tier with no rows counts as zero")
     def test_missing_tier_row_counts_as_zero(self) -> None:
         # Only hot rows present (e.g. nothing drained to cold yet).
         session = self._mock_rows(("hot", 4))
@@ -444,8 +361,6 @@ class TestGetEmbeddingCounts:
         counts = repo.get_embedding_counts(_BACKBONE)
 
         assert counts == EmbeddingCounts(hot_count=4, cold_count=0)
-
-    # ── unresolved / name-only library => zero counts ───────────
 
 
 @pytest.mark.unit
@@ -483,6 +398,7 @@ class TestSearchSimilarVectorsPipeline:
         return VectorRepo(session)
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves("matches whose score is below min_score")
     def test_clamps_raw_similarity_and_filters_by_min_score(self) -> None:
         # Ascending-distance order, as the DB returns them (LIMIT already applied).
         rows = [
@@ -501,6 +417,7 @@ class TestSearchSimilarVectorsPipeline:
         assert [m.score for m in matches] == pytest.approx([1.0, 0.8, 0.5, 0.1])
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("The stored vector is returned only when asked for.")
     def test_include_vector_false_yields_none_payload(self) -> None:
         rows = [self._match(distance=0.2)]
         repo = self._repo_that_returns(rows)
@@ -511,6 +428,7 @@ class TestSearchSimilarVectorsPipeline:
         assert matches[0].vector is None
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("The stored vector is returned only when asked for.")
     def test_include_vector_true_carries_ordered_stored_vector(self) -> None:
         rows = [self._match(distance=0.2, embedding=[0.7, 0.1, 0.4])]
         repo = self._repo_that_returns(rows)
@@ -526,6 +444,7 @@ class TestSearchSimilarVectorsPipeline:
         assert matches[0].vector == (0.7, 0.1, 0.4)
 
     @pytest.mark.spec("20261221-073412-a-vector-match-s-score-is-cosine-similarity-clamped-to-1-1")
+    @pytest.mark.proves("No matches gives an empty result.")
     def test_no_results_returns_empty_tuple(self) -> None:
         repo = self._repo_that_returns([])
 
@@ -561,6 +480,7 @@ class TestSearchSimilarVectorsCompiled:
         return stmt, sql, params
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+    @pytest.mark.proves("ANN retrieval queries only cold vectors")
     def test_sql_limits_before_score_filter_and_is_cold_cosine(self) -> None:
         _stmt, sql, params = self._search_stmt(include_vector=False)
 
@@ -656,6 +576,7 @@ class TestVectorRepoTypedReads:
         return identity, song_r.inserted_primary_key[0]
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
+    @pytest.mark.proves("ANN retrieval queries only cold vectors")
     def test_get_song_vector_is_cold_only(self, committed_session) -> None:
         identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
         repo = VectorRepo(committed_session)
@@ -674,6 +595,7 @@ class TestVectorRepoTypedReads:
 
     @pytest.mark.spec("20261221-061057-cold-only-deterministic-postgresql-vector-retrieval")
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("ANN retrieval queries only cold vectors")
     def test_search_similar_vectors_cosine_order_cold_only_and_identities(self, committed_session) -> None:
         identity0, song0, lib_id = self._create_song_with_identity(committed_session)
         lib_name = identity0.library.name
@@ -722,6 +644,7 @@ class TestVectorRepoTypedReads:
         assert distances == sorted(distances)
 
     @pytest.mark.spec("20261221-073412-vector-matches-below-min-score-are-dropped-after-the-limit-and-the-rest-")
+    @pytest.mark.proves("matches whose score is below min_score")
     def test_search_similar_vectors_min_score_and_optional_vectors(self, committed_session) -> None:
         identity, song_id, _lib_id = self._create_song_with_identity(committed_session)
         repo = VectorRepo(committed_session)

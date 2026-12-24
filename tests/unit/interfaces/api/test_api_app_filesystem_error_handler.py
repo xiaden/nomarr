@@ -56,6 +56,7 @@ _KIND_STATUS: list[tuple[FsErrorKind, int]] = [
     _KIND_STATUS,
     ids=[kind for kind, _ in _KIND_STATUS],
 )
+@pytest.mark.proves("client-safe status per kind")
 def test_filesystem_error_handler_maps_each_kind_to_safe_status(kind: FsErrorKind, expected_status: int) -> None:
     """Every taxonomy kind maps to its documented safe HTTP status."""
     handler = _handler()
@@ -70,6 +71,7 @@ def test_filesystem_error_handler_maps_each_kind_to_safe_status(kind: FsErrorKin
 
 
 @pytest.mark.spec("20261221-073411-filesystem-failures-map-to-a-client-safe-status-per-kind-with-a-generic-")
+@pytest.mark.proves("a generic body that never contains the exception message, path, errno or fact detail")
 def test_filesystem_error_handler_message_is_generic_and_omits_fact_details() -> None:
     """The client body never carries the message, path, errno, or fact detail."""
     handler = _handler()
@@ -91,6 +93,7 @@ def test_filesystem_error_handler_message_is_generic_and_omits_fact_details() ->
 
 
 @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves("its text is replaced by a fixed generic message and the full exception is logged")
 def test_unhandled_exception_body_hides_the_message() -> None:
     """Spec: SECURITY (release review): a 500 never echoes the exception text (paths, SQL, internals)."""
     handler = api_app.exception_handlers[Exception]

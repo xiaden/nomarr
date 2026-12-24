@@ -30,6 +30,7 @@ class TestFetchOutputStreams:
     """Tests for ``fetch_output_streams``."""
 
     @pytest.mark.spec("20261223-075510-a-song-s-raw-output-streams-read-back-ordered-by-output-index")
+    @pytest.mark.proves("returns all of them sorted by output index, then output id")
     def test_fetches_stream_records_sorted_by_output_index_then_id(self) -> None:
         mock_db = MagicMock()
         mock_db.ml.list_output_streams_for_song.return_value = [
@@ -77,6 +78,7 @@ class TestLoadOutputStreamsForSong:
     """Tests for ``load_output_streams_for_song``."""
 
     @pytest.mark.spec("20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an")
+    @pytest.mark.proves("A read whose stored streams cannot be matched to known outputs fails instead of guessing")
     def test_returns_empty_when_streams_cannot_be_matched_to_lookup(self) -> None:
         mock_db = MagicMock()
         head_infos = [SimpleNamespace(name="mood", model_path="models/mood.onnx", labels=["happy"])]
@@ -119,6 +121,7 @@ class TestLoadOutputStreamsForSong:
         mock_resolve.assert_called_once_with(mock_db, head_infos, cached_lookup=None)
 
     @pytest.mark.spec("20261223-075510-stored-output-streams-are-matched-to-a-head-and-label-through-the-model-")
+    @pytest.mark.proves("Each stored output stream is identified as a (head, label) pair")
     def test_returns_enriched_loaded_output_streams_when_all_streams_match(self) -> None:
         mock_db = MagicMock()
         head_infos = [

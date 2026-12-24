@@ -64,16 +64,20 @@ def client(service: MagicMock) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Neither the method behind a choice nor any tally is shown before the target number of counted votes"
+)
 def test_state_includes_the_index_and_hides_the_result_until_finished(client: TestClient) -> None:
     body = client.get("/api/web/research/compare").json()
     assert body["experiment"]["votes"] == 3 and body["result"] is None
     assert body["index"]["backbones"][0]["ready"] is True
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("which side is which method is kept server-side")
 def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) -> None:
     card = {"song": SONG, "title": "T", "artist": "A", "album": "L"}
     service.next_trial.return_value = {"id": "t1", "seed": card, "a": [card], "b": [card]}
@@ -82,26 +86,29 @@ def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) 
     assert set(body) == {"id", "seed", "a", "b"}
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("error", "status"),
     [(LookupError("no trial"), 404), (ValueError("bad"), 422), (RuntimeError("finished"), 409)],
 )
+@pytest.mark.proves("votes outside that set, an unknown trial id")
 def test_a_refused_vote_says_why(client: TestClient, service: MagicMock, error: Exception, status: int) -> None:
     service.vote.side_effect = error
     assert client.post("/api/web/research/compare/trial/t1/vote", json={"choice": "a"}).status_code == status
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
 @pytest.mark.unit
+@pytest.mark.proves("votes outside that set, an unknown trial id")
 def test_an_invalid_choice_never_reaches_the_service(client: TestClient, service: MagicMock) -> None:
     assert client.post("/api/web/research/compare/trial/t1/vote", json={"choice": "maybe"}).status_code == 422
     service.vote.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061019-mood-research-compares-whole-song-and-section-based-mood-rankings-blindl")
+@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("without a section index there is nothing to compare (unavailable)")
 def test_nothing_to_compare_yet_is_a_conflict_with_a_reason(client: TestClient, service: MagicMock) -> None:
     service.next_trial.side_effect = CompareUnavailableError("Build the section index first")
     response = client.get("/api/web/research/compare/trial")

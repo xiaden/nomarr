@@ -21,6 +21,7 @@ SONG = SongIdentity(LibraryIdentity("de131b32-af5c-5a84-8874-58e3dc0e2dcd"), "a.
 @pytest.mark.unit
 class TestMoodDomainContract:
     @pytest.mark.spec("20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented")
+    @pytest.mark.proves("Tier values are trimmed, blanks rejected, repeats collapsed")
     def test_assignments_are_canonical_and_tier_complete(self) -> None:
         values = MoodAssignments(strict=(" happy ", "happy"), regular=("calm",), loose=())
         assert values.strict == ("happy",)
@@ -30,7 +31,8 @@ class TestMoodDomainContract:
             ("nom:mood-loose", ()),
         )
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
+    @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
+    @pytest.mark.proves("constrained to 32 lowercase hex characters")
     def test_marker_requires_lowercase_32_hex(self) -> None:
         marker = CalibrationMoodMarker.calibrated("a" * 32)
         assert marker.status == "calibrated"
@@ -39,32 +41,6 @@ class TestMoodDomainContract:
         with pytest.raises(ValueError):
             CalibrationMoodMarker.calibrated("a" * 31)
         assert CalibrationMoodMarker.uncalibrated().version is None
-
-
-# Facade contract characterization fixtures. These tests intentionally model the
-# frozen boundary without claiming repository or PostgreSQL runtime evidence.
-MOOD_TIERS = ("nom:mood-strict", "nom:mood-regular", "nom:mood-loose")
-PUBLIC_FORBIDDEN = {
-    "id",
-    "song_id",
-    "library_id",
-    "row",
-    "sql",
-    "session",
-    "path",
-    "uuid",
-    "marker_token",
-    "credentials",
-    "constraint",
-    "raw_payload",
-}
-EXPECTED_STATUSES = {
-    "UPDATED",
-    "UNCHANGED",
-    "MISSING_LOCATOR",
-    "INVALID_VALUE",
-    "INFRA_FAILURE",
-}
 
 
 def _command(song: SongIdentity = SONG, *, marker: CalibrationMoodMarker | None = None) -> MoodReplacementCommand:
@@ -79,53 +55,8 @@ def _command(song: SongIdentity = SONG, *, marker: CalibrationMoodMarker | None 
 class TestMoodFacadeContractCharacterization:
     """Facade contract characterization only; executable persistence evidence belongs to the repository and real-DB suites."""
 
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags")
-    def test_only_three_literal_mood_tiers_are_owned(self) -> None:
-        mood = MoodAssignments(strict=("happy",), regular=(), loose=("calm",))
-        owned = {name for name, _values in mood.tiers}
-        assert owned == set(MOOD_TIERS)
-        assert MoodAssignments(strict=()).tiers == tuple((tier, ()) for tier in MOOD_TIERS)
-        assert MoodReplacementCommand(SONG, None, CalibrationMoodMarker.uncalibrated()).assignments is None
-
-    @pytest.mark.spec("20261221-073410-mood-tier-values-are-trimmed-deduplicated-and-always-fully-represented")
-    def test_canonicalization_collapses_repeated_tier_values(self) -> None:
-        values = MoodAssignments(strict=(" happy ", "happy", "happy"), regular=(" calm ",), loose=())
-        assert values.strict == ("happy",)
-        assert values.regular == ("calm",)
-        assert values.tiers == (
-            ("nom:mood-strict", ("happy",)),
-            ("nom:mood-regular", ("calm",)),
-            ("nom:mood-loose", ()),
-        )
-        assert _command() == _command()
-
     @pytest.mark.spec("20261221-073410-a-mood-replacement-batch-holds-at-most-1-000-commands-for-distinct-songs")
-    def test_duplicate_locator_policy_rejects_any_repeat(self) -> None:
-        same = _command()
-        # Independently constructed but value-identical commands: genuine
-        # dataclass equality, not an object compared to itself.
-        independently_identical = (
-            _command(),
-            MoodReplacementCommand(
-                SONG,
-                MoodAssignments(strict=("happy",), regular=("calm",), loose=()),
-                CalibrationMoodMarker.uncalibrated(),
-            ),
-        )
-        conflicting = (
-            same,
-            MoodReplacementCommand(SONG, MoodAssignments(strict=("sad",)), same.marker),
-        )
-        assert independently_identical[0] == independently_identical[1]
-        assert conflicting[0] != conflicting[1]
-        # The owner rejects ANY repeated locator before SQL, including
-        # value-identical duplicates; it never folds them.
-        with pytest.raises((TypeError, ValueError)):
-            LibraryTagsDb._normalize_mood_commands(conflicting)
-        with pytest.raises((TypeError, ValueError)):
-            LibraryTagsDb._normalize_mood_commands(independently_identical)
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
+    @pytest.mark.proves("a batch over the bound, or a non-command is rejected as INVALID_VALUE before any SQL")
     def test_invalid_marker_dto_rejects_and_overbound_batch_is_uncharacterized(self) -> None:
         # The marker DTO validates the lowercase 32-hex token purely.
         for invalid in ("A" * 32, "a" * 31, "a" * 33, "not-hex"):

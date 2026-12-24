@@ -38,6 +38,7 @@ def _song(n: int) -> SongIdentity:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("section values from the same calibrated streams grouped by active musicnn sections")
 def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
     # 20 patches: the first 10 happy (0.9), the last 10 not (0.1); every other dimension 0.3
     happy = np.r_[np.full(10, 0.9), np.full(10, 0.1)]
@@ -60,6 +61,7 @@ def test_a_songs_whole_score_share_and_sections_follow_its_patches() -> None:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("silent/unusable patches must not contribute")
 def test_a_silent_song_or_a_missing_stream_gives_nothing() -> None:
     calibrated = {d: np.full(4, 0.5) for d in MOOD_DIMS}
     sections = [Section(0, 4, ())]
@@ -79,6 +81,7 @@ def _index(sections: list[np.ndarray]) -> tuple:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("Section profile similarity must account for section weights")
 def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
     rng = np.random.default_rng(0)
     base = rng.uniform(0.2, 0.8, size=(3, D))
@@ -98,6 +101,7 @@ def test_section_profiles_match_songs_whose_moods_lean_the_same_way() -> None:
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.spec("20261222-023511-building-and-loading-a-mood-index-preserves-its-identity-rejects-incompa")
 @pytest.mark.unit
+@pytest.mark.proves("Building and loading a mood index preserves its format and threshold identity")
 def test_a_saved_index_loads_with_the_same_scores_and_profiles(tmp_path: Path) -> None:
     rng = np.random.default_rng(1)
     index, raw = _index([rng.uniform(0, 1, size=(int(n), D)) for n in rng.integers(1, 5, size=6)])

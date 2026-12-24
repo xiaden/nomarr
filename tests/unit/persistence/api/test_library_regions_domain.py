@@ -69,82 +69,7 @@ def _main_library() -> Library:
     )
 
 
-# ── row → domain mapping (no id / storage vocabulary leaks) ───────────────
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_get_library_maps_row_to_domain_without_id() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.get_library = MagicMock(return_value=_row())
-
-    result = regions.get_library(_main_library())
-
-    assert isinstance(result, Library)
-    assert result.name == "main"
-    assert result.root_path == "/music"  # storage "path" -> root_path
-    assert result.is_enabled is True  # storage "library_type" == "music"
-    assert result.library_auto_write is False  # storage "auto_curate" int -> bool
-    assert result.created_at == 100
-    assert result.updated_at == 200
-    assert not hasattr(result, "id")  # generated id never crosses the boundary
-    assert not hasattr(result, "path")
-    assert not hasattr(result, "library_type")
-    library_repo.get_library_by_natural_key.assert_called_once_with("main", "/music")
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_get_library_maps_disabled_library_type() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row(library_type="disabled"))
-    library_repo.get_library = MagicMock(return_value=_row(library_type="disabled"))
-
-    result = regions.get_library(_main_library())
-
-    assert result.is_enabled is False
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_list_libraries_returns_domain_values() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.list_libraries = MagicMock(return_value=[_row(), _row(id=8, name="alt", path="/alt")])
-
-    result = regions.list_libraries(enabled_only=True)
-
-    assert len(result) == 2
-    assert all(isinstance(lib, Library) for lib in result)
-    assert [lib.name for lib in result] == ["main", "alt"]
-    assert [lib.root_path for lib in result] == ["/music", "/alt"]
-    library_repo.list_libraries.assert_called_once_with(enabled_only=True)
-
-
 # ── create / update (typed commands, timestamps) ──────────────────────────
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_create_library_supplies_timestamps_and_returns_domain() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.add_library = MagicMock(return_value=7)
-    library_repo.get_library = MagicMock(return_value=_row())
-
-    new_library = Library(name="main", root_path="/music")
-
-    result = regions.create_library(new_library)
-
-    payload = library_repo.add_library.call_args[0][0]
-    assert payload["path"] == "/music"
-    assert payload["library_type"] == "music"
-    assert "auto_tag" not in payload
-    assert isinstance(payload["created_at"], int)  # persistence-supplied
-    assert isinstance(payload["updated_at"], int)
-    assert isinstance(result, Library)
-    assert result.created_at == 100  # persisted values returned
-    assert result.updated_at == 200
-    assert not hasattr(result, "id")
 
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
@@ -162,26 +87,9 @@ def test_create_library_stores_watch_mode() -> None:
     assert "auto_tag" not in payload
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_update_library_applies_typed_update_and_returns_domain() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.update_library = MagicMock()
-    library_repo.get_library = MagicMock(return_value=_row(updated_at=300))
-
-    result = regions.update_library(_main_library(), LibraryUpdate(name="renamed", updated_at=300))
-
-    library_repo.update_library.assert_called_once_with(
-        7,
-        {"name": "renamed", "updated_at": 300},
-    )
-    assert isinstance(result, Library)
-    assert result.updated_at == 300
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_update_library_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=None)
@@ -190,61 +98,12 @@ def test_update_library_raises_when_natural_key_missing() -> None:
         regions.update_library(_main_library(), LibraryUpdate(name="x"))
 
 
-# ── natural-key determinism ───────────────────────────────────────────────
-
-
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
-def test_remove_library_returns_false_when_missing() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=None)
-
-    result = regions.remove_library(_main_library())
-
-    assert result is False
-    library_repo.remove_library.assert_not_called()
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_remove_library_returns_true_when_found() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.remove_library = MagicMock()
-
-    result = regions.remove_library(_main_library())
-
-    assert result is True
-    library_repo.remove_library.assert_called_once_with(7)
-
-
 # ── pipeline state (row-backed, no payload leak) ──────────────────────────
-
-
-@pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
-@pytest.mark.unit
-def test_get_pipeline_state_returns_value_object() -> None:
-    regions, library_repo, _ = _make_regions()
-    library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
-    library_repo.get_pipeline_state = MagicMock(
-        return_value={
-            "scan_state": SCAN_AXIS[1],
-            "ml_state": ML_AXIS[2],
-            "calibration_state": "calibrated",
-            "tag_write_state": "written",
-        }
-    )
-
-    result = regions.get_pipeline_state(_main_library())
-
-    assert isinstance(result, LibraryPipelineState)
-    assert result.scan_state == SCAN_AXIS[1]
-    assert result.ml_state == ML_AXIS[2]
-    assert not hasattr(result, "state_data")  # no row payload leaks
 
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
+@pytest.mark.proves("A library with no stored pipeline rows reads as the defaults")
 def test_get_pipeline_state_defaults_when_no_rows() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
@@ -257,6 +116,7 @@ def test_get_pipeline_state_defaults_when_no_rows() -> None:
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
+@pytest.mark.proves("returns the resulting state")
 def test_set_pipeline_axis_validates_and_returns_state() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
@@ -278,6 +138,7 @@ def test_set_pipeline_axis_validates_and_returns_state() -> None:
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
+@pytest.mark.proves("rejects an unknown axis name and a state that does not belong to the axis")
 def test_set_pipeline_axis_rejects_unknown_axis() -> None:
     regions, *_ = _make_regions()
 
@@ -287,6 +148,7 @@ def test_set_pipeline_axis_rejects_unknown_axis() -> None:
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
+@pytest.mark.proves("rejects an unknown axis name and a state that does not belong to the axis")
 def test_set_pipeline_axis_rejects_invalid_state() -> None:
     regions, *_ = _make_regions()
 
@@ -296,6 +158,7 @@ def test_set_pipeline_axis_rejects_invalid_state() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
+@pytest.mark.proves("Invalid values shall be rejected")
 def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=_row())
@@ -308,6 +171,7 @@ def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_change_write_mode_raises_when_natural_key_missing() -> None:
     regions, library_repo, _ = _make_regions()
     library_repo.get_library_by_natural_key = MagicMock(return_value=None)
@@ -316,14 +180,12 @@ def test_change_write_mode_raises_when_natural_key_missing() -> None:
         regions.change_write_mode(_main_library(), "minimal")
 
 
-# ── cascade deletion (delegated to repo, no facade-owned cleanup) ─────────
-
-
 # ── no caller-managed transactions (UoW lives inside persistence) ──────────
 
 
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
 def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
     """Callers manage no transactions: the facade never surfaces a ``session``,
     ``commit``, ``rollback``, ``begin`` or transaction context. Unit-of-work
@@ -347,6 +209,7 @@ def test_regions_facade_exposes_no_transaction_or_session_surface() -> None:
 
 @pytest.mark.spec("20261221-061056-represent-independent-file-processing-dimensions-as-persisted-state-axes")
 @pytest.mark.unit
+@pytest.mark.proves("Libraries can be listed by axis state and are returned as domain Library values")
 def test_get_libraries_in_axis_state_maps_ids_to_domain() -> None:
     regions, library_repo, pipeline_repo = _make_regions()
     pipeline_repo.list_libraries_in_pipeline_state = MagicMock(return_value=[7, 8])

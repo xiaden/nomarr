@@ -82,6 +82,7 @@ class TestGetTagSongs:
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_threads_natural_identity_without_integer_conversion(self) -> None:
         """A complete TagRef flows to the components; no tag PK is ever parsed."""
         service = _make_service()

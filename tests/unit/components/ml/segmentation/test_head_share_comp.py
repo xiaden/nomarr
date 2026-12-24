@@ -20,6 +20,7 @@ EVERYTHING = np.ones(100, dtype=bool)
 
 @pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
+@pytest.mark.proves("embedding (fraction of audible embedding sections whose mean reaches the cut-off)")
 def test_a_song_happy_for_its_second_half_is_half_happy() -> None:
     result = label_share(SCORES, EVERYTHING, 0.75, mode="embedding", embedding_sections=HALVES)
     assert result is not None
@@ -28,6 +29,7 @@ def test_a_song_happy_for_its_second_half_is_half_happy() -> None:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("silent/unusable patches must not contribute")
 def test_silence_does_not_count_toward_the_song() -> None:
     usable = EVERYTHING.copy()
     usable[:40] = False  # a long quiet intro inside the first section
@@ -38,6 +40,7 @@ def test_silence_does_not_count_toward_the_song() -> None:
 
 @pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
+@pytest.mark.proves("own (the head's own score stream segmented with the head's own threshold)")
 def test_own_mode_cuts_the_score_stream_itself() -> None:
     result = label_share(SCORES, EVERYTHING, 0.75, mode="own", own_threshold=0.2)
     assert result is not None
@@ -46,6 +49,7 @@ def test_own_mode_cuts_the_score_stream_itself() -> None:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("including sung-only handling where applicable")
 def test_gender_is_read_over_sung_patches_only() -> None:
     female = np.r_[np.full(30, 0.9), np.full(70, 0.2)]
     sung = np.r_[np.ones(40, dtype=bool), np.zeros(60, dtype=bool)]  # 30 of 40 sung patches read female
@@ -57,6 +61,7 @@ def test_gender_is_read_over_sung_patches_only() -> None:
 
 @pytest.mark.spec("20261221-061019-research-mood-rankings-use-stored-calibrated-patch-scores-and-section-aw")
 @pytest.mark.unit
+@pytest.mark.proves("silent/unusable patches must not contribute")
 def test_nothing_audible_gives_no_value() -> None:
     silent = np.zeros(100, dtype=bool)
     assert label_share(SCORES, silent, 0.75, mode="embedding", embedding_sections=HALVES) is None
@@ -64,6 +69,7 @@ def test_nothing_audible_gives_no_value() -> None:
 
 @pytest.mark.spec("20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-")
 @pytest.mark.unit
+@pytest.mark.proves("cut by the mode its measurement supports")
 def test_the_measured_modes() -> None:
     assert head_mode("mood_happy-msd-musicnn-1") == ("own", 0.07)
     assert head_mode("timbre-discogs-effnet-1")[0] == "own"

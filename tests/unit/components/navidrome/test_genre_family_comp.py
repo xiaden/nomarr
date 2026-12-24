@@ -26,6 +26,7 @@ FAMILIES = parse_families("Metal: metal | Hip Hop: hip hop, rap, trap | Rock: ro
 
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
+@pytest.mark.proves("has a keyword starting one of the tag's whole words")
 def test_a_tag_joins_the_family_named_in_it() -> None:
     assert family_named_in("Melodic Death Metal", FAMILIES) == "Metal"
     assert family_named_in("Metalcore", FAMILIES) == "Metal"  # a keyword may start a longer word
@@ -35,6 +36,7 @@ def test_a_tag_joins_the_family_named_in_it() -> None:
 
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
+@pytest.mark.proves("assigned to the first configured family, in configured order")
 def test_the_first_family_in_the_list_wins() -> None:
     assert family_named_in("Pop Rap", FAMILIES) == "Hip Hop"
     assert family_named_in("Pop Rock", FAMILIES) == "Rock"
@@ -42,6 +44,9 @@ def test_the_first_family_in_the_list_wins() -> None:
 
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "A tag matching no keyword joins the family most often carried by the other tags on its songs, weighted by play counts"
+)
 def test_a_tag_without_a_keyword_follows_its_songs() -> None:
     tags = {"a": {"Instrumental", "Hip Hop"}, "b": {"Instrumental", "Rock"}, "c": {"Instrumental", "Rock"}}
     weights = {"a": 10.0, "b": 1.0, "c": 1.0}
@@ -51,6 +56,7 @@ def test_a_tag_without_a_keyword_follows_its_songs() -> None:
 
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
+@pytest.mark.proves("An empty family configuration keeps one mix per tag")
 def test_unplaceable_tags_and_an_empty_list_keep_their_own_mix() -> None:
     assert assign_families({"a": {"Comedy"}}, {"a": 1.0}, FAMILIES) == {"Comedy": "Comedy"}
     assert assign_families({"a": {"Metal", "Power Metal"}}, {"a": 1.0}, []) == {
@@ -61,6 +67,9 @@ def test_unplaceable_tags_and_an_empty_list_keep_their_own_mix() -> None:
 
 @pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "The default family list puts Death Metal, Heavy Metal, Melodic Death Metal, Metal, Power Metal and Symphonic Metal in the single family"
+)
 def test_the_default_list_makes_the_metal_mixes_one() -> None:
     families = parse_families(DEFAULT_GENRE_FAMILIES)
     tags = ["Death Metal", "Heavy Metal", "Melodic Death Metal", "Metal", "Power Metal", "Symphonic Metal"]

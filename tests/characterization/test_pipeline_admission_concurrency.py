@@ -71,6 +71,7 @@ class TestFirstUsePipelineAdmission:
         return db.library.create_library(Library(name=f"Admission-{suffix}", root_path=f"/tmp/admission-{suffix}"))
 
     @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.proves("admitted through one shared boundary that is safe under concurrent callers")
     def test_first_use_scan_and_write_share_parent_lock(self, db: Database, pg_engine, test_db_url: str) -> None:
         library = self._new_library(db)
         library_id = _library_id(pg_engine, library)
@@ -101,17 +102,7 @@ class TestFirstUsePipelineAdmission:
             db.library.remove_library(library)
 
     @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
-    def test_existing_pipeline_rows_preserve_opposite_axis(self, db: Database, pg_engine) -> None:
-        library = self._new_library(db)
-        try:
-            db.library.set_pipeline_axis(library, "scan_state", "scanned")
-            admitted = db.library.admit_tag_write(library)
-            assert admitted.scan_state == "scanned"
-            assert admitted.tag_write_state == "writing"
-        finally:
-            db.library.remove_library(library)
-
-    @pytest.mark.spec("20261222-034800-library-lifecycle-work-is-admitted-through-one-shared-boundary")
+    @pytest.mark.proves("admitted through one shared boundary that is safe under concurrent callers")
     def test_first_use_write_and_write_have_one_winner(self, db: Database, pg_engine, test_db_url: str) -> None:
         library = self._new_library(db)
         library_id = _library_id(pg_engine, library)

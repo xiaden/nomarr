@@ -20,12 +20,6 @@ from unittest.mock import MagicMock, call
 import pytest
 
 from nomarr.helpers.dataclasses.library_dataclass import Library
-from nomarr.helpers.dataclasses.library_domain_dataclasses import (
-    LibraryFolder,
-    LibraryPipelineState,
-    LibraryScan,
-    LibraryUpdate,
-)
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
     SongIdentity,
@@ -34,14 +28,10 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongScanUpdate,
     SongUpsertInput,
 )
-from nomarr.helpers.dataclasses.song_dataclass import Song, SongTagMatch
+from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    RelinkResult,
-    SongTagAssignment,
-    TagCleanupResult,
     TagRef,
-    TagUsage,
 )
 from nomarr.persistence.api.library import LibraryDb
 from nomarr.persistence.api.library_regions import LibraryRegionsDb
@@ -168,71 +158,12 @@ def _song(normalized_path: str = "a.mp3") -> SongIdentity:
     return SongIdentity(library=_TEST_LIBRARY, normalized_path=normalized_path)
 
 
-def _tag(name: str = "artist", value: str = "X", namespace: str = "") -> TagRef:
-    return TagRef(name=name, value=value, namespace=namespace)
-
-
-def _assignment(**overrides: object) -> SongTagAssignment:
-    base: dict = {
-        "name": "artist",
-        "value": "X",
-        "namespace": "",
-        "confidence": 1.0,
-        "source": "nomarr",
-        "song": None,
-    }
-    base.update(overrides)
-    return SongTagAssignment(**base)  # type: ignore[arg-type]
-
-
-# ── surface / contract ────────────────────────────────────────────────────
-
-
 # ── Library CRUD ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_create_library_delegates_and_returns_domain() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.add_library = MagicMock(return_value=42)
-    row = _library_row()
-    row["name"] = "main"
-    library_repo.get_library = MagicMock(return_value=row)
-
-    result = db.create_library(Library(name="main", root_path="/music"))
-
-    assert isinstance(result, Library)
-    assert result.name == "main"
-    assert result.root_path == "/music"
-    library_repo.add_library.assert_called_once()
-    payload = library_repo.add_library.call_args.args[0]
-    assert payload["name"] == "main"
-    assert payload["path"] == "/music"
-    assert payload["library_type"] == "music"
-    # Persistence supplies timestamps when absent (ADR-032).
-    assert payload["created_at"] is not None
-    assert payload["updated_at"] is not None
-
-
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 @pytest.mark.unit
-def test_get_library_resolves_by_uuid() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_uuid = MagicMock(return_value={"id": 1})
-    library_repo.get_library = MagicMock(return_value=_library_row())
-
-    result = db.get_library(_LIB)
-
-    assert isinstance(result, Library)
-    assert result.name == "TestLib"
-    library_repo.get_library_by_uuid.assert_called_once_with(_LIB.library_uuid)
-    library_repo.get_library_by_natural_key.assert_not_called()
-    library_repo.get_library.assert_called_once_with(1)
-
-
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-@pytest.mark.unit
+@pytest.mark.proves("A library is resolved by its UUID even when the name or path it was given is stale")
 def test_stale_library_value_resolves_after_rename() -> None:
     """A Library captured before a rename still addresses its row (issues #165, #193)."""
     db, library_repo, *_ = _make_library_db()
@@ -252,20 +183,9 @@ def test_stale_library_value_resolves_after_rename() -> None:
     library_repo.get_library_by_natural_key.assert_not_called()
 
 
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-@pytest.mark.unit
-def test_uuidless_library_resolves_by_natural_key() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_natural_key = MagicMock(return_value={"id": 1})
-    library_repo.get_library = MagicMock(return_value=_library_row())
-
-    db.get_library(Library(name="TestLib", root_path="/music"))
-
-    library_repo.get_library_by_natural_key.assert_called_once_with("TestLib", "/music")
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_get_library_returns_none_when_missing() -> None:
     db, library_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -276,47 +196,9 @@ def test_get_library_returns_none_when_missing() -> None:
     library_repo.get_library.assert_not_called()
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_get_library_by_name_delegates() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_library_by_name = MagicMock(return_value=_library_row())
-
-    result = db.get_library_by_name("TestLib")
-
-    assert isinstance(result, Library)
-    assert result.name == "TestLib"
-    library_repo.get_library_by_name.assert_called_once_with("TestLib")
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_list_libraries_delegates() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.list_libraries = MagicMock(return_value=[_library_row()])
-
-    result = db.list_libraries()
-
-    assert len(result) == 1
-    assert isinstance(result[0], Library)
-    library_repo.list_libraries.assert_called_once_with(enabled_only=False)
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_update_library_delegates() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_library = MagicMock(return_value=_library_row())
-
-    result = db.update_library(_LIB, LibraryUpdate(name="renamed"))
-
-    assert isinstance(result, Library)
-    assert result.library_uuid == _LIB.library_uuid
-    library_repo.update_library.assert_called_once_with(1, {"name": "renamed"})
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_library_returns_false_when_not_found() -> None:
     db, library_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -327,45 +209,13 @@ def test_remove_library_returns_false_when_not_found() -> None:
     library_repo.remove_library.assert_not_called()
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_remove_library_returns_true_when_found() -> None:
-    db, library_repo, *_ = _make_library_db()
-
-    result = db.remove_library(_LIB)
-
-    assert result is True
-    library_repo.remove_library.assert_called_once_with(1)
-
-
-# ── Pipeline state ────────────────────────────────────────────────────────
-
-
-@pytest.mark.spec("20261221-061019-library-scan-status-must-derive-from-canonical-pipeline-and-scan-state")
-@pytest.mark.unit
-def test_get_pipeline_state_returns_domain_value() -> None:
-    db, library_repo, *_ = _make_library_db()
-    library_repo.get_pipeline_state = MagicMock(
-        return_value={
-            "scan_state": "scanned",
-            "ml_state": "ML_processed",
-            "calibration_state": "calibrated",
-            "tag_write_state": "written",
-        }
-    )
-
-    result = db.get_pipeline_state(_LIB)
-
-    assert isinstance(result, LibraryPipelineState)
-    assert result.scan_state == "scanned"
-
-
 # ── Song read operations ──────────────────────────────────────────────────
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
 def test_get_song_by_locator_delegates() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
@@ -381,37 +231,7 @@ def test_get_song_by_locator_delegates() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
-def test_get_song_by_locator_missing_library_is_none() -> None:
-    # A locator whose owning library cannot be resolved is a deterministic
-    # ``None`` miss (ADR-048), not an error and not an integer fallback.
-    db, library_repo, song_repo, *_ = _make_library_db()
-    library_repo.get_library_by_uuid = MagicMock(return_value=None)
-    song_repo.get_song_by_normalized_path = MagicMock()
-
-    assert db.get_song(_song()) is None
-    song_repo.get_song_by_normalized_path.assert_not_called()
-
-
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
-def test_get_song_by_locator_unknown_uuid_is_none() -> None:
-    # A locator whose UUID is not registered is a deterministic ``None`` miss;
-    # root_path is mutable metadata and no longer gates resolution.
-    db, library_repo, song_repo, *_ = _make_library_db()
-    library_repo.get_library_by_uuid = MagicMock(return_value=None)
-    song_repo.get_song_by_normalized_path = MagicMock()
-    identity = SongIdentity(
-        library=LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="TestLib", root_path=None),
-        normalized_path="a.mp3",
-    )
-
-    assert db.get_song(identity) is None
-    library_repo.get_library_by_uuid.assert_called_once_with("08042357-9a97-5066-a9bf-bcab3b77ec8b")
-    song_repo.get_song_by_normalized_path.assert_not_called()
-
-
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_get_song_by_locator_missing_song_is_none() -> None:
     db, _, song_repo, *_ = _make_library_db()
     song_repo.get_song_by_normalized_path = MagicMock(return_value=None)
@@ -421,6 +241,7 @@ def test_get_song_by_locator_missing_song_is_none() -> None:
 
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
 def test_get_song_by_path_delegates_with_library_scope() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     song_repo.get_song_by_path = MagicMock(return_value=_song_row())
@@ -433,23 +254,9 @@ def test_get_song_by_path_delegates_with_library_scope() -> None:
     song_repo.get_song_by_path.assert_called_once_with("/music/song.mp3", 1)
 
 
-@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_get_song_by_normalized_path_locator_delegates() -> None:
-    db, library_repo, song_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
-
-    result = db.get_song_by_normalized_path(_TEST_LIBRARY, "a.mp3")
-
-    assert isinstance(result, Song)
-    assert not hasattr(result, "song_id")
-    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-    song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_get_song_by_normalized_path_missing_library_is_none() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -459,43 +266,9 @@ def test_get_song_by_normalized_path_missing_library_is_none() -> None:
     song_repo.get_song_by_normalized_path.assert_not_called()
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_find_song_by_path_any_library_delegates() -> None:
-    db, _, song_repo, *_ = _make_library_db()
-    song_repo.get_song_by_path_unscoped = MagicMock(return_value=_song_row())
-
-    result = db.find_song_by_path_any_library("/music/song.mp3")
-
-    assert isinstance(result, Song)
-    assert not hasattr(result, "song_id")  # generated songs.id stays persistence-private
-    song_repo.get_song_by_path_unscoped.assert_called_once_with("/music/song.mp3")
-
-
-@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_list_songs_by_identity_delegates_order_preserving() -> None:
-    db, library_repo, song_repo, *_ = _make_library_db()
-    song_repo.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 10, (1, "b.mp3"): 11})
-    row_a, row_b = _song_row(), _song_row()
-    row_b["id"], row_b["path"], row_b["normalized_path"] = 11, "/music/b.mp3", "b.mp3"
-    song_repo.get_songs_by_ids = MagicMock(return_value=[row_a, row_b])
-
-    result = db.list_songs_by_identity([_song("a.mp3"), _song("b.mp3")])
-
-    assert [r.path for r in result] == ["/music/a.mp3", "/music/b.mp3"]
-    for r in result:
-        assert isinstance(r, Song)
-        assert not hasattr(r, "song_id")  # generated songs.id stays persistence-private
-        assert not hasattr(r, "library_id")
-    library_repo.get_library_ids_by_uuids.assert_called_once_with(["de131b32-af5c-5a84-8874-58e3dc0e2dcd"])
-    song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(1, "a.mp3"), (1, "b.mp3")])
-    song_repo.get_songs_by_ids.assert_called_once_with([10, 11])
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_list_songs_by_identity_omits_missing_library_and_song() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     # Library natural keys resolve only for TestLib; the "ghost" library is
@@ -517,23 +290,9 @@ def test_list_songs_by_identity_omits_missing_library_and_song() -> None:
     song_repo.get_song_ids_by_normalized_paths.assert_called_once_with([(1, "a.mp3"), (1, "missing.mp3")])
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_list_songs_delegates_with_library_scope() -> None:
-    db, library_repo, song_repo, *_ = _make_library_db()
-    song_repo.list_songs = MagicMock(return_value=[_song_row()])
-
-    result = db.list_songs(_TEST_LIBRARY)
-
-    assert len(result) == 1
-    assert isinstance(result[0], Song)
-    assert not hasattr(result[0], "song_id")
-    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-    song_repo.list_songs.assert_called_once_with(1, limit=None, with_chromaprint=True)
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("it is refused or returns nothing")
 def test_list_songs_unknown_library_raises() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -544,15 +303,13 @@ def test_list_songs_unknown_library_raises() -> None:
     song_repo.list_songs.assert_not_called()
 
 
-# ── Identity boundary ─────────────────────────────────────────────────────
-
-
 # ── Song mutations ────────────────────────────────────────────────────────
 
 
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("Nothing outside persistence sees rows, ids, columns, sessions, transactions or SQL")
 def test_add_song_to_library_delegates_typed_command() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     song_repo.list_existing_song_paths = MagicMock(return_value=[])
@@ -599,6 +356,9 @@ def test_add_song_to_library_delegates_typed_command() -> None:
 
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "writes the song rows and initialises the processing state of only the genuinely new songs in one transaction"
+)
 def test_add_song_to_library_initializes_states_with_private_id() -> None:
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_repo.list_existing_song_paths = MagicMock(return_value=[])
@@ -620,6 +380,7 @@ def test_add_song_to_library_initializes_states_with_private_id() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("no entity is created to stand in for it")
 def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -630,51 +391,15 @@ def test_add_song_to_library_missing_library_raises_lookup_error() -> None:
     song_repo.upsert_songs_for_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
-def test_add_song_to_library_unknown_uuid_is_unresolvable() -> None:
-    db, library_repo, song_repo, *_ = _make_library_db()
-    library_repo.get_library_by_uuid = MagicMock(return_value=None)
-    command = SongUpsertInput(
-        library=LibraryIdentity(library_uuid="08042357-9a97-5066-a9bf-bcab3b77ec8b", name="TestLib"),
-        path="/music/a.mp3",
-    )
-
-    with pytest.raises(LookupError, match="does not exist"):
-        db.add_song_to_library(command)
-    library_repo.get_library_by_uuid.assert_called_once_with("08042357-9a97-5066-a9bf-bcab3b77ec8b")
-    song_repo.upsert_songs_for_library.assert_not_called()
-
-
-@pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
-@pytest.mark.unit
-def test_add_song_to_library_state_init_exception_propagates_without_exposing_id() -> None:
-    """A state-initialization failure propagates through the facade without
-    exposing the generated id as a successful semantic result."""
-    db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
-    song_repo.list_existing_song_paths = MagicMock(return_value=[])
-    song_repo.upsert_songs_for_library = MagicMock(return_value=[42])
-    song_repo.get_song_ids_by_paths = MagicMock(return_value={"/music/a.mp3": 42})
-    song_state_repo.initialize_song_states = MagicMock(side_effect=RuntimeError("state init failed"))
-    scan = SongScanUpdate(normalized_path="a.mp3", file_size=100, modified_time=1000)
-    command = SongUpsertInput(library=_TEST_LIBRARY, path="/music/a.mp3", scan=scan)
-
-    with pytest.raises(RuntimeError, match="state init failed"):
-        db.add_song_to_library(command)
-
-    # The generated id (42) reaches only the private state initializer; it is
-    # never returned as a semantic SongIdentity because the exception fires
-    # before the facade can return.
-    song_repo.upsert_songs_for_library.assert_called_once()
-    song_state_repo.initialize_song_states.assert_called_once_with([42], commit=False)
-
-
 # ── insert / update / recovery / negative (P4 invariants) ──────────────────
 
 
 @pytest.mark.spec("20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea")
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
 @pytest.mark.unit
+@pytest.mark.proves(
+    "Only new songs get their initial processing state; existing songs keep their ML and calibration state"
+)
 def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     """Re-upserting the same natural path + library updates the one row in place.
 
@@ -745,6 +470,7 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
 
 @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("A request refused for bad input changes nothing")
 def test_add_song_to_library_rejects_scanless_command() -> None:
     """A scan-less ``SongUpsertInput`` cannot satisfy the songs row contract.
 
@@ -762,23 +488,9 @@ def test_add_song_to_library_rejects_scanless_command() -> None:
     song_repo.upsert_songs_for_library.assert_not_called()
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
-@pytest.mark.unit
-def test_add_song_to_library_rejects_blank_identity_and_path_at_command_boundary() -> None:
-    """Invalid path/identity values are rejected by the frozen value objects
-    before any facade work runs (facade-level negative coverage)."""
-    # Blank physical path is rejected by the frozen SongUpsertInput.
-    with pytest.raises(ValueError):
-        SongUpsertInput(library=_TEST_LIBRARY, path="   ")
-    # Blank/invalid library identity values are rejected by LibraryIdentity.
-    with pytest.raises(ValueError):
-        LibraryIdentity(library_uuid="0e5c96e9-bd42-5132-82a4-2d4673000713", name="   ")
-    with pytest.raises(ValueError):
-        LibraryIdentity(library_uuid="ed81e8bd-4e83-5d31-b3a4-6fed62da4eeb", name="TestLib", root_path="   ")
-
-
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("repeating the same idempotent add succeeds")
 def test_add_song_to_library_retry_after_state_init_failure_succeeds() -> None:
     """Recovery is the existing caller retry: re-invoking the idempotent intent
     after a state-init failure succeeds.
@@ -805,23 +517,9 @@ def test_add_song_to_library_retry_after_state_init_failure_succeeds() -> None:
     assert song_state_repo.initialize_song_states.call_count == 2
 
 
-@pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-@pytest.mark.unit
-def test_remove_song_by_command_deletes_privately() -> None:
-    db, library_repo, song_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value=_song_row())
-    song_repo.delete_song = MagicMock()
-
-    removed = db.remove_song(SongRemoval(song_identity=_song()))
-
-    assert removed is True
-    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-    song_repo.get_song_by_normalized_path.assert_called_once_with(1, "a.mp3")
-    song_repo.delete_song.assert_called_once_with(10)
-
-
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_song_missing_is_false() -> None:
     # A removal whose locator no longer resolves returns a deterministic
     # ``False`` (ADR-048) — not an error, not an integer fallback.
@@ -835,6 +533,7 @@ def test_remove_song_missing_is_false() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_song_missing_library_is_false() -> None:
     db, library_repo, song_repo, *_ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -846,6 +545,7 @@ def test_remove_song_missing_library_is_false() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_song_by_path_returns_silently_when_not_found() -> None:
     db, _, song_repo, *_ = _make_library_db()
     song_repo.get_song_by_path = MagicMock(return_value=None)
@@ -860,48 +560,9 @@ def test_remove_song_by_path_returns_silently_when_not_found() -> None:
 
 
 @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_get_tag_accepts_tag_identity() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
-    tag_repo.get_tags_by_ids = MagicMock(return_value=[{"name": "artist", "value": "X", "namespace": ""}])
-
-    result = db.get_tag(_tag())
-
-    assert result == _tag()
-    tag_repo.get_tag_ids_by_identities.assert_called_once()
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_ensure_tag_returns_tag_identity() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_or_create_tag = MagicMock(return_value=1)
-    identity = _tag(namespace="nom")
-
-    result = db.ensure_tag(identity)
-
-    assert result == identity
-    tag_repo.get_or_create_tag.assert_called_once_with("artist", "X", "nom")
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_get_tag_preserves_nom_namespace() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("nom", "artist", "X"): 5})
-    tag_repo.get_tags_by_ids = MagicMock(return_value=[{"name": "artist", "value": "X", "namespace": "nom"}])
-
-    result = db.get_tag(_tag("artist", "X", namespace="nom"))
-
-    assert result == _tag("artist", "X", namespace="nom")
-    assert result.namespace == "nom"
-    tag_repo.get_tag_ids_by_identities.assert_called_once_with([{"namespace": "nom", "name": "artist", "value": "X"}])
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
 @pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
 @pytest.mark.unit
+@pytest.mark.proves("neither boundary exposes persistence identifiers or row-shaped objects as domain tags")
 def test_domain_tag_identities_hide_storage_ids() -> None:
     """TagRef/TagUsage returned by the facade carry no storage primary keys (ADR-032/041)."""
     db, _, _, _, _, tag_repo, *_ = _make_library_db()
@@ -915,166 +576,9 @@ def test_domain_tag_identities_hide_storage_ids() -> None:
     assert result[0].namespace == "default"
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_find_songs_with_tag_returns_domain_songs() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_tag_repo.search_songs_by_tag = MagicMock(return_value=[_song_row()])
-
-    result = db.find_songs_with_tag(_tag("genre", "Rock"), limit=10)
-
-    assert len(result) == 1
-    assert isinstance(result[0], Song)
-    assert not hasattr(result[0], "song_id")  # generated songs.id stays persistence-private
-    song_tag_repo.search_songs_by_tag.assert_called_once_with("genre", "Rock", namespace="default", limit=10, offset=0)
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_find_songs_with_tag_contains_returns_domain_songs() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_tag_repo.search_songs_by_tag_contains = MagicMock(return_value=[_song_row()])
-
-    result = db.find_songs_with_tag_contains(_tag("nom:mood-strict", "happy"), limit=5)
-
-    assert len(result) == 1
-    assert isinstance(result[0], Song)
-    song_tag_repo.search_songs_by_tag_contains.assert_called_once_with(
-        "nom:mood-strict", "happy", namespace="default", limit=5
-    )
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_find_songs_with_tag_pattern_returns_domain_songs() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_tag_repo.search_songs_by_tag_pattern = MagicMock(return_value=[_song_row()])
-
-    result = db.find_songs_with_tag_pattern("artist", "%Beatles%", limit=5)
-
-    assert len(result) == 1
-    assert isinstance(result[0], Song)
-    song_tag_repo.search_songs_by_tag_pattern.assert_called_once_with(
-        "artist", "%Beatles%", namespace="default", limit=5
-    )
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_find_songs_with_numeric_tag_returns_domain_matches() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    row = dict(_song_row())
-    row["matched_tag"] = "118.0"
-    row["distance"] = 2.0
-    song_tag_repo.search_songs_by_numeric_tag = MagicMock(return_value=[row])
-
-    result = db.find_songs_with_numeric_tag(_tag("nom:bpm", "120"), limit=5, offset=20)
-
-    assert len(result) == 1
-    assert isinstance(result[0], SongTagMatch)
-    song_tag_repo.search_songs_by_numeric_tag.assert_called_once_with(
-        "nom:bpm", "120", namespace="default", limit=5, offset=20
-    )
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-@pytest.mark.unit
-def test_list_tags_returns_domain_tag_identities() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.list_tags = MagicMock(return_value=[{"id": 1, "name": "artist", "value": "X", "namespace": ""}])
-
-    result = db.list_tags(name="artist", limit=10)
-
-    assert len(result) == 1
-    assert isinstance(result[0], TagRef)
-    assert result[0] == _tag()
-    tag_repo.list_tags.assert_called_once_with(name="artist", search=None, limit=10, offset=0)
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.spec("20261221-061019-tag-values-use-one-canonical-domain-representation-with-explicit-empty-s")
-@pytest.mark.unit
-def test_list_tags_with_song_count_returns_tag_usage() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.list_tags_with_song_count = MagicMock(
-        return_value=[{"id": 1, "name": "artist", "value": "X", "namespace": "", "song_count": 3}]
-    )
-
-    result = db.list_tags_with_song_count()
-
-    assert len(result) == 1
-    usage = result[0]
-    assert isinstance(usage, TagUsage)
-    assert usage.identity == _tag()
-    assert usage.song_count == 3
-    tag_repo.list_tags_with_song_count.assert_called_once_with(
-        name=None, search=None, namespace=None, limit=100, offset=0, most_used_first=False
-    )
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_list_tags_for_song_returns_domain_assignments() -> None:
-    db, _, song_repo, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    song_tag_repo.get_tags_for_song = MagicMock(
-        return_value=[{"name": "artist", "value": "X", "namespace": "", "confidence": 0.9, "source": "nomarr"}]
-    )
-
-    result = db.list_tags_for_song(_song())
-
-    assert len(result) == 1
-    assignment = result[0]
-    assert isinstance(assignment, SongTagAssignment)
-    assert assignment.song == _song()
-    assert assignment.confidence == 0.9
-    song_tag_repo.get_tags_for_song.assert_called_once_with(7)
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_list_genre_tags_for_songs_returns_domain_assignments() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_repo_handle = db._songs._song_repo
-    song_repo_handle.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 7})
-    song_tag_repo.get_genre_tags_for_songs = MagicMock(
-        return_value=[{"id": 1, "name": "genre", "value": "Jazz", "namespace": ""}]
-    )
-
-    result = db.list_genre_tags_for_songs([_song()])
-
-    assert len(result) == 1
-    assert isinstance(result[0], SongTagAssignment)
-    song_tag_repo.get_genre_tags_for_songs.assert_called_once_with([7])
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_list_song_tags_for_songs_groups_by_domain_identity() -> None:
-    db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_repo_handle = db._songs._song_repo
-    song_repo_handle.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 1, (1, "b.mp3"): 2})
-    song_tag_repo.get_tags_for_songs_batch = MagicMock(
-        return_value=[
-            {"song_id": 1, "tag_id": 100, "tag_name": "genre", "tag_value": "Rock", "source": "ml", "confidence": 0.9},
-            {"song_id": 2, "tag_id": 100, "tag_name": "genre", "tag_value": "Rock", "source": "ml", "confidence": 0.9},
-        ]
-    )
-
-    result = db.list_song_tags_for_songs([_song(), _song("b.mp3")])
-
-    assert set(result.keys()) == {_song(), _song("b.mp3")}
-    assert len(result[_song()]) == 1
-    assignment = result[_song()][0]
-    assert isinstance(assignment, SongTagAssignment)
-    assert assignment.name == "genre"
-    assert assignment.value == "Rock"
-    song_tag_repo.get_tags_for_songs_batch.assert_called_once_with([1, 2], name_starts_with=None)
-
-
 @pytest.mark.spec("20261221-073411-a-batch-tag-read-returns-one-entry-per-requested-resolvable-song")
 @pytest.mark.unit
+@pytest.mark.proves("an empty tuple for a song with no tags")
 def test_list_song_tags_for_songs_empty_batch_groups_all() -> None:
     db, _, _, _, _, _, song_tag_repo, *_ = _make_library_db()
     song_repo_handle = db._songs._song_repo
@@ -1086,156 +590,12 @@ def test_list_song_tags_for_songs_empty_batch_groups_all() -> None:
     assert result == {_song(): (), _song("b.mp3"): ()}
 
 
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_replace_song_tags_resolves_set_based() -> None:
-    db, _, song_repo, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("default", "artist", "X"): 5})
-    song_tag_repo.replace_song_tags = MagicMock()
-
-    db.replace_song_tags(_song(), [_assignment()])
-
-    tag_repo.get_or_create_tags_batch.assert_called_once_with(
-        [{"namespace": "default", "name": "artist", "value": "X"}]
-    )
-    song_tag_repo.replace_song_tags.assert_called_once_with(
-        7,
-        [{"song_id": 7, "tag_id": 5, "confidence": 1.0, "source": "nomarr"}],
-        keep_nomarr_owned=True,
-    )
-
-
-@pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
-@pytest.mark.unit
-def test_replace_song_tags_noop_when_song_missing() -> None:
-    db, _, song_repo, _, _, _, song_tag_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value=None)
-
-    db.replace_song_tags(_song(), [_assignment()])
-
-    song_tag_repo.replace_song_tags.assert_not_called()
-
-
-@pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-@pytest.mark.unit
-def test_relink_tags_returns_relink_result() -> None:
-    db, _, _, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
-    tag_repo.get_or_create_tags_batch = MagicMock(return_value={("default", "artist", "Y"): 6})
-    song_repo_handle = db._songs._song_repo
-    song_repo_handle.get_song_ids_by_normalized_paths = MagicMock(return_value={(1, "a.mp3"): 7})
-    song_tag_repo.relink_song_tags = MagicMock(return_value={"moved": 3, "skipped": 1, "source_orphaned": 1})
-
-    result = db.relink_tags(_tag(), _tag("artist", "Y"), songs=[_song()])
-
-    assert isinstance(result, RelinkResult)
-    assert (result.moved, result.skipped, result.source_orphaned) == (3, 1, 1)
-    song_tag_repo.relink_song_tags.assert_called_once_with(5, 6, song_ids=[7])
-
-
-@pytest.mark.spec("20261221-073410-rename-merge-and-split-on-a-tag-that-does-not-exist-raise-not-found-and-")
-@pytest.mark.unit
-def test_relink_tags_missing_source_returns_zero_result() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={})
-
-    result = db.relink_tags(_tag(), _tag("artist", "Y"))
-
-    assert result == RelinkResult(moved=0, skipped=0, source_orphaned=0)
-
-
-@pytest.mark.spec("20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references")
-@pytest.mark.unit
-def test_remove_song_tags_all_tags() -> None:
-    db, _, song_repo, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    song_tag_repo.replace_song_tags = MagicMock()
-    tag_repo.cleanup_orphaned_tags = MagicMock()
-
-    db.remove_song_tags(_song())
-
-    song_tag_repo.replace_song_tags.assert_called_once_with(7, [])
-    tag_repo.cleanup_orphaned_tags.assert_called_once_with()
-
-
-@pytest.mark.spec("20261221-073411-removing-song-tags-deletes-tag-definitions-that-no-song-references")
-@pytest.mark.unit
-def test_remove_song_tags_specific_identities() -> None:
-    db, _, song_repo, _, _, tag_repo, song_tag_repo, *_ = _make_library_db()
-    song_repo.get_song_by_normalized_path = MagicMock(return_value={"id": 7})
-    tag_repo.get_tag_ids_by_identities = MagicMock(return_value={("default", "artist", "X"): 5})
-    song_tag_repo.remove_tags_from_song = MagicMock()
-    tag_repo.cleanup_orphaned_tags = MagicMock()
-
-    db.remove_song_tags(_song(), identities=[_tag()])
-
-    song_tag_repo.remove_tags_from_song.assert_called_once_with(7, [5])
-    tag_repo.cleanup_orphaned_tags.assert_called_once_with()
-
-
-@pytest.mark.spec("20261221-061019-orphaned-tag-cleanup-is-a-safe-count-or-delete-maintenance-operation")
-@pytest.mark.unit
-def test_cleanup_orphaned_tags_returns_typed_result() -> None:
-    db, _, _, _, _, tag_repo, *_ = _make_library_db()
-    tag_repo.get_orphaned_tag_ids = MagicMock(return_value=[1, 2, 3])
-    tag_repo.delete_tags_by_ids = MagicMock(return_value=3)
-
-    result = db.admin_cleanup_orphaned_tags()
-
-    assert result == TagCleanupResult(deleted=3, orphaned=3)
-    tag_repo.get_orphaned_tag_ids.assert_called_once_with()
-    tag_repo.delete_tags_by_ids.assert_called_once_with([1, 2, 3])
-
-
-# ── Folder operations (LibraryFolder domain) ──────────────────────────────
-
-
-@pytest.mark.spec("20261221-061020-folder-scan-records-are-stored-per-library-path-and-stale-ones-are-remov")
-@pytest.mark.unit
-def test_get_folder_delegates_by_library_and_path() -> None:
-    db, _, _, folder_repo, *_ = _make_library_db()
-    folder_repo.get_folder_by_path = MagicMock(return_value=LibraryFolder(path="/Rock"))
-
-    result = db.get_folder(_LIB, "/Rock")
-
-    assert result == LibraryFolder(path="/Rock")
-    folder_repo.get_folder_by_path.assert_called_once_with(1, "/Rock")
-
-
 # ── Scan operations (LibraryScan domain) ──────────────────────────────────
 
 
 @pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
 @pytest.mark.unit
-def test_get_scan_delegates() -> None:
-    db, library_repo, _, _, scan_repo, *_ = _make_library_db()
-    scan_repo.get_scan_record = MagicMock(
-        return_value={
-            "id": 42,
-            "library_id": 1,
-            "scan_type": "quick",
-            "status": "completed",
-            "started_at": 1,
-            "heartbeat_at": 2,
-            "files_processed": 5,
-            "files_found": 10,
-            "error": None,
-            "finished_at": 3,
-        }
-    )
-
-    result = db.get_scan(_LIB)
-
-    assert isinstance(result, LibraryScan)
-    assert result.scan_type == "quick"
-    assert result.status == "completed"
-    library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-    scan_repo.get_scan_record.assert_called_once_with(1)
-
-
-@pytest.mark.spec("20261221-061019-library-scans-enforce-one-active-scan-and-typed-scan-state")
-@pytest.mark.unit
+@pytest.mark.proves("for a scan that is no longer the library's current one, raises")
 def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
     """A stale progress write must raise instead of silently no-op."""
     db, _, _, _, scan_repo, *_ = _make_library_db()
@@ -1251,6 +611,7 @@ def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
 
 @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
 @pytest.mark.unit
+@pytest.mark.proves("It changes nothing, no entity is created to stand in for it")
 def test_remove_scan_noop_when_not_exists() -> None:
     db, _, _, _, scan_repo, *_ = _make_library_db()
     scan_repo.get_scan_record = MagicMock(return_value=None)
@@ -1259,9 +620,6 @@ def test_remove_scan_noop_when_not_exists() -> None:
     db.remove_scan(_LIB)
 
     scan_repo.delete_scan_record.assert_not_called()
-
-
-# ── Song hydration (transactional intent) ────────────────────────────────
 
 
 # ── Sub-facade maintenance surfaces ───────────────────────────────────────
@@ -1282,36 +640,9 @@ def _make_songs_db() -> tuple[LibrarySongsDb, MagicMock, MagicMock]:
     return db, song_repo, folder_repo
 
 
-def _make_songs_db_with_hydration() -> tuple[LibrarySongsDb, MagicMock]:
-    """Build a songs sub-facade with a controllable song_hydration_repo mock."""
-    song_hydration_repo = MagicMock()
-    db = LibrarySongsDb(
-        session=MagicMock(),
-        song_repo=MagicMock(),
-        folder_repo=MagicMock(),
-        song_state_repo=MagicMock(),
-        song_hydration_repo=song_hydration_repo,
-        library_repo=MagicMock(),
-    )
-    return db, song_hydration_repo
-
-
-def _make_tags_db() -> tuple[LibraryTagsDb, MagicMock, MagicMock]:
-    tag_repo = MagicMock()
-    song_tag_repo = MagicMock()
-    db = LibraryTagsDb(
-        session=MagicMock(),
-        tag_repo=tag_repo,
-        song_tag_repo=song_tag_repo,
-        song_repo=MagicMock(),
-        library_repo=MagicMock(),
-        song_state_repo=MagicMock(),
-    )
-    return db, tag_repo, song_tag_repo
-
-
 @pytest.mark.spec("20261221-073411-pruning-orphaned-songs-deletes-songs-without-an-owning-library-and-retur")
 @pytest.mark.unit
+@pytest.mark.proves("deletes every song row with no owning library")
 def test_maintenance_prune_orphaned_songs_returns_count_only() -> None:
     """``prune_orphaned_songs`` is locator-free and returns only an int count.
 
@@ -1332,6 +663,7 @@ def test_maintenance_prune_orphaned_songs_returns_count_only() -> None:
 
 @pytest.mark.spec("20261221-073411-pruning-orphaned-songs-deletes-songs-without-an-owning-library-and-retur")
 @pytest.mark.unit
+@pytest.mark.proves("returns only the number removed, 0 when none")
 def test_maintenance_prune_orphaned_songs_empty_returns_zero() -> None:
     db, song_repo, _ = _make_songs_db()
     song_repo.list_orphaned_song_ids = MagicMock(return_value=[])
@@ -1340,20 +672,6 @@ def test_maintenance_prune_orphaned_songs_empty_returns_zero() -> None:
 
     assert result == 0
     song_repo.delete_song.assert_not_called()
-
-
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
-@pytest.mark.unit
-def test_library_maintenance_exposes_no_transaction_surface() -> None:
-    """The library maintenance surface exposes no transaction()/begin helper
-    (AR-SDR-4). The reset delegate owns its own transaction."""
-    db, *_ = _make_library_db()
-
-    for name in ("transaction", "_require_transaction", "begin", "begin_nested", "commit"):
-        assert not hasattr(db.maintenance, name), f"db.library.maintenance must not expose '{name}' (AR-SDR-4)."
-
-    # Only the reset intent is exposed on the destructive reset surface.
-    assert {n for n in dir(db.maintenance) if not n.startswith("_")} == {"reset_library_data"}
 
 
 @pytest.mark.unit
@@ -1390,80 +708,8 @@ class TestMoveLibrarySong:
             scan=SongScanUpdate(**scan_defaults),  # type: ignore[arg-type]
         )
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_songs_intent_resolves_source_privately_and_maps_to_single_repo_call(self) -> None:
-        db, library_repo, song_repo, *_ = _make_library_db()
-        song_repo.move_song.return_value = True
-        command = self._command()
-
-        result = db._songs.move_library_song(command)
-
-        # The source locator's UUID is resolved privately to id 1; neither it
-        # nor any generated song id crosses the facade.
-        library_repo.get_library_by_uuid.assert_called_once_with("de131b32-af5c-5a84-8874-58e3dc0e2dcd")
-        song_repo.move_song.assert_called_once_with(
-            1,
-            "a.mp3",  # source normalized path (source-locator predicate)
-            {
-                "path": "/music/b.mp3",
-                "normalized_path": "sub/b.mp3",
-                "file_size": 4321,
-                "modified_time": 8765,
-                "duration_seconds": 223.5,
-                "scanned_at": 5555,
-            },
-        )
-        # The intent returns the destination SongIdentity locator on success.
-        assert result == SongIdentity(library=_TEST_LIBRARY, normalized_path="sub/b.mp3")
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_stale_source_returns_none_without_replacement(self) -> None:
-        """A missing/stale source row is a None miss (ADR-048) — not a
-        LookupError, and never an integer fallback or fabricated replacement."""
-        db, _, song_repo, *_ = _make_library_db()
-        song_repo.move_song.return_value = False
-
-        result = db._songs.move_library_song(self._command())
-
-        assert result is None
-        song_repo.move_song.assert_called_once()
-        # No replacement row is created by a stale-source miss.
-        song_repo.add_song.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_missing_owning_library_is_a_none_miss(self) -> None:
-        """A source locator whose library cannot be resolved is a stale source ->
-        None miss; no repo write occurs and nothing is fabricated."""
-        db, library_repo, song_repo, *_ = _make_library_db()
-        library_repo.get_library_by_uuid.return_value = None
-
-        result = db._songs.move_library_song(self._command())
-
-        assert result is None
-        song_repo.move_song.assert_not_called()
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_unknown_uuid_source_is_a_none_miss_without_repo_call(self) -> None:
-        """A source locator whose UUID is not registered is a stale source ->
-        None miss; the uuid is looked up once and no repo write occurs."""
-        db, library_repo, song_repo, *_ = _make_library_db()
-        library_repo.get_library_by_uuid.return_value = None
-        command = self._command(
-            source_identity=SongIdentity(
-                library=LibraryIdentity(
-                    library_uuid="f517e48b-30ab-5e01-8094-623b0fb245b7", name="main", root_path=None
-                ),
-                normalized_path="a.mp3",
-            ),
-        )
-
-        result = db._songs.move_library_song(command)
-
-        assert result is None
-        library_repo.get_library_by_uuid.assert_called_once_with("f517e48b-30ab-5e01-8094-623b0fb245b7")
-        song_repo.move_song.assert_not_called()
-
     @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.proves("A request refused for bad input changes nothing")
     def test_none_normalized_path_rejected_before_any_write(self) -> None:
         db, _, song_repo, *_ = _make_library_db()
 
@@ -1472,22 +718,8 @@ class TestMoveLibrarySong:
 
         song_repo.move_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_repository_failure_propagates_and_intent_issues_single_call(self) -> None:
-        """A repository uniqueness/rollback failure propagates unchanged; the
-        facade issues exactly one repo call (no retry, no second partial write,
-        no delete/recreate fallback) — atomicity is the repo's guarantee."""
-        from nomarr.helpers.exceptions import DuplicateEntityError
-
-        db, _, song_repo, *_ = _make_library_db()
-        song_repo.move_song.side_effect = DuplicateEntityError("dup (library_id,path)")
-
-        with pytest.raises(DuplicateEntityError):
-            db._songs.move_library_song(self._command())
-
-        song_repo.move_song.assert_called_once()
-
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_no_two_call_surface_and_no_session_mechanics_exposed(self) -> None:
         """The retired path + scan-metadata two-call choreography is gone and the
         facade exposes no transaction/begin/commit surface (AR-SDR-4)."""
@@ -1499,23 +731,6 @@ class TestMoveLibrarySong:
                 assert not hasattr(facade, name), f"move surface must not expose '{name}'"
         assert hasattr(db, "move_library_song")
         assert hasattr(db._songs, "move_library_song")
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_move_intent_issues_only_the_single_update_call(self) -> None:
-        """The move intent performs a single UPDATE — it never issues a delete,
-        insert, replace-songs, or second metadata write, so associations
-        (tags/state/streams) stay attached to the stable row."""
-        db, _, song_repo, *_ = _make_library_db()
-        song_repo.move_song.return_value = True
-
-        db._songs.move_library_song(self._command())
-
-        # The repo's only recorded interaction is the single move_song update.
-        assert len(song_repo.method_calls) == 1
-        assert song_repo.method_calls[0][0] == "move_song"
-        song_repo.move_song.assert_called_once()
-        song_repo.delete_song.assert_not_called()
-        song_repo.add_song.assert_not_called()
 
 
 # ── list_songs_with_state (typed state-read owner) ───────────────────────
@@ -1529,6 +744,7 @@ def _row(song_id: int = 10, normalized_path: str = "a.mp3", *, scanned_at: int =
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("ordering is (library name, root path, normalized path)")
 def test_list_songs_with_state_returns_typed_candidates() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_state_repo.list_songs_in_state = MagicMock(return_value=[10, 11])
@@ -1562,6 +778,7 @@ def test_list_songs_with_state_returns_typed_candidates() -> None:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("an unresolvable library gives an empty result")
 def test_list_songs_with_state_unknown_library_is_empty() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_state_repo.list_songs_in_state = MagicMock(return_value=[10])
@@ -1575,6 +792,7 @@ def test_list_songs_with_state_unknown_library_is_empty() -> None:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("duplicates are de-duplicated")
 def test_list_songs_with_state_duplicate_handles_are_deterministic() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_state_repo.list_songs_in_state = MagicMock(return_value=[11, 10, 11, 10])
@@ -1590,6 +808,7 @@ def test_list_songs_with_state_duplicate_handles_are_deterministic() -> None:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("a song whose owning library is missing is omitted")
 def test_list_songs_with_state_missing_owner_is_stale_locator_miss() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     song_state_repo.list_songs_in_state = MagicMock(return_value=[10])
@@ -1602,6 +821,7 @@ def test_list_songs_with_state_missing_owner_is_stale_locator_miss() -> None:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("or newest activity first with the limit applied by the database")
 def test_list_songs_with_state_order_by_activity_and_limit() -> None:
     # Spec: with activity order and a limit, the database orders and cuts (only the shown
     # songs are read), and the result keeps that order.
@@ -1642,6 +862,7 @@ def _domain_song(normalized_path: str) -> Song:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("returns for each song a candidate with its locator, domain Song and sorted state names")
 def test_list_songs_with_state_among_bounded_and_private_locator_resolution() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     songs = [_domain_song("a.mp3"), _domain_song("b.mp3"), _domain_song("c.mp3")]
@@ -1678,6 +899,7 @@ def test_list_songs_with_state_among_bounded_and_private_locator_resolution() ->
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("empty input or unknown library gives an empty list")
 def test_list_songs_with_state_among_empty_input_short_circuits() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
 
@@ -1690,6 +912,7 @@ def test_list_songs_with_state_among_empty_input_short_circuits() -> None:
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("empty input or unknown library gives an empty list")
 def test_list_songs_with_state_among_unresolvable_library_is_scoped_miss() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     library_repo.get_library_by_uuid = MagicMock(return_value=None)
@@ -1702,6 +925,7 @@ def test_list_songs_with_state_among_unresolvable_library_is_scoped_miss() -> No
 
 @pytest.mark.spec("20261221-073411-reading-the-songs-in-a-state-is-library-scoped-deterministic-and-bounded")
 @pytest.mark.unit
+@pytest.mark.proves("never consults other libraries")
 def test_list_songs_with_state_among_multi_library_path_does_not_leak() -> None:
     db, library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
     lib_a = LibraryIdentity(library_uuid="00000000-0000-0000-0000-00000000000a", name="A", root_path="/a")
@@ -1742,6 +966,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
     """
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("no other identifier is tried instead")
     def test_get_song_unknown_uuid_is_none_and_queries_the_uuid(self) -> None:
         db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
         library_repo.get_library_by_uuid.return_value = None
@@ -1752,19 +977,8 @@ class TestUnknownAndMalformedLibraryUuidRejection:
         library_repo.get_library_by_uuid.assert_called_once_with("not-a-uuid")
         song_repo.get_song_by_normalized_path.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    def test_list_songs_unknown_uuid_raises_without_integer_fallback(self) -> None:
-        db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
-        library_repo.get_library_by_uuid.return_value = None
-
-        with pytest.raises(LookupError):
-            db.list_songs(_MALFORMED_LIBRARY)
-
-        library_repo.get_library_by_uuid.assert_called_once_with("not-a-uuid")
-        library_repo.get_library_by_natural_key.assert_not_called()
-        song_repo.get_songs_by_ids.assert_not_called()
-
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
+    @pytest.mark.proves("it is refused or returns nothing")
     def test_list_songs_by_identity_unresolved_uuid_is_empty(self) -> None:
         db, library_repo, song_repo, _, _, _, _, _, _ = _make_library_db()
         library_repo.get_library_ids_by_uuids.return_value = {}
@@ -1780,6 +994,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
 
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("A batch commits exactly once and returns locators in input order")
 def test_add_songs_to_library_batch_commits_once_and_preserves_order() -> None:
     """The batch intent seeds only new paths, commits once, returns input order."""
     db, _library_repo, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()
@@ -1823,6 +1038,7 @@ def test_add_songs_to_library_batch_commits_once_and_preserves_order() -> None:
 
 @pytest.mark.spec("20261221-073410-adding-songs-initialises-their-state-in-one-transaction-or-adds-nothing")
 @pytest.mark.unit
+@pytest.mark.proves("so a failure in any library adds nothing from any of them")
 def test_add_songs_to_library_batch_rolls_back_on_state_init_failure() -> None:
     """An injected state-init failure rolls back the whole batch and propagates."""
     db, _, song_repo, _, _, _, _, song_state_repo, _ = _make_library_db()

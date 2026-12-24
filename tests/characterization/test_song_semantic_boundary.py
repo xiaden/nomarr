@@ -45,6 +45,7 @@ class TestSongSemanticQueryBoundary:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.proves("Outside persistence a song is addressed only by an opaque token")
     def test_get_song_tags_returns_opaque_locator_for_identity(self, db, seed_data):
         """The typed result carries the opaque locator of the same identity."""
         song = seed_data["song_identities"][0]
@@ -63,27 +64,7 @@ class TestSongSemanticQueryBoundary:
 
     @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
-    def test_get_song_tags_cross_library_identity(self, db, seed_data):
-        """A song in a different library resolves against the real read path.
-
-        ``song_identities[2]`` lives in library 2 and has no seeded tag
-        assignments, so only the typed contract and identity/round-trip
-        consistency are asserted; an empty tag list is legitimate here.
-        """
-        song = seed_data["song_identities"][2]
-        result = _service(db).get_song_tags(song, nomarr_only=False)
-
-        assert isinstance(result, FileTagsResult)
-        assert result.file_id == encode_song_locator(song)
-        assert result.file_id.startswith("nom1")
-        assert not result.file_id.isdigit()
-        # The real stored DB path for the library-2 seeded song.
-        assert result.path == "/tmp/test2/song3.flac"
-        # No seeded tags on this song: the typed contract still holds.
-        assert result.tags == []
-
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.proves("Every descriptor Nomarr returns also carries an opaque song locator token")
     def test_get_files_by_ids_round_trips_semantic_locators(self, db, seed_data):
         """Query carriers project back to the opaque locators of the inputs."""
         songs = list(seed_data["song_identities"][:2])

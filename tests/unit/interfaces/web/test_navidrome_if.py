@@ -28,6 +28,7 @@ class TestNavidromePushPlaylistEndpoint:
     """playlist/push endpoint resolves file IDs to track descriptors."""
 
     @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.proves("Nomarr's Navidrome-facing API identifies tracks by portable descriptors")
     def test_push_playlist_returns_descriptors(self, client: TestClient, mock_navidrome_service: MagicMock) -> None:
         mock_navidrome_service.resolve_files_to_descriptors.return_value = DescriptorResolution(
             missing_songs=0,
@@ -74,7 +75,8 @@ class TestNavidromePushPlaylistEndpoint:
         assert data["songs"][0]["title"] == "Song A"
         assert data["songs"][0]["artist"] == "Artist A"
 
-    @pytest.mark.spec("20261221-061057-nomarr-s-navidrome-api-exchanges-portable-track-descriptors-never-databa")
+    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_push_playlist_rejects_invalid_locator_token(
         self, client: TestClient, mock_navidrome_service: MagicMock
     ) -> None:

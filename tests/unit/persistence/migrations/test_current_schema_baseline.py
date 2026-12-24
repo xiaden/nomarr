@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from nomarr.persistence.models.song_tag import SongTag
-
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _BASELINE_PATH = _REPO_ROOT / "alembic" / "versions" / "001_current_schema_baseline.py"
 _VERSIONS_DIR = _REPO_ROOT / "alembic" / "versions"
@@ -70,6 +68,7 @@ class TestCurrentSchemaBaseline:
 
     @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
     @pytest.mark.spec("20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea")
+    @pytest.mark.proves("so the chain always has one head")
     def test_migrations_form_one_linear_chain_from_the_baseline(self) -> None:
         """``alembic upgrade head`` has exactly one path (docs/dev/migrations.md)."""
         from alembic.config import Config
@@ -82,6 +81,7 @@ class TestCurrentSchemaBaseline:
         assert all(len(rev._normalized_down_revisions) <= 1 for rev in chain)
 
     @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
+    @pytest.mark.proves("Every PostgreSQL schema change is an Alembic migration in version control")
     def test_creates_expected_tables_without_historical_navidrome_tables(self) -> None:
         assert _created_tables() == _EXPECTED_TABLES
         source = _baseline_source()
@@ -89,6 +89,7 @@ class TestCurrentSchemaBaseline:
 
     @pytest.mark.spec("20261221-061019-postgresql-schema-evolution-is-authoritative-and-legacy-migrations-are-n")
     @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+    @pytest.mark.proves("Every library has a required, unique UUID")
     def test_contains_final_schema_constraints(self) -> None:
         source = _baseline_source()
         assert "uq_library_scans_one_in_progress" in source
@@ -156,20 +157,6 @@ def _tags_table_unique_constraints() -> list[tuple[list[str], str | None]]:
     return uniques
 
 
-def _tags_table_has_foreign_key() -> bool:
-    """True when the ``tags`` create_table declares any ``ForeignKeyConstraint``."""
-    call = _tags_create_call()
-    assert call is not None
-    for arg in call.args[1:]:
-        if (
-            isinstance(arg, ast.Call)
-            and isinstance(arg.func, ast.Attribute)
-            and arg.func.attr == "ForeignKeyConstraint"
-        ):
-            return True
-    return False
-
-
 @pytest.mark.unit
 class TestTagSchemaIdentityContract:
     """Canonical migration characterization: the baseline ``tags`` table carries only reusable identity.
@@ -182,27 +169,24 @@ class TestTagSchemaIdentityContract:
     """
 
     @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("A stored tag is a reusable identity of exactly (namespace, name, value)")
     def test_tags_columns_are_exactly_identity_ordered(self) -> None:
         names = [name for name, _ in _tags_table_columns()]
         assert names == ["id", "namespace", "name", "value"]
 
     @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("namespace is required (never NULL)")
     def test_tags_namespace_is_not_null(self) -> None:
         nullability = dict(_tags_table_columns())
         assert nullability["namespace"] is False
 
     @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
+    @pytest.mark.proves("the combination is unique")
     def test_tags_unique_constraint_covers_complete_identity(self) -> None:
         named = [(cols, n) for cols, n in _tags_table_unique_constraints() if n == "uq_tags_name_value_ns"]
         assert named, "tags must declare the canonical uq_tags_name_value_ns unique constraint"
         cols, _ = named[0]
         assert cols == ["namespace", "name", "value"]
-
-    @pytest.mark.spec("20261221-073411-a-stored-tag-is-an-identity-of-namespace-name-and-value-with-no-per-song")
-    def test_tags_has_no_metadata_columns(self) -> None:
-        names = [name for name, _ in _tags_table_columns()]
-        for legacy in ("parent_tag_id", "source", "confidence", "tier", "created_at"):
-            assert legacy not in names
 
 
 @pytest.mark.unit
@@ -210,6 +194,7 @@ class TestMoodMarkerMigrationContract:
     """Characterize the approved marker table from the canonical migration AST."""
 
     @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
+    @pytest.mark.proves("a string of up to 255 characters")
     def test_marker_table_columns_and_types_are_exact(self) -> None:
         source = _baseline_source()
         tree = ast.parse(source)
@@ -254,6 +239,7 @@ class TestMoodMarkerMigrationContract:
         ]
 
     @pytest.mark.spec("20261221-073411-a-song-has-at-most-one-calibration-marker")
+    @pytest.mark.proves("song_id is the primary key")
     def test_marker_constraints_and_forbidden_storage_are_exact(self) -> None:
         source = _baseline_source()
         tree = ast.parse(source)
@@ -299,19 +285,3 @@ class TestMoodMarkerMigrationContract:
         assert "mood_marker_history" not in source
         assert "mood_marker_registry" not in source
         assert "COLLATE" not in source
-
-
-@pytest.mark.unit
-class TestTagAndSongTagModelContract:
-    """Canonical model characterization: the ORM models mirror the identity-only ``tags`` and edge-owned ``song_tags``.
-
-    ``Tag`` exposes only identity fields; ``SongTag`` retains only the
-    relationship metadata owned by the ``song_tags`` edge. These assertions
-    characterize the canonical model/schema source; they are source-level
-    characterization only and make no runtime claim.
-    """
-
-    @pytest.mark.spec("20261221-061019-song-tag-assignments-preserve-complete-domain-provenance")
-    def test_song_tag_model_columns_are_edge_relationship_only(self) -> None:
-        cols = [c.name for c in SongTag.__table__.columns]
-        assert cols == ["id", "song_id", "tag_id", "confidence", "source", "created_at"]

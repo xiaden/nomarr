@@ -316,11 +316,6 @@ class PgFaultProxy:
         self.backend_committed.clear()
         self.fault_applied.clear()
 
-    def disarm(self) -> None:
-        """Cancel any armed (not yet applied) fault."""
-        with self._lock:
-            self._armed = None
-
     def build_proxied_url(self, direct_url: str | None = None) -> str:
         """Build a proxied URL from ``direct_url`` (defaults to the backend URL)."""
         return build_proxied_url(direct_url or self._backend_url, host=self._bind_host, port=self.port)
@@ -332,11 +327,6 @@ class PgFaultProxy:
         """Snapshot of every harness error recorded (the :class:`FaultHarnessError` family)."""
         with self._lock:
             return tuple(self._errors)
-
-    def last_error(self) -> FaultHarnessError | None:
-        """The most recently recorded harness error (the :class:`FaultHarnessError` family), if any."""
-        with self._lock:
-            return self._errors[-1] if self._errors else None
 
     def wait_for_error(self, timeout: float = _DEFAULT_STOP_TIMEOUT) -> FaultHarnessError | None:
         """Block until the harness records a :class:`FaultHarnessError`, or timeout."""

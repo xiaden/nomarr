@@ -40,6 +40,7 @@ def _model(backbone: str = "ast", embedder_release_date: str = "2026-01-01", mod
 @pytest.mark.mocked
 class TestImportCalibrationBundle:
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+    @pytest.mark.proves("Importing a calibration-state export must validate its declared format")
     def test_imports_parsing_n_and_model_key_at_boundary(self, tmp_path: Path) -> None:
         path = tmp_path / "calibration.json"
         _write_bundle(
@@ -95,6 +96,7 @@ class TestImportCalibrationBundle:
         mock_set_version.assert_called_once_with(db, "gv-1")
 
     @pytest.mark.spec("20261221-073411-calibration-import-matches-entries-to-registered-models-and-skips-unmatc")
+    @pytest.mark.proves("an entry with no matching model is skipped and counted as no_model and never saved")
     def test_skips_when_no_matching_model(self, tmp_path: Path) -> None:
         path = tmp_path / "calibration.json"
         _write_bundle(path, {"happy": {"p5": 0.1, "p95": 0.9, "model_key": "unknown-20260101"}})
@@ -123,6 +125,7 @@ class TestImportCalibrationBundle:
         mock_save.assert_not_called()
 
     @pytest.mark.spec("20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor")
+    @pytest.mark.proves("Importing a calibration-state export must validate its declared format")
     def test_raises_when_labels_missing(self, tmp_path: Path) -> None:
         path = tmp_path / "calibration.json"
         path.write_text(json.dumps({}))

@@ -19,17 +19,22 @@ class TestNormalizationIsrc:
 
     @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
     @pytest.mark.unit
+    @pytest.mark.proves(
+        "A song's ISRC is read from ID3 TSRC, the MP4 freeform ISRC atom and the Vorbis ISRC comment into the same canonical isrc tag"
+    )
     def test_normalizes_id3_tsrc(self) -> None:
         assert normalize_id3_tags({"TSRC": "USRC17607839"})["isrc"] == '["USRC17607839"]'
 
     @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
     @pytest.mark.unit
+    @pytest.mark.proves("the MP4 freeform ISRC atom")
     def test_normalizes_mp4_freeform_isrc(self) -> None:
         tags = {"----:com.apple.iTunes:ISRC": [b"USRC17607839"]}
         assert normalize_mp4_tags(tags)["isrc"] == '["USRC17607839"]'
 
     @pytest.mark.spec("20261221-073412-a-song-s-isrc-is-read-from-every-container-into-one-canonical-isrc-tag")
     @pytest.mark.unit
+    @pytest.mark.proves("the Vorbis ISRC comment into the same canonical isrc tag")
     def test_normalizes_vorbis_isrc(self) -> None:
         assert normalize_vorbis_tags({"ISRC": ["USRC17607839"]})["isrc"] == '["USRC17607839"]'
 

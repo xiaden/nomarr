@@ -28,8 +28,6 @@ from nomarr.components.library.scan_absence_comp import authorize_absent, scope_
 if TYPE_CHECKING:
     from nomarr.helpers.fs_contract import FsFact
 
-_MODULE = "nomarr.components.library.scan_absence_comp"
-
 
 def _authorize(
     rel_path: str,
@@ -57,6 +55,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_present_when_basename_is_enumerated_in_immediate_parent(self) -> None:
         fact = _authorize("f1/a.flac", reconciled={"f1": frozenset({"a.flac", "b.flac"})})
 
@@ -66,6 +65,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_absent_with_resource_missing_when_basename_missing_from_enumerated_parent(self) -> None:
         fact = _authorize("f1/a.flac", reconciled={"f1": frozenset({"b.flac"})})
 
@@ -75,6 +75,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_unknown_when_immediate_parent_is_unreconciled(self) -> None:
         fact = _authorize(
             "f1/a.flac",
@@ -88,6 +89,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_unknown_when_uninspected_ancestor_shadows_the_parent(self) -> None:
         fact = _authorize(
             "bad/sub/a.flac",
@@ -101,6 +103,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_unknown_when_chain_reaches_root_with_no_enumerated_ancestor(self) -> None:
         # Fail-closed: no ancestor (not even the root "") was enumerated this pass.
         fact = _authorize("f1/a.flac", reconciled={})
@@ -111,6 +114,7 @@ class TestAuthorizeAbsentOutcomes:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_root_level_file_is_authorized_only_by_the_root_listing(self) -> None:
         assert _authorize("track.flac", reconciled={"": frozenset({"track.flac"})}).presence == "present"
         assert _authorize("track.flac", reconciled={"": frozenset({"other.flac"})}).presence == "absent"
@@ -124,6 +128,7 @@ class TestFolderLevelWitness:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_vanished_top_level_folder_is_absent_via_enumerated_root(self) -> None:
         fact = _authorize(
             "gone/x.flac",
@@ -136,6 +141,7 @@ class TestFolderLevelWitness:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_vanished_nested_folder_is_absent_via_enumerated_parent(self) -> None:
         fact = _authorize(
             "a/gone/x.flac",
@@ -148,6 +154,7 @@ class TestFolderLevelWitness:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_present_but_unenumerated_ancestor_folder_fails_closed(self) -> None:
         # The ancestor "a" is enumerated in the root, but "a" itself was not
         # enumerated this pass, so nothing below it can be authorized.
@@ -158,6 +165,7 @@ class TestFolderLevelWitness:
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_untracked_orphan_parent_fails_closed_without_enumerated_ancestor(self) -> None:
         fact = _authorize("untracked/x.flac", reconciled={})
 
@@ -171,6 +179,7 @@ class TestScopeUninspected:
     """Ancestry-aware un-inspected scope, including the root."""
 
     @pytest.mark.spec("20261221-061056-library-scanning-supports-cached-quick-and-full-scans-per-library-and-pr")
+    @pytest.mark.proves("never treats a folder it could not inspect as vanished")
     def test_matches_self_ancestors_and_root(self) -> None:
         scope = {"bad", ""}
 
@@ -187,6 +196,7 @@ class TestZeroSyscallWitness:
     """The witness is set membership: no filesystem probe may be issued."""
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_every_outcome_resolves_with_all_fs_probes_disabled(self) -> None:
         def _boom(*_args: object, **_kwargs: object) -> object:
             raise AssertionError("the witness must not touch the filesystem")

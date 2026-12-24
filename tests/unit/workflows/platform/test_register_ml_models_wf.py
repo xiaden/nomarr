@@ -35,6 +35,7 @@ class TestRegisterMlModelsWorkflow:
     """Tests for ``register_ml_models_workflow``."""
 
     @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("every output is registered and labelled")
     def test_preserves_existing_known_labels_and_only_seeds_missing_outputs(
         self,
         tmp_path: Path,
@@ -114,6 +115,7 @@ class TestRegisterMlModelsWorkflow:
         db.ml.remove_model.assert_not_called()
 
     @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.proves("every output is registered and labelled")
     def test_seeds_all_known_outputs_when_model_is_new(
         self,
         tmp_path: Path,

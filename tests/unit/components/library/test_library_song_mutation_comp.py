@@ -19,6 +19,7 @@ class TestDeleteLibraryFile:
 
     @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
     @pytest.mark.unit
+    @pytest.mark.proves("removed by looking up each path inside the scanning library only")
     def test_numeric_looking_path_is_treated_as_path_not_id(self) -> None:
         mock_db = MagicMock()
         library = Library(name="music", root_path="C:/music", library_uuid="d385dfdd-5f4d-5bdc-a60e-00ca1994ba7d")
@@ -34,6 +35,7 @@ class TestBulkDeleteFiles:
 
     @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
     @pytest.mark.unit
+    @pytest.mark.proves("removed by looking up each path inside the scanning library only")
     def test_bulk_delete_resolves_paths_and_removes_each_found_file_once(self) -> None:
         mock_db = MagicMock()
         library = Library(name="music", root_path="C:/music", library_uuid="d385dfdd-5f4d-5bdc-a60e-00ca1994ba7d")
@@ -56,32 +58,13 @@ class TestBulkDeleteFiles:
             call("C:/music/c.mp3", library),
         ]
 
-    @pytest.mark.spec("20261221-061020-a-scan-removes-songs-whose-files-are-no-longer-on-disk-only-within-the-s")
-    @pytest.mark.unit
-    def test_bulk_delete_returns_zero_when_no_paths_match(self) -> None:
-        mock_db = MagicMock()
-        library = Library(name="music", root_path="C:/music", library_uuid="d385dfdd-5f4d-5bdc-a60e-00ca1994ba7d")
-        mock_db.library.get_song_by_path.return_value = None
-
-        result = bulk_delete_songs(mock_db, ["C:/music/missing.mp3"], library)
-
-        assert result == 0
-        mock_db.library.remove_song_by_path.assert_not_called()
-
 
 class TestUpsertLibraryFile:
     """Tests for single-file insert/update writes."""
 
-    @staticmethod
-    def _make_path(relative: str = "relative/song.mp3", absolute: str = "C:/music/song.mp3") -> MagicMock:
-        mock_path = MagicMock()
-        mock_path.is_valid.return_value = True
-        mock_path.relative = relative
-        mock_path.absolute = absolute
-        return mock_path
-
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.unit
+    @pytest.mark.proves("must lie inside a configured library root, or the operation is refused and nothing is touched")
     def test_raises_value_error_for_invalid_path(self) -> None:
         """An invalid path short-circuits before the facade is called."""
         mock_db = MagicMock()

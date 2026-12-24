@@ -56,6 +56,7 @@ class TestTagsEndpoints:
     """Test tags interface endpoints."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("any path Nomarr is handed can be wrong by accident or on purpose")
     def test_show_tags_returns_400_for_invalid_path(
         self,
         client: TestClient,

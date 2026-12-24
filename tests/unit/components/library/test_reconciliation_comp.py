@@ -23,10 +23,8 @@ from nomarr.helpers.constants.file_states import (
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dataclasses.song_dataclass import Song
-from nomarr.helpers.dataclasses.song_state_candidate_dataclass import SongStateCandidate
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
+from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaimIdentity
 
 LIBRARY_UUID = "691ebf37-b1e4-5244-a9c0-4758c39eaab6"
 
@@ -41,42 +39,8 @@ def _lib_identity() -> LibraryIdentity:
     return LibraryIdentity(library.library_uuid, library.name, library.root_path)
 
 
-def _song(normalized_path: str = "song.mp3") -> Song:
-    return Song(
-        path=f"/music/{normalized_path}",
-        normalized_path=normalized_path,
-        file_size=100,
-        modified_time=1000,
-        duration_seconds=None,
-        chromaprint=None,
-        needs_tagging=False,
-        tagged=False,
-        calibration_hash=None,
-        write_claimed_by=None,
-        last_tagged_at=None,
-        scanned_at=None,
-        created_at=1000,
-    )
-
-
 def _identity(normalized_path: str) -> SongIdentity:
     return SongIdentity(library=_lib_identity(), normalized_path=normalized_path)
-
-
-def _candidate(normalized_path: str, states: tuple[str, ...] = ("tags_not_fresh",)) -> SongStateCandidate:
-    song = _song(normalized_path)
-    return SongStateCandidate(
-        identity=SongIdentity(library=_lib_identity(), normalized_path=song.normalized_path),
-        song=song,
-        states=tuple(sorted(set(states))),
-    )
-
-
-def _reconcile_claim(normalized_path: str, worker_id: str, claimed_at_ms: int) -> WorkerClaim:
-    return WorkerClaim(
-        identity=WorkerClaimIdentity(song=_identity(normalized_path), worker_id=worker_id, claim_type="reconcile"),
-        claimed_at_ms=claimed_at_ms,
-    )
 
 
 def _make_mock_db() -> MagicMock:
@@ -94,6 +58,7 @@ class TestSetFileWritten:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("update file states so pending, written, and current/stale conditions remain queryable")
     def test_transitions_both_axes_and_releases_claim(self) -> None:
         mock_db = _make_mock_db()
         identity = _identity("song-123.mp3")
@@ -153,6 +118,7 @@ class TestSetFileWritten:
     @pytest.mark.spec("20261221-061019-tag-writeback-shall-be-explicit-observable-and-separate-from-tag-computa")
     @pytest.mark.unit
     @pytest.mark.mocked
+    @pytest.mark.proves("update file states so pending, written, and current/stale conditions remain queryable")
     def test_only_transitions_written_axis_when_tags_are_current(self) -> None:
         mock_db = _make_mock_db()
         identity = _identity("song-123.mp3")

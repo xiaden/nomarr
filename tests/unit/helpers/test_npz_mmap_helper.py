@@ -34,19 +34,7 @@ def _is_mapped(array: np.ndarray) -> bool:
 
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
-def test_stored_member_is_mapped_with_saved_values(tmp_path: Path) -> None:
-    vectors = np.random.default_rng(0).normal(size=(70, 9)).astype(np.float16)
-    path = tmp_path / "x.npz"
-    np.savez(path, vectors=vectors, other=np.arange(5), names=np.array(["a", "b"], dtype=object))
-    mapped = npz_member(path, "vectors")
-    assert _is_mapped(mapped)
-    assert mapped.dtype == np.float16
-    assert np.array_equal(mapped, vectors)
-    assert np.array_equal(npz_member(path, "other"), np.arange(5))
-
-
-@pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
-@pytest.mark.unit
+@pytest.mark.proves("An array that cannot be mapped is read normally.")
 def test_compressed_member_falls_back_to_a_read(tmp_path: Path) -> None:
     path = tmp_path / "c.npz"
     np.savez_compressed(path, vectors=np.eye(4, dtype=np.float32))
@@ -57,6 +45,7 @@ def test_compressed_member_falls_back_to_a_read(tmp_path: Path) -> None:
 
 @pytest.mark.spec("20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped")
 @pytest.mark.unit
+@pytest.mark.proves("stored uncompressed and memory-mapped when the index is loaded")
 def test_section_index_vectors_stay_mapped(tmp_path: Path) -> None:
     from nomarr.components.ml.segmentation.ml_section_index_comp import load_section_index, save_section_index
     from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections

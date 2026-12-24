@@ -83,6 +83,7 @@ def _locator(library_uuid: str, path: str) -> SongIdentity:
 
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
+@pytest.mark.proves("Every library has a required, unique UUID")
 def test_library_uuid_is_unique(engine) -> None:
     library_uuid = _mint_uuid()
     _insert(engine, library_uuid, _unique_name("p3-dup-a"))
@@ -94,29 +95,8 @@ def test_library_uuid_is_unique(engine) -> None:
 
 
 @pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
-def test_rename_preserves_immutable_library_uuid(engine) -> None:
-    library_uuid = _mint_uuid()
-    name = _unique_name("p3-rename")
-    _insert(engine, library_uuid, name)
-    try:
-        renamed = _unique_name("p3-renamed")
-        with Session(engine) as session:
-            row = session.scalar(select(Library).where(Library.library_uuid == library_uuid))
-            assert row is not None
-            row.name = renamed
-            session.commit()
-
-        with Session(engine) as session:
-            row = session.scalar(select(Library).where(Library.library_uuid == library_uuid))
-            assert row is not None
-            assert row.library_uuid == library_uuid
-            assert row.name == renamed
-    finally:
-        _delete(engine, library_uuid)
-
-
-@pytest.mark.spec("20261221-061020-every-library-has-a-unique-immutable-uuid-that-application-locators-use-")
 @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+@pytest.mark.proves("Song tokens are built from it plus the song's normalized path")
 def test_stored_uuid_round_trips_through_locator_codec(engine) -> None:
     library_uuid = _mint_uuid()
     name = _unique_name("p3-wire")

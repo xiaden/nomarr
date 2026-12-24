@@ -67,6 +67,7 @@ def _patch_hydration():
 
 @pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("which side is which method is kept server-side")
 def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
     facade, store = _facade()
     facade.new_experiment({"length": 10})
@@ -88,6 +89,7 @@ def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
 
 @pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("The same trial is offered until voted")
 def test_the_same_trial_is_offered_until_it_is_voted_on() -> None:
     facade, _ = _facade()
     first = facade.next_trial()
@@ -98,6 +100,7 @@ def test_the_same_trial_is_offered_until_it_is_voted_on() -> None:
 
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
+@pytest.mark.proves("Skips do not count toward the target number of votes")
 def test_the_result_stays_hidden_until_the_target_is_reached() -> None:
     facade, _ = _facade()
     facade.new_experiment({"target_votes": 10})
@@ -117,6 +120,7 @@ def test_the_result_stays_hidden_until_the_target_is_reached() -> None:
 
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
+@pytest.mark.proves("once the experiment is revealed it has ended and later votes and trials are refused")
 def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
     facade, _ = _facade()
     facade.vote(facade.next_trial()["id"], "b")
@@ -128,6 +132,7 @@ def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
 
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
+@pytest.mark.proves("a new experiment keeps the finished one in history except one with only skips")
 def test_a_new_experiment_keeps_the_last_result_in_history() -> None:
     facade, _ = _facade()
     facade.vote(facade.next_trial()["id"], "a")
@@ -140,6 +145,7 @@ def test_a_new_experiment_keeps_the_last_result_in_history() -> None:
 @pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
 @pytest.mark.unit
 @pytest.mark.parametrize("settings", [{"target_votes": 5}, {"length": 101}])
+@pytest.mark.proves("settings outside limits (target votes below the minimum, length above 100)")
 def test_settings_outside_their_limits_are_refused(settings: dict) -> None:
     facade, _ = _facade()
     with pytest.raises(ValueError):
@@ -148,6 +154,7 @@ def test_settings_outside_their_limits_are_refused(settings: dict) -> None:
 
 @pytest.mark.spec("20261221-073411-trial-votes-and-settings-outside-their-allowed-values-are-refused")
 @pytest.mark.unit
+@pytest.mark.proves("votes outside that set, an unknown trial id")
 def test_bad_votes_are_refused() -> None:
     facade, _ = _facade()
     trial = facade.next_trial()
@@ -159,6 +166,7 @@ def test_bad_votes_are_refused() -> None:
 
 @pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
 @pytest.mark.unit
+@pytest.mark.proves("without a section index there is nothing to compare (unavailable)")
 def test_without_a_section_index_there_is_nothing_to_compare() -> None:
     facade, _ = _facade()
     facade._sections.get.return_value = None
@@ -168,6 +176,7 @@ def test_without_a_section_index_there_is_nothing_to_compare() -> None:
 
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
+@pytest.mark.proves("except one with only skips")
 def test_an_experiment_with_only_skips_leaves_no_history() -> None:
     facade, _ = _facade()
     facade.vote(facade.next_trial()["id"], "skip")
@@ -176,6 +185,7 @@ def test_an_experiment_with_only_skips_leaves_no_history() -> None:
 
 @pytest.mark.spec("20261221-073411-the-trial-result-stays-hidden-until-the-target-of-counted-votes-or-an-ea")
 @pytest.mark.unit
+@pytest.mark.proves("an open trial whose songs no longer exist is replaced while voted trials stay")
 def test_an_open_trial_whose_songs_are_gone_is_replaced_and_votes_are_kept() -> None:
     """An open trial from before a library was created anew points at songs that no longer exist, so
     none of them can be played.

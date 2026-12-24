@@ -73,6 +73,7 @@ def _patch_hydration():
 
 @pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
+@pytest.mark.proves("A duel shows a seed and two different songs, one from each method")
 def test_a_duel_shows_the_seed_and_two_different_picks_without_their_method() -> None:
     facade, store, _ = _facade()
     duel = facade.next_duel()
@@ -87,6 +88,7 @@ def test_a_duel_shows_the_seed_and_two_different_picks_without_their_method() ->
 
 @pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("both must be answered unless skipped")
 def test_both_questions_are_needed_unless_the_duel_is_skipped() -> None:
     facade, _, _ = _facade()
     duel = facade.next_duel()
@@ -99,6 +101,7 @@ def test_both_questions_are_needed_unless_the_duel_is_skipped() -> None:
 
 @pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("each question is tallied by method overall and per kind of pick")
 def test_each_question_is_tallied_by_method_and_hidden_until_the_target() -> None:
     facade, store, _ = _facade()
     facade.new_experiment({"target_votes": 20})
@@ -124,6 +127,7 @@ def test_each_question_is_tallied_by_method_and_hidden_until_the_target() -> Non
 
 @pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("an early reveal ends the experiment and is kept in history by a new one")
 def test_revealing_early_ends_it_and_a_new_experiment_keeps_it_in_history() -> None:
     facade, _, _ = _facade()
     duel = facade.next_duel()
@@ -139,6 +143,7 @@ def test_revealing_early_ends_it_and_a_new_experiment_keeps_it_in_history() -> N
 @pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
 @pytest.mark.parametrize("target", [19, 501])
+@pytest.mark.proves("the target number of answered duels is within a bounded range")
 def test_a_target_outside_its_limits_is_refused(target: int) -> None:
     facade, _, _ = _facade()
     with pytest.raises(ValueError):
@@ -147,6 +152,7 @@ def test_a_target_outside_its_limits_is_refused(target: int) -> None:
 
 @pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
+@pytest.mark.proves("an open duel whose songs no longer exist is replaced")
 def test_an_open_duel_whose_songs_are_gone_is_replaced() -> None:
     facade, store, db = _facade()
     stale = facade.next_duel()
@@ -159,6 +165,7 @@ def test_an_open_duel_whose_songs_are_gone_is_replaced() -> None:
 
 @pytest.mark.spec("20261221-073411-a-duel-shows-a-seed-and-two-different-songs-one-from-each-method-with-th")
 @pytest.mark.unit
+@pytest.mark.proves("(top or outlier, chosen at random, both occurring)")
 def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
     facade, store, _ = _facade()
     for _ in range(20):
@@ -169,6 +176,7 @@ def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
 
 @pytest.mark.spec("20261221-073411-each-duel-question-is-answered-a-b-both-or-neither-tallied-by-method-and")
 @pytest.mark.unit
+@pytest.mark.proves("each answered a, b, both fit or neither fits")
 def test_the_old_single_tie_answer_is_refused() -> None:
     facade, _, _ = _facade()
     with pytest.raises(ValueError):

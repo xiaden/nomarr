@@ -53,6 +53,7 @@ class TestValidateEnvironment:
 
     @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
     @pytest.mark.unit
+    @pytest.mark.proves("Application startup validates its environment first")
     def test_passes_when_pg_database_url_is_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """No error when the required env var is present."""
         monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://u:p@h/db")
@@ -60,6 +61,7 @@ class TestValidateEnvironment:
 
     @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
     @pytest.mark.unit
+    @pytest.mark.proves("if PG_DATABASE_URL is missing or empty")
     def test_exits_when_pg_database_url_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Missing required env var triggers ``sys.exit(1)``."""
         monkeypatch.delenv("PG_DATABASE_URL", raising=False)
@@ -73,6 +75,7 @@ class TestValidateEnvironment:
 
     @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
     @pytest.mark.unit
+    @pytest.mark.proves("if PG_DATABASE_URL is missing or empty")
     def test_exits_when_pg_database_url_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """An empty string is treated as missing (``os.getenv`` returns ``""``)."""
         monkeypatch.setenv("PG_DATABASE_URL", "")
@@ -86,6 +89,7 @@ class TestValidateEnvironment:
 
     @pytest.mark.spec("20261221-073411-application-startup-exits-with-a-critical-message-when-pg-database-url-i")
     @pytest.mark.unit
+    @pytest.mark.proves("logs a CRITICAL message naming the variable")
     def test_logs_critical_with_missing_var_names(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -97,27 +101,6 @@ class TestValidateEnvironment:
             validate_environment()
 
         assert any("PG_DATABASE_URL" in record.message for record in caplog.records)
-
-
-# ===========================================================================
-# Application.register_service / get_service
-# ===========================================================================
-
-
-# ===========================================================================
-# Application lifecycle: keyword-only health contract
-# ===========================================================================
-# The three stale health paths in app.py (startup ``starting``, post-start
-# ``healthy``, and shutdown ``stopping``) must call the keyword-only
-# ``AppDb.update_health(worker_id, *, status, last_seen)`` contract using ONLY
-# status and last_seen — never the old positional-dict form or extra fields.
-# The ``update_health`` facade itself is pinned keyword-only in
-# tests/unit/persistence/api/test_app_db.py::test_update_health_delegates.
-
-
-# ===========================================================================
-# Application.is_running
-# ===========================================================================
 
 
 # ===========================================================================

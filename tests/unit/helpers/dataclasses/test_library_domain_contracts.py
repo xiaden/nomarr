@@ -16,17 +16,12 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
     LibraryUpdate,
 )
 
-STORAGE_ATTRS = ("id", "path", "library_type", "auto_tag", "auto_curate", "_id", "_key", "_rev")
-
-
-# ── Library natural-key contract ────────────────────────────────────────────
-
-
 # ── LibraryUpdate typed command ─────────────────────────────────────────────
 
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
+@pytest.mark.proves("Invalid values shall be rejected at the library component boundary")
 def test_library_update_rejects_invalid_watch_mode() -> None:
     with pytest.raises(ValueError):
         LibraryUpdate(watch_mode="bogus")  # type: ignore[arg-type]
@@ -34,6 +29,7 @@ def test_library_update_rejects_invalid_watch_mode() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
+@pytest.mark.proves("Invalid values shall be rejected at the library component boundary")
 def test_library_update_rejects_invalid_file_write_mode() -> None:
     with pytest.raises(ValueError):
         LibraryUpdate(file_write_mode="bogus")  # type: ignore[arg-type]
@@ -41,17 +37,9 @@ def test_library_update_rejects_invalid_file_write_mode() -> None:
 
 @pytest.mark.spec("20261221-061019-library-automation-settings-have-explicit-watch-and-file-write-modes")
 @pytest.mark.unit
+@pytest.mark.proves("watch_mode is one of off, event, or poll")
 def test_library_update_accepts_valid_watch_and_write_modes() -> None:
     for mode in ("off", "event", "poll"):
         assert LibraryUpdate(watch_mode=mode).watch_mode == mode  # type: ignore[arg-type]
     for mode in ("none", "minimal", "full"):
         assert LibraryUpdate(file_write_mode=mode).file_write_mode == mode  # type: ignore[arg-type]
-
-
-# ── LibraryPipelineState ────────────────────────────────────────────────────
-
-
-# ── LibraryFolder ───────────────────────────────────────────────────────────
-
-
-# ── LibraryScan ─────────────────────────────────────────────────────────────

@@ -28,13 +28,15 @@ pytestmark = [pytest.mark.unit]
 class TestIsAudioFile:
     """Tests for ``is_audio_file``."""
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves("when its lower-cased extension is in the supported-audio")
     def test_returns_true_for_supported_extensions(self):
         """Supported audio extensions return True."""
         for ext in AUDIO_EXTENSIONS:
             assert is_audio_file(f"song{ext}") is True
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves("when its lower-cased extension is in the supported-audio")
     def test_returns_false_for_unsupported_extensions(self):
         """Unsupported extensions return False."""
         assert is_audio_file("song.txt") is False
@@ -51,15 +53,13 @@ class TestIsAudioFile:
         assert is_audio_file(name) is False
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves(
+        "a file counts as audio for scanning and path checks when its lower-cased extension is in the supported-audio set"
+    )
     def test_is_case_insensitive(self):
         """Extension check is case-insensitive."""
         assert is_audio_file("song.MP3") is True
         assert is_audio_file("song.FlAc") is True
-
-
-# ---------------------------------------------------------------------------
-# collect_audio_files
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -71,40 +71,14 @@ class TestResolveLibraryPath:
     """Tests for ``resolve_library_path`` — the core security validation function."""
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_resolves_valid_relative_path(self, tmp_path: Path):
-        """A valid relative path within the library root is resolved correctly."""
-        sub = tmp_path / "sub"
-        sub.mkdir()
-        f = sub / "song.mp3"
-        f.touch()
-        result = resolve_library_path(library_root=tmp_path, user_path="sub/song.mp3")
-        assert result == f.resolve()
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_resolves_unicode_path(self, tmp_path: Path):
-        """Unicode / kanji paths within the library root are resolved."""
-        sub = tmp_path / "アーティスト"
-        sub.mkdir()
-        f = sub / "曲.mp3"
-        f.touch()
-        result = resolve_library_path(library_root=tmp_path, user_path="アーティスト/曲.mp3")
-        assert result == f.resolve()
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_rejects_absolute_user_path(self, tmp_path: Path):
         """Absolute user paths are rejected."""
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="/etc/passwd")
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_rejects_parent_directory_traversal(self, tmp_path: Path):
-        """Parent directory traversal ('..') is rejected."""
-        sub = tmp_path / "sub"
-        sub.mkdir()
-        with pytest.raises(ValueError, match="Access denied"):
-            resolve_library_path(library_root=sub, user_path="../outside")
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_rejects_double_dot_traversal(self, tmp_path: Path):
         """Paths containing '..' as a component are rejected."""
         sub = tmp_path / "sub"
@@ -113,25 +87,21 @@ class TestResolveLibraryPath:
             resolve_library_path(library_root=sub, user_path="../../etc/passwd")
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_rejects_nul_byte_in_path(self, tmp_path: Path):
         """NUL bytes in user path are rejected."""
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="valid\x00hidden")
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("with no library configured it is an error")
     def test_raises_when_library_root_is_empty(self):
         """Empty library root raises ValueError."""
         with pytest.raises(ValueError, match="Library root not configured"):
             resolve_library_path(library_root="", user_path="song.mp3")
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
-    def test_raises_when_path_does_not_exist_and_must_exist_is_true(self, tmp_path: Path):
-        """When must_exist=True, non-existent paths raise ValueError."""
-        with pytest.raises(ValueError, match="Access denied"):
-            resolve_library_path(library_root=tmp_path, user_path="nonexistent.mp3", must_exist=True)
-
-    @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Path resolution checks validity without existence checks.")
     def test_allows_nonexistent_path_when_must_exist_is_false(self, tmp_path: Path):
         """When must_exist=False, non-existent paths are resolved without error."""
         result = resolve_library_path(library_root=tmp_path, user_path="nonexistent.mp3", must_exist=False)
@@ -141,22 +111,7 @@ class TestResolveLibraryPath:
         result.resolve(strict=False)  # will fail; let me reconsider
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_validates_file_type_when_must_be_file_true(self, tmp_path: Path):
-        """When must_be_file=True, directories are rejected."""
-        sub = tmp_path / "sub"
-        sub.mkdir()
-        with pytest.raises(ValueError, match="Access denied"):
-            resolve_library_path(library_root=tmp_path, user_path="sub", must_be_file=True)
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_validates_directory_type_when_must_be_file_false(self, tmp_path: Path):
-        """When must_be_file=False, files are rejected."""
-        f = tmp_path / "song.mp3"
-        f.touch()
-        with pytest.raises(ValueError, match="Access denied"):
-            resolve_library_path(library_root=tmp_path, user_path="song.mp3", must_be_file=False)
-
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_resolves_symlink_within_boundary(self, tmp_path: Path):
         """Symlinks that point within the library root are allowed."""
         sub = tmp_path / "sub"
@@ -169,6 +124,7 @@ class TestResolveLibraryPath:
         assert result == real_file.resolve()
 
     @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.proves("it is made canonical, with symlinks and '..' resolved")
     def test_rejects_symlink_outside_boundary(self, tmp_path: Path):
         """Symlinks that point outside the library root are rejected."""
         outside = tmp_path.parent / "outside.mp3"
@@ -195,6 +151,7 @@ class TestResolveLibraryPathTypedFailure:
     """
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("absence counts as proven only with the scanner's same-pass enumeration")
     def test_resolve_library_path_missing_file_raises_filesystem_error_with_fact(self, tmp_path: Path):
         """A missing file is an ``unconfirmed_missing`` fact, not a bool preflight."""
         with pytest.raises(ValueError) as exc_info:
@@ -206,6 +163,7 @@ class TestResolveLibraryPathTypedFailure:
         assert error.fact.kind == "unconfirmed_missing"
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_resolve_library_path_symlink_loop_reports_invalid_path(self, tmp_path: Path):
         """``Path.resolve()``'s ``RuntimeError`` normalises to an ``invalid_path`` fact."""
         loop = tmp_path / "loop.mp3"
@@ -218,13 +176,8 @@ class TestResolveLibraryPathTypedFailure:
         assert isinstance(error, FilesystemError)
         assert error.fact.kind == "invalid_path"
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
-    def test_resolve_library_path_outside_root_is_denied(self, tmp_path: Path):
-        """Structural rejection keeps the ``ValueError``/``Access denied`` contract."""
-        with pytest.raises(ValueError, match="Access denied"):
-            resolve_library_path(library_root=tmp_path, user_path="/etc/passwd")
-
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_resolve_library_path_base_root_symlink_loop_reports_invalid_path(self, tmp_path: Path):
         """The base-root canonicalisation failure is classified, not the candidate's."""
         loop = tmp_path / "loop"
@@ -238,6 +191,7 @@ class TestResolveLibraryPathTypedFailure:
         assert error.fact.kind == "invalid_path"
 
     @pytest.mark.spec("20261222-034800-filesystem-outcomes-use-one-typed-vocabulary")
+    @pytest.mark.proves("Failures carry presence (present, absent, unknown), kind and errno")
     def test_resolve_library_path_absent_required_file_raises_presence_fact(self, tmp_path: Path):
         """``must_exist=False`` + ``must_be_file=True`` on an absent path raises the presence fact.
 

@@ -83,6 +83,7 @@ def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("Standard tags and cover art are retained where supported")
 def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -116,6 +117,7 @@ def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("Nomarr-managed tags are removed by the transcode")
 def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.mp3"
     shutil.copy(audio / "n320.mp3", source)
@@ -137,6 +139,7 @@ def test_an_mp3s_own_nom_tags_are_dropped_and_its_art_kept(audio: Path, tmp_path
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("stale source-container and encoding fields are removed from converted output")
 def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path: Path) -> None:
     """ffmpeg copies an MP4's brand and iTunes gapless data as tags; they describe the old file."""
     source = tmp_path / "song.m4a"
@@ -166,6 +169,9 @@ def test_an_m4as_container_fields_do_not_become_opus_tags(audio: Path, tmp_path:
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves(
+    "Failed probing, encoding, verification, or replacement leave the original available and report failure"
+)
 def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
     source = tmp_path / "broken.flac"
     source.write_bytes(b"fLaC" + b"\x00" * 64)
@@ -179,6 +185,7 @@ def test_a_failed_encode_leaves_no_temp_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("Standard tags and cover art are retained where supported")
 def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -199,6 +206,7 @@ def test_nomarrs_reader_reads_a_converted_opus_file(audio: Path, tmp_path: Path)
 
 
 @pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("does not fail a file that decodes in full")
 def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
     # Spec: a converted file that decodes in full is not refused over ffmpeg's duplicate-timestamp
     # muxer note (a source with a broken tail of one-sample packets, 3OH!3 "HORNZ", 2026-12-20);

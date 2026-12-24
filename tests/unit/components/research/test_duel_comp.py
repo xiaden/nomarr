@@ -23,6 +23,7 @@ def _rec(song: str) -> tuple[str, str]:
 
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
+@pytest.mark.proves("the one with the largest drop from its own rank to the other method's rank")
 def test_each_pick_is_the_top_song_the_other_method_ranks_lowest() -> None:
     sections = ["seed", "both", "s1", "s2", "w1", "s3"]
     whole = ["seed-live", "both", "w1", "s2", "w2", "s1"]
@@ -37,6 +38,7 @@ def test_each_pick_is_the_top_song_the_other_method_ranks_lowest() -> None:
 
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
+@pytest.mark.proves("The two picks differ")
 def test_repeats_and_the_seeds_recording_are_never_picked_and_picks_differ() -> None:
     sections = ["seed-live", "both", "both-again", "w1"]
     whole = ["both-again", "w1", "both"]
@@ -48,12 +50,14 @@ def test_repeats_and_the_seeds_recording_are_never_picked_and_picks_differ() -> 
 
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
+@pytest.mark.proves("no duel exists for a seed when either method has no eligible pick")
 def test_rankings_with_a_single_shared_song_cannot_make_a_duel() -> None:
     assert pick_duel(["seed", "both"], ["both"], exclude="seed", recording=_rec, top=5) is None
 
 
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
+@pytest.mark.proves("in a top duel it is each method's best song outside the other's top depth")
 def test_a_top_pick_is_each_methods_best_song_outside_the_others_top_depth() -> None:
     sections = ["seed", "both", "s1", "s2", "w1"]
     whole = ["both", "w1", "s2", "w2", "s1"]
@@ -66,5 +70,6 @@ def test_a_top_pick_is_each_methods_best_song_outside_the_others_top_depth() -> 
 
 @pytest.mark.spec("20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to")
 @pytest.mark.unit
+@pytest.mark.proves("no duel exists for a seed when either method has no eligible pick")
 def test_no_top_pick_when_one_method_has_nothing_outside_the_others_top() -> None:
     assert pick_top_duel(["seed", "both"], ["both", "w1"], exclude="seed", recording=_rec, depth=5) is None
