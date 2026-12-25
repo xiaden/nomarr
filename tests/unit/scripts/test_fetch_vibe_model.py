@@ -59,7 +59,7 @@ def test_a_file_with_the_wrong_hash_fails_and_leaves_nothing(tmp_path: Path, mon
     assert target.read_bytes() == payload
 
 
-@pytest.mark.spec("20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu")
+@pytest.mark.spec("20261225-230653-the-vibe-model-ships-with-its-licence-and-credits")
 @pytest.mark.proves("The model's licence and the credits for the music it was trained on ship beside it.")
 @pytest.mark.unit
 def test_the_licence_is_recorded_where_the_model_ships() -> None:

@@ -80,7 +80,7 @@ def _persisted_mode(pg_engine, library: Library) -> str:
 
 
 class TestWriteModeTransitionLifecycle:
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_mode_change_persists_and_invalidates_together(self, db: Database, pg_engine) -> None:
         library, identities = _seed(db)
@@ -118,7 +118,7 @@ class TestWriteModeTransitionLifecycle:
         finally:
             db.library.remove_library(library)
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_mode_change_is_visible_to_a_fresh_connection(self, db: Database, test_db_url: str) -> None:
         library, identities = _seed(db)

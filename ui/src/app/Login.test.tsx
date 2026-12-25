@@ -58,7 +58,7 @@ describe("Signing in and out", () => {
     expect(getSessionToken()).toBe("fresh");
   });
 
-  // Spec: 20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface
+  // Spec: 20261225-230548-a-person-can-sign-out-in-the-web-interface
   // Proves: Signing out ends the session on the server and forgets it in this browser, also when Nomarr cannot be reached at that moment.
   it.each([
     ["the server answers", () => ok({ status: "logged_out" })],

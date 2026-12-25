@@ -23,7 +23,7 @@ describe("how a dot of the map looks", () => {
 });
 
 describe("a song that just arrived", () => {
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Spec: 20261225-230801-new-songs-reach-the-home-map-without-moving-the-dots-already-there
   // Proves: Songs that arrived since the last read are drawn as new dots
   it("is drawn after all others, bigger and in its own colour", () => {
     const fresh = Uint8Array.from([0, 1, 0]);

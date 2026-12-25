@@ -126,14 +126,14 @@ class TestLibraryScopeIdentity:
 class TestRejectsIntegerIdentity:
     """The codec is str-only; no integer fallback or coercion path exists."""
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     @pytest.mark.parametrize("value", [42, 0, -1, True, False])
     def test_non_string_tokens_are_rejected(self, value: object) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(value)  # type: ignore[arg-type]
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_integer_file_id_is_not_a_token(self) -> None:
         with pytest.raises(SongLocatorFormatError):
@@ -143,21 +143,21 @@ class TestRejectsIntegerIdentity:
 class TestRejectsMalformedTokens:
     """Missing, truncated, over-long, and prefix-wrong tokens are rejected."""
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     @pytest.mark.parametrize("token", ["", " ", "nom1", "nom1=", "nom1 ", " nom1abc"])
     def test_missing_or_empty_body(self, token: str) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(token)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_over_ceiling_token_is_rejected(self) -> None:
         long_token = SONG_LOCATOR_PREFIX + ("A" * SONG_LOCATOR_MAX_LENGTH)
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(long_token)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     @pytest.mark.parametrize("prefix", ["nom2", "nom0", "nom10", "noms1", "9nom1"])
     def test_unknown_or_absent_version_prefix_is_rejected(self, prefix: str) -> None:
@@ -165,7 +165,7 @@ class TestRejectsMalformedTokens:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(prefix + body)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_padded_base64_is_rejected(self) -> None:
         raw = canonical_song_locator_json(_UUID_A, "song.mp3").encode("utf-8")
@@ -174,7 +174,7 @@ class TestRejectsMalformedTokens:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(padded)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_standard_base64_alphabet_is_rejected(self) -> None:
         # The path "aa?" makes the canonical payload's standard base64 contain
@@ -185,13 +185,13 @@ class TestRejectsMalformedTokens:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(standard)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_non_utf8_body_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_raw_token(b"\xff\xfe\x00\x81"))
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_invalid_json_body_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
@@ -201,7 +201,7 @@ class TestRejectsMalformedTokens:
 class TestRejectsAlternateFormats:
     """Natural-name tokens, lists, and extra/missing keys are not accepted."""
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     @pytest.mark.parametrize(
         "payload",
@@ -218,14 +218,14 @@ class TestRejectsAlternateFormats:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token(payload))
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_non_compact_json_is_rejected(self) -> None:
         spaced = json.dumps({"library_uuid": _UUID_A, "path": "song.mp3"}, indent=2).encode("utf-8")
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_raw_token(spaced))
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_legacy_concatenated_form_is_rejected(self) -> None:
         with pytest.raises(SongLocatorFormatError):
@@ -235,7 +235,7 @@ class TestRejectsAlternateFormats:
 class TestRejectsMalformedUuids:
     """Only canonical lowercase hyphenated version-4 UUIDs are canonical."""
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     @pytest.mark.parametrize(
         "bad_uuid",
@@ -257,7 +257,7 @@ class TestRejectsMalformedUuids:
         with pytest.raises(SongLocatorFormatError):
             decode_song_locator(_json_token({"library_uuid": bad_uuid, "path": "song.mp3"}))
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_wellformed_unknown_uuid_still_decodes(self) -> None:
         """Format validity is syntax-only; existence is a facade/404 concern."""

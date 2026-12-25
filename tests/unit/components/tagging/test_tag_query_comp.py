@@ -85,7 +85,7 @@ def _wire_projection(db: MagicMock, pairs: list[tuple[Library, list[Song]]]) -> 
 class TestMatchesTagOperator:
     """Tests for _matches_tag_operator."""
 
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.spec("20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number")
     @pytest.mark.proves("A comparison with a number reads the stored text as a number")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -96,7 +96,7 @@ class TestMatchesTagOperator:
         assert _matches_tag_operator("2020", "!=", 2020) is False
         assert _matches_tag_operator("2019", "!=", 2020) is True
 
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.spec("20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number")
     @pytest.mark.proves("A comparison with a number reads the stored text as a number")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -108,7 +108,7 @@ class TestMatchesTagOperator:
 class TestAssignmentsToTags:
     """Tests for the public ``assignments_to_tags`` projection."""
 
-    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.spec("20261225-230648-tags-come-back-in-a-fixed-order")
     @pytest.mark.proves("A song's own tags read back in the order they were written.")
     @pytest.mark.unit
     @pytest.mark.mocked

@@ -402,7 +402,7 @@ def test_an_empty_search_is_checked_against_the_last_album_that_was_found(
     assert store.outcomes()["Abba/Voulez-Vous/01.opus"] == REQUEST_IN_LINE
 
 
-@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.spec("20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again")
 @pytest.mark.proves(
     "A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again"
 )
@@ -447,7 +447,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
     assert store.outcomes()[imported] == REQUEST_ARRIVED
 
 
-@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.spec("20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again")
 @pytest.mark.proves(
     "A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again"
 )
@@ -465,7 +465,7 @@ def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) 
     assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_GRABBED}
 
 
-@pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")
+@pytest.mark.spec("20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr")
 @pytest.mark.proves("A song whose file is gone or changed since the last scan is not sent.")
 @pytest.mark.unit
 def test_a_song_whose_file_changed_since_the_scan_is_not_sent(
@@ -541,7 +541,7 @@ def test_sending_a_grabbed_song_again_does_not_grab_its_album_again(fake_lidarr:
     assert len(fake_lidarr.grabs()) == 1
 
 
-@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.spec("20261225-230703-a-failed-lidarr-request-holds-up-no-other")
 @pytest.mark.proves("A request that fails holds up no other.")
 @pytest.mark.unit
 def test_an_unreadable_release_fails_its_album_and_leaves_the_others_grabbed(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
@@ -649,7 +649,7 @@ def test_no_artist_is_added_without_the_setting_and_one_exact_match(
     assert reason in str(store.rows[(LIB, song)].detail)
 
 
-@pytest.mark.spec("20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e")
+@pytest.mark.spec("20261225-230658-a-song-of-a-new-artist-waits-for-lidarr-s-scan-of-the-artist-s-folder")
 @pytest.mark.proves(
     "Songs of a new artist, also of one added by hand, wait until Lidarr has scanned the artist's folder."
 )
@@ -664,7 +664,7 @@ def test_a_song_of_an_artist_added_by_hand_waits_for_the_same_scan(fake_lidarr: 
     assert store.rows[(LIB, SHAKE)].outcome == REQUEST_ARTIST_ADDED
 
 
-@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.spec("20261225-230703-a-failed-lidarr-request-holds-up-no-other")
 @pytest.mark.proves("A request that fails holds up no other.")
 @pytest.mark.unit
 def test_a_busy_artist_lookup_is_tried_again_and_one_that_stays_busy_fails_only_its_own_songs(
@@ -721,7 +721,7 @@ def test_a_file_lidarr_guessed_right_is_matched_and_its_album_downloaded_once_li
     assert [g["guid"] for g in fake_lidarr.grabs()] == ["guid-Abba - Ultraviolet [FLAC]"]
 
 
-@pytest.mark.spec("20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t")
+@pytest.mark.spec("20261225-230658-a-guess-that-lidarr-did-not-keep-is-not-confirmed-again-until-the-song-i")
 @pytest.mark.proves("A guess that Lidarr did not keep is not confirmed again until the song is sent again.")
 @pytest.mark.unit
 def test_a_match_lidarr_did_not_keep_is_not_confirmed_again_until_the_song_is_sent_again(
@@ -783,7 +783,7 @@ def test_a_guess_that_is_another_song_or_already_has_a_file_is_not_confirmed(
     assert str(row.detail).startswith(reason)
 
 
-@pytest.mark.spec("20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t")
+@pytest.mark.spec("20261225-230658-a-guess-is-not-confirmed-when-confirming-would-switch-the-edition-of-fil")
 @pytest.mark.proves("A guess is not confirmed when Lidarr has files of that album from another edition")
 @pytest.mark.unit
 def test_a_guess_that_would_switch_the_edition_of_files_lidarr_has_is_not_confirmed(

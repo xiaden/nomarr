@@ -266,7 +266,7 @@ class TestMoodReplacementSemantics:
 
 @pytest.mark.unit
 class TestMoodLocatorAndFailure:
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     def test_infrastructure_failure_is_never_a_locator_miss(self) -> None:
         facade, _session = _make_facade(

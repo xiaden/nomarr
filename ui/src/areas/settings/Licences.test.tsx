@@ -6,7 +6,7 @@ import { Licences } from "./Licences";
 afterEach(cleanup);
 
 describe("Licences", () => {
-  // Spec: 20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu
+  // Spec: 20261225-230653-the-vibe-model-ships-with-its-licence-and-credits
   // Proves: The model's licence and the credits for the music it was trained on ship beside it.
   it("has its own card for the text search model, with its licences and where the credits are", () => {
     render(<Licences />);

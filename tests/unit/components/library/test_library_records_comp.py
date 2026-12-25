@@ -91,7 +91,7 @@ class TestFindMlCompleteLibraries:
         assert result == []
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
 
-    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.spec("20261225-230622-the-database-computes-counts-and-statistics")
     @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
     def test_includes_fully_tagged_library(self) -> None:

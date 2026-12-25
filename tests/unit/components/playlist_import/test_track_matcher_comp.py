@@ -115,7 +115,7 @@ def test_fuzzy_match_without_integer_identity() -> None:
     assert result.matched_file.file_id == encode_song_locator(library_track.song_identity)
 
 
-@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.spec("20261225-230643-doubtful-matches-of-an-imported-playlist-are-shown-for-review")
 @pytest.mark.proves("Ambiguous and missing tracks stay visible for review")
 def test_no_match_has_no_file_info() -> None:
     playlist_track = PlaylistTrackInput(title="Unrelated", artist="Nobody")

@@ -34,7 +34,7 @@ def _make_library(name: str, *, library_uuid: str = LIBRARY_UUID) -> Library:
 class TestEncodeDecodeLibraryName:
     """URL-encoded natural names must round-trip through encode/decode."""
 
-    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.spec("20261225-230638-a-library-name-can-be-part-of-a-web-address")
     @pytest.mark.proves("Any other name comes back from an address exactly as it was.")
     @pytest.mark.parametrize("name", ROUND_TRIP_NAMES)
     def test_round_trip_preserves_name(self, name: str) -> None:
@@ -42,7 +42,7 @@ class TestEncodeDecodeLibraryName:
         encoded = encode_library_name(name)
         assert decode_library_name(encoded) == name
 
-    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.spec("20261225-230638-a-library-name-can-be-part-of-a-web-address")
     @pytest.mark.proves("Any other name comes back from an address exactly as it was.")
     @pytest.mark.parametrize("name", ROUND_TRIP_NAMES)
     def test_encode_escapes_no_safe_characters(self, name: str) -> None:
@@ -51,13 +51,13 @@ class TestEncodeDecodeLibraryName:
         for reserved in (" ", "/", "&", "+", "=", "?", "#", ":", "'", "(", ")", "[", "]", ","):
             assert reserved not in encoded
 
-    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.spec("20261225-230638-a-library-name-can-be-part-of-a-web-address")
     @pytest.mark.proves("Any other name comes back from an address exactly as it was.")
     def test_encode_known_value(self) -> None:
         """Encoding a known name produces the canonical UTF-8 quoted form."""
         assert encode_library_name("Rock/Acoustic & Chill") == "Rock%2FAcoustic%20%26%20Chill"
 
-    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.spec("20261225-230638-a-library-name-can-be-part-of-a-web-address")
     @pytest.mark.proves("Any other name comes back from an address exactly as it was.")
     def test_encode_percent_is_doubly_escaped(self) -> None:
         """A literal percent sign encodes to %25 so it round-trips exactly."""

@@ -19,7 +19,7 @@ from nomarr.helpers.dataclasses.library_domain_dataclasses import (
 # ── LibraryUpdate typed command ─────────────────────────────────────────────
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_library_update_rejects_invalid_watch_mode() -> None:
@@ -27,7 +27,7 @@ def test_library_update_rejects_invalid_watch_mode() -> None:
         LibraryUpdate(watch_mode="bogus")  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_library_update_rejects_invalid_file_write_mode() -> None:

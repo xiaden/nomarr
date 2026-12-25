@@ -43,7 +43,7 @@ def _clean_vibe(pg_engine):
         connection.execute(text("DELETE FROM embeddings WHERE backbone_id = 'vibe'"))
 
 
-@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.spec("20261225-230750-invalid-index-copies-from-interrupted-builds-are-dropped-before-a-build-")
 @pytest.mark.proves("such copies are dropped before a build and after a failed one")
 @pytest.mark.usefixtures("_clean_vibe")
 def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_build(db, seed_data, pg_engine) -> None:
@@ -60,7 +60,7 @@ def test_a_drain_replaces_an_invalid_index_left_by_an_interrupted_concurrent_bui
     assert db.ml.has_vector_index("vibe")
 
 
-@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.spec("20261225-230750-two-builds-of-the-index-of-one-sound-model-run-one-after-the-other")
 @pytest.mark.proves("Two builds of the index of one sound model run one after the other")
 @pytest.mark.usefixtures("_clean_vibe")
 def test_a_drain_waits_for_a_live_build_and_does_not_drop_the_index_it_finishes(db, seed_data, pg_engine) -> None:

@@ -113,7 +113,7 @@ def test_the_seed_and_copies_of_it_are_excluded_and_other_copies_appear_once(lib
     assert _names(results) == ["x1", "y"]  # best-ranked copy kept; no seed, no seed copy
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
@@ -214,7 +214,7 @@ def test_history_without_a_play_carrying_the_mood_has_no_seed(library: dict[str,
         find_mood_mix_from_history([_played("x", 0)], "happy", 10, index, _tag_db(library), now=NOW)  # type: ignore[arg-type]
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
 )
@@ -257,7 +257,7 @@ def test_without_a_seed_another_mix_draws_other_songs(library: dict[str, object]
     assert set(_names(first)) != set(_names(second))
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
 )
@@ -275,7 +275,7 @@ def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_fo
     assert "carol" in asked
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_without_a_seed_an_unknown_mood_is_refused(library: dict[str, object]) -> None:

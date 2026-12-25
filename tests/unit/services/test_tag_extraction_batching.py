@@ -105,7 +105,7 @@ def test_songs_are_hydrated_together_in_batches_not_one_transaction_each(monkeyp
     assert h.kinds("single") == []
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("so a single new song never waits")
 def test_a_single_new_song_is_written_at_once_when_nothing_else_is_claimable(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
@@ -114,7 +114,7 @@ def test_a_single_new_song_is_written_at_once_when_nothing_else_is_claimable(mon
     assert h.kinds("batch") == [["track1.flac"]]  # the batch size (100) was never reached
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("when it has waited long enough")
 def test_a_batch_is_written_when_its_first_song_has_waited_the_maximum_time(monkeypatch: pytest.MonkeyPatch) -> None:
     clock = [0.0]
@@ -133,7 +133,7 @@ def test_a_batch_is_written_when_its_first_song_has_waited_the_maximum_time(monk
     assert h.kinds("batch") == [["track0.flac", "track1.flac"], ["track2.flac", "track3.flac"]]
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("A stop or a pause takes effect only after the batch in hand is written")
 def test_a_pause_is_acknowledged_only_after_the_batch_in_hand_is_written(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
@@ -153,7 +153,7 @@ def test_a_pause_is_acknowledged_only_after_the_batch_in_hand_is_written(monkeyp
     assert h.kinds("batch") == [["track1.flac"]]  # and nothing more was claimed after it
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("A stop or a pause takes effect only after the batch in hand is written")
 def test_stopping_writes_the_batch_in_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness()
@@ -216,7 +216,7 @@ def test_a_lifecycle_conflict_defers_the_whole_batch_without_errors_or_leaked_cl
     assert waits == [module.HYDRATION_DEFER_INITIAL_S]
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("while writes are refused one song at a time is read as a probe")
 def test_after_a_refusal_one_song_probes_before_a_full_batch_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
     h = _Harness(conflict_on_batch=1)

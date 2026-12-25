@@ -190,7 +190,7 @@ class TestHandleProcessError:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+@pytest.mark.spec("20261225-230703-a-song-is-given-back-when-its-worker-has-too-little-free-ram")
 @pytest.mark.proves("A worker with too little free RAM for its models gives the song back and tries again later.")
 @pytest.mark.parametrize(
     ("available_mb", "too_little"), [(MIN_RAM_TO_LOAD_MODELS_MB - 1, True), (4096, False), (None, False)]
@@ -279,7 +279,7 @@ class TestProcessClaimedFile:
         mock_transition_file_state.assert_not_called()
         mock_release_claim.assert_called_once_with(mock_db, _song(), "worker:tag:0")
 
-    @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+    @pytest.mark.spec("20261225-230613-a-song-too-short-for-one-patch-still-counts-as-analysed")
     @pytest.mark.proves("the song's heads are reported skipped, and the song still counts as analysed")
     @pytest.mark.unit
     @patch(_PATCH_TRANSITION)
@@ -509,7 +509,7 @@ class TestExecuteDeferredWrites:
             f"state:{STATE_VECTORS_EXTRACTED}",
         ]
 
-    @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+    @pytest.mark.spec("20261225-230713-a-song-s-moods-and-the-scores-they-came-from-are-replaced-together")
     @pytest.mark.proves("Analysing a song again replaces its moods together with the scores they came from.")
     @pytest.mark.parametrize("with_outputs", [True, False])
     def test_replaced_scores_take_the_old_moods_out_of_date(self, with_outputs: bool) -> None:
@@ -569,7 +569,7 @@ class TestExecuteDeferredWrites:
             mock_transition, _ = self._call(db, writes)
         assert mock_transition.call_args_list[0].args == (db, [_song()], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
 
-    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
     @pytest.mark.proves("A song that cannot be decided stays waiting")
     def test_moods_that_cannot_be_stored_do_not_cost_the_analysis(self) -> None:
         db = MagicMock()
@@ -825,7 +825,7 @@ class TestRunShutdownLifecycle:
         mock_release_promises.assert_called_once_with(db, "worker:tag:0")
         mock_shutdown_heads.assert_called_once_with()
 
-    @pytest.mark.spec("20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage")
+    @pytest.mark.spec("20261225-230703-a-song-is-given-back-when-its-worker-has-too-little-free-ram")
     @pytest.mark.proves("A worker with too little free RAM for its models gives the song back and tries again later.")
     @pytest.mark.unit
     def test_too_little_ram_releases_the_song_and_backs_off(self):

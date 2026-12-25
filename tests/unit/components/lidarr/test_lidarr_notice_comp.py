@@ -69,7 +69,7 @@ def test_a_converted_file_queues_its_folder_once_and_only_while_the_connection_i
     assert off.lidarr.rows == {}
 
 
-@pytest.mark.spec("20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch")
+@pytest.mark.spec("20261225-230713-an-outage-of-lidarr-holds-nothing-up")
 @pytest.mark.proves("No conversion or removal waits for Lidarr or fails because of it.")
 @pytest.mark.unit
 def test_a_failing_database_never_reaches_the_conversion() -> None:

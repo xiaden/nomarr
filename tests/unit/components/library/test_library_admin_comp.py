@@ -104,7 +104,7 @@ class TestCreateLibrary:
 class TestClearLibraryData:
     """The component reaches the one persistence-owned reset and never hides its failure."""
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     @pytest.mark.unit
     @pytest.mark.mocked

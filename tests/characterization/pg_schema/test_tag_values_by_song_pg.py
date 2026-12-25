@@ -14,7 +14,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 _NAMES = ("nom:mood-strict", "nom:mood-loose")
 
 
-@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.spec("20261225-230754-by-genre-a-song-has-the-colour-of-the-first-of-its-genres-that-belongs-t")
 @pytest.mark.proves("a song has the colour of the first of its genres that belongs to a configured family")
 def test_a_song_s_values_keep_the_order_of_its_file(db, seed_data) -> None:
     """The first genre of a file that belongs to a family decides the song's colour."""

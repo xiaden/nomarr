@@ -5,7 +5,7 @@ import { albumCanBeSent, albumOutcome } from "./reacquireOutcome";
 const song = (outcome: string | null, detail: string | null = null) => ({ outcome, detail });
 
 describe("The outcome an album row shows", () => {
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: The list shows which albums were already sent and what came of them.
   it("is the one in progress first, then a failure, then done", () => {
     expect(albumOutcome([song("grabbed"), song("no_lossless", "none"), song("in_line")])?.outcome).toBe("in_line");
@@ -15,7 +15,7 @@ describe("The outcome an album row shows", () => {
     expect(albumOutcome([song(null), song(null)])).toBeNull();
   });
 
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: The list shows which albums were already sent and what came of them.
   it("can be sent when it never was or did not work, not while it is on its way", () => {
     const canBeSent = (...outcomes: (string | null)[]) => albumCanBeSent(albumOutcome(outcomes.map((o) => song(o))));

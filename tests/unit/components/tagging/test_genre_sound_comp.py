@@ -250,7 +250,7 @@ def test_group_fixes_shares_album_fixes_and_drops_dismissed_ones() -> None:
 # Spec: albums rank by how strong their fixes are per song, not by how many songs they have:
 # a shared fix's strength is its songs' mean surprise, so a 40-song album of weak fixes
 # does not outrank a 2-song album of strong ones.
-@pytest.mark.spec("20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album")
+@pytest.mark.spec("20261225-230741-albums-of-shared-fixes-are-ranked-by-the-mean-per-song")
 @pytest.mark.proves("Albums rank by the mean per song, not by the number of songs")
 @pytest.mark.unit
 def test_albums_rank_by_mean_surprise_not_album_size() -> None:

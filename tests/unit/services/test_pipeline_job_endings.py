@@ -213,7 +213,7 @@ def test_with_no_song_waiting_the_tag_writes_start_at_once() -> None:
     writes.assert_called_once_with()
 
 
-@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.spec("20261225-230618-only-one-run-of-a-background-job-goes-on-at-a-time")
 @pytest.mark.proves("only one run of it goes on at a time")
 @pytest.mark.unit
 def test_a_running_mood_update_is_not_started_twice_and_keeps_the_writes_waiting() -> None:
@@ -257,7 +257,7 @@ def test_a_tag_write_starts_by_itself_only_where_it_may_and_has_something_to_do(
     assert dispatch.called is starts
 
 
-@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.spec("20261225-230718-changing-a-library-s-write-mode-is-confirmed-first")
 @pytest.mark.proves("With automatic writing on, a confirmed change starts writing what waits at once.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
@@ -293,7 +293,7 @@ def test_a_changed_write_mode_starts_the_due_write_of_that_library(
         dispatch.assert_called_once_with(fresh)
 
 
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.spec("20261225-230658-every-analysed-song-is-decided-again-when-moods-are-decided-differently")
 @pytest.mark.proves("songs analysed meanwhile are included")
 @pytest.mark.unit
 def test_songs_that_start_waiting_during_a_mood_update_are_part_of_it() -> None:
@@ -315,7 +315,7 @@ def test_songs_that_start_waiting_during_a_mood_update_are_part_of_it() -> None:
     assert given == [["a", "b"], ["late"]]
 
 
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
 @pytest.mark.proves(
     "A song that cannot be decided stays waiting, and Home shows that with the reason; the run is not repeated by itself."
 )
@@ -336,7 +336,7 @@ def test_songs_that_cannot_be_decided_are_shown_and_the_run_ends() -> None:
         assert pipeline.snapshot()["calibration"]["error"].startswith("4 songs could not be given their moods")
 
 
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
 @pytest.mark.proves("Home shows that with the reason")
 @pytest.mark.unit
 def test_a_mood_update_that_raises_shows_as_failed_without_the_exceptions_text() -> None:

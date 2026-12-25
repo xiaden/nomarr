@@ -88,7 +88,7 @@ def test_a_duel_carries_kind_mood_and_the_seed_only_when_seeded(
     assert (body["seed"] is None) is not seeded
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_votes_index_builds_and_refusals(client: TestClient, service: MagicMock) -> None:

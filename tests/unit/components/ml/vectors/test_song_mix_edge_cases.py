@@ -47,7 +47,7 @@ def test_similar_but_different_songs_do_not_cancel() -> None:
     alchemy_target([(v, 0.1)], [(other, 0.1)])
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )

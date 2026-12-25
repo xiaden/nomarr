@@ -75,7 +75,7 @@ def test_manual_tag_write_is_admitted_and_completes_through_the_pipeline() -> No
     tags_written.assert_called_once()
 
 
-@pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+@pytest.mark.spec("20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-")
 @pytest.mark.proves(
     "A run that leaves files behind ends as partial, not complete, and Navidrome is asked to rescan only after a full drain."
 )

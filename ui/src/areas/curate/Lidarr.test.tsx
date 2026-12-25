@@ -168,7 +168,7 @@ describe("Curate Re-acquire by album", () => {
     expect(screen.getAllByRole("button", { name: /^Dismiss / })).toHaveLength(3);
   });
 
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: when it is dismissed, alone or with its album
   it("dismisses a song alone or the whole album", async () => {
     mount();
@@ -216,7 +216,7 @@ describe("Sending albums to Lidarr", () => {
     await waitFor(() => expect(sent).toEqual([{ album_ids: ["al-arrival"] }]));
   });
 
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: The list shows which albums were already sent and what came of them.
   it("shows what became of an album once, and offers another try only where it did not work", async () => {
     state.albums = [
@@ -239,7 +239,7 @@ describe("Sending albums to Lidarr", () => {
     expect(screen.getByRole("button", { name: "Send to Lidarr: Money" }).textContent).toContain("Try again");
   });
 
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: The list shows which albums were already sent and what came of them.
   it("shows the download and offers no second send while Lidarr has the album", async () => {
     state.albums = [album("al-arrival", "Arrival", ARRIVAL)];
@@ -255,7 +255,7 @@ describe("Sending albums to Lidarr", () => {
     expect(screen.queryByRole("button", { name: "Send to Lidarr: Arrival" })).toBeNull();
   });
 
-  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Spec: 20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l
   // Proves: The list shows which albums were already sent and what came of them.
   it("says when Lidarr lost a download, and offers another try", async () => {
     state.albums = [album("al-gold", "Gold", [{ ...GOLD, outcome: "dropped", detail: null }])];

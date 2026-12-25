@@ -41,7 +41,7 @@ describe("settings search", () => {
     expect(ids("   ")).toEqual([]);
   });
 
-  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Spec: 20261225-230654-a-control-used-in-two-areas-is-the-same-component-in-both
   // Proves: A control that helps in two places may appear in both, as the same component with the same words.
   it("has every shared control that Settings shows, from the same words Home shows", () => {
     const homeOnly = new Set(["writeNow", "authority"]);

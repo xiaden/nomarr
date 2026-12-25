@@ -91,7 +91,7 @@ describe("Area on the map", () => {
     await waitFor(() => expect(asked.some((call) => call.body.indices?.length === 200)).toBe(true));
   });
 
-  // Spec: 20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map
+  // Spec: 20261225-230801-the-points-of-the-map-are-read-again-if-the-map-was-drawn-again
   // Proves: When the map was drawn again since its points were read, the points are read again first.
   it("asks for the map to be read again when the server says it changed", async () => {
     stale = true;

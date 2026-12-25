@@ -162,7 +162,7 @@ class TestTagRepository:
         assert [tag["value"] for tag in result] == ["100% rock"]
         assert repo.count_tags_filtered(name="genre", search="100_") == 1
 
-    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.spec("20261225-230648-tags-come-back-in-a-fixed-order")
     @pytest.mark.proves("The values of a tag are listed most used first.")
     def test_tag_value_frequencies_count_songs_most_used_first_per_name(self, pg_session) -> None:
         """Frequencies count songs per value, rank most used first, and cap each name separately."""
@@ -224,7 +224,7 @@ class TestTagRepository:
 
     # ── Facade support ──────────────────────────────────────────
 
-    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.spec("20261225-230648-tags-come-back-in-a-fixed-order")
     @pytest.mark.proves("The values of a tag are listed most used first.")
     def test_list_tags_with_song_count(self, pg_session) -> None:
         """list_tags_with_song_count should include assignment counts."""

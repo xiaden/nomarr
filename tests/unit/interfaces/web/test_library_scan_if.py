@@ -230,7 +230,7 @@ class TestLibraryWriteTag:
         assert response.json()["requested_mode"] == expected
         assert mock_tagging_service.start_write_tags_background.call_args.kwargs["requested_mode"] == expected
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     @pytest.mark.parametrize(
         "payload",
@@ -259,7 +259,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_write_tag_rejects_null_body_before_library_resolution(
         self,
@@ -276,7 +276,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_write_tag_rejects_malformed_json_before_library_resolution(
         self,
@@ -293,7 +293,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
-    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.spec("20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body")
     @pytest.mark.proves(
         "The decision is read only from the request body; one sent anywhere else is refused, not ignored."
     )
@@ -308,7 +308,7 @@ class TestLibraryWriteTag:
         mock_library_service.get_library_by_name.assert_not_called()
         mock_tagging_service.start_write_tags_background.assert_not_called()
 
-    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.spec("20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body")
     @pytest.mark.proves(
         "The decision is read only from the request body; one sent anywhere else is refused, not ignored."
     )
@@ -411,7 +411,7 @@ class TestLibraryWriteMode:
         }
         mock_tagging_service.get_reconcile_status.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_update_write_mode_returns_400_for_invalid_mode(
         self,

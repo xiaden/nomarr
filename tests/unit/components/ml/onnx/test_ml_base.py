@@ -70,7 +70,7 @@ def _limits(gpu: SimpleNamespace) -> list[int]:
     return sessions
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261225-230750-a-model-proves-its-need-by-running-its-largest-input-while-it-loads")
 @pytest.mark.proves("Each model starts with a limit measured for its largest input")
 @pytest.mark.unit
 def test_a_model_loads_at_its_starting_limit_and_meets_its_largest_need_first(gpu: SimpleNamespace) -> None:
@@ -81,7 +81,7 @@ def test_a_model_loads_at_its_starting_limit_and_meets_its_largest_need_first(gp
     gpu.release.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261225-230750-a-model-proves-its-need-by-running-its-largest-input-while-it-loads")
 @pytest.mark.proves("so that a model that does not fit fails then and not in the middle of a song")
 @pytest.mark.unit
 @pytest.mark.parametrize("at", ["creating the session", "first block", "second block"])
@@ -100,7 +100,7 @@ def test_a_model_that_needs_more_on_this_gpu_gets_it_while_loading(gpu: SimpleNa
     assert _limits(gpu) == [100, 125, 125]  # what it learned lasts
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261225-230750-a-model-proves-its-need-by-running-its-largest-input-while-it-loads")
 @pytest.mark.proves("A model that runs out during a song is loaded again with the same limit first")
 @pytest.mark.unit
 def test_running_out_during_a_song_first_starts_from_clean_memory_at_the_same_limit(
@@ -116,7 +116,7 @@ def test_running_out_during_a_song_first_starts_from_clean_memory_at_the_same_li
     assert "(3,)" in caplog.text
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261225-230750-a-model-proves-its-need-by-running-its-largest-input-while-it-loads")
 @pytest.mark.proves("the limit is raised only when a newly loaded model runs out")
 @pytest.mark.unit
 def test_a_block_that_runs_out_of_clean_memory_too_raises_the_limit(
@@ -184,7 +184,7 @@ def test_a_full_gpu_at_load_gives_the_promise_back_and_raises_no_limit(gpu: Simp
     assert (model.device, model.spilled, model.gpu_limit_bytes) == (None, True, _START_MB * _MB)
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-gpu-memory-promise-does-not-outlive-its-model-or-worker")
 @pytest.mark.proves("A promise is given back whole when its model unloads or fails to load and when its worker ends")
 @pytest.mark.unit
 def test_unloading_gives_the_promise_back(gpu: SimpleNamespace) -> None:
@@ -208,7 +208,7 @@ def test_a_full_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: Si
     gpu.create.assert_called_with(_PATH, "cpu", None)
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-model-changes-between-gpu-and-cpu-only-when-nomarr-moves-it")
 @pytest.mark.proves("When the GPU fails during a run, the model moves to the CPU")
 @pytest.mark.unit
 def test_a_failing_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: SimpleNamespace) -> None:
@@ -221,7 +221,7 @@ def test_a_failing_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu:
     gpu.create.assert_called_with(_PATH, "cpu", None)
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-model-changes-between-gpu-and-cpu-only-when-nomarr-moves-it")
 @pytest.mark.proves("or is unloaded when it may run on the GPU only")
 @pytest.mark.unit
 def test_a_failing_gpu_unloads_a_model_that_may_run_on_the_gpu_only(gpu: SimpleNamespace) -> None:
@@ -236,7 +236,7 @@ def test_a_failing_gpu_unloads_a_model_that_may_run_on_the_gpu_only(gpu: SimpleN
     assert all(call.args[1] == "gpu" for call in gpu.create.call_args_list)
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-model-changes-between-gpu-and-cpu-only-when-nomarr-moves-it")
 @pytest.mark.proves("When the GPU fails during a run, the model moves to the CPU")
 @pytest.mark.unit
 def test_a_failing_gpu_at_the_first_block_gives_the_promise_back(gpu: SimpleNamespace) -> None:

@@ -152,7 +152,7 @@ class TestAddSongToLibraryBoundary:
     intent; the facade never compensates with a delete.
     """
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_state_init_failure_rolls_back_whole_transaction(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
@@ -174,7 +174,7 @@ class TestAddSongToLibraryBoundary:
         songs._session.commit.assert_not_called()
         song_repo.delete_song.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent.")
     def test_uniqueness_failure_propagates_and_skips_state_init(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
@@ -187,7 +187,7 @@ class TestAddSongToLibraryBoundary:
         songs._session.rollback.assert_called_once_with()
         songs._session.commit.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_scanless_command_rejected_before_any_repo_write(self) -> None:
         songs, song_repo, state_repo, _ = _make_songs()
@@ -215,7 +215,7 @@ class TestMoveLibrarySongNoDeleteRecreate:
     injected failure or stale source (ADR-048 §4).
     """
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     def test_destination_conflict_propagates_and_no_other_write(self) -> None:
         songs, song_repo, _, _ = _make_songs()
@@ -287,7 +287,7 @@ class TestRemoveSongBoundary:
 class TestScalarIntentFailureSafety:
     """Scalar validation, outcomes, and operational relay."""
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_validation_happens_before_sql_for_all_scalar_intents(self) -> None:
         songs, song_repo, _, _ = _make_songs()

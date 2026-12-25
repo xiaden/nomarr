@@ -123,7 +123,7 @@ def test_musicbrainz_tags_with_mp4_names_get_their_vorbis_names_and_no_value_is_
     assert not clean_file(path).dirty  # nothing left to do, so a second run does not write
 
 
-@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.spec("20261225-230726-container-cleanup-keeps-itunes-gapless-data-and-leaves-mp4-files-alone")
 @pytest.mark.proves("iTunes' own gapless data stays and only the copies ffmpeg makes of it go.")
 def test_an_mp3_keeps_itunes_own_gapless_frame_but_loses_ffmpegs_copies(tmp_path: Path) -> None:
     path = tmp_path / "song.mp3"

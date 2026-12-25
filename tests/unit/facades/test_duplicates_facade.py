@@ -106,7 +106,7 @@ class TestRemoveGuards:
         db.library.remove_song.assert_not_called()
 
     @pytest.mark.parametrize(("seconds", "removed"), [(210.5, True), (420.0, False), (None, False)])
-    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.spec("20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close")
     @pytest.mark.proves("it counts only when both lengths are known and differ by at most 2 seconds")
     def test_a_fingerprint_ties_only_songs_of_the_same_length(
         self, monkeypatch: pytest.MonkeyPatch, seconds: float | None, removed: bool

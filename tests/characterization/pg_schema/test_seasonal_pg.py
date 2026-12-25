@@ -51,7 +51,7 @@ def test_suggestions_wait_for_review_and_decisions_are_remembered(db, seed_data)
     assert db.seasonal.count_marks() == []
 
 
-@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.spec("20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr")
 @pytest.mark.proves("a later scan does not erase a mark a person made")
 def test_a_mark_a_person_put_back_to_review_survives_the_next_scan(db, seed_data) -> None:
     """Spec: "mark yourself" is the user's word; sending it back to review must not let a scan erase it."""
@@ -66,7 +66,7 @@ def test_a_mark_a_person_put_back_to_review_survives_the_next_scan(db, seed_data
     assert [(m.song, m.source) for m in suggested] == [(first, "user")]
 
 
-@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.spec("20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr")
 @pytest.mark.proves("What a person decided stays: a rejected suggestion is not made again")
 def test_a_status_change_only_moves_songs_in_a_listed_status(db, seed_data) -> None:
     """Spec: accepting a song that is not waiting for review changes nothing."""
@@ -90,7 +90,7 @@ def _cleanup_embeddings(db, backbone) -> None:
     db._scoped.commit()
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves("Suggested and rejected marks never exclude anything.")
 def test_searches_leave_out_confirmed_seasonal_songs_and_a_season_mix_keeps_only_its_own(db, seed_data) -> None:
     """Spec: the search leaves confirmed seasonal songs out; a season's search returns only its confirmed songs."""

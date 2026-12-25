@@ -25,7 +25,7 @@ def test_a_playlist_is_the_best_ranked_songs_with_no_cap_per_artist() -> None:
     assert ranked_playlist(ranked, length=5, exclude="seed") == ["a1", "a2", "a3", "a4", "b1"]
 
 
-@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
 @pytest.mark.proves("The seed and its copies are left out of the result")
 @pytest.mark.unit
 def test_one_recording_appears_once_and_never_the_seeds_own() -> None:

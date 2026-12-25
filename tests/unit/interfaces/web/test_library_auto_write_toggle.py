@@ -141,7 +141,7 @@ _WRITE_SENTENCE = "With automatic writing on, a confirmed change starts writing 
 class TestWriteModeChangeStartsDueWrite:
     """A changed write mode starts what is due for the library, by either route."""
 
-    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.spec("20261225-230718-changing-a-library-s-write-mode-is-confirmed-first")
     @pytest.mark.proves(_WRITE_SENTENCE)
     def test_the_write_mode_route_starts_the_due_write(
         self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
@@ -156,7 +156,7 @@ class TestWriteModeChangeStartsDueWrite:
         assert response.json()["changed_songs"] == 3
         mock_pipeline_service.start_due_write.assert_called_once_with(library)
 
-    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.spec("20261225-230718-changing-a-library-s-write-mode-is-confirmed-first")
     @pytest.mark.proves(_WRITE_SENTENCE)
     def test_the_library_update_route_starts_the_due_write_when_the_mode_changes(
         self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
@@ -171,7 +171,7 @@ class TestWriteModeChangeStartsDueWrite:
         assert response.status_code == 200
         mock_pipeline_service.start_due_write.assert_called_once_with(new_library)
 
-    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.spec("20261225-230718-changing-a-library-s-write-mode-is-confirmed-first")
     @pytest.mark.proves(_WRITE_SENTENCE)
     def test_an_unchanged_mode_starts_nothing(
         self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
@@ -185,7 +185,7 @@ class TestWriteModeChangeStartsDueWrite:
         assert response.status_code == 200
         mock_pipeline_service.start_due_write.assert_not_called()
 
-    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.spec("20261225-230718-changing-a-library-s-write-mode-is-confirmed-first")
     @pytest.mark.proves(_WRITE_SENTENCE)
     def test_a_failure_to_start_does_not_make_the_mode_change_fail(
         self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock

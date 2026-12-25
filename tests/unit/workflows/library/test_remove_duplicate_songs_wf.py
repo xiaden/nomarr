@@ -217,7 +217,7 @@ def _replace(path: Path, content: bytes) -> None:
     os.utime(path, (stat.st_atime, stat.st_mtime + 5))
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
 @pytest.mark.proves("a changed copy is not deleted, and when the kept file changed nothing is")
 @pytest.mark.unit
 def test_a_copy_replaced_since_the_scan_is_not_deleted_and_the_others_go_on(library: Path) -> None:
@@ -235,7 +235,7 @@ def test_a_copy_replaced_since_the_scan_is_not_deleted_and_the_others_go_on(libr
     assert lib.removed == ["copy2"]
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
 @pytest.mark.proves("a changed copy is not deleted, and when the kept file changed nothing is")
 @pytest.mark.unit
 def test_a_kept_file_replaced_since_the_scan_deletes_nothing(library: Path) -> None:
@@ -247,7 +247,7 @@ def test_a_kept_file_replaced_since_the_scan_deletes_nothing(library: Path) -> N
     assert (library / "copy.mp3").read_bytes() == b"copy"
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
 @pytest.mark.proves("Both are checked again right before each deletion.")
 @pytest.mark.unit
 def test_a_copy_replaced_after_the_first_check_is_not_deleted(library: Path) -> None:
@@ -262,7 +262,7 @@ def test_a_copy_replaced_after_the_first_check_is_not_deleted(library: Path) -> 
     assert lib.removed == []
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
 @pytest.mark.proves("Both are checked again right before each deletion.")
 @pytest.mark.unit
 def test_a_kept_file_replaced_after_the_first_check_stops_every_delete(library: Path) -> None:

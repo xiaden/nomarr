@@ -11,15 +11,15 @@ they mention belong to requirements that these replaced.
 
 | File | Records |
 |---|---|
-| [Requirements](requirements.md) | 43 |
-| [Playlists and Navidrome](playlists.md) | 37 |
-| [Research](research.md) | 10 |
-| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 81 |
-| [Search, similarity and the library map](explore.md) | 26 |
-| [Analysis and calibration](analysis.md) | 34 |
-| [Library, scans and files](library.md) | 29 |
-| [Workers and background jobs](workers.md) | 16 |
-| [The web pages](interface.md) | 8 |
-| [API, sign-in and settings](api.md) | 10 |
-| [Storage](storage.md) | 5 |
-| [Build, release and tests](build.md) | 5 |
+| [Requirements](requirements.md) | 66 |
+| [Playlists and Navidrome](playlists.md) | 59 |
+| [Research](research.md) | 11 |
+| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 128 |
+| [Search, similarity and the library map](explore.md) | 50 |
+| [Analysis and calibration](analysis.md) | 50 |
+| [Library, scans and files](library.md) | 49 |
+| [Workers and background jobs](workers.md) | 20 |
+| [The web pages](interface.md) | 13 |
+| [API, sign-in and settings](api.md) | 17 |
+| [Storage](storage.md) | 8 |
+| [Build, release and tests](build.md) | 11 |

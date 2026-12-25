@@ -65,7 +65,7 @@ class TestReleaseDistributedLock:
         assert result is True
         db.app.remove_lock_if_held.assert_called_once_with(held)
 
-    @pytest.mark.spec("20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea")
+    @pytest.mark.spec("20261225-230613-a-lock-is-released-only-by-its-holder")
     @pytest.mark.proves("A lock is released only by its holder.")
     def test_returns_false_for_missing_or_foreign_lock(self) -> None:
         db = MagicMock()

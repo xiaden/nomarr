@@ -578,7 +578,7 @@ class TestScanMoveDetection:
         assert result["files_removed"] == 1
         assert result["files_moved"] == 0
 
-    @pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+    @pytest.mark.spec("20261225-230702-a-folder-counts-as-checked-only-after-the-records-of-its-missing-songs-a")
     @pytest.mark.proves("A folder is remembered as checked only after the records of its missing songs are removed")
     def test_quick_scan_caches_a_folder_only_after_its_dead_rows_are_removed(self) -> None:
         """A scan that stops before the cleanup must not leave a cache that hides the dead rows."""
@@ -702,7 +702,7 @@ class TestScanMoveDetection:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestFolderWalkRetry:
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("A listing that fails is tried once more first.")
     def test_folder_retry_then_success_reconciles_folder(self, workflow: tuple[Any, Any]) -> None:
         """Attempt 0 raises but attempt 1 succeeds: the folder walk is retried, the
@@ -1026,7 +1026,7 @@ class TestDeletionScoping:
         assert cached_row.path not in removed
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1146,7 +1146,7 @@ class TestUnreadableFolderReconciliation:
     mocked-caller seam (patched ``scan_folder_files`` raising) and the real-caller
     seam (the real component with a failing ``os.listdir``)."""
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1179,7 +1179,7 @@ class TestExactFolderWalkWorkingSet:
     nested descendant subtree is never re-materialized by an ancestor. Genuinely
     untracked parents are recovered only by the full-scan bounded orphan sweep."""
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1290,7 +1290,7 @@ class TestOrphanRecoverySweep:
         assert parent_row.path not in removed
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1345,7 +1345,7 @@ class TestOrphanRecoverySweep:
         assert failed_row.path not in removed
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+    @pytest.mark.spec("20261225-230703-a-full-scan-revisits-every-folder-and-a-quick-scan-leaves-unknown-folder")
     @pytest.mark.proves("A quick scan leaves the songs of folders it has no record of to the full scan.")
     def test_quick_scan_defers_untracked_parent_recovery_to_full_scan(self) -> None:
         orphan = _song("/music/untracked/x.flac", "untracked/x.flac", None)
@@ -1385,7 +1385,7 @@ class TestUninspectedDiscoveryScope:
     protect a descendant candidate from relocation sourcing. Only the ordinary
     unreconciled (failed-walk/cache-skip) scope is immediate-parent-only."""
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1406,7 +1406,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1428,7 +1428,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1450,7 +1450,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1472,7 +1472,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_tracked_descendant_of_uninspected_ancestor_preserved_as_stale_folder(self) -> None:
         """The tracked descendant's folder record is preserved rather than deleted as
@@ -1521,7 +1521,7 @@ class TestUninspectedDiscoveryScope:
         assert result["files_moved"] == 0
         assert result["files_added"] == 1
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1552,7 +1552,7 @@ class TestUninspectedDiscoveryScope:
         assert row.path not in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 0
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_full_scan_preserves_uninspected_tracked_folder_in_stale_cleanup(self) -> None:
         """Step 7 must pass an uninspected tracked folder into the preserved set.
@@ -1693,7 +1693,7 @@ class TestCorroboratedAbsenceEscalation:
         assert result["files_failed"] == 1
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )
@@ -1805,7 +1805,7 @@ class TestRealComponentAbsenceCorroboration:
         assert dead.path in _removed_paths(ctx.mocks.remove_deleted)
         assert result["files_removed"] == 1
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves(
         "Failures of the mount (storage unavailable, transient I/O) mark the whole folder uninspected, so its songs are not taken for gone."
     )

@@ -79,7 +79,7 @@ def _next_check(clock: _Clock) -> None:
     clock.now += CACHE_STALE_CHECK_SECONDS + 1
 
 
-@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.spec("20261225-230750-one-build-of-an-index-runs-at-a-time-however-it-was-started")
 @pytest.mark.proves("one build of an index runs at a time however it was started")
 @pytest.mark.unit
 def test_a_missing_map_starts_exactly_one_build_and_a_second_trigger_starts_none() -> None:
@@ -108,7 +108,7 @@ def test_songs_without_a_point_are_placed_while_few_have_changed() -> None:
     assert service.status()["build"]["kind"] == "place"
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261225-230754-the-map-is-drawn-again-only-when-a-tenth-of-the-library-has-changed")
 @pytest.mark.proves("The map is drawn again only when a tenth of the library has changed")
 @pytest.mark.unit
 def test_enough_added_songs_make_a_full_rebuild_not_a_placement() -> None:
@@ -118,7 +118,7 @@ def test_enough_added_songs_make_a_full_rebuild_not_a_placement() -> None:
     assert service.plan("effnet") == "build"
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261225-230754-a-new-map-layout-replaces-the-old-one-in-one-step")
 @pytest.mark.proves("The new layout replaces the old one in one step, and the old one answers until then.")
 @pytest.mark.unit
 def test_a_layout_of_an_algorithm_nomarr_no_longer_has_is_rebuilt_by_itself() -> None:
@@ -133,7 +133,7 @@ def test_a_layout_of_an_algorithm_nomarr_no_longer_has_is_rebuilt_by_itself() ->
     assert service.status()["ready"] is True  # the old map keeps answering meanwhile
 
 
-@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.spec("20261225-230622-requests-read-only-the-columns-they-need")
 @pytest.mark.proves("requests read only the columns they need")
 @pytest.mark.unit
 def test_asking_how_current_the_map_is_does_not_read_the_megabytes_that_place_songs() -> None:
@@ -145,7 +145,7 @@ def test_asking_how_current_the_map_is_does_not_read_the_megabytes_that_place_so
     assert db.ml.library_map.get_basis.call_count == 0
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261225-230754-the-map-is-drawn-again-only-when-a-tenth-of-the-library-has-changed")
 @pytest.mark.proves("The map is drawn again only when a tenth of the library has changed")
 @pytest.mark.unit
 def test_songs_placed_earlier_and_songs_removed_count_towards_the_rebuild() -> None:
@@ -204,7 +204,7 @@ def test_placement_adds_only_the_new_songs_and_never_rebuilds() -> None:
     np.testing.assert_allclose(places.space, expected.space, atol=1e-6)
 
 
-@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.spec("20261225-230746-a-failed-index-build-is-retried-a-bounded-number-of-times")
 @pytest.mark.proves("A failed build is retried a bounded number of times with growing pauses")
 @pytest.mark.unit
 def test_a_failing_build_is_retried_a_bounded_number_of_times(caplog: pytest.LogCaptureFixture) -> None:
@@ -256,7 +256,7 @@ def test_a_build_asked_to_stop_stores_nothing() -> None:
     assert service.status()["build"]["running"] is False
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261225-230754-the-map-is-drawn-again-only-when-a-tenth-of-the-library-has-changed")
 @pytest.mark.proves("at most once an hour once it holds 1,000 songs")
 @pytest.mark.unit
 def test_a_settled_map_rebuilds_at_most_once_an_interval_and_places_songs_meanwhile() -> None:

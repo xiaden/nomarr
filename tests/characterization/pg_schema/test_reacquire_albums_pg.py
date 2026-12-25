@@ -150,7 +150,7 @@ def test_sending_a_whole_reason_also_takes_the_other_songs_of_those_folders_so_n
     assert _outcomes(db) == dict.fromkeys(ARRIVAL, "in_line")
 
 
-@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.spec("20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l")
 @pytest.mark.proves("when it is dismissed, alone or with its album")
 def test_a_song_is_dismissed_alone_or_with_every_flagged_song_of_its_album(db, albums) -> None:
     facade = _facade(db)

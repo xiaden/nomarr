@@ -145,7 +145,7 @@ class TestUpdateLibrary:
         update_metadata.assert_not_called()
         mock_db.library.change_write_mode.assert_not_called()
 
-    @pytest.mark.spec("20261222-034755-a-library-name-is-unique")
+    @pytest.mark.spec("20261225-230638-a-library-name-can-be-part-of-a-web-address")
     @pytest.mark.proves("A name with a slash or a percent sign is refused")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -164,7 +164,7 @@ class TestUpdateLibrary:
 
         comp.assert_not_called()
 
-    @pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+    @pytest.mark.spec("20261225-230703-changing-the-root-folder-of-a-library-makes-its-next-quick-scan-check-ev")
     @pytest.mark.proves("changing the root folder of a library makes its next quick scan check every folder again")
     @pytest.mark.unit
     @pytest.mark.mocked

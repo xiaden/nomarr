@@ -55,7 +55,7 @@ const mount = () =>
 
 describe("the turning map", () => {
   // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
-  // Proves: It turns once every 30 seconds, each song in the colour of its strongest mood.
+  // Proves: turns once every 30 seconds, each song in the colour of its strongest mood
   it("makes one turn in 30 seconds however many frames that takes", () => {
     expect(TURN_MS).toBe(30_000);
     mount();
@@ -119,7 +119,7 @@ describe("the turning map", () => {
     expect(drawn.length).toBeGreaterThan(count);
   });
 
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Spec: 20261225-230801-the-map-on-home-rests-out-of-sight-and-starts-still-on-request
   // Proves: starts still for people who ask their system for less motion
   it("stands still from the start for people who asked for less motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));

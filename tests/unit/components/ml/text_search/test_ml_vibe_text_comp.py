@@ -73,7 +73,7 @@ def test_a_repeated_query_runs_no_model_and_the_cache_is_bounded(tmp_path: Path)
     assert session.runs == 1 + TEXT_SEARCH_QUERY_CACHE + 5
 
 
-@pytest.mark.spec("20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags")
+@pytest.mark.spec("20261225-230708-text-search-stays-off-until-every-file-of-its-model-is-installed")
 @pytest.mark.proves("Search is on only when every file of the model is installed")
 @pytest.mark.unit
 def test_the_model_is_found_only_when_every_file_is_there(tmp_path: Path) -> None:
@@ -106,7 +106,7 @@ class _Model:
         return self._result
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 def test_a_vibe_failure_gives_no_vector_instead_of_an_error() -> None:

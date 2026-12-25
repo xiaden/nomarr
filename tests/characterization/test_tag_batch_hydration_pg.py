@@ -199,7 +199,7 @@ def _normalise_tag_ids(dumps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**d, "tag_ids": [ranks.get(t) for t in d["tag_ids"]]} for d in dumps]
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone")
 @pytest.mark.proves("A batch leaves the same rows as hydrating each song alone.")
 def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
     payloads = _awkward_payloads()
@@ -217,7 +217,7 @@ def test_batch_and_single_hydration_leave_identical_rows(world: _World) -> None:
     assert "not_hydrated" not in by_name["plain"]["states"]
 
 
-@pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
+@pytest.mark.spec("20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone")
 @pytest.mark.proves("A batch leaves the same rows as hydrating each song alone.")
 def test_a_song_repeated_in_a_batch_ends_as_it_does_hydrated_twice_in_a_row(world: _World) -> None:
     payloads = _awkward_payloads()

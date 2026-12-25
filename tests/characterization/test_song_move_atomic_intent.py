@@ -233,7 +233,7 @@ class TestSongMoveAtomicIntent:
         assert after["normalized_path"] == before["normalized_path"]
         assert after["path"] == before["path"]
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_stale_source_returns_none_without_replacement(
         self, db: Database, inference_session: Session, seed_data: dict

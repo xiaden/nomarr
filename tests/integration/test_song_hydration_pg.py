@@ -315,7 +315,7 @@ class TestHydrateSongsBatchPgChunks:
             ("isrc", "GBAAA0000001"),
         }
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_multi_input_chunk_commits_as_one_unit(self, pg_session, monkeypatch) -> None:
         """A failure mid-chunk rolls back ALL inputs in that same chunk."""

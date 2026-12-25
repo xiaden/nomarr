@@ -663,7 +663,7 @@ class TestMoodReplacementOutcomes:
         assert not hasattr(result, "normalized_path")
         assert _all_tag_pairs(inference_session, song_id) == before
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_repeated_locator_commands_rejected_before_sql(
         self, db: Database, inference_session: Session, mood_world: dict
@@ -688,7 +688,7 @@ class TestMoodReplacementOutcomes:
             assert _all_tag_pairs(inference_session, song_id) == set()
             assert _marker(inference_session, song_id) is None
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_exact_bound_accepted_and_over_bound_rejected(
         self, db: Database, inference_session: Session, mood_world_many: dict
@@ -746,7 +746,7 @@ class TestMoodBatchAllOrNone:
     ``TestMoodDriverCommitPhaseFaults`` below.
     """
 
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things")
     @pytest.mark.proves("missing (asked for but not found)")
     def test_a_batch_publishes_the_songs_it_finds_and_reports_the_missing_ones(
         self, db: Database, inference_session: Session, mood_world: dict
@@ -1034,7 +1034,7 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, song_id) == VERSION_B
         assert _mood_tags(inference_session, song_id) != {("nom:mood-strict", a1)}
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230613-a-song-added-again-after-removal-is-a-new-song")
     @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one.")
     def test_delete_recreate_does_not_resurrect_old_marker(
         self, db: Database, pg_engine, inference_session: Session, mood_world: dict

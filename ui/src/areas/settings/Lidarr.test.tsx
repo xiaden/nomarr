@@ -65,7 +65,7 @@ describe("Settings Lidarr card", () => {
     expect((screen.getByRole("button", { name: "Test connection" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
+  // Spec: 20261225-230648-the-web-sees-and-changes-only-web-editable-keys
   // Proves: Web reads show web-editable keys with sensitive values hidden
   it("holds the API key as a password field that never shows the saved key, and saves what is typed", async () => {
     mount();

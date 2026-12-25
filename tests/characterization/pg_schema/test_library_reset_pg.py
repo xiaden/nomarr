@@ -401,7 +401,7 @@ class TestLibraryResetRepoReset:
 class TestLibraryResetRepoAtomicity:
     """Mid-operation failures roll the whole reset back — no partial success."""
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_a_failure_after_the_truncate_restores_every_table(self, pg_session, monkeypatch) -> None:
         """The connection fails once the tables were emptied: all of it comes back."""

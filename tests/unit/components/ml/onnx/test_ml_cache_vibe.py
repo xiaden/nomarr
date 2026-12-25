@@ -23,7 +23,7 @@ def _cache(device: str) -> ONNXModelCache:
     return cache
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> None:
@@ -42,7 +42,7 @@ def test_a_gpu_the_coordinator_rejects_leaves_vibe_unloaded_not_on_the_cpu() -> 
     assert cache.warm is True
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.LogCaptureFixture) -> None:
@@ -56,7 +56,7 @@ def test_a_vibe_load_failure_warns_once_and_leaves_tagging_warm(caplog: pytest.L
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 def test_a_broken_vibe_config_leaves_the_cache_without_vibe_and_tagging_on(tmp_path: Path) -> None:

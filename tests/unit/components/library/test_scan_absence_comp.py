@@ -168,7 +168,7 @@ class TestFolderLevelWitness:
 class TestScopeUninspected:
     """Ancestry-aware un-inspected scope, including the root."""
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_matches_self_ancestors_and_root(self) -> None:
         scope = {"bad", ""}

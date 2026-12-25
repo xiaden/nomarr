@@ -14,7 +14,7 @@ from nomarr.helpers import telemetry
 
 # Spec: a trace starts at an HTTP request and holds the SQL it ran; SQL outside any request
 # (worker polls, every few seconds) is dropped so it cannot flood the trace store.
-@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
+@pytest.mark.spec("20261225-230618-routine-polling-worker-noise-and-idle-progress-stay-out-of-traces-and-lo")
 @pytest.mark.proves("routine polling and worker noise are not traced")
 @pytest.mark.unit
 def test_sql_is_kept_inside_requests_and_dropped_outside() -> None:
@@ -53,7 +53,7 @@ def test_tracing_is_off_without_an_endpoint(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 # Spec: health polls and static files are not traced; API calls are.
-@pytest.mark.spec("20261221-101950-telemetry-and-logs-stay-low-volume-and-free-of-credentials")
+@pytest.mark.spec("20261225-230618-routine-polling-worker-noise-and-idle-progress-stay-out-of-traces-and-lo")
 @pytest.mark.proves("routine polling and worker noise are not traced")
 @pytest.mark.unit
 def test_polled_urls_are_excluded() -> None:

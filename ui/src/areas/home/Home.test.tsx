@@ -151,7 +151,7 @@ describe("Home", () => {
     await waitFor(() => expect(calls.at(-1)?.path).toBe("/api/web/library/{library_name}/scan/quick"));
   });
 
-  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Spec: 20261225-230657-everyday-controls-are-visible-and-rare-ones-are-folded-away
   // Proves: controls for rare or expert use are folded or shown in Expert
   it("folds Full rescan behind Advanced in Simple and shows it in Expert", async () => {
     mount(snapshot());

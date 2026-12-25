@@ -58,7 +58,7 @@ def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
     assert unauthenticated <= PUBLIC_ROUTES, sorted(unauthenticated - PUBLIC_ROUTES)
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["max_songs", "min_songs"])
@@ -242,7 +242,7 @@ def test_every_protected_route_refuses_a_missing_or_wrong_credential(
     )
 
 
-@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.spec("20261225-230618-a-credential-opens-only-the-routes-it-is-meant-for")
 @pytest.mark.proves(
     "Each credential opens only its own part: a web session the web UI routes, the API key all integration routes, and a plugin credential the Navidrome ones."
 )

@@ -117,7 +117,7 @@ def test_remove_library_folder_is_noop_when_missing() -> None:
 # ── library-scoped song reads (Library key → domain Song) ──────────────────
 
 
-@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.spec("20261225-230622-page-batch-and-result-sizes-are-bounded-and-the-work-ends-inside-the-sta")
 @pytest.mark.proves("page, batch and result sizes have fixed upper bounds")
 @pytest.mark.unit
 def test_list_library_songs_by_chromaprint_defaults_limit_to_50() -> None:

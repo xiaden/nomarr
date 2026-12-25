@@ -47,7 +47,7 @@ def test_a_changed_or_plaintext_value_does_not_open() -> None:
             open_sealed(_KEY, "spotify_client_secret", value)
 
 
-@pytest.mark.spec("20261222-235350-settings-secrets-are-sealed-with-aes-256-gcm-bound-to-the-setting-s-name")
+@pytest.mark.spec("20261225-230750-the-key-for-sealed-settings-is-a-32-byte-file-that-startup-protects")
 @pytest.mark.proves("startup makes it owner-only (0600) when absent")
 def test_the_key_is_made_owner_only_once_and_reused(tmp_path: Path) -> None:
     path = tmp_path / "config" / "secret.key"
@@ -59,7 +59,7 @@ def test_the_key_is_made_owner_only_once_and_reused(tmp_path: Path) -> None:
     assert load_or_create_secret_key(path) == key
 
 
-@pytest.mark.spec("20261222-235350-settings-secrets-are-sealed-with-aes-256-gcm-bound-to-the-setting-s-name")
+@pytest.mark.spec("20261225-230750-the-key-for-sealed-settings-is-a-32-byte-file-that-startup-protects")
 @pytest.mark.proves("startup makes it owner-only (0600) when absent and fails when it is unreadable or not 32 bytes.")
 def test_a_key_file_of_the_wrong_size_stops_startup_naming_the_variable(tmp_path: Path) -> None:
     path = tmp_path / "secret.key"

@@ -204,7 +204,7 @@ class TestOnStatusChangeRestartLogic:
 class TestRestartWorkerHelper:
     """Test _restart_worker() private helper method."""
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -257,7 +257,7 @@ class TestRestartWorkerHelper:
         assert args[0] == "worker:tag:1"  # component_id
         assert args[1] == worker_service  # handler
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -273,7 +273,7 @@ class TestRestartWorkerHelper:
 class TestStopAllWorkersTimerCleanup:
     """Test stop_all_workers() cancels pending restart timers."""
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -358,7 +358,7 @@ class TestDrainOldWorker:
 class TestAddRemoveWorkers:
     """Tests for add_workers() and remove_workers() dynamic scaling methods."""
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -386,7 +386,7 @@ class TestAddRemoveWorkers:
         assert worker_service._pending_restart_timers == {}
         assert worker_service._removing == set()  # a later worker:tag:N may restart normally
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -449,7 +449,7 @@ class TestAddRemoveWorkers:
         mock_release_promises.assert_called_once_with(worker_service.db, "worker_0")
         worker_service.health_monitor.unregister_component.assert_called_once_with("worker_0")
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )
@@ -468,7 +468,7 @@ class TestAddRemoveWorkers:
         # Verify no restart-related DB calls since we return early
         assert worker_service.db.app.get_worker_restart_policy.call_count == 0
 
-    @pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+    @pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
     @pytest.mark.proves(
         "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
     )

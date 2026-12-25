@@ -175,7 +175,7 @@ def _make_db(
 # ===================================================================
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Familiar keeps only songs the user has played")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -186,7 +186,7 @@ def test_familiar_no_played_tracks_returns_empty() -> None:
     assert result == []
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Familiar keeps only songs the user has played")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -217,7 +217,7 @@ def test_familiar_normal_case_filters_to_played() -> None:
 # ===================================================================
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Discovery only unplayed ones")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -247,7 +247,7 @@ def test_discovery_normal_case_excludes_played() -> None:
 # ===================================================================
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Hidden Gems drops songs by any artist the user has played")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -266,7 +266,7 @@ def test_hidden_gems_no_known_artists_skips_artist_filter() -> None:
     assert set(entry["file_ids"]) == {_token_for(10), _token_for(11), _token_for(12)}
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("drops songs by any artist the user has played")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -299,7 +299,7 @@ def test_hidden_gems_both_played_and_artist_exclusion() -> None:
     assert _token_for(12) in entry["file_ids"]
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("never repeats a song Discovery picked")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -388,7 +388,7 @@ def test_discovery_keeps_one_copy_of_each_song() -> None:
 # ===================================================================
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-universal-playlists-take-a-strided-shuffled-sample-of-the-whole-pool")
 @pytest.mark.proves("takes every stride-th song and shuffles the result")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -419,7 +419,7 @@ def test_universal_shuffle_is_applied() -> None:
 # ===================================================================
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size")
 @pytest.mark.proves("Genre playlists are one per genre family")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -501,7 +501,7 @@ def test_genre_mix_of_one_artist_still_fills() -> None:
     assert file_ids == [_token_for(1000 + i) for i in range(20)]
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size")
 @pytest.mark.proves("A playlist with fewer songs than asked for as a minimum is dropped")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -525,7 +525,7 @@ def test_genre_below_min_songs_is_skipped() -> None:
     assert result == []
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size")
 @pytest.mark.proves("Genre playlists are one per genre family")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -565,7 +565,7 @@ def _scored(song_id: int, score: float) -> VectorMatch:
     return VectorMatch(song=_song_identity(song_id), backbone="backbones/1", score=score)
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Discovery only unplayed ones")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -585,7 +585,7 @@ def test_discovery_leaves_out_another_copy_of_a_played_song() -> None:
     assert result[0]["file_ids"] == [_token_for(3)]
 
 
-@pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+@pytest.mark.spec("20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep")
 @pytest.mark.proves("Hidden Gems drops songs by any artist the user has played")
 @pytest.mark.unit
 @pytest.mark.mocked

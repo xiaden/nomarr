@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 TAG = "vibe:testtag00001"
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230717-the-vibe-run-can-be-watched-and-controlled-on-home")
 @pytest.mark.proves("The run shows its progress on Home")
 def test_songs_without_a_vector_are_counted_per_library_with_unreadable_ones_apart(db, seed_data) -> None:
     """Unreadable paths are counted apart, an unknown path not at all, and a song given its vector no more."""

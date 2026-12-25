@@ -63,7 +63,7 @@ def test_saving_requeues_songs_and_starts_apply() -> None:
     pipeline.start_calibration_apply.assert_called_once()
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.spec("20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time")
 @pytest.mark.proves("Changing a head's thresholds is refused while songs are being brought up to date.")

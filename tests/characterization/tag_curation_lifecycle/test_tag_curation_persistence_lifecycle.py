@@ -366,7 +366,7 @@ def test_idempotent_retry_rename_to_same_value_is_noop(curation_db: Database, cu
         engine.dispose()
 
 
-@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
 @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
 def test_write_pending_transitions_persist_after_rename(curation_db: Database) -> None:
     """Songs under a renamed tag flip written->not_written, tags_current->tags_not_fresh."""
@@ -386,7 +386,7 @@ def test_write_pending_transitions_persist_after_rename(curation_db: Database) -
     assert "tags_current" in mem2
 
 
-@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
 @pytest.mark.proves("it is queued before a curation change lands")
 def test_failed_post_relink_step_leaves_consistent_edges_and_retry_recovers(
     curation_db: Database, monkeypatch: pytest.MonkeyPatch
@@ -564,7 +564,7 @@ def test_handle_resolves_after_fresh_session_no_pk_cache(curation_db_url: str) -
         db2.close()
 
 
-@pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+@pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
 @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
 def test_after_rename_old_identity_not_found_and_refreshed_listing_emits_new(curation_db_url: str) -> None:
     """After rename, the old identity no longer selects songs and disappears from a

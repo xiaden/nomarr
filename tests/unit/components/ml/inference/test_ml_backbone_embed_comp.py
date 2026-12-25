@@ -66,7 +66,7 @@ class TestComputeBackboneEmbeddings:
         successful_backbones = {e.backbone for e in result.embeddings}
         assert "working" in successful_backbones
 
-    @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+    @pytest.mark.spec("20261225-230613-a-song-too-short-for-one-patch-still-counts-as-analysed")
     @pytest.mark.proves("Audio too short to produce a patch yields no embedding, the song's heads are reported skipped")
     @pytest.mark.parametrize("backbones", [["effnet"], ["effnet", "musicnn"]])
     def test_audio_too_short_is_not_an_error(self, backbones: list[str]) -> None:

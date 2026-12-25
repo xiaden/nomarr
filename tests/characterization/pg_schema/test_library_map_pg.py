@@ -73,7 +73,7 @@ def test_a_point_goes_with_its_song(db, embedded) -> None:
     assert len(points.songs) == 2
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild")
+@pytest.mark.spec("20261225-230754-a-new-map-layout-replaces-the-old-one-in-one-step")
 @pytest.mark.proves("The new layout replaces the old one in one step, and the old one answers until then")
 def test_a_rebuild_replaces_the_whole_layout_in_one_step(db, embedded) -> None:
     service = _build(db)

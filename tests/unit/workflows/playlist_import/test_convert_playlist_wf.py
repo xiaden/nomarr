@@ -125,7 +125,7 @@ def test_convert_raises_when_no_locator_resolves() -> None:
         convert_playlist_wf.convert_playlist_workflow(db, _URL)
 
 
-@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.spec("20261225-230643-doubtful-matches-of-an-imported-playlist-are-shown-for-review")
 @pytest.mark.proves("Ambiguous and missing tracks stay visible for review and are never silently put into the playlist")
 @pytest.mark.unit
 @pytest.mark.mocked

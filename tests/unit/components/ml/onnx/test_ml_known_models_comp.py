@@ -114,7 +114,7 @@ _NAMED_BY_WHAT_IS_HEARD = {"gender-msd-musicnn-1", "voice_instrumental-msd-music
 class TestNotLabels:
     """The class that only says a quality was not found is that quality's label after ``Not``."""
 
-    @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
+    @pytest.mark.spec("20261225-230741-a-class-that-says-only-that-a-quality-was-not-found-is-named-not-plus-th")
     @pytest.mark.proves(
         "A class that only says a quality was not found is named Not and the label of that quality "
         "(Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make."

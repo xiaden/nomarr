@@ -72,7 +72,7 @@ def test_work_that_does_not_stop_refuses_the_clear_and_everything_starts_again()
     calls.watchers.sync_watchers.assert_called_once_with()
 
 
-@pytest.mark.spec("20261224-131634-nothing-is-cleared-or-removed-while-work-on-it-is-still-running")
+@pytest.mark.spec("20261225-230718-work-stopped-for-a-clear-is-started-again-afterwards")
 @pytest.mark.proves("What was running before starts again afterwards, also when the clear fails.")
 @pytest.mark.unit
 def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
@@ -85,7 +85,7 @@ def test_ml_workers_that_were_not_running_are_not_started_by_a_clear() -> None:
     calls.ml_workers.start_all_workers.assert_not_called()
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> None:

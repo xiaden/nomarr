@@ -29,7 +29,7 @@ def _join_thread(thread: threading.Thread, timeout: float = 1.0) -> None:
 class TestBackgroundTaskService:
     """Tests for BackgroundTaskService behavior."""
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-only-one-run-of-a-background-job-goes-on-at-a-time")
     @pytest.mark.proves("only one run of it goes on at a time")
     def test_start_task_raises_for_duplicate_running_task_id(
         self,
@@ -116,7 +116,7 @@ class TestBackgroundTaskService:
         status = background_task_service.get_task_status(task_id)
         assert status == {"status": "complete", "result": "stopped", "error": None, "requested_mode": None}
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-every-background-job-ends-as-complete-cancelled-or-failed")
     @pytest.mark.proves(
         "A job reads complete only when the work that follows from it is done, and failed when that work fails."
     )
@@ -152,7 +152,7 @@ class TestBackgroundTaskService:
         status = background_task_service.get_task_status(task_id)
         assert status == {"status": "complete", "result": "done", "error": None, "requested_mode": None}
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-every-background-job-ends-as-complete-cancelled-or-failed")
     @pytest.mark.proves(
         "A job reads complete only when the work that follows from it is done, and failed when that work fails."
     )
@@ -239,7 +239,7 @@ class TestBackgroundTaskService:
         status = background_task_service.get_task_status(task_id)
         assert status == {"status": "cancelled", "result": None, "error": None, "requested_mode": None}
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-every-background-job-ends-as-complete-cancelled-or-failed")
     @pytest.mark.proves(
         "A job reads complete only when the work that follows from it is done, and failed when that work fails."
     )
@@ -273,7 +273,7 @@ class TestBackgroundTaskService:
         status = background_task_service.get_task_status(task_id)
         assert status == {"status": "error", "result": None, "error": TASK_FAILED, "requested_mode": None}
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-only-one-run-of-a-background-job-goes-on-at-a-time")
     @pytest.mark.proves("only one run of it goes on at a time")
     def test_a_second_start_while_the_first_thread_is_starting_is_refused(
         self,
@@ -320,7 +320,7 @@ class TestBackgroundTaskService:
         assert runs == ["first"]
         assert len(refused) == 1
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-only-one-run-of-a-background-job-goes-on-at-a-time")
     @pytest.mark.proves("only one run of it goes on at a time")
     def test_a_thread_that_cannot_start_leaves_the_job_startable(
         self,

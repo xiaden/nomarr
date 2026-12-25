@@ -156,7 +156,7 @@ class TestPlaylistConvertLibraryScoping:
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
         mock_playlist_service.convert_playlist.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     def test_convert_returns_400_on_conversion_error(
         self,

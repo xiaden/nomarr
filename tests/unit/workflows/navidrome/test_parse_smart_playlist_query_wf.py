@@ -172,7 +172,7 @@ class TestDeeplyNestedValidExpressions:
             assert group.logic == "AND"
             assert len(group.conditions) == 2
 
-    @pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+    @pytest.mark.spec("20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once")
     @pytest.mark.proves("Unqualified keys receive the configured namespace exactly once")
     @pytest.mark.unit
     def test_triple_nesting(self) -> None:

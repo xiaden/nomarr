@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Advanced", () => {
-  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Spec: 20261225-230657-everyday-controls-are-visible-and-rare-ones-are-folded-away
   // Proves: controls for rare or expert use are folded or shown in Expert
   it("is a collapsed row in Simple, and stays open once opened by hand", async () => {
     const first = mount(
@@ -62,7 +62,7 @@ describe("Advanced", () => {
     expect(await screen.findByText("power tool")).toBeTruthy();
   });
 
-  // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
+  // Spec: 20261225-230657-everyday-controls-are-visible-and-rare-ones-are-folded-away
   // Proves: controls for rare or expert use are folded or shown in Expert
   it("in Expert is open and offers 'Show in Simple'", async () => {
     server.mode = "expert";

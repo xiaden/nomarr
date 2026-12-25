@@ -55,7 +55,7 @@ def test_a_season_left_out_keeps_its_default() -> None:
     assert _run("halloween: 10-15 to 11-02", "christmas", "2026-07-01") == ("2026-11-01", "2027-01-02")
 
 
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year")
 @pytest.mark.proves("a window whose end is before its start runs over New Year")
 def test_a_window_may_run_over_new_year() -> None:
     setting = "christmas: 12-20 to 01-05"
@@ -65,7 +65,7 @@ def test_a_window_may_run_over_new_year() -> None:
     assert not _on(setting, "christmas", "2026-12-19")
 
 
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year")
 @pytest.mark.proves("A date may be written as days from Easter, because Mardi Gras moves with it")
 def test_a_date_can_move_with_easter() -> None:
     known = {2024: "2024-03-31", 2025: "2025-04-20", 2026: "2026-04-05", 2027: "2027-03-28", 2038: "2038-04-25"}
@@ -87,7 +87,7 @@ def test_a_date_can_move_with_easter() -> None:
         "christmas 11-24 to 12-26",  # no colon
     ],
 )
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s")
 @pytest.mark.proves("Saving a value that cannot be read is refused with the reason")
 def test_an_unreadable_setting_is_refused_with_the_reason(text: str) -> None:
     with pytest.raises(ValueError, match=r"\w"):
@@ -96,7 +96,7 @@ def test_an_unreadable_setting_is_refused_with_the_reason(text: str) -> None:
     assert season_windows_or_default(text) == parse_season_windows("")
 
 
-@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.spec("20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi")
 @pytest.mark.proves("Christmas and Halloween start kept out; the others start in the pool.")
 def test_the_kept_out_seasons_are_read_from_one_setting() -> None:
     assert kept_out_seasons(None) == parse_kept_out(DEFAULT_KEPT_OUT) == ("halloween", "christmas")

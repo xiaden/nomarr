@@ -60,7 +60,7 @@ class TestEnsureModelOutputs:
             fully_labeled=False,
         )
 
-    @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+    @pytest.mark.spec("20261225-230644-registering-an-ml-model-again-keeps-what-was-configured-for-it")
     @pytest.mark.proves("Registering a model again keeps what was configured for it.")
     def test_preserves_existing_label_and_fully_labeled_flag(self) -> None:
         mock_db = MagicMock()

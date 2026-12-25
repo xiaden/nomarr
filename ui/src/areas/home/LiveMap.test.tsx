@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe("Home's map card", () => {
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Spec: 20261225-230801-new-songs-reach-the-home-map-without-moving-the-dots-already-there
   // Proves: Songs that arrived since the last read are drawn as new dots and no other dot moves.
   it("reads the points once, waits out the gap for a changed count, and says how many just arrived", async () => {
     status = readyStatus(3);
@@ -105,7 +105,7 @@ describe("Home's map card", () => {
     expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/Map of 4 songs/);
   });
 
-  // Spec: 20261223-224409-the-live-map-on-home-shows-songs-as-they-arrive
+  // Spec: 20261225-230801-new-songs-reach-the-home-map-without-moving-the-dots-already-there
   // Proves: The page asks for new points only while it is shown, and at most every 10 seconds.
   it("waits while the page is hidden", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");

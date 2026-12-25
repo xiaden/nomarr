@@ -25,7 +25,7 @@ class _FakeDb:
         self.app = _FakeApp()
 
 
-@pytest.mark.spec("20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline")
+@pytest.mark.spec("20261225-230657-everyday-controls-are-visible-and-rare-ones-are-folded-away")
 @pytest.mark.proves(
     "Everyday controls are visible in Simple mode; controls for rare or expert use are folded or shown in Expert."
 )
@@ -41,7 +41,7 @@ def test_new_install_starts_simple_and_updates_are_partial() -> None:
     assert updated.seen_intros == ["calibration"]
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 @pytest.mark.parametrize("changes", [{"mode": "wizard"}, {"open_layers": "explain"}, {"seen_intros": [1]}])

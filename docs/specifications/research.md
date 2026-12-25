@@ -2,18 +2,36 @@
 
 [All specifications](README.md)
 
+<a id="20261225-230613-a-blind-trial-does-not-show-which-side-is-which-method"></a>
+
+## A blind trial does not show which side is which method
+
+Intent `20261225-230613-a-blind-trial-does-not-show-which-side-is-which-method`, version 1
+
+Which side is which method is kept on the server.
+
+Serves:
+
+- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
+
+Proven by:
+
+- `tests/unit/facades/test_research_compare.py`
+- `tests/unit/interfaces/web/test_research_compare_if.py`
+
 <a id="20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to"></a>
 
 ## A duel shows the songs the two methods disagree about most
 
-Specification `20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to`, version 4
+Specification `20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to`, version 5
 
 Songs both methods like say nothing about which is better. In an outlier duel each method's pick is, among its own top songs, the one with the largest drop from its own rank to the other method's; in a top duel it is each method's best song outside the other's top. No duel exists for a seed when either method has no eligible pick.
 
 Serves:
 
-- [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
+- [A generated playlist or mix lists each song once](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
 - [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
+- [A generated playlist or mix leaves out its seed](playlists.md#20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed)
 
 Proven by:
 
@@ -31,7 +49,7 @@ This is a research reading and is not written to songs. A head's per-patch score
 Serves:
 
 - [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 
@@ -50,11 +68,11 @@ Neither the method behind a choice nor any tally is shown before the target numb
 Served by:
 
 - [A song is cut into sections by a running centre that forgives short strays](research.md#20261125-060722-per-patch-temporal-segmentation-uses-the-research-defined-running-centro)
-- [A trial's two playlists follow the same rules and have no per-artist cap](research.md#20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden)
 - [A label's share of a song is measured in the way each head was found to work best](research.md#20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-)
 - [A duel shows the songs the two methods disagree about most](research.md#20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to)
 - [The verdict is an exact sign test that leaves out ties and skips](research.md#20261221-073411-the-research-verdict-is-an-exact-two-sided-sign-test-counted-per-method)
 - [Two songs' sections are compared by optimal transport weighted by section size](research.md#20261221-073411-two-songs-sections-are-compared-by-optimal-transport-weighted-by-section)
+- [A blind trial does not show which side is which method](research.md#20261225-230613-a-blind-trial-does-not-show-which-side-is-which-method)
 
 Proven by:
 
@@ -85,20 +103,17 @@ Proven by:
 
 ## A trial's two playlists follow the same rules and have no per-artist cap
 
-Specification `20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden`, version 5
+Specification `20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden`, version 6
 
-Both have the same seed and length, so only the method differs. A cap per artist pushed both lists deep into their rankings and made both worse. Which side is which method is kept on the server.
+Both playlists have the same seed and length, so only the method differs. A cap per artist pushed both lists deep into their rankings and made both worse.
 
 Serves:
 
-- [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
-- [A research comparison hides method and tally until the target is reached](research.md#20261222-034755-a-research-comparison-hides-method-and-tally-until-the-target-is-reached)
+- [A generated playlist or mix lists each song once](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
 
 Proven by:
 
 - `tests/unit/components/research/test_compare_comp.py`
-- `tests/unit/facades/test_research_compare.py`
-- `tests/unit/interfaces/web/test_research_compare_if.py`
 
 <a id="20261224-131634-research-data-and-library-data-are-cleared-separately"></a>
 
@@ -123,7 +138,7 @@ Nomarr does not store or show per-song mood shares ("this song is 38% happy"). A
 
 Serves:
 
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 <a id="20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads"></a>
 
@@ -136,7 +151,7 @@ They are never committed, so they cannot fall behind the heads. The build fails 
 Serves:
 
 - [Every model file Nomarr changes or derives states its licence, attribution and changes](analysis.md#20261222-034755-every-shipped-fused-graph-states-its-licence-attribution-and-changes)
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 

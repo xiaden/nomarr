@@ -80,7 +80,7 @@ def test_build_stops_when_asked() -> None:
 
 # Spec: an index of another format (60 neighbours) is refused, so the service rebuilds it instead of
 # serving too few neighbours.
-@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.spec("20261225-230750-an-index-in-an-older-format-is-rebuilt-without-being-logged-as-a-fault")
 @pytest.mark.proves("An index in an older format is rebuilt without being logged as a fault.")
 @pytest.mark.unit
 def test_an_older_format_file_is_refused(tmp_path: Path) -> None:

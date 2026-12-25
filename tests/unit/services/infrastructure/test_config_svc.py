@@ -111,7 +111,7 @@ class TestBootstrapAndLoad:
 
         assert service._cache.get("library_root") == "/myns"
 
-    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.spec("20261225-230619-nomarr-refuses-to-start-when-its-configuration-database-is-not-configure")
     @pytest.mark.proves(
         "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values."
     )
@@ -163,7 +163,7 @@ class TestStoredKeys:
         assert removed == ["admin_password", "pp_min_play_count"]
         assert service._cache == {"library_root": "/music"}
 
-    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.spec("20261225-230648-the-initial-admin-password-is-never-kept-as-stored-configuration")
     @pytest.mark.proves(
         "The initial admin password is read from the config file or environment at startup to set the first admin password and is never stored as configuration"
     )
@@ -188,7 +188,7 @@ class TestStoredKeys:
         assert [call.args[0] for call in app.set_config_option.call_args_list] == ["library_root"]
         assert service._cache["admin_password"] == "first"
 
-    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.spec("20261225-230648-the-initial-admin-password-is-never-kept-as-stored-configuration")
     @pytest.mark.proves("is never stored as configuration")
     @pytest.mark.unit
     def test_setting_the_admin_password_as_configuration_is_refused(self) -> None:
@@ -291,7 +291,7 @@ class TestGetWorkerLimit:
 class TestGetConfigForWeb:
     """Tests for ``ConfigService.get_config_for_web()``."""
 
-    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.spec("20261225-230648-the-web-sees-and-changes-only-web-editable-keys")
     @pytest.mark.proves("Web reads show web-editable keys with sensitive values hidden")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -311,7 +311,7 @@ class TestGetConfigForWeb:
         assert "tagger_worker_count" in result.config
         assert "models_dir" not in result.config
 
-    @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
+    @pytest.mark.spec("20261225-230648-the-web-sees-and-changes-only-web-editable-keys")
     @pytest.mark.proves("Web reads show web-editable keys with sensitive values hidden")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -358,7 +358,7 @@ class TestSecretsAtRest:
 
         assert reloaded._cache["spotify_client_secret"] == "s3cret"
 
-    @pytest.mark.spec("20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi")
+    @pytest.mark.spec("20261225-230653-a-secret-that-fails-to-decrypt-is-never-used")
     @pytest.mark.proves(
         "A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext."
     )

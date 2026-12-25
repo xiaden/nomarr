@@ -43,7 +43,7 @@ def table(*names: str, **overrides: dict) -> dict[SongIdentity, DuplicateSongFac
 
 
 class TestGrouping:
-    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.spec("20261225-230754-songs-tied-through-others-form-one-group")
     @pytest.mark.proves("Songs tied through others form one group")
     def test_recording_and_fingerprint_evidence_join_into_one_group(self) -> None:
         f = table("a.opus", "b.opus", "c.opus")
@@ -68,7 +68,7 @@ class TestGrouping:
         groups, _ = build_groups([*pairs, tie], [], table("a", "b", "c", "d"), set())
         assert [{m.song.path for m in g.members} for g in groups] == [{"/music/a", "/music/b", "/music/c", "/music/d"}]
 
-    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.spec("20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first")
     @pytest.mark.proves("groups tied by the most trusted evidence come first")
     def test_groups_are_listed_strongest_evidence_first(self) -> None:
         f = table("s1", "s2", "f1", "f2", "r1", "r2")
@@ -83,7 +83,7 @@ class TestGrouping:
         )
         assert [g.strength for g in groups] == ["recording", "fingerprint", "sound"]
 
-    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.spec("20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close")
     @pytest.mark.proves(
         "A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds."
     )
@@ -117,7 +117,7 @@ class TestGrouping:
         groups, _ = build_groups([], [SoundPair(song("a"), song("b"), 0.999)], f, set())
         assert bool(groups) is tied
 
-    @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
+    @pytest.mark.spec("20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close")
     @pytest.mark.proves(
         "A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds."
     )
@@ -171,7 +171,7 @@ class TestSuggestion:
         assert other.sound_similarity == 0.7
         assert other.sound_doubt is True
 
-    @pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
+    @pytest.mark.spec("20261225-230754-a-member-unlike-the-suggested-copy-is-flagged-as-possibly-a-different-re")
     @pytest.mark.proves("A member below 0.95 similarity to it is flagged as possibly a different recording.")
     def test_similar_sound_raises_no_doubt(self) -> None:
         f = table("a.flac", "b.flac")

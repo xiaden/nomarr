@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 SECOND = VIBE_SAMPLE_RATE
 
 
-@pytest.mark.spec("20261223-060105-a-song-s-vibe-vector-is-the-normalised-mean-of-its-10-s-windows-normalis")
+@pytest.mark.spec("20261225-230758-a-last-window-is-kept-when-it-is-at-least-2-s-and-is-cut-to-whole-second")
 @pytest.mark.proves("A last window is kept when it is at least 2 s and is cut to whole seconds")
 @pytest.mark.unit
 @pytest.mark.parametrize(

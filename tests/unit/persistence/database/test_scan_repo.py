@@ -65,7 +65,7 @@ class TestScanRepository:
         assert result is not None
         assert result["scan_type"] == "incremental"
 
-    @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+    @pytest.mark.spec("20261225-230648-a-late-write-of-an-older-scan-changes-nothing")
     @pytest.mark.proves("A late write of an older scan changes nothing.")
     def test_update_current_scan_does_not_mutate_an_older_scan(self, pg_session) -> None:
         """A stale operation must not update after a newer row is inserted."""

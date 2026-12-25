@@ -48,7 +48,7 @@ def client(services: dict[str, MagicMock]) -> Iterator[TestClient]:
         yield test_client
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
@@ -61,7 +61,7 @@ def test_a_seasonal_playlist_needs_its_season(client: TestClient) -> None:
     )
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )

@@ -111,7 +111,7 @@ class TestScanFolderFiles:
                 library=library,
             )
 
-    @pytest.mark.spec("20261224-131634-a-scan-only-records-what-changed-on-disk-reading-tags-and-analysis-follo")
+    @pytest.mark.spec("20261225-230801-a-file-counts-as-changed-when-its-modified-time-or-its-size-differs")
     @pytest.mark.proves("An unchanged file is left alone.")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -143,7 +143,7 @@ class TestScanFolderFiles:
         assert result.new_file_paths == set()
         assert result.stats == {"files_updated": 0, "files_failed": 0, "files_skipped": 1}
 
-    @pytest.mark.spec("20261224-131634-a-scan-only-records-what-changed-on-disk-reading-tags-and-analysis-follo")
+    @pytest.mark.spec("20261225-230801-a-file-counts-as-changed-when-its-modified-time-or-its-size-differs")
     @pytest.mark.proves("A file counts as changed when its modified time or its size differs from what is stored.")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -240,7 +240,7 @@ class TestScanFolderFiles:
         assert result.stats == {"files_updated": 0, "files_failed": 1, "files_skipped": 0}
         assert result.warnings == [f"File outside library root: {outside_path}"]
 
-    @pytest.mark.spec("20261224-131634-a-scan-only-records-what-changed-on-disk-reading-tags-and-analysis-follo")
+    @pytest.mark.spec("20261225-230801-a-file-counts-as-changed-when-its-modified-time-or-its-size-differs")
     @pytest.mark.proves("A file counts as changed when its modified time or its size differs from what is stored.")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -377,7 +377,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
         assert result.file_entries == []
         assert any("broken.mp3" in warning for warning in result.warnings)
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_stat_failure_propagates_as_oserror(self, tmp_path: Path, error_number: int) -> None:
@@ -400,7 +400,7 @@ class TestEnumeratedEntriesAndPerFileClassification:
                 library=library,
             )
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-directory-named-like-audio-is-walked-as-a-folder")
     @pytest.mark.proves("A directory named like audio is walked as a folder, never read as a file.")
     def test_a_folder_named_like_audio_is_skipped_quietly_and_witnessed(self, tmp_path: Path) -> None:
         """A directory whose name looks like audio is a folder, not a failed file.

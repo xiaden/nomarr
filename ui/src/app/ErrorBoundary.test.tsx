@@ -10,7 +10,7 @@ function Broken(): never {
 afterEach(cleanup);
 
 describe("ErrorBoundary", () => {
-  // Spec: 20261221-101950-a-refused-or-failed-write-changes-nothing
+  // Spec: 20261225-230618-no-failure-is-silent
   // Proves: No failure is silent.
   it("shows a reload message instead of a blank page when a child fails to render", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

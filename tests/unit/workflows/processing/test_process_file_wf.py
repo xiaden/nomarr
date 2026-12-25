@@ -203,7 +203,7 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     assert result.deferred_writes is None
 
 
-@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.spec("20261225-230613-a-song-too-short-for-one-patch-still-counts-as-analysed")
 @pytest.mark.proves("Audio too short to produce a patch yields no embedding, the song's heads are reported skipped")
 @pytest.mark.unit
 @pytest.mark.mocked
@@ -467,7 +467,7 @@ def test_a_failing_fused_graph_falls_back_to_the_separate_models_for_the_same_so
     assert calls["stream"].call_args.kwargs["loudness_db"] is None
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("when the vibe model has no room or fails, the song is analysed and tagged as before")
 @pytest.mark.unit
 @pytest.mark.mocked

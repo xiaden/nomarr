@@ -127,7 +127,7 @@ def test_set_pipeline_axis_rejects_invalid_state() -> None:
         regions.set_pipeline_axis(_main_library(), "scan_state", "not-a-pole")
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_change_write_mode_rejects_unknown_mode_before_persistence() -> None:

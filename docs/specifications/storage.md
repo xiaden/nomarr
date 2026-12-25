@@ -2,17 +2,32 @@
 
 [All specifications](README.md)
 
+<a id="20261225-230745-a-database-limit-is-timed-on-a-production-size-copy-never-on-production"></a>
+
+## A database limit is timed on a production-size copy, never on production
+
+Specification `20261225-230745-a-database-limit-is-timed-on-a-production-size-copy-never-on-production`, version 1
+
+A limit is checked by timing the operation on a production-size copy of the database, never on production.
+
+Serves:
+
+- [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+- [A query lists at most 4,000 composite keys](requirements.md#20261225-230622-a-query-lists-at-most-4-000-composite-keys)
+
 <a id="20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session"></a>
 
 ## A failed mood write is tried again on a fresh session, which first reads what is stored
 
-Specification `20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session`, version 5
+Specification `20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session`, version 6
 
 After a lost connection nobody knows whether the write landed. The next attempt reads the stored state first, so a write that did land ends as unchanged instead of being applied twice. The number of attempts is bounded, and when all fail nothing of the batch is stored.
 
 Serves:
 
-- [Writes are idempotent and no failure is silent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
+- [Writes are idempotent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
 
 Proven by:
 
@@ -24,13 +39,14 @@ Proven by:
 
 ## A folder's songs are found through an index that ignores the collation
 
-Specification `20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index`, version 2
+Specification `20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index`, version 3
 
 Under the production collation PostgreSQL does not use an ordinary index for a prefix search. The path index is made with text_pattern_ops.
 
 Serves:
 
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [Work over a library or a result page runs a fixed number of queries and holds one batch in memory](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [Page, batch and result sizes are bounded and the work ends inside the statement timeout](requirements.md#20261225-230622-page-batch-and-result-sizes-are-bounded-and-the-work-ends-inside-the-sta)
 
 Proven by:
 
@@ -56,6 +72,18 @@ Proven by:
 - `tests/unit/persistence/mappers/test_song_tag_mapper.py`
 - `tests/unit/persistence/migrations/test_current_schema_baseline.py`
 
+<a id="20261225-230623-from-the-1-0-release-on-revisions-on-develop-are-never-edited-and-stack-"></a>
+
+## From the 1.0 release on, revisions on develop are never edited and stack on one head
+
+Intent `20261225-230623-from-the-1-0-release-on-revisions-on-develop-are-never-edited-and-stack-`, version 1
+
+Revisions already on develop are never edited, because installations have run them; a schema change is a new revision stacked on develop's head, and a branch adding one rebases onto that head before it merges, so the chain always has one head.
+
+Proven by:
+
+- `tests/unit/persistence/migrations/test_current_schema_baseline.py`
+
 <a id="20261222-034755-shutdown-finishes-local-teardown-whether-or-not-the-database-is-reachabl"></a>
 
 ## Shutdown and restart finish whether or not everything else works
@@ -75,14 +103,23 @@ Proven by:
 - `tests/unit/services/test_text_search_svc.py`
 - `tests/unit/test_app.py`
 
+<a id="20261225-230745-the-batch-sizes-that-keep-the-database-limits-live-in-one-place"></a>
+
+## The batch sizes that keep the database limits live in one place
+
+Specification `20261225-230745-the-batch-sizes-that-keep-the-database-limits-live-in-one-place`, version 1
+
+The batch sizes that keep these limits live in one place, with the measurement behind each.
+
+Serves:
+
+- [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+- [A query lists at most 4,000 composite keys](requirements.md#20261225-230622-a-query-lists-at-most-4-000-composite-keys)
+
 <a id="20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea"></a>
 
-## Until 1.0 the schema is one baseline revision; from 1.0 on revisions stack on one head and are never edited
+## Until the 1.0 release the schema is one baseline revision, edited in place
 
-Intent `20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea`, version 3
+Intent `20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea`, version 4
 
-Until the 1.0 release the database schema is a single Alembic baseline revision, edited in place: a schema change is folded into it, and existing databases are brought to it once by hand (schema edit plus restamp of alembic_version). From the 1.0 release on, revisions already on develop are never edited, because installations have run them; a schema change is a new revision stacked on develop's head, and a branch adding one rebases onto that head before it merges, so the chain always has one head.
-
-Proven by:
-
-- `tests/unit/persistence/migrations/test_current_schema_baseline.py`
+The database schema is a single Alembic baseline revision, edited in place: a schema change is folded into it, and existing databases are brought to it once by hand (schema edit plus restamp of alembic_version).

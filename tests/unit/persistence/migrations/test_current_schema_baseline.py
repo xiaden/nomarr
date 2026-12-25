@@ -64,7 +64,7 @@ def _created_tables() -> set[str]:
 class TestCurrentSchemaBaseline:
     """Validate that Alembic has one complete, current baseline."""
 
-    @pytest.mark.spec("20261222-023508-a-revision-on-develop-is-never-edited-and-the-revision-chain-has-one-hea")
+    @pytest.mark.spec("20261225-230623-from-the-1-0-release-on-revisions-on-develop-are-never-edited-and-stack-")
     @pytest.mark.proves("so the chain always has one head")
     def test_migrations_form_one_linear_chain_from_the_baseline(self) -> None:
         """``alembic upgrade head`` has exactly one path (docs/dev/migrations.md)."""

@@ -524,8 +524,8 @@ class TestSafeWriteHardlinkAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
-    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
-    @pytest.mark.proves("and existing ones are kept")
+    @pytest.mark.spec("20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner")
+    @pytest.mark.proves("existing ones are kept")
     def test_original_vanished_after_backup_link_preserves_backup(
         self,
         tmp_path: Path,
@@ -688,8 +688,8 @@ class TestSafeWriteStaleBackupProvenance:
 class TestSafeWriteBackupNameNonAudio:
     """Backup and temp names are non-audio so the scanner cannot upsert them as Songs."""
 
-    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
-    @pytest.mark.proves("Backup and temporary files use names the scanner does not ingest")
+    @pytest.mark.spec("20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner")
+    @pytest.mark.proves("use names the scanner does not ingest")
     def test_hardlink_backup_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -721,8 +721,8 @@ class TestSafeWriteBackupNameNonAudio:
         assert is_audio_file(backup_name) is False
         assert Path(backup_name).suffix.lower() not in AUDIO_EXTENSIONS
 
-    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
-    @pytest.mark.proves("Backup and temporary files use names the scanner does not ingest")
+    @pytest.mark.spec("20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner")
+    @pytest.mark.proves("use names the scanner does not ingest")
     def test_fallback_temp_name_is_non_audio(
         self,
         tmp_path: Path,
@@ -833,7 +833,7 @@ class TestSafeWriteNonOSErrorContainment:
 class TestSafeWriteMtimeGuard:
     """DD v0.6 section 8.6: the mtime guard aborts a write when the file changed since the caller read it."""
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan")
     @pytest.mark.proves("The write stops when the original changed since the caller read it.")
     def test_stale_expected_mtime_aborts_write(
         self,
@@ -870,7 +870,7 @@ class TestSafeWriteMtimeGuard:
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan")
     @pytest.mark.proves(
         "Changed means the same as for a scan: another modified time or another size, "
         "also on the second try after the audio was recognised as the same."

@@ -80,7 +80,7 @@ class TestSongRepository:
 
     # ── filtered queries ────────────────────────────────────────
 
-    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.spec("20261225-230622-requests-read-only-the-columns-they-need")
     @pytest.mark.proves("requests read only the columns they need")
     def test_list_songs_can_leave_out_chromaprints(self, pg_session) -> None:
         """with_chromaprint=False reads no fingerprint; every other field is still there.
@@ -196,7 +196,7 @@ class TestSongRepository:
 
         assert [song["path"] for song in result] == ["/music/100%_complete/file1.mp3"]
 
-    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.spec("20261225-230648-a-filter-or-folder-listing-returns-exactly-what-was-asked-for")
     @pytest.mark.proves("A folder lists its own songs, or those of its subfolders too when asked.")
     def test_list_songs_in_exact_folder_returns_direct_members_only(self, pg_session) -> None:
         """Exact-folder returns direct members only while the recursive read includes nested rows."""
@@ -416,7 +416,7 @@ class TestMoveSongPersistenceBoundary:
     def _repo(self, session) -> SongRepository:
         return SongRepository(session)
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_statement_execution_failure_aborts_before_commit(self) -> None:
         session = MagicMock()

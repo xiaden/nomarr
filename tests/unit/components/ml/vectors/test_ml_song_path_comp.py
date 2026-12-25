@@ -52,7 +52,7 @@ def _far_pair(songs: list[PathSong]) -> tuple[PathSong, PathSong]:
     return songs[0], songs[int(np.argmin(matrix @ songs[0].vector))]
 
 
-@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
 @pytest.mark.proves("The seed and its copies are left out of the result.")
 def test_a_path_leaves_out_a_library_copy_of_its_start() -> None:
     songs = _library()

@@ -18,22 +18,52 @@ Proven by:
 
 - `tests/unit/helpers/test_memory_helper.py`
 
+<a id="20261225-230741-a-failed-reading-of-gpu-memory-is-not-free-room"></a>
+
+## A failed reading of GPU memory is not free room
+
+Specification `20261225-230741-a-failed-reading-of-gpu-memory-is-not-free-room`, version 1
+
+A failed reading gives zeros with an error, and zero used must not be read as an empty card.
+
+Serves:
+
+- [Model execution stays within the GPU memory measured or allowed for it](analysis.md#20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it)
+
+Proven by:
+
+- `tests/unit/components/platform/test_resource_monitor_comp.py`
+
 <a id="20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed"></a>
 
 ## A song is marked analysed only after everything else is stored
 
-Specification `20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed`, version 4
+Specification `20261221-073411-a-song-s-inference-results-are-durable-before-it-is-marked-processed`, version 5
 
 The tags, the fingerprint and the results are written first and the state last, so a crash in between leaves the song to be analysed again and not half done.
 
 Serves:
 
-- [Writes are idempotent and no failure is silent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
+- [Writes are idempotent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
 - [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
 
 Proven by:
 
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
+
+<a id="20261225-230643-a-stopping-worker-reports-that-it-is-stopping-and-exits-within-a-bounded"></a>
+
+## A stopping worker reports that it is stopping and exits within a bounded wait
+
+Intent `20261225-230643-a-stopping-worker-reports-that-it-is-stopping-and-exits-within-a-bounded`, version 1
+
+A stopping worker reports that it is stopping and exits within a bounded wait.
+
+Serves:
+
+- [Analysis keeps running unattended, with as many workers as the machine has room for](workers.md#20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha)
 
 <a id="20261221-073411-stopping-a-worker-waits-then-terminates-then-kills"></a>
 
@@ -55,9 +85,9 @@ Proven by:
 
 ## A worker's reported health matches its real state
 
-Intent `20261222-034755-a-worker-s-reported-health-matches-its-real-state`, version 2
+Intent `20261222-034755-a-worker-s-reported-health-matches-its-real-state`, version 3
 
-Health changes only on well-formed signals or deadlines, dead and failed are final, and a stopping worker reports that it is stopping and exits within a bounded wait.
+Health changes only on well-formed signals or deadlines, dead and failed are final.
 
 Serves:
 
@@ -77,9 +107,9 @@ Proven by:
 
 ## Analysis keeps running unattended, with as many workers as the machine has room for
 
-Intent `20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha`, version 1
+Intent `20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha`, version 2
 
-A worker that dies, or cannot be started again, is restarted after a growing pause or shown as failed. The number of workers follows the free memory and cores, up to the limit the user set, and a new limit takes effect at once. A limit outside 1 to 8 is brought inside, and an empty one means automatic. Workers that a person stopped or paused, or that failed for good, are not started again by themselves.
+A worker that dies, or cannot be started again, is restarted after a growing pause or shown as failed. The number of workers follows the free memory and cores, up to the limit the user set, and a new limit takes effect at once. A limit outside 1 to 8 is brought inside, and an empty one means automatic.
 
 Served by:
 
@@ -88,6 +118,7 @@ Served by:
 - [The free memory of a container counts its file cache as free](workers.md#20261223-201016-free-ram-is-the-smaller-of-what-the-host-and-the-container-have-left-wit)
 - [A worker is counted with what it will need, not with what it holds now](analysis.md#20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor)
 - [The pool changes by one worker, and only after several equal readings](workers.md#20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on)
+- [A stopping worker reports that it is stopping and exits within a bounded wait](workers.md#20261225-230643-a-stopping-worker-reports-that-it-is-stopping-and-exits-within-a-bounded)
 
 Proven by:
 
@@ -124,13 +155,13 @@ Proven by:
 
 ## Cleaning up claims leaves the claims of reconcile work alone
 
-Specification `20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release`, version 3
+Intent `20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release`, version 5
 
 Claims on songs that are finished, failed or gone are leftovers and are removed. Reconcile work is done on finished songs, so its claims look the same and are still in use.
 
 Serves:
 
-- [A song is worked on by one background worker at a time, and pending work survives restarts](curate.md#20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-)
+- [A song is worked on by one background worker at a time](curate.md#20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-)
 
 Proven by:
 
@@ -138,11 +169,11 @@ Proven by:
 
 <a id="20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa"></a>
 
-## GPU memory is read for the card the models load on, and a failed reading is not free room
+## GPU memory is read for the card the models load on
 
-Specification `20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa`, version 7
+Specification `20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa`, version 8
 
-That is the first card CUDA_VISIBLE_DEVICES names, or the first nvidia-smi lists. A failed reading gives zeros with an error, and zero used must not be read as an empty card.
+That is the first card CUDA_VISIBLE_DEVICES names, or the first nvidia-smi lists.
 
 Serves:
 
@@ -162,7 +193,7 @@ The operating system then holds them once and can drop them, instead of each pro
 
 Serves:
 
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [Work over a library or a result page runs a fixed number of queries and holds one batch in memory](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
 
 Proven by:
 
@@ -175,18 +206,37 @@ Proven by:
 
 ## Models that went to the CPU for lack of GPU memory go back when there is room
 
-Specification `20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh`, version 3
+Specification `20261223-201016-models-that-went-to-the-cpu-for-lack-of-gpu-memory-go-back-to-the-gpu-wh`, version 4
 
 The worker looks at a fixed interval while it analyses. Models that are on the CPU for another reason, such as a CUDA that does not work, stay there.
 
 Serves:
 
 - [Model execution stays within the GPU memory measured or allowed for it](analysis.md#20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it)
+- [A model changes between GPU and CPU only when Nomarr moves it](analysis.md#20261225-230643-a-model-changes-between-gpu-and-cpu-only-when-nomarr-moves-it)
 
 Proven by:
 
 - `tests/unit/components/ml/onnx/test_ml_cache_pipelines.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
+
+<a id="20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline"></a>
+
+## Nomarr can always say where a library is in the pipeline
+
+Intent `20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline`, version 1
+
+Nomarr can always say which step a library is at and how much is left.
+
+Served by:
+
+- [Home shows the pipeline as four steps, and what only a person can solve is listed apart](interface.md#20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls)
+
+Proven by:
+
+- `tests/unit/components/library/test_work_status_comp.py`
+- `tests/unit/services/domain/test_library_svc_query.py`
+- `tests/unit/services/test_text_search_backfill_mode.py`
 
 <a id="20261221-061019-ml-inference-persistence-atomically-replaces-canonical-output-streams-an"></a>
 
@@ -242,9 +292,9 @@ Proven by:
 
 ## The pipeline moves on by itself: a step starts when the step before it is done, also after a restart
 
-Intent `20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is`, version 2
+Intent `20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is`, version 3
 
-Reading files, analysis, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again. Nomarr can always say which step a library is at and how much is left.
+Reading files, analysis, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again.
 
 Served by:
 
@@ -254,11 +304,8 @@ Proven by:
 
 - `tests/unit/components/library/test_library_records_comp.py`
 - `tests/unit/components/library/test_scan_lifecycle_comp.py`
-- `tests/unit/components/library/test_work_status_comp.py`
-- `tests/unit/services/domain/test_library_svc_query.py`
 - `tests/unit/services/infrastructure/test_worker_idle_path_pipeline.py`
 - `tests/unit/services/test_pipeline_job_endings.py`
-- `tests/unit/services/test_text_search_backfill_mode.py`
 
 <a id="20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on"></a>
 
@@ -281,14 +328,27 @@ Proven by:
 
 ## Thresholds do not change while moods are being updated
 
-Specification `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 5
+Intent `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 6
 
 Changing a head's thresholds is refused while songs are being brought up to date. Why: that run reads the thresholds once at its start. Changes are taken one at a time, from reading the stored thresholds to starting the mood update, so that of two made together neither is lost: the second is refused while the first one's update runs.
 
 Serves:
 
-- [A song has its moods as soon as it is analysed, and every song follows when moods are decided differently](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
+- [Every analysed song is decided again when moods are decided differently](analysis.md#20261225-230658-every-analysed-song-is-decided-again-when-moods-are-decided-differently)
 
 Proven by:
 
 - `tests/unit/facades/test_calibration_thresholds.py`
+
+<a id="20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel"></a>
+
+## Workers that a person stopped or paused are not started again by themselves
+
+Intent `20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel`, version 1
+
+Workers that a person stopped or paused, or that failed for good, are not started again by themselves.
+
+Proven by:
+
+- `tests/unit/services/infrastructure/test_worker_pool_size_ops.py`
+- `tests/unit/services/infrastructure/test_worker_system_svc_restart.py`

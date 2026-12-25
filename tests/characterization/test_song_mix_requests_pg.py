@@ -57,7 +57,7 @@ def _far_pair(library: SeededLibrary) -> tuple[int, int]:
     return 0, int(np.argmin(library.vectors @ library.vectors[0]))
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
@@ -82,7 +82,7 @@ def test_a_seasonal_song_on_the_way_is_left_out_of_a_path_unless_included_or_an_
     )
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
@@ -97,7 +97,7 @@ def test_a_seasonal_end_song_turns_the_exclusion_off_too(library, db, mark) -> N
     )
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
@@ -122,7 +122,7 @@ def test_a_seasonal_song_is_left_out_of_an_alchemy_mix_unless_included_or_added(
     assert _indexes(with_seasonal_added) == _indexes(include_all)
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves(
     "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
 )
@@ -162,7 +162,7 @@ class _Statements:
         return [s for s in self.seen if not s[0].lstrip().upper().startswith(("SET ", "BEGIN", "COMMIT", "ROLLBACK"))]
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-stay-fast-on-a-large-library")
 @pytest.mark.proves("Both answer on a library of tens of thousands of songs in well under a second.")
 def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(library, db) -> None:
     """The lateral lookup must stay an index scan with the exclusion inside it (planner forced off seq scans:
@@ -186,7 +186,7 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
     assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
 
 
-@pytest.mark.spec("20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-")
+@pytest.mark.spec("20261225-230804-talk-is-left-out-inside-the-vector-search")
 @pytest.mark.proves("Talk is left out inside the vector search, because filtering afterwards would return short lists.")
 def test_both_searches_keep_the_hnsw_index_with_the_left_out_songs_inside(library, db) -> None:
     """The left-out condition is in the query itself, and the planner (seq scans forced off) still picks the index."""
@@ -205,7 +205,7 @@ def test_both_searches_keep_the_hnsw_index_with_the_left_out_songs_inside(librar
         assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )

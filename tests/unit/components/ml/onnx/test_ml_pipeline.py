@@ -75,7 +75,7 @@ def test_blocks_join_into_exactly_the_songs_patches(backbone: str, pad: bool, bl
     assert calls[-1] == (_BACKBONE_BATCH_SIZE if pad else len(expected) - _BACKBONE_BATCH_SIZE * (len(calls) - 1))
 
 
-@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.spec("20261225-230613-a-song-too-short-for-one-patch-still-counts-as-analysed")
 @pytest.mark.proves("Audio too short to produce a patch yields no embedding")
 @pytest.mark.unit
 def test_a_song_shorter_than_one_patch_gives_nothing() -> None:

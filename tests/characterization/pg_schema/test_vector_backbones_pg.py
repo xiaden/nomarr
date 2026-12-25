@@ -130,7 +130,7 @@ def test_a_rebuild_leaves_no_pooled_connection_without_the_engine_timeout(db, se
         db._scoped.commit()
 
 
-@pytest.mark.spec("20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an")
+@pytest.mark.spec("20261225-230750-invalid-index-copies-from-interrupted-builds-are-dropped-before-a-build-")
 @pytest.mark.proves("such copies are dropped before a build and after a failed one")
 def test_a_rebuild_drops_the_invalid_copy_an_interrupted_rebuild_left(db, seed_data) -> None:
     """A failed rebuild leaves an invalid ``ix_embeddings_cold_hnsw_effnet_ccnew`` behind (164 MB on a large library)."""

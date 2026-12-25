@@ -146,7 +146,7 @@ def _state_names(engine, song_id: int) -> set[str]:
         return {str(name) for (name,) in rows}
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 def test_batch_failure_rolls_back_all_documents(database, engine, monkeypatch) -> None:
     library_uuid, name = _insert_library(engine)

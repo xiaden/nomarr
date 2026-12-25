@@ -50,7 +50,7 @@ def _make_bare_application() -> Application:
 class TestValidateEnvironment:
     """Tests for the module-level ``validate_environment`` function."""
 
-    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.spec("20261225-230619-nomarr-refuses-to-start-when-its-configuration-database-is-not-configure")
     @pytest.mark.proves(
         "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values"
     )
@@ -66,7 +66,7 @@ class TestValidateEnvironment:
 
         mock_exit.assert_called_once_with(1)
 
-    @pytest.mark.spec("20261221-101950-the-configuration-in-effect-is-the-last-durably-stored-value")
+    @pytest.mark.spec("20261225-230619-nomarr-refuses-to-start-when-its-configuration-database-is-not-configure")
     @pytest.mark.proves(
         "if the database is not configured or cannot be reached, Nomarr refuses to start instead of running on file or environment values"
     )

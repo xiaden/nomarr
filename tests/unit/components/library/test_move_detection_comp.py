@@ -276,7 +276,7 @@ def _valid_library_path(raw_path: str, *_library: object, **_kw: object) -> Magi
     return library_path
 
 
-@pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
+@pytest.mark.spec("20261225-230745-a-scan-fingerprints-the-new-files-of-a-folder-together")
 @pytest.mark.proves("The new files of a folder are fingerprinted together too")
 @pytest.mark.unit
 def test_a_folders_new_files_are_fingerprinted_at_the_same_time() -> None:
@@ -338,7 +338,7 @@ def test_files_that_cannot_be_fingerprinted_are_misses_not_errors() -> None:
     assert decoded.call_count == 3  # the invalid path is never decoded
 
 
-@pytest.mark.spec("20261221-102010-folder-discovery-measures-up-to-8-folders-at-once-and-returns-them-in-wa")
+@pytest.mark.spec("20261225-230745-a-scan-fingerprints-the-new-files-of-a-folder-together")
 @pytest.mark.proves("each fingerprint is stored with its own song")
 @pytest.mark.unit
 def test_the_scan_keeps_each_new_songs_own_fingerprint() -> None:

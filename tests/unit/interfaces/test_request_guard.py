@@ -91,7 +91,7 @@ def test_an_oversized_body_is_refused_without_reading_the_rest(client: TestClien
     assert taken <= MAX_REQUEST_BYTES + len(chunk)
 
 
-@pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+@pytest.mark.spec("20261225-230730-a-response-that-stays-open-ends-with-its-session")
 @pytest.mark.proves("A response that stays open, such as the live status, ends within seconds of its session.")
 @pytest.mark.unit
 def test_the_live_status_ends_when_its_session_does(monkeypatch: pytest.MonkeyPatch) -> None:

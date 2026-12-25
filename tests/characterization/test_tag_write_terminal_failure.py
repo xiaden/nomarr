@@ -178,7 +178,7 @@ def _song_identity(identity: LibraryIdentity, normalized_path: str) -> SongIdent
 class TestTerminalFailureCharacterization:
     """Real-DB proofs of bounded termination, partial visibility, and rescan policy."""
 
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-")
     @pytest.mark.proves("A run that leaves files behind ends as partial, not complete")
     def test_persistent_failure_terminates_partial_and_leaves_failing_file_pending(
         self,
@@ -317,7 +317,7 @@ class TestTerminalFailureCharacterization:
         finally:
             db.library.remove_library(lib)
 
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-")
     @pytest.mark.proves("Navidrome is asked to rescan only after a full drain")
     def test_partial_run_does_not_trigger_navidrome_rescan(
         self,
