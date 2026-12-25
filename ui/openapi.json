@@ -5651,6 +5651,18 @@
       "title": "Mood",
       "type": "string"
      },
+     "opposite": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The mood its model gives instead of this one, if it has one",
+      "title": "Opposite"
+     },
      "regular": {
       "description": "Songs with this mood in the regular tier (strict ones included)",
       "title": "Regular",

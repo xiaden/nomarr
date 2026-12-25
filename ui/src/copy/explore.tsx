@@ -63,6 +63,10 @@ export const TIER_COUNTS = {
   loose: "Counts every mood a song has, also the faint ones.",
 } as const;
 
+/** How to read the mood chart; follows the line of the picked tier. */
+export const MOOD_BARS =
+  "Each bar is your whole library: songs with the mood on the right, with its opposite on the left, and neither in between.";
+
 export const RELATIONS_HOW: ReactNode = (
   <>
     Each cell counts songs that carry both tags. Use it to see which moods your genres lean towards, or to sanity-check

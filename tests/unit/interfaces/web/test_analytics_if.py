@@ -120,13 +120,15 @@ class TestAnalyticsLibraryScoping:
         library = make_library()
         mock_library_service.get_library_by_name.return_value = library
         mock_analytics_service.get_mood_tier_counts_with_result.return_value = SimpleNamespace(
-            mood_tier_counts=[SimpleNamespace(mood="happy", strict=1, regular=2, loose=3)]
+            mood_tier_counts=[SimpleNamespace(mood="Happy", strict=1, regular=2, loose=3, opposite="Not happy")]
         )
 
         response = client.get("/api/web/analytics/mood-tier-counts", params={"library_id": "Test%20Library"})
 
         assert response.status_code == 200
-        assert response.json() == {"mood_tier_counts": [{"mood": "happy", "strict": 1, "regular": 2, "loose": 3}]}
+        assert response.json() == {
+            "mood_tier_counts": [{"mood": "Happy", "strict": 1, "regular": 2, "loose": 3, "opposite": "Not happy"}]
+        }
         mock_analytics_service.get_mood_tier_counts_with_result.assert_called_once_with(library=library)
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")

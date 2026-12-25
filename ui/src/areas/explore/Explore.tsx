@@ -5,7 +5,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recha
 
 import { AreaPage } from "@/areas/AreaPage";
 import { NO_MUSIC_YET } from "@/copy/areas";
-import { INSIGHTS, SEARCH_HELP, TIER_COUNTS } from "@/copy/explore";
+import { INSIGHTS, MOOD_BARS, SEARCH_HELP, TIER_COUNTS } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
 import { token } from "@/lib/cn";
 import { PAGE_SIZE, type Song, songLabel, toPlayable, useSongSearch } from "@/lib/songs";
@@ -18,7 +18,8 @@ import { Segmented } from "@/ui/Segmented";
 import { Tabs } from "@/ui/Tabs";
 import { PlayButton } from "@/ui/PlayButton";
 
-import { rowMoods } from "./moods";
+import { MoodBars } from "./MoodBars";
+import { moodPairs, rowMoods } from "./moods";
 import { LibraryMap } from "./LibraryMap";
 import { Relations } from "./Relations";
 import { SongPanel } from "./SongPanel";
@@ -145,11 +146,6 @@ function Charts() {
     queryKey: ["insights", "mood-tier-counts"],
     queryFn: async () => unwrap(await api.GET("/api/web/analytics/mood-tier-counts")),
   });
-  const moodItems = (moods.data?.mood_tier_counts ?? [])
-    .map((item) => ({ label: item.mood, value: item[tier] }))
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-    .slice(0, 15);
   const stats = overview.data?.stats;
   const hours = stats ? Math.round(stats.total_duration_ms / 3_600_000) : 0;
   const years = [...(overview.data?.year_distribution ?? [])].sort((a, b) => Number(a.year) - Number(b.year));
@@ -178,10 +174,14 @@ function Charts() {
           options={["strict", "regular", "loose"] as const}
           onChange={setTier}
         />
-        <p className="mb-3 mt-2 text-sm text-muted">{TIER_COUNTS[tier]}</p>
+        <p className="mb-3 mt-2 text-sm text-muted">
+          {TIER_COUNTS[tier]} {MOOD_BARS}
+        </p>
         {moods.isLoading && <Status kind="loading">Counting moods…</Status>}
         {moods.isError && <Status kind="error">{moods.error.message}</Status>}
-        <BarList items={moodItems} />
+        {moods.data && stats && (
+          <MoodBars pairs={moodPairs(moods.data.mood_tier_counts ?? [], tier)} songs={stats.file_count} />
+        )}
         <Explain id="explore.insights">{INSIGHTS}</Explain>
       </Card>
       <Card>
