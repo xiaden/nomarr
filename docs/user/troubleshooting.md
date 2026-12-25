@@ -298,30 +298,30 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 ---
 
-## Calibration
+## Moods
 
-### Calibration Won't Run
+### Moods Did Not Update
 
-**Symptoms:** Calibration never starts, or Research, **Score charts** says "Calibration hasn't been generated yet."
+**Symptoms:** Home says **Moods could not be updated**, or moods look the same after you changed a head's cut-offs.
 
-**Cause:** Calibration starts by itself once a library has at least 100 tagged files, after analysis finishes.
-
-**Solution:**
-
-1. Add and analyse more tracks: at least 100
-2. Check **Home** to see how far analysis has got
-3. To run it by hand, open **Calibrate** on **Home** and press **Measure again**, then **Apply to songs**
-
-### When to Recalibrate
-
-**Symptoms:** Tags seem less accurate after adding a large batch of new music.
-
-**Cause:** Calibration thresholds are based on the distribution of your library. Adding a significant amount of new music changes that distribution.
+**Cause:** A song's moods are decided when it is analysed. They are decided again, from the stored scores, when a release ships different values or when you change a head's cut-offs. That update can stop when storing a song's moods fails.
 
 **Solution:**
 
-- Nomarr regenerates and applies calibration on its own once a library finishes analysis. To see the effect straight away, or after changing models, use **Measure again** and **Apply to songs** on Home, under **Calibrate**
-- See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md) for advanced details
+1. Read the reason under **Needs you** on **Home**
+2. Fix the cause, then open **Analyse** on **Home** and press **Update moods**
+3. See [Calibration and Mood Updates](../dev/calibration-troubleshooting.md) for advanced details
+
+### A Song Has No Moods
+
+**Symptoms:** An analysed song has no mood tags.
+
+**Cause:** Either no label reached a tier, or the head is one you added yourself: Nomarr ships values only for its own heads.
+
+**Solution:**
+
+- Open the song in Explore and read **Why these moods?** to see its scores against the cut-offs
+- Check Research, **Models** for the heads that are registered
 
 ---
 

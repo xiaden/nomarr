@@ -52,7 +52,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     )
     model_path = "models/heads/genre.onnx"
     unregistered_model_path = "models/heads/unregistered.onnx"
-    head_model = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head")))
+    head_model = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head", model_path=model_path, labels=[])))
     cache = cast(
         "Any",
         SimpleNamespace(
@@ -79,8 +79,6 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     head_result = ProcessHeadPredictionsResult(
         heads_succeeded=1,
         head_results={"genre-head": {"status": "success"}},
-        regression_heads=[],
-        all_head_outputs=[],
         raw_output_streams_by_model_path={
             model_path: [
                 RawOutputStream(output_index=0, values=[0.1, 0.9]),
@@ -115,7 +113,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
                 num_segments=3,
             ),
         ) as persist_vector_mock,
-        patch("nomarr.workflows.processing.process_file_wf.collect_mood_outputs", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.load_head_thresholds", return_value={}),
         patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
     ):
         result = process_file_workflow(
@@ -130,8 +128,6 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
     persist_vector_mock.assert_called_once()
     assert persist_vector_mock.call_args.args[0] == "bb1"
     assert persist_vector_mock.call_args.args[2] == config.tagger_version
-    assert result.tags is not None
-    assert result.tags.to_dict() == {"tagger_version": ("v-test",)}
     assert result.deferred_writes is not None
     assert result.deferred_writes.song == _song()
     assert result.deferred_writes.backbone_vectors == [
@@ -204,15 +200,15 @@ def test_audio_load_crash_returns_without_song_deletion() -> None:
     db.library.remove_song_by_path.assert_not_called()
     db.library.remove_song.assert_not_called()
     assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
-    assert result.tags is None
+    assert result.deferred_writes is None
 
 
 @pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
 @pytest.mark.proves("Audio too short to produce a patch yields no embedding, the song's heads are reported skipped")
 @pytest.mark.unit
 @pytest.mark.mocked
-def test_all_heads_skipped_returns_tags_none() -> None:
-    """When every head is skipped (e.g. short audio) the result carries ``tags=None``."""
+def test_all_heads_skipped_returns_no_deferred_writes() -> None:
+    """When every head is skipped (e.g. short audio) the result carries no deferred writes."""
     config = ProcessorConfig(
         models_dir="models",
         min_duration_s=30,
@@ -251,7 +247,7 @@ def test_all_heads_skipped_returns_tags_none() -> None:
     ):
         result = process_file_workflow("song.flac", config, cache, db, song=_song())
 
-    assert result.tags is None
+    assert result.deferred_writes is None
     assert result.head_results == {"genre-head": {"status": "skipped", "reason": "audio too short"}}
 
 
@@ -381,7 +377,7 @@ def test_a_failed_prefetched_decode_is_a_retryable_crash() -> None:
 
     load.assert_not_called()
     assert result.head_results == {"_crash": {"status": "crash", "reason": "decoder unavailable"}}
-    assert result.tags is None
+    assert result.deferred_writes is None
 
 
 def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
@@ -390,7 +386,12 @@ def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
 
     from nomarr.components.ml.onnx.ml_pipeline import PipelineOutputs
 
-    head = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head", model_stem="genre-stem")))
+    head = cast(
+        "Any",
+        SimpleNamespace(
+            meta=SimpleNamespace(name="genre-head", model_path="models/heads/genre.onnx", model_stem="genre-stem")
+        ),
+    )
     outputs = PipelineOutputs(
         embeddings=np.ones((3, 4), dtype=np.float32),
         loudness_db=np.array([-10.0, -20.0, -30.0], dtype=np.float32),
@@ -408,8 +409,6 @@ def _fused_setup(run_song: Any) -> tuple[Any, Any, Any]:
     heads_result = ProcessHeadPredictionsResult(
         heads_succeeded=1,
         head_results={"genre-head": {"status": "success"}},
-        regression_heads=[],
-        all_head_outputs=[],
         raw_output_streams_by_model_path={},
         per_head_timings={},
     )
@@ -439,7 +438,7 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
         patch(f"{wf}.run_heads", return_value=heads_result) as heads,
         patch(f"{wf}.persist_backbone_vector", return_value=None),
         patch(f"{wf}.build_embedding_stream") as stream,
-        patch(f"{wf}.collect_mood_outputs", return_value={}),
+        patch(f"{wf}.load_head_thresholds", return_value={}),
         patch(f"{wf}.build_timing_summary", return_value="t"),
     ):
         process_file_workflow("song.flac", config, cache, MagicMock(), song=_song(), audio=audio)
@@ -490,7 +489,9 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
         version_tag_key="tagger_version",
         tagger_version="v-test",
     )
-    head_model = cast("Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head")))
+    head_model = cast(
+        "Any", SimpleNamespace(meta=SimpleNamespace(name="genre-head", model_path="models/heads/genre.onnx"))
+    )
     vibe_model = SimpleNamespace(tag="vibe:t", device=None if mode == "unloaded" else "cpu")
     cache = cast(
         "Any",
@@ -517,8 +518,6 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
     head_result = ProcessHeadPredictionsResult(
         heads_succeeded=1,
         head_results={"genre-head": {"status": "success"}},
-        regression_heads=[],
-        all_head_outputs=[],
         raw_output_streams_by_model_path={},
         per_head_timings={},
     )
@@ -540,7 +539,7 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
             "nomarr.workflows.processing.process_file_wf.persist_backbone_vector",
             return_value=BackboneVectorWrite(vector=(0.25, 0.25), model_suite_hash="suite-hash", num_segments=3),
         ),
-        patch("nomarr.workflows.processing.process_file_wf.collect_mood_outputs", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.load_head_thresholds", return_value={}),
         patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
         patch(
             "nomarr.workflows.processing.process_file_wf.embed_song_vibe",
@@ -550,7 +549,7 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
     ):
         result = process_file_workflow(path="song.flac", config=config, cache=cache, db=mock_db, song=_song())
 
-    assert result.tags is not None  # the song is analysed whatever the vibe model does
+    assert result.deferred_writes is not None  # the song is analysed whatever the vibe model does
     assert result.deferred_writes is not None
     parts = {part.backbone: part for part in result.deferred_writes.backbone_vectors}
     assert "bb1" in parts

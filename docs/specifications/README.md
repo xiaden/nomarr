@@ -16,7 +16,7 @@ they mention belong to requirements that these replaced.
 | [Research](research.md) | 10 |
 | [Curate: tags, formats, duplicates, Lidarr](curate.md) | 80 |
 | [Search, similarity and the library map](explore.md) | 25 |
-| [Analysis and calibration](analysis.md) | 35 |
+| [Analysis and calibration](analysis.md) | 34 |
 | [Library, scans and files](library.md) | 29 |
 | [Workers and background jobs](workers.md) | 16 |
 | [The web pages](interface.md) | 6 |

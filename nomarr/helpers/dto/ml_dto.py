@@ -53,17 +53,6 @@ class LoadAudioMonoResult:
 
 
 @dataclass
-class GenerateMinmaxCalibrationResult:
-    """Result from generate_minmax_calibration."""
-
-    method: str
-    library_size: int
-    min_samples: int
-    calibrations: dict[str, Any]
-    skipped_tags: int
-
-
-@dataclass
 class ComputeEmbeddingsForBackboneParams:
     """Parameters for compute_embeddings_for_backbone."""
 
@@ -127,8 +116,6 @@ class ProcessHeadPredictionsResult:
 
     heads_succeeded: int
     head_results: dict[str, Any]
-    regression_heads: list[tuple[Any, list[float]]]
-    all_head_outputs: list[Any]
     raw_output_streams_by_model_path: dict[str, list[RawOutputStream]]
     per_head_timings: dict[str, float]  # head_name -> duration_ms
 
@@ -138,11 +125,8 @@ class SingleHeadResult:
     """Result from processing a single head (thread-safe, no shared mutation)."""
 
     head_name: str
-    status: str  # "success", "error_processing", "error_aggregation"
+    status: str  # "success" or "error_processing"
     model_path: str | None = None
     error: str | None = None
-    head_outputs: list[Any] | None = None
-    regression_data: tuple[Any, list[float]] | None = None
     raw_output_streams: list[RawOutputStream] | None = None
     elapsed_ms: float = 0.0
-    decisions_count: int = 0

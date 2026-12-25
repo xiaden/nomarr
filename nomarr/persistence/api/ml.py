@@ -1,13 +1,13 @@
 """ML persistence sub-facade (``MlDb``).
 
-Groups model, output-stream, vector, and calibration persistence into a single
+Groups model, output-stream, and vector persistence into a single
 intent facade wired as ``db.ml``.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStream, OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -18,11 +18,6 @@ from nomarr.helpers.time_helper import now_ms
 # conversion here makes the table repository's storage DTOs unable to escape.
 from nomarr.persistence.api.library_map import LibraryMapDb
 from nomarr.persistence.database.library_map_repo import LibraryMapRepo
-from nomarr.persistence.mappers.calibration_mapper import (
-    calibration_state_from_joined_record,
-    calibration_state_from_record,
-    calibration_state_payload,
-)
 from nomarr.persistence.mappers.model_mapper import (
     registered_model_from_record,
     registered_model_insert_payload,
@@ -30,12 +25,11 @@ from nomarr.persistence.mappers.model_mapper import (
 from nomarr.persistence.mappers.output_mapper import model_output_from_record
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     import numpy as np
     from sqlalchemy.orm import Session, scoped_session
 
-    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
     from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
@@ -51,9 +45,7 @@ if TYPE_CHECKING:
         SongVector,
         VectorMatch,
     )
-    from nomarr.helpers.dto.model_repo_dto import ModelRecord
     from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord
-    from nomarr.persistence.database.calibration_repo import CalibrationRepo
     from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
     from nomarr.persistence.database.ml_inference_repo import MlInferenceRepo
     from nomarr.persistence.database.model_repo import ModelRepo
@@ -63,27 +55,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class MlMaintenanceDb:
-    """Destructive whole-table resets for ``db.ml.maintenance``.
-
-    Calibration state truncation is an explicit maintenance act and is
-    therefore kept out of the routine calibration intent surface on ``MlDb``.
-    """
-
-    def __init__(self, calibration_repo: CalibrationRepo) -> None:
-        self._calibration_repo = calibration_repo
-
-    def truncate_calibration_states(self) -> None:
-        """Truncate all calibration states (whole-table reset)."""
-        self._calibration_repo.truncate_states()
-
-
 class MlDb:
-    """Persistence sub-facade for ML model, stream, vector, and calibration operations.
+    """Persistence sub-facade for ML model, stream and vector operations.
 
     Routine callers use the normalized ML intent methods on this facade.
-    The destructive whole-table reset of calibration states lives under
-    ``maintenance`` (``db.ml.maintenance.truncate_calibration_states``).
     """
 
     def __init__(
@@ -93,7 +68,6 @@ class MlDb:
         vector_repo: VectorRepo | None = None,
         model_repo: ModelRepo | None = None,
         output_repo: OutputRepo | None = None,
-        calibration_repo: CalibrationRepo | None = None,
         embedding_stream_repo: EmbeddingStreamRepository | None = None,
         ml_inference_repo: MlInferenceRepo | None = None,
         library_map_repo: LibraryMapRepo | None = None,
@@ -102,17 +76,12 @@ class MlDb:
 
         All repository parameters are ``Optional`` to support the phased
         migration to PostgreSQL — ``db.py`` wires SQL repos
-        incrementally.  ``vector_repo``, ``model_repo``, and ``calibration_repo``
-        are required by the routine top-level API and are validated during
-        construction.
-
-        The destructive calibration reset lives under ``maintenance``
-        (``db.ml.maintenance.truncate_calibration_states``).
+        incrementally.  ``vector_repo`` and ``model_repo`` are required by the
+        routine top-level API and are validated during construction.
         """
         self._vector_repo = vector_repo
         self._model_repo = model_repo
         self._output_repo = output_repo
-        self._calibration_repo = calibration_repo
         self._embedding_stream_repo = embedding_stream_repo
         self._ml_inference_repo = ml_inference_repo
         self._session = session
@@ -120,10 +89,6 @@ class MlDb:
             raise ValueError("VectorRepo is required")
         if model_repo is None:
             raise ValueError("ModelRepo is required")
-        if calibration_repo is None:
-            raise ValueError("CalibrationRepo is required")
-        assert calibration_repo is not None, "CalibrationRepo not wired"
-        self.maintenance = MlMaintenanceDb(calibration_repo)
         self.library_map = LibraryMapDb(library_map_repo or LibraryMapRepo(session))
 
     # ------------------------------------------------------------------
@@ -157,11 +122,6 @@ class MlDb:
             )
             for record in self._output_repo.list_output_streams_for_song(song)
         )
-
-    def iter_output_stream_values(self, output_id: str) -> Iterator[list[float]]:
-        """Yield every song's raw stream for one model output (calibration input)."""
-        assert self._output_repo is not None, "OutputRepo not wired"
-        return self._output_repo.iter_stream_values_for_output(output_id)
 
     # Legacy dependency gate (RETAINED — NOT the corrected read surface):
     # ``list_song_vectors`` is kept only as a dependency gate for the
@@ -268,18 +228,6 @@ class MlDb:
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
         return self._vector_repo.get_embedding_counts(backbone, library=library)
-
-    def get_model(self, model_id: str) -> RegisteredModel | None:
-        """Return the registered model for ``model_id``, or None if absent."""
-        assert self._model_repo is not None, "ModelRepo not wired"
-        record = self._model_repo.get_model(model_id)
-        return registered_model_from_record(record) if record else None
-
-    def get_model_by_path(self, path: str) -> RegisteredModel | None:
-        """Return the registered model for ``path``, or None if absent."""
-        assert self._model_repo is not None, "ModelRepo not wired"
-        record = self._model_repo.get_model_by_path(path)
-        return registered_model_from_record(record) if record else None
 
     def get_model_by_type(self, model_type: str) -> RegisteredModel | None:
         """Return the registered model whose ``model_type`` matches."""
@@ -390,11 +338,6 @@ class MlDb:
         """Return all model outputs linked to one model, ordered by index, as domain objects."""
         assert self._output_repo is not None, "OutputRepo not wired"
         return [model_output_from_record(record) for record in self._output_repo.list_model_outputs(model_id)]
-
-    def list_calibration_states(self) -> list[CalibrationState]:
-        """Return calibration states as domain objects."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return [calibration_state_from_record(r) for r in self._calibration_repo.list_states()]
 
     def embedding_stream_signature(self, backbone: str) -> tuple[int, int]:
         """Count and newest write time of *backbone*'s embedding streams; a cache key for indexes built from them."""
@@ -561,27 +504,6 @@ class MlDb:
         """Delete all model outputs for one model and return their stable output_ids."""
         assert self._output_repo is not None, "OutputRepo not wired"
         return self._output_repo.delete_outputs_for_model(model_id)
-
-    def list_calibration_states_with_models(self) -> list[tuple[CalibrationState, RegisteredModel]]:
-        """Return each calibration state paired with its owning registered model.
-
-        Both the calibration state and its owning model are returned as domain
-        values, keyed by the stable model identity.
-        """
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        return [
-            (
-                calibration_state_from_joined_record(joined),
-                registered_model_from_record(cast("ModelRecord", joined)),
-            )
-            for joined in self._calibration_repo.list_states_with_models()
-        ]
-
-    def replace_calibration_state(self, state: CalibrationState) -> CalibrationState:
-        """Create or replace a calibration state using domain semantics."""
-        assert self._calibration_repo is not None, "CalibrationRepo not wired"
-        record = self._calibration_repo.set_state(state.model_id, state_data=calibration_state_payload(state))
-        return calibration_state_from_record(record)
 
     # Legacy dependency gate (RETAINED — NOT the corrected read surface):
     # ``get_embedding_stats`` is kept as a dependency gate for the out-of-scope

@@ -1,12 +1,4 @@
-"""Tests for the calibration web interface (``nomarr.interfaces.api.web.calibration_if``).
-
-Focus: the flat histogram projection contract —
-``GET /calibration/histogram`` must expose a flat ``CalibrationHistogramItem``
-per calibration state with the required fields
-(``model_key``/``head_name``/``label``/``histogram_bins``/``p5``/``p95``/``n``/
-``histogram_spec``) and must NOT leak the domain ``CalibrationState`` object, a
-storage row id, or any storage envelope.
-"""
+"""Tests for the calibration web interface (``nomarr.interfaces.api.web.calibration_if``)."""
 
 from __future__ import annotations
 
@@ -71,7 +63,7 @@ class TestApplyCalibrationStatus:
     """``GET /calibration/apply/status`` nullable apply lifecycle snapshot."""
 
     @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-    @pytest.mark.proves("Home shows it as failed with the reason")
+    @pytest.mark.proves("Home shows that with the reason")
     def test_failed_apply_projects_error_without_result(
         self,
         client: TestClient,
@@ -98,7 +90,7 @@ class TestApplyCalibrationStatus:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestCalibrationBackgroundStart:
-    """``POST /calibration/apply/start`` and ``/histogram/start``."""
+    """``POST /calibration/apply/start``."""
 
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
     @pytest.mark.proves("only one run of it goes on at a time")
@@ -113,5 +105,5 @@ class TestCalibrationBackgroundStart:
         resp = client.post("/api/web/calibration/apply/start")
 
         assert resp.status_code == 200
-        assert resp.json() == {"status": "already_running", "message": "Calibration apply already in progress"}
+        assert resp.json() == {"status": "already_running", "message": "A mood update is already running"}
         mock_tagging_service.start_apply_calibration_background.assert_not_called()

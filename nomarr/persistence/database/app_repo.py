@@ -53,10 +53,7 @@ from nomarr.persistence.sql.primitives import (
 )
 from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
-# Meta keys of the calibration bookkeeping (the library reset removes them with the calibration).
 CALIBRATION_VERSION_KEY = "calibration_version"
-CALIBRATION_LAST_RUN_KEY = "calibration_last_run"
-CALIBRATION_META_KEYS = (CALIBRATION_VERSION_KEY, CALIBRATION_LAST_RUN_KEY)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -505,24 +502,6 @@ class AppRepository:
     def set_calibration_version(self, version_hash: str) -> None:
         """Persist the calibration version hash."""
         self._upsert_meta(CALIBRATION_VERSION_KEY, {"value": version_hash})
-
-    def get_calibration_last_run(self) -> int | None:
-        """Return the calibration last-run timestamp (ms), or ``None`` when not set."""
-        row = self._get_meta(CALIBRATION_LAST_RUN_KEY)
-        if row is None:
-            return None
-        value = row["value"]
-        return int(cast("str", value)) if value is not None else None
-
-    def set_calibration_last_run(self, timestamp_ms: str) -> None:
-        """Persist the calibration last-run timestamp as a string (read back as int)."""
-        self._upsert_meta(CALIBRATION_LAST_RUN_KEY, {"value": timestamp_ms})
-
-    def clear_calibration_metadata(self) -> int:
-        """Atomically clear calibration bookkeeping values; return how many were removed."""
-        keys = [k for k in CALIBRATION_META_KEYS if self._get_meta(k) is not None]
-        self._delete_meta_keys_atomic(keys)
-        return len(keys)
 
     def get_gpu_resource_snapshot(self) -> GpuResourceSnapshot | None:
         """Return the stored GPU resource snapshot, or ``None`` when absent."""

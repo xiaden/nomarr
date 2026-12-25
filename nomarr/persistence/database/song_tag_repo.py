@@ -453,23 +453,16 @@ class SongTagRepository:
                 ).all()
             }
             marker_upsert_rows: list[dict[str, Any]] = []
-            marker_delete_ids: list[int] = []
             for command in commands:
                 song_id = song_ids[command.song]
-                wanted = command.marker.version if command.marker.status == "calibrated" else None
-                if existing_markers.get(song_id) != wanted:
+                if existing_markers.get(song_id) != command.calibration_version:
                     changed_by_song[song_id] = True
-                    if wanted is None:
-                        marker_delete_ids.append(song_id)
-                    else:
-                        marker_upsert_rows.append({"song_id": song_id, "calibration_version": wanted})
+                    marker_upsert_rows.append({"song_id": song_id, "calibration_version": command.calibration_version})
 
             if obsolete_ids:
                 self._session.execute(delete(_ST).where(_ST.c.id.in_(obsolete_ids)))
             if insert_rows:
                 self._session.execute(pg_insert(_ST).values(insert_rows))
-            if marker_delete_ids:
-                self._session.execute(delete(_MM).where(_MM.c.song_id.in_(marker_delete_ids)))
             if marker_upsert_rows:
                 upsert = pg_insert(_MM).values(marker_upsert_rows)
                 self._session.execute(

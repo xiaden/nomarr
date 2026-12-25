@@ -5,11 +5,16 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_comp import apply_minmax_calibration
+from nomarr.components.ml.calibration.ml_calibration_comp import (
+    SHIPPED_CALIBRATION,
+    CalibrationKey,
+    apply_minmax_calibration,
+    mood_tags_to_assignments,
+)
 from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
 from nomarr.components.ml.inference.ml_heads_comp import (
     HeadSpec,
@@ -23,10 +28,12 @@ from nomarr.components.tagging.tagging_aggregation_comp import (
     DEFAULT_STABILITY_THRESHOLDS,
     RegressionThresholds,
     StabilityThresholds,
+    aggregate_mood_tags,
     assign_regression_outputs,
 )
+from nomarr.helpers.constants.calibration import CALIBRATION_RELEASE, Percentiles
 from nomarr.helpers.constants.file_tags import MINMAX_CALIBRATION_ID_PREFIX, NOM_PREFIX
-from nomarr.helpers.dataclasses.song_tag_dataclass import HeadScore
+from nomarr.helpers.dataclasses.song_tag_dataclass import HeadScore, SongMoods
 from nomarr.helpers.dto.ml_dto import HeadOutput, LoadedOutputStream
 from nomarr.helpers.tag_key_mapping import is_head_score
 
@@ -37,6 +44,8 @@ if TYPE_CHECKING:
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
 logger = logging.getLogger(__name__)
+
+_CALIBRATION_ID = f"{MINMAX_CALIBRATION_ID_PREFIX}{CALIBRATION_RELEASE}"
 
 
 @dataclass(frozen=True)
@@ -58,14 +67,12 @@ def _recompute_stream_stats(values: list[float]) -> tuple[float, float]:
     return (pool_output_stream(values), float(np.std(values_1d, dtype=np.float32)))
 
 
-def _calibration_scale(calib_data: dict[str, Any] | None) -> float:
+def _calibration_scale(percentiles: Percentiles | None) -> float:
     """Return the scale factor that calibration applies to standard deviation."""
-    if calib_data is None:
+    if percentiles is None:
         return 1.0
 
-    p5 = float(calib_data.get("p5", 0.0))
-    p95 = float(calib_data.get("p95", 1.0))
-    span = p95 - p5
+    span = percentiles.p95 - percentiles.p5
     if span <= 0:
         return 1.0
     return 1.0 / span
@@ -148,7 +155,7 @@ def _recompute_head_stream_stats(
 def reconstruct_head_outputs_from_streams(
     output_streams: list[LoadedOutputStream],
     head_infos: list[HeadInfo],
-    calibrations: Mapping[tuple[str, str], dict[str, Any]] | None = None,
+    calibrations: Mapping[CalibrationKey, Percentiles] | None = None,
     stability_thresholds: StabilityThresholds | None = None,
     regression_thresholds: RegressionThresholds | None = None,
     head_thresholds: Mapping[str, HeadThresholds] | None = None,
@@ -187,14 +194,13 @@ def reconstruct_head_outputs_from_streams(
 
             raw_mean = stat.pooled_value
             raw_std = stat.std_value
-            reg_label = normalize_tag_label(stat.label)
-            calib_data = calibrations.get((head_name, reg_label)) if calibrations else None
+            calib_data = calibrations.get((head_name, stat.output_index)) if calibrations else None
             calib_scale = _calibration_scale(calib_data)
             applied_calibration_id: str | None = None
 
             if calib_data is not None:
                 mean_val = apply_minmax_calibration(raw_mean, calib_data)
-                applied_calibration_id = f"{MINMAX_CALIBRATION_ID_PREFIX}{calib_data.get('calibration_def_hash')}"
+                applied_calibration_id = _CALIBRATION_ID
             else:
                 mean_val = raw_mean
 
@@ -233,12 +239,10 @@ def reconstruct_head_outputs_from_streams(
 
             label = str(spec.labels[stat.output_index])
             norm_label = normalize_tag_label(label)
-            label_calib = calibrations.get((head_name, norm_label)) if calibrations else None
+            label_calib = calibrations.get((head_name, stat.output_index)) if calibrations else None
             if label_calib is not None:
                 probs[stat.output_index] = apply_minmax_calibration(stat.pooled_value, label_calib)
-                calibration_ids_by_norm_label[norm_label] = (
-                    f"{MINMAX_CALIBRATION_ID_PREFIX}{label_calib.get('calibration_def_hash')}"
-                )
+                calibration_ids_by_norm_label[norm_label] = _CALIBRATION_ID
             else:
                 probs[stat.output_index] = stat.pooled_value
 
@@ -287,12 +291,36 @@ def reconstruct_head_outputs_from_streams(
     return all_outputs
 
 
+def calibrated_head_outputs(
+    output_streams: list[LoadedOutputStream],
+    head_infos: list[HeadInfo],
+    head_thresholds: Mapping[str, HeadThresholds],
+) -> list[HeadOutput]:
+    """The head outputs of a song on the shipped scale, with their tiers.
+
+    Outputs Nomarr ships no calibration for are left out: a raw score means something else for every head.
+    """
+    outputs = reconstruct_head_outputs_from_streams(
+        output_streams, head_infos, calibrations=SHIPPED_CALIBRATION, head_thresholds=head_thresholds
+    )
+    return [output for output in outputs if output.calibration_id == _CALIBRATION_ID]
+
+
+def decide_song_moods(
+    output_streams: list[LoadedOutputStream],
+    head_infos: list[HeadInfo],
+    head_thresholds: Mapping[str, HeadThresholds],
+) -> SongMoods:
+    """A song's mood tiers and head scores from its raw output streams: the one way moods are decided."""
+    outputs = calibrated_head_outputs(output_streams, head_infos, head_thresholds)
+    return SongMoods(mood_tags_to_assignments(aggregate_mood_tags(outputs)), head_scores_from_outputs(outputs))
+
+
 def head_scores_from_outputs(head_outputs: list[HeadOutput]) -> tuple[HeadScore, ...]:
     """The score tags of the head outputs that were rescaled with a calibration.
 
-    An output whose calibration is missing carries its raw score, which is never stored as
-    a tag. The value is the float's own text (full precision), as head scores were stored
-    before calibration took over writing them. An output whose key is not a versioned head
+    An output without a shipped calibration carries its raw score, which is never stored as
+    a tag. The value is the float's own text (full precision). An output whose key is not a versioned head
     key cannot be recognised as Nomarr's later, so it is logged and left out.
     """
     scores: dict[str, HeadScore] = {}

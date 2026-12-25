@@ -11,7 +11,7 @@ Settings opens from the gear in the top bar. It has seven sections: **Libraries*
 
 The address names the section (`/settings?section=indexes`), so you can bookmark one.
 
-The controls of the pipeline (libraries, analysis, calibration, Prepare search) are the same ones as on [Home](home.md). Change them in either place.
+The controls of the pipeline (libraries, analysis, Prepare search) are the same ones as on [Home](home.md). Change them in either place.
 
 ## Libraries
 
@@ -20,7 +20,7 @@ For each library: whether Nomarr may write tags into its files, when it writes, 
 ## Analysis
 
 - **Songs analysed at once**: **Automatic** runs as many as your GPU memory, RAM and CPU have room for. A number (1 to 8) is the most it may run.
-- **Measure again** and **Apply to songs**: calibration by hand. Nomarr does both on its own once a library finishes analysis.
+- **Update moods**: decides every song's moods again from the scores kept for it, without listening again. Nomarr starts it by itself after a new release or a changed cut-off.
 - **Prepare search**: progress of the vectors that let you search by description, with **Stop** and **Continue**.
 
 Under **More controls**:
@@ -88,5 +88,5 @@ Under **More controls**:
 **Danger zone** (folded). These are rarely needed and hard to take back. Each asks you to confirm.
 
 - **Restart Nomarr**: restarts the server. Running jobs stop and resume afterwards. The page reconnects by itself.
-- **Clear library data**: removes every song, tag, vector, scan and the calibration from Nomarr, for a full re-import. Your libraries and settings stay, and so do research votes and the genres you chose to keep in Curate. Season marks, duplicates you kept and re-acquire flags go with the songs. Nothing is deleted from your music files. Running work stops first. The next scan starts again from scratch. It cannot be undone.
+- **Clear library data**: removes every song, tag, vector and scan from Nomarr, for a full re-import. Your libraries and settings stay, and so do research votes and the genres you chose to keep in Curate. Season marks, duplicates you kept and re-acquire flags go with the songs. Nothing is deleted from your music files. Running work stops first. The next scan starts again from scratch. It cannot be undone.
 - **Clear research data**: deletes every Compare, Duels and Moods experiment: votes, results and history. Your library, its tags and Curate's kept results are not touched. It cannot be undone.

@@ -509,8 +509,8 @@ class LibraryAdminMixin:
         """Stop all library work, then clear every library's data, keeping the libraries' configuration.
 
         Stops the file watchers, ML and tag-reading workers, index builds and every
-        pipeline job (scans, tag writes, format jobs, calibration), wipes songs,
-        tags, vectors, scans, pipeline states and calibration, forgets every cache
+        pipeline job (scans, tag writes, format jobs), wipes songs,
+        tags, vectors, scans and pipeline states, forgets every cache
         built from them, then starts the watchers and workers again. Intended for a
         full re-import.
 

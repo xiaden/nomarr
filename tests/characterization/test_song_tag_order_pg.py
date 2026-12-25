@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
@@ -45,7 +45,7 @@ def _move_first_rows_to_heap_end(pg_engine, db, song, rows: int) -> None:
 def no_seeded_moods(db, seed_data) -> None:
     """The seed's moods stay through a tag replace; without them a read returns exactly what the test wrote."""
     for song in seed_data["song_identities"]:
-        db.library.tags.replace_mood_tags(song, None, CalibrationMoodMarker.uncalibrated())
+        db.library.tags.replace_mood_tags(song, None, "0" * 32)
 
 
 @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")

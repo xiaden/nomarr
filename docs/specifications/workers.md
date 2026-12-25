@@ -136,22 +136,6 @@ Proven by:
 
 - `tests/unit/persistence/database/test_app_repo.py`
 
-<a id="20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time"></a>
-
-## Generating calibration and applying it do not run at the same time
-
-Specification `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 3
-
-Starting calibration generation is refused while generation or apply is running. Why: apply reads the calibration once at its start.
-
-Serves:
-
-- [A calibration ends applied to every waiting song, or is shown as failed](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
-
-Proven by:
-
-- `tests/unit/services/test_pipeline_job_endings.py`
-
 <a id="20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa"></a>
 
 ## GPU memory is read for the card the models load on, and a failed reading is not free room
@@ -258,13 +242,13 @@ Proven by:
 
 ## The pipeline moves on by itself: a step starts when the step before it is done, also after a restart
 
-Intent `20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is`, version 1
+Intent `20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is`, version 2
 
-Reading files, analysis, calibration, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again. Nomarr can always say which step a library is at and how much is left.
+Reading files, analysis, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again. Nomarr can always say which step a library is at and how much is left.
 
 Served by:
 
-- [Home shows the pipeline as five steps, and what only a person can solve is listed apart](interface.md#20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls)
+- [Home shows the pipeline as four steps, and what only a person can solve is listed apart](interface.md#20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls)
 
 Proven by:
 
@@ -292,3 +276,19 @@ Proven by:
 
 - `tests/unit/components/platform/test_resource_monitor_comp.py`
 - `tests/unit/services/infrastructure/test_worker_pool_size_ops.py`
+
+<a id="20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time"></a>
+
+## Thresholds do not change while moods are being updated
+
+Specification `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 4
+
+Changing a head's thresholds is refused while songs are being brought up to date. Why: that run reads the thresholds once at its start.
+
+Serves:
+
+- [A song has its moods as soon as it is analysed, and every song follows when moods are decided differently](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
+
+Proven by:
+
+- `tests/unit/facades/test_calibration_thresholds.py`

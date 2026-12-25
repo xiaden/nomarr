@@ -200,7 +200,7 @@ HEALTH|{"component_id":"worker:tag:0","status":"healthy"}
  | `status` | `str` | `"healthy"` or `"recovering"` (a worker that failed preflight sends `"unhealthy"`, which the monitor ignores) |
  | `recover_for_s` | `float \| null` | Requested recovery duration (only with `status="recovering"`); clamped to the policy's `min_recovery_s`..`max_recovery_s`, and defaults to `max_recovery_s` when absent |
 
-Workers also send two non-health frames on the same pipe, handled before health parsing: `PIPELINE|calibration_trigger` (see [Workers](workers.md)) and `IDLE|{json}` (idle/active signal used for idle vector promotion).
+Workers also send two non-health frames on the same pipe, handled before health parsing: `PIPELINE|analysis_complete` (see [Workers](workers.md)) and `IDLE|{json}` (idle/active signal used for idle vector promotion).
 
 **Frame frequency:** Every 3 seconds (`HEALTH_FRAME_INTERVAL_S = 3.0` in `discovery_worker.py`)
 

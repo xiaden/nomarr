@@ -29,7 +29,6 @@ from nomarr.helpers.constants.db_batches import MOOD_WRITE_BATCH
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     HeadScore,
     MoodAssignments,
     MoodBatchResult,
@@ -534,11 +533,13 @@ class LibraryTagsDb:
         self,
         song: SongIdentity,
         assignments: MoodAssignments | None,
-        marker: CalibrationMoodMarker,
+        calibration_version: str,
         head_scores: tuple[HeadScore, ...] = (),
     ) -> MoodWriteResult:
-        """Replace one song's mood tiers, head scores and marker in one owner transaction."""
-        command = MoodReplacementCommand(song=song, assignments=assignments, marker=marker, head_scores=head_scores)
+        """Replace one song's mood tiers, head scores and calibration version in one owner transaction."""
+        command = MoodReplacementCommand(
+            song=song, assignments=assignments, calibration_version=calibration_version, head_scores=head_scores
+        )
         result = self.replace_mood_tags_batch((command,))
         published = (
             LibraryTagsDb._mood_value_count(assignments) + len(head_scores)

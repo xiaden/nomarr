@@ -2,7 +2,7 @@
 
 from nomarr.persistence.api.application import AppDb, AppMaintenanceDb
 from nomarr.persistence.api.library import LibraryDb, LibraryMaintenanceDb
-from nomarr.persistence.api.ml import MlDb, MlMaintenanceDb
+from nomarr.persistence.api.ml import MlDb
 
 __all__ = [
     "AppDb",
@@ -10,5 +10,4 @@ __all__ = [
     "LibraryDb",
     "LibraryMaintenanceDb",
     "MlDb",
-    "MlMaintenanceDb",
 ]

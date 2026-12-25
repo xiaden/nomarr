@@ -13,6 +13,7 @@ import pytest
 
 from nomarr.components.ml.inference.ml_heads_comp import HeadSpec, decide_binary_multiclass
 from nomarr.components.tagging.tagging_reconstruction_comp import reconstruct_head_outputs_from_streams
+from nomarr.helpers.constants.calibration import Percentiles
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
 
@@ -110,8 +111,8 @@ def test_calibration_is_looked_up_per_head_when_labels_repeat() -> None:
         for i, (label, v) in enumerate(zip(head.labels, raw[head.name], strict=True))
     ]
     calibrations = {
-        ("mood_aggressive", "Relaxed"): {"p5": 0.5, "p95": 0.7, "calibration_def_hash": "a"},
-        ("mood_relaxed", "Relaxed"): {"p5": 0.0, "p95": 1.0, "calibration_def_hash": "r"},
+        ("mood_aggressive", 1): Percentiles(0.5, 0.7),
+        ("mood_relaxed", 0): Percentiles(0.0, 1.0),
     }
     outputs = reconstruct_head_outputs_from_streams(
         streams,

@@ -553,7 +553,7 @@ class TestFileTagNamesRealWrite:
             SongTagAssignment(name="nom:happy_musicnn_mood_happy-msd-musicnn-1", value="0.83", namespace="nom"),
             SongTagAssignment(name="nom:mood-strict", value="happy", namespace="nom"),
         ]
-        planned = filter_tags_for_mode(assignments, FileTagNames(), "full", has_calibration=True)
+        planned = filter_tags_for_mode(assignments, FileTagNames(), "full")
         assert planned is not None
         return planned
 

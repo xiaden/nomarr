@@ -204,7 +204,6 @@ class TestGetWorkStatus:
         [
             ("scan_state", "scanning", "scanning"),
             ("ml_state", "ML_processing", "ml_running"),
-            ("calibration_state", "calibrating", "calibrating"),
             ("tag_write_state", "writing", "writing"),
         ],
     )
@@ -250,14 +249,14 @@ class TestGetWorkStatus:
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_axis_in_progress_states_propagate(self) -> None:
-        """In-progress calibration and write poles reach pipeline states (not terminal)."""
+        """In-progress analysis and write poles reach pipeline states (not terminal)."""
         mock_db = MagicMock()
         mock_db.app.get_file_query_stats = MagicMock(return_value={})
         mock_db.library.count_recently_tagged = MagicMock(return_value=0)
         mixin = _ConcreteQueryMixin(mock_db)
 
         def _state_side_effect(_db: MagicMock, axis_field: str, axis_value: str) -> list[Library]:
-            if axis_field == "calibration_state" and axis_value == "calibrating":
+            if axis_field == "ml_state" and axis_value == "ML_processing":
                 return [_make_library(name="Rock Library")]
             if axis_field == "tag_write_state" and axis_value == "writing":
                 return [_make_library(name="Rock Library")]
@@ -281,8 +280,8 @@ class TestGetWorkStatus:
             result = mixin.get_work_status()
 
         assert len(result.pipeline_libraries) == 1
-        # _derive_pipeline_state reports the first incomplete axis: calibrating.
-        assert result.pipeline_libraries[0].state == "calibrating"
+        # _derive_pipeline_state reports the first incomplete axis: analysis.
+        assert result.pipeline_libraries[0].state == "ml_running"
         assert result.is_busy is True
 
 

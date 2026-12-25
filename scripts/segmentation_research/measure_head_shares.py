@@ -22,10 +22,12 @@ from collections import defaultdict
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_all_calibration_states, load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
 from nomarr.components.ml.segmentation.ml_head_share_comp import head_mode, label_share, trimmed_mean
 from nomarr.components.ml.segmentation.ml_segmentation_comp import segment_stream, silence_mask
+from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
+from nomarr.helpers.constants.calibration import SHIPPED_PERCENTILES
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
@@ -47,7 +49,11 @@ def main() -> int:
     for model in db.ml.list_models():
         for output in db.ml.list_model_outputs(model.id):
             output_head[output.output_id] = (model.model_stem, model.backbone, output.label or str(output.output_index))
-    calibration = {(s.head_name, s.label): (s.p5, s.p95) for s in load_all_calibration_states(db)}
+    calibration = {
+        (head, label): SHIPPED_PERCENTILES[head][index]
+        for head in SHIPPED_PERCENTILES
+        for index, label in KNOWN_MODELS[head]
+    }
     head_thresholds = load_head_thresholds(db)
     section_thresholds = dict(SECTION_THRESHOLDS)
 

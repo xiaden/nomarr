@@ -348,7 +348,7 @@ class PipelineRepository:
         """Return library ids whose pipeline state equals *state_value*.
 
         *state_key* is one of the four axis keys from ``PIPELINE_AXIS_FIELDS``
-        (``scan_state``/``ml_state``/``calibration_state``/``tag_write_state``);
+        (``scan_state``/``ml_state``/``tag_write_state``);
         each row stores its state as ``state_data`` shaped ``{"state": <pole_value>}``.
         Missing rows, and rows without a ``"state"`` entry, use the same default
         state as higher-level reads.

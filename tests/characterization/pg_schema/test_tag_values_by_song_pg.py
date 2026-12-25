@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, MoodAssignments, SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, SongTagAssignment
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
@@ -33,7 +33,7 @@ def test_the_signature_changes_when_a_song_s_value_does(db, seed_data) -> None:
 
     def signature_with(mood: str) -> tuple[int, int]:
         moods = MoodAssignments(strict=(mood,))
-        db.library.tags.replace_mood_tags(song, moods, CalibrationMoodMarker.uncalibrated())
+        db.library.tags.replace_mood_tags(song, moods, "0" * 32)
         return tuple(db.library.tag_values_by_song_signature(_NAMES, namespace="nom"))
 
     happy = signature_with("happy")

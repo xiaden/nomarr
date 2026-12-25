@@ -28,7 +28,7 @@ describe("settings search", () => {
   // Spec: 20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-
   // Proves: It finds a control by its section, title, help text, button text or the everyday words listed for it (graphics card for the number of songs analysed at once);
   it("finds a control by the word a person would type for it", () => {
-    expect(ids("calibrate")).toEqual(expect.arrayContaining(["calibrate", "apply"]));
+    expect(ids("calibrate")).toEqual(expect.arrayContaining(["apply"]));
     expect(ids("graphics card")).toContain("workers");
     expect(ids("GPU")).toContain("workers");
   });

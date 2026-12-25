@@ -642,18 +642,6 @@ class AppDb:
         """Persist the calibration version hash."""
         self._app_repo.set_calibration_version(version_hash)
 
-    def get_calibration_last_run(self) -> int | None:
-        """Return the calibration last-run timestamp (ms), or ``None`` when not set."""
-        return self._app_repo.get_calibration_last_run()
-
-    def set_calibration_last_run(self, timestamp_ms: str) -> None:
-        """Persist the calibration last-run timestamp as a string (read back as int)."""
-        self._app_repo.set_calibration_last_run(timestamp_ms)
-
-    def clear_calibration_metadata(self) -> int:
-        """Atomically clear calibration bookkeeping values; return how many were removed."""
-        return self._app_repo.clear_calibration_metadata()
-
     # ------------------------------------------------------------------
     # GPU resource snapshots
     # ------------------------------------------------------------------

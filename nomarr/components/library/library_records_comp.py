@@ -209,15 +209,10 @@ def find_library_containing_path(db: Database, file_path: str) -> Library | None
     return None
 
 
-def find_ml_complete_libraries(db: Database) -> list[dict[str, Any]]:
-    """Return ML-running libraries whose file set is fully tagged.
-
-    Each result dict contains the domain ``Library`` value and ``tagged_count``.
-    The domain value is retained so downstream pipeline operations can resolve
-    the library's complete natural identity (name and root path).
-    """
+def find_ml_complete_libraries(db: Database) -> list[Library]:
+    """The libraries counted as being analysed that have no song left to analyse."""
     libraries = db.library.list_libraries()
-    completed: list[dict[str, Any]] = []
+    completed: list[Library] = []
 
     for library in libraries:
         pipeline_state = db.library.get_pipeline_state(library)
@@ -225,11 +220,7 @@ def find_ml_complete_libraries(db: Database) -> list[dict[str, Any]]:
             continue
         if count_untagged_files(db, library) != 0:
             continue
-
-        # A COUNT query, only for libraries that are actually complete: idle
-        # workers call this every poll, so it must never load song rows.
-        tagged_count = db.library.count_songs_for_library(library)
-        completed.append({"library": library, "tagged_count": tagged_count})
+        completed.append(library)
 
     return completed
 

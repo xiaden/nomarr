@@ -259,7 +259,7 @@ async def delete_library(
 async def clear_library_data(
     library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> ClearLibraryDataResponse:
-    """Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).
+    """Stop all library work, then clear every library's data (songs, tags, vectors, scans, pipeline states).
 
     The libraries' configuration stays. Answers 409 when some work does not stop
     in time (nothing is cleared), 400 without a library root. Intended for a full

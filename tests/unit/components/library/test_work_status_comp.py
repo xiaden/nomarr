@@ -24,13 +24,11 @@ def _make_stats(total: int = 10, needs_tagging: int = 2) -> LibraryStatsResult:
 def _make_pipeline_state(
     scan: str = "scanned",
     ml: str = "ML_processed",
-    cal: str = "calibrated",
     tw: str = "written",
 ) -> dict[str, str]:
     return {
         "scan_state": scan,
         "ml_state": ml,
-        "calibration_state": cal,
         "tag_write_state": tw,
     }
 
@@ -70,21 +68,6 @@ class TestComputeWorkStatus:
         assert len(result.pipeline_libraries) == 1
         assert result.pipeline_libraries[0].library_id == "Rock Library"
         assert result.pipeline_libraries[0].state == "write_ready"
-
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
-    @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
-    @pytest.mark.unit
-    def test_pipeline_state_awaits_calibration_when_calibration_is_missing(self) -> None:
-        """A completed scan and ML pass expose the calibration attention state."""
-        libraries = [_make_library(name="Rock Library", library_auto_write=False)]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(total=10, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={"Rock Library": _make_pipeline_state(cal="not_calibrated")},
-        )
-
-        assert result.pipeline_libraries[0].state == "awaiting_calibration"
 
     @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
@@ -205,20 +188,6 @@ class TestComputeWorkStatus:
             stats=_make_stats(total=100, needs_tagging=0),
             recently_tagged_count=0,
             pipeline_states={"Rock Library": _make_pipeline_state(ml="ML_processing")},
-        )
-        assert result.is_busy is True
-
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
-    @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
-    @pytest.mark.unit
-    def test_is_busy_when_calibrating(self) -> None:
-        """is_busy is True when calibration is actively in progress."""
-        libraries = [_make_library(name="Rock Library", library_auto_write=False)]
-        result = compute_work_status(
-            libraries=libraries,
-            stats=_make_stats(total=100, needs_tagging=0),
-            recently_tagged_count=0,
-            pipeline_states={"Rock Library": _make_pipeline_state(cal="calibrating")},
         )
         assert result.is_busy is True
 

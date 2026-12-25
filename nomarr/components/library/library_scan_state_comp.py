@@ -94,34 +94,3 @@ def get_libraries_in_axis_state(
 ) -> list[Library]:
     """Return domain ``Library`` values whose pipeline axis equals ``axis_value``."""
     return db.library.get_libraries_in_axis_state(axis_field, axis_value)
-
-
-def bulk_transition_pipeline_axis(
-    db: Database,
-    axis_field: str,
-    from_state: str,
-    to_state: str,
-) -> int:
-    """Transition every library currently in `from_state` on the given axis to `to_state`.
-
-    Validates that the transition is allowed from the source state.
-
-    Raises:
-        ValueError: If the transition is not valid from the source state.
-
-    """
-    # No-op: source and target are the same — nothing to do
-    if from_state == to_state:
-        return 0
-    allowed = VALID_PIPELINE_TRANSITIONS.get(axis_field, {}).get(from_state, set())
-    if to_state not in allowed:
-        msg = (
-            f"Invalid bulk pipeline transition for axis {axis_field!r}: "
-            f"{from_state!r} -> {to_state!r}. "
-            f"Allowed targets: {sorted(allowed)}"
-        )
-        raise ValueError(msg)
-    libraries = get_libraries_in_axis_state(db, axis_field, from_state)
-    for library in libraries:
-        db.library.set_pipeline_axis(library, axis_field, to_state)
-    return len(libraries)

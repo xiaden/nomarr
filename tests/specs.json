@@ -174,16 +174,10 @@
   "version": "5"
  },
  "20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s": {
-  "content": "The calibration version is a hash of the calibration and of the format of what applying it writes. When it differs from the stored one, calibrated songs go back to not calibrated. A library that was never calibrated has nothing to re-queue.",
+  "content": "The calibration version is a hash of the percentiles Nomarr ships and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.",
   "kind": "SPEC",
   "title": "Changing what a calibration writes makes every song outdated, not only a new calibration",
-  "version": "6"
- },
- "20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor": {
-  "content": "Holding every score of the library would not fit in memory. The scores are read in batches and counted in a fixed number of bins, with those below and above counted separately, and p5 and p95 are read from the cumulative counts. A song's value is the same 10% trimmed mean that its tags are made from.",
-  "kind": "SPEC",
-  "title": "Percentiles are read from a histogram, never from all scores at once",
-  "version": "6"
+  "version": "7"
  },
  "20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging": {
   "content": "Network mounts often deliver no file events, so poll mode asks for a quick scan at an interval instead. In event mode changes are collected until it has been quiet for a while, with one waiting thread and one scan per library however many events arrive. With the mode off nothing is watched, and switching it off drops what was collected.",
@@ -240,10 +234,10 @@
   "version": "4"
  },
  "20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-": {
-  "content": "A song with no record is unproven, never assumed calibrated. Publishing no moods while uncalibrated clears the song's moods and that record.",
+  "content": "A song with no record is unproven, never assumed calibrated. The record is written together with the moods, also when no mood applies to the song.",
   "kind": "SPEC",
   "title": "A song's moods carry the calibration they were made with",
-  "version": "6"
+  "version": "7"
  },
  "20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags": {
   "content": "Scores of old model builds and of heads that are gone would otherwise stay on the song forever. Tags Nomarr does not own, and source metadata such as nom:isrc, are untouched.",
@@ -342,10 +336,10 @@
   "version": "4"
  },
  "20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95": {
-  "content": "Heads use only a part of their range and each a different one. p5 becomes 0, p95 becomes 1, and scores beyond them clamp, so a few extreme songs do not set the scale. Each label of each head has its own pair of percentiles.",
+  "content": "Heads use only a part of their range and each a different one. p5 becomes 0, p95 becomes 1, and scores beyond them clamp, so a few extreme songs do not set the scale. Each label of each head has its own pair, measured once over the pooled scores of 46,668 songs of mixed genres. Measuring them per library was dropped: leaving the largest genre out of the measurement moves 2.8% of the moods, less than the 4.5% that differ between two copies of one recording, while a library of a single genre with a scale of its own moves 10% and more, because it ranks its songs only against each other.",
   "kind": "SPEC",
-  "title": "Scores are rescaled between the 5th and 95th percentile of this library",
-  "version": "4"
+  "title": "Scores are rescaled between a 5th and a 95th percentile that Nomarr ships, not those of the user's library",
+  "version": "5"
  },
  "20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate": {
   "content": "The maintenance action removes tags in the nom namespace that Nomarr does not write itself, such as keys left by older versions, keeps the mood tiers and head scores, and queues each affected song's file.",
@@ -618,10 +612,10 @@
   "version": "5"
  },
  "20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-": {
-  "content": "Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks, duplicates kept and re-acquire flags belong to the songs and go with them.",
+  "content": "Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks, duplicates kept and re-acquire flags belong to the songs and go with them.",
   "kind": "ASR",
   "title": "Removing or clearing library data leaves nothing built from the removed songs",
-  "version": "2"
+  "version": "3"
  },
  "20261221-173300-every-operation-that-changes-data-reports-what-it-changed": {
   "content": "Every operation that changes data (tag edits, removals, merges and splits, cleanups, clears, scans, tag writes, conversions) reports what it did as whole-number counts, never a yes/no flag or a message alone. Each count is named outcome_thing, where the outcome is one of: added, changed, removed, missing (asked for but not found), unchanged (found already in the asked-for state, so nothing was done), refused (found but declined by a rule, such as a busy file or a lossy-to-lossy conversion) and failed (tried and went wrong), and the thing is a plural noun with one meaning everywhere: songs (library rows), files (audio files on disk), tags (name and value pairs), song_tags (a song carrying a tag), libraries, vectors, playlists. For example removed_song_tags, missing_files, failed_files. Every count an operation can produce is reported, zeros included, so a caller can tell nothing happened from not being told. An operation that starts a background job reports no counts when it starts; the job's result carries them when it ends.",
@@ -900,10 +894,10 @@
   "version": "3"
  },
  "20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit": {
-  "content": "Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with this library's calibration.",
+  "content": "Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag.",
   "kind": "SPEC",
   "title": "A head output without calibration gets no score tag",
-  "version": "3"
+  "version": "4"
  },
  "20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-": {
   "content": "Mood tiers and scores in a file are copies of what the database says and may be old. Reading a file imports its other tags and leaves the moods and scores in the database in place.",
@@ -1206,10 +1200,10 @@
   "version": "3"
  },
  "20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time": {
-  "content": "Starting calibration generation is refused while generation or apply is running. Why: apply reads the calibration once at its start.",
+  "content": "Changing a head's thresholds is refused while songs are being brought up to date. Why: that run reads the thresholds once at its start.",
   "kind": "SPEC",
-  "title": "Generating calibration and applying it do not run at the same time",
-  "version": "3"
+  "title": "Thresholds do not change while moods are being updated",
+  "version": "4"
  },
  "20261223-194624-playlist-matching-cuts-featuring-credits-and-with-is-a-credit-only-in-br": {
   "content": "A title or artist is cut at the whole words feat., ft. or featuring, in brackets or after a space, and at '(with X)' in brackets. Unbracketed 'with', 'x' and '&' belong to the name (Dance with Me, Hall & Oates).",
@@ -1266,10 +1260,10 @@
   "version": "1"
  },
  "20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls": {
-  "content": "The steps are Read files, Analyse, Prepare search, Calibrate and Write tags. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.",
+  "content": "The steps are Read files, Analyse, Prepare search and Write tags. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed. Updating moods after a change is shown under Analyse, not as a step. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.",
   "kind": "SPEC",
-  "title": "Home shows the pipeline as five steps, and what only a person can solve is listed apart",
-  "version": "6"
+  "title": "Home shows the pipeline as four steps, and what only a person can solve is listed apart",
+  "version": "7"
  },
  "20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map": {
   "content": "Taking the first 200 songs of a large box would take them from one corner. A list from an area is spread evenly over everything the box holds, and a line gives songs in even steps from one end to the other. When the map was drawn again since its points were read, the points are read again first.",
@@ -1410,10 +1404,10 @@
   "version": "3"
  },
  "20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed": {
-  "content": "Calibration rescales the stored scores to this library and never reruns the models. A library counts as calibrated only when none of its analysed songs waits for calibration, so a restart in between carries on, and songs analysed meanwhile get a run of their own. A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing, and Home shows it as failed with the reason; it is not repeated by itself. It is never left half cleared: clearing is refused while a calibration is being made or applied.",
+  "content": "Analysing a song decides its moods and scores in the same step, from the first song on: no song waits for the rest of its library, and no library is too small. When a release changes the calibration, or a head's thresholds are changed, every analysed song is decided again in the background from its stored scores, without its audio. A restart in between carries on, and songs analysed meanwhile are included. A song that cannot be decided stays waiting, and Home shows that with the reason; the run is not repeated by itself.",
   "kind": "CSR",
-  "title": "A calibration ends applied to every waiting song, or is shown as failed",
-  "version": "1"
+  "title": "A song has its moods as soon as it is analysed, and every song follows when moods are decided differently",
+  "version": "2"
  },
  "20261224-131634-a-conversion-never-turns-a-file-into-something-worse-or-falsely-better": {
   "content": "A file already in the target format is not encoded again, a lossy file is not converted to a lossless format, and the user's choices about lossy and low-bitrate files are followed. Nomarr's warnings about quality are advice and never block a conversion.",
@@ -1536,10 +1530,10 @@
   "version": "1"
  },
  "20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n": {
-  "content": "Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated, and so does a song that is analysed again. Reading why a song has its moods changes nothing.",
+  "content": "Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated. Analysing a song again replaces its moods together with the scores they came from. Reading why a song has its moods changes nothing.",
   "kind": "CSR",
   "title": "Moods are always derived from the stored raw scores, and raw scores are never replaced",
-  "version": "1"
+  "version": "2"
  },
  "20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b": {
   "content": "Nomarr never stores Navidrome track identifiers, mappings or play history. Requests describe tracks by what a plugin can match on, such as title, artist, album and duration, and may bring plays, which are used for that answer only. The plugin turns answers into Navidrome's own songs.",
@@ -1578,16 +1572,16 @@
   "version": "1"
  },
  "20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is": {
-  "content": "Reading files, analysis, calibration, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again. Nomarr can always say which step a library is at and how much is left.",
+  "content": "Reading files, analysis, writing tags and preparing search follow each other without anyone pressing a button. A step that a restart cut off is taken up again. Nomarr can always say which step a library is at and how much is left.",
   "kind": "CSR",
   "title": "The pipeline moves on by itself: a step starts when the step before it is done, also after a restart",
-  "version": "1"
+  "version": "2"
  },
  "20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-": {
-  "content": "The database holds Nomarr's tags and the files are projections of it. Computing, calibrating or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.",
+  "content": "The database holds Nomarr's tags and the files are projections of it. Computing or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.",
   "kind": "CSR",
   "title": "Writing tags into files is a step of its own that the user controls per library",
-  "version": "1"
+  "version": "2"
  },
  "20261224-131849-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-": {
   "content": "Embeddings are computed once per file, reused by every head of that backbone, and released before the next backbone runs. Loading and running a backbone is the expensive part of an analysis.",

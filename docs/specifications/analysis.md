@@ -2,29 +2,6 @@
 
 [All specifications](README.md)
 
-<a id="20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed"></a>
-
-## A calibration ends applied to every waiting song, or is shown as failed
-
-Intent `20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed`, version 1
-
-Calibration rescales the stored scores to this library and never reruns the models. A library counts as calibrated only when none of its analysed songs waits for calibration, so a restart in between carries on, and songs analysed meanwhile get a run of their own. A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing, and Home shows it as failed with the reason; it is not repeated by itself. It is never left half cleared: clearing is refused while a calibration is being made or applied.
-
-Served by:
-
-- [Percentiles are read from a histogram, never from all scores at once](analysis.md#20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor)
-- [Scores are rescaled between the 5th and 95th percentile of this library](analysis.md#20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95)
-- [Generating calibration and applying it do not run at the same time](workers.md#20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time)
-
-Proven by:
-
-- `tests/unit/interfaces/web/test_calibration_if.py`
-- `tests/unit/services/test_pipeline_job_endings.py`
-- `tests/unit/services/test_pipeline_jobs.py`
-- `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
-- `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
-- `ui/src/lib/stage.test.ts`
-
 <a id="20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-"></a>
 
 ## A failure is recorded against the song, backbone or head that failed, and the rest carries on
@@ -171,6 +148,28 @@ Proven by:
 - `tests/unit/components/ml/onnx/test_ml_cache_pipelines.py`
 - `tests/unit/components/ml/onnx/test_ml_pipeline_manifest.py`
 
+<a id="20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed"></a>
+
+## A song has its moods as soon as it is analysed, and every song follows when moods are decided differently
+
+Intent `20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed`, version 2
+
+Analysing a song decides its moods and scores in the same step, from the first song on: no song waits for the rest of its library, and no library is too small. When a release changes the calibration, or a head's thresholds are changed, every analysed song is decided again in the background from its stored scores, without its audio. A restart in between carries on, and songs analysed meanwhile are included. A song that cannot be decided stays waiting, and Home shows that with the reason; the run is not repeated by itself.
+
+Served by:
+
+- [Scores are rescaled between a 5th and a 95th percentile that Nomarr ships, not those of the user's library](analysis.md#20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95)
+- [Thresholds do not change while moods are being updated](workers.md#20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time)
+
+Proven by:
+
+- `tests/unit/interfaces/web/test_calibration_if.py`
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
+- `tests/unit/services/test_pipeline_job_endings.py`
+- `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
+- `ui/src/lib/pipelineSteps.test.ts`
+- `ui/src/lib/stage.test.ts`
+
 <a id="20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn"></a>
 
 ## A song's embeddings are stored as float16, with the loudness of each patch beside them
@@ -246,9 +245,9 @@ Proven by:
 
 ## Changing what a calibration writes makes every song outdated, not only a new calibration
 
-Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 6
+Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 7
 
-The calibration version is a hash of the calibration and of the format of what applying it writes. When it differs from the stored one, calibrated songs go back to not calibrated. A library that was never calibrated has nothing to re-queue.
+The calibration version is a hash of the percentiles Nomarr ships and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.
 
 Serves:
 
@@ -259,7 +258,7 @@ Proven by:
 - `tests/characterization/pg_schema/test_calibration_version_refresh_pg.py`
 - `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
 - `tests/unit/persistence/api/test_mood_contract.py`
-- `tests/unit/workflows/calibration/test_generate_calibration_wf.py`
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
 
 <a id="20261224-131849-each-backbone-s-embeddings-are-computed-once-per-song-and-shared-by-its-"></a>
 
@@ -459,40 +458,23 @@ Proven by:
 - `tests/unit/persistence/api/test_ml_db.py`
 - `tests/unit/workflows/platform/test_register_ml_models_wf.py`
 
-<a id="20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor"></a>
-
-## Percentiles are read from a histogram, never from all scores at once
-
-Specification `20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor`, version 6
-
-Holding every score of the library would not fit in memory. The scores are read in batches and counted in a fixed number of bins, with those below and above counted separately, and p5 and p95 are read from the cumulative counts. A song's value is the same 10% trimmed mean that its tags are made from.
-
-Serves:
-
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-- [A calibration ends applied to every waiting song, or is shown as failed](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
-
-Proven by:
-
-- `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
-
 <a id="20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95"></a>
 
-## Scores are rescaled between the 5th and 95th percentile of this library
+## Scores are rescaled between a 5th and a 95th percentile that Nomarr ships, not those of the user's library
 
-Specification `20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95`, version 4
+Specification `20261221-073411-calibration-rescales-a-raw-score-linearly-between-p5-and-p95`, version 5
 
-Heads use only a part of their range and each a different one. p5 becomes 0, p95 becomes 1, and scores beyond them clamp, so a few extreme songs do not set the scale. Each label of each head has its own pair of percentiles.
+Heads use only a part of their range and each a different one. p5 becomes 0, p95 becomes 1, and scores beyond them clamp, so a few extreme songs do not set the scale. Each label of each head has its own pair, measured once over the pooled scores of 46,668 songs of mixed genres. Measuring them per library was dropped: leaving the largest genre out of the measurement moves 2.8% of the moods, less than the 4.5% that differ between two copies of one recording, while a library of a single genre with a scale of its own moves 10% and more, because it ranks its songs only against each other.
 
 Serves:
 
-- [A calibration ends applied to every waiting song, or is shown as failed](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
+- [A song has its moods as soon as it is analysed, and every song follows when moods are decided differently](analysis.md#20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed)
 
 Proven by:
 
 - `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
 - `tests/unit/components/ml/inference/test_head_thresholds.py`
-- `tests/unit/persistence/database/test_calibration_repo.py`
+- `tests/unit/facades/test_calibration_thresholds.py`
 
 <a id="20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once"></a>
 
@@ -598,9 +580,9 @@ Proven by:
 
 ## Writing tags into files is a step of its own that the user controls per library
 
-Intent `20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-`, version 1
+Intent `20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-`, version 2
 
-The database holds Nomarr's tags and the files are projections of it. Computing, calibrating or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.
+The database holds Nomarr's tags and the files are projections of it. Computing or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.
 
 Served by:
 
@@ -618,11 +600,11 @@ Proven by:
 
 - `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
 - `tests/unit/components/library/test_reconciliation_comp.py`
-- `tests/unit/components/ml/calibration/test_ml_calibration_state_comp.py`
 - `tests/unit/interfaces/web/test_library_auto_write_toggle.py`
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 - `tests/unit/services/domain/test_tagging_svc_query.py`
+- `tests/unit/services/test_pipeline_job_endings.py`
 - `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 - `ui/src/areas/home/Home.test.tsx`
 - `ui/src/areas/home/WriteModeConfirm.test.tsx`

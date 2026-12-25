@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.facades.calibration import CalibrationConfig, CalibrationFacade
 from nomarr.helpers.constants.pipeline_states import (
     SCAN_NOT_SCANNED,
     SCAN_STATE_FIELD,
@@ -31,7 +30,7 @@ def _pipeline(bts: object | None = None, on_tags_written: MagicMock | None = Non
     return LibraryPipelineService(
         db=MagicMock(),
         bts=bts or BackgroundTaskService(),
-        cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        cfg=PipelineConfig(models_dir="/models"),
         on_tags_written=on_tags_written,
     )
 
@@ -98,23 +97,6 @@ def test_partial_tag_write_stays_resumable_and_skips_the_rescan() -> None:
     tags_written.assert_not_called()
 
 
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("clearing is refused while a calibration is being made or applied")
-@pytest.mark.unit
-def test_clearing_calibration_is_refused_while_apply_runs() -> None:
-    pipeline = MagicMock()
-    pipeline.is_calibration_generation_running.return_value = False
-    pipeline.is_calibration_apply_running.return_value = True
-    facade = CalibrationFacade(
-        db=MagicMock(), cfg=CalibrationConfig(models_dir="/m", namespace="nom"), pipeline=pipeline
-    )
-
-    with patch("nomarr.facades.calibration.clear_all_calibration_data") as clear, pytest.raises(RuntimeError):
-        facade.clear_calibration()
-
-    clear.assert_not_called()
-
-
 @pytest.mark.spec("20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging")
 @pytest.mark.proves("A watched library is scanned by file events, or by a timer where events do not arrive")
 @pytest.mark.unit
@@ -165,7 +147,7 @@ def test_watcher_restarts_when_library_watch_settings_change(tmp_path) -> None:
     ],
 )
 def test_song_lookup_by_absolute_path_is_library_relative(path: str, expected: str) -> None:
-    """Calibration apply finds songs by absolute path."""
+    """A mood update finds songs by absolute path."""
     from nomarr.components.library.library_song_query_comp import get_library_song
 
     db = MagicMock()
@@ -270,7 +252,6 @@ def test_a_scan_left_in_progress_by_a_restart_does_not_block_the_next_scan() -> 
         patch(f"{_MODULE}.update_scan_progress") as progress,
         patch(f"{_MODULE}.get_libraries_in_axis_state", return_value=[LIBRARY]),
         patch(f"{_MODULE}.transition_pipeline_axis"),
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis", return_value=0),
     ):
         pipeline.recover_stale_states()
         assert progress.call_args.kwargs == {"status": "error", "scan_error": "Scan interrupted by server restart"}
@@ -303,30 +284,3 @@ def test_a_stopped_format_conversion_ends_cancelled_and_starts_no_tag_write() ->
     assert pipeline.bts.get_task_status(task_id)["status"] == "cancelled"
     transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
     dispatch.assert_not_called()
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("so a restart in between carries on")
-@pytest.mark.unit
-def test_startup_resumes_calibration_only_for_analysed_uncalibrated_libraries() -> None:
-    """A restart during Apply leaves the library not calibrated, so Apply has to be started again."""
-    from nomarr.helpers.constants.pipeline_states import (
-        CAL_NOT_CALIBRATED,
-        CAL_STATE_FIELD,
-        ML_COMPLETE,
-        ML_STATE_FIELD,
-    )
-
-    analysing = Library(name="New", root_path="/new", library_uuid="22222222-2222-2222-2222-222222222222")
-    states = {(ML_STATE_FIELD, ML_COMPLETE): [LIBRARY], (CAL_STATE_FIELD, CAL_NOT_CALIBRATED): [analysing, LIBRARY]}
-    pipeline = _pipeline(MagicMock())
-    with (
-        patch(f"{_MODULE}.get_libraries_in_axis_state", side_effect=lambda _db, axis, state: states[(axis, state)]),
-        patch.object(pipeline, "trigger_calibration") as trigger,
-    ):
-        assert pipeline.resume_owed_calibration() is True
-        trigger.assert_called_once_with()
-
-        states[(CAL_STATE_FIELD, CAL_NOT_CALIBRATED)] = [analysing]
-        assert pipeline.resume_owed_calibration() is False
-        trigger.assert_called_once_with()

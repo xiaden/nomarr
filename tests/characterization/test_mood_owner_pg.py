@@ -59,7 +59,6 @@ from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     HeadScore,
     MoodAssignments,
     MoodReplacementCommand,
@@ -138,9 +137,9 @@ def _all_tag_pairs(session: Session, song_id: int) -> set[tuple[str, str, str]]:
 def _command(
     identity: SongIdentity,
     assignments: MoodAssignments | None,
-    marker: CalibrationMoodMarker,
+    version: str,
 ) -> MoodReplacementCommand:
-    return MoodReplacementCommand(song=identity, assignments=assignments, marker=marker)
+    return MoodReplacementCommand(song=identity, assignments=assignments, calibration_version=version)
 
 
 def _seed_non_mood_tag(db: Database, identity: SongIdentity, value: str) -> None:
@@ -412,7 +411,7 @@ def _start_mood_writer(
     test_db_url: str,
     identity: SongIdentity,
     assignments: MoodAssignments | None,
-    marker: CalibrationMoodMarker,
+    version: str,
     *,
     pid_holder: dict[str, int],
     result_holder: dict[str, str],
@@ -425,7 +424,7 @@ def _start_mood_writer(
         local_db = DatabaseClass(url=test_db_url, echo=False, pool_size=1, max_overflow=0)
         try:
             pid_holder["pid"] = int(local_db._scoped.execute(text("SELECT pg_backend_pid()")).scalar_one())
-            outcome = local_db.library.tags.replace_mood_tags(identity, assignments, marker)
+            outcome = local_db.library.tags.replace_mood_tags(identity, assignments, version)
             result_holder["status"] = outcome.status
         except BaseException as exc:
             errors.append(exc)
@@ -485,9 +484,7 @@ class TestMoodMarkerCapability:
         """
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
-        db.library.tags.replace_mood_tags(
-            identity, MoodAssignments(strict=("cascade",)), CalibrationMoodMarker.calibrated(VERSION_A)
-        )
+        db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("cascade",)), VERSION_A)
         assert _marker(inference_session, song_id) == VERSION_A
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "cascade")}
 
@@ -507,28 +504,6 @@ class TestMoodMarkerCapability:
         assert int(edges) == 0, "mood edges must be removed by the songs FK cascade"
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
-    @pytest.mark.proves("A song with no record is unproven, never assumed calibrated.")
-    def test_uncalibrated_marker_deletes_and_reads_back_unproven(
-        self, db: Database, inference_session: Session, mood_world: dict
-    ) -> None:
-        """Publishing a calibrated marker then uncalibrated deletes the row; an
-        absent row is UNPROVEN and never an implicit default."""
-        song_id = mood_world["song_ids"][0]
-        identity = mood_world["identities"][0]
-
-        first = db.library.tags.replace_mood_tags(
-            identity, MoodAssignments(strict=("happy",)), CalibrationMoodMarker.calibrated(VERSION_A)
-        )
-        assert first.status == "UPDATED"
-        assert _marker(inference_session, song_id) == VERSION_A
-
-        cleared = db.library.tags.replace_mood_tags(
-            identity, MoodAssignments(strict=("happy",)), CalibrationMoodMarker.uncalibrated()
-        )
-        assert cleared.status == "UPDATED"
-        assert _marker(inference_session, song_id) is None
-
-    @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     @pytest.mark.proves("A song's moods carry the calibration they were made with")
     def test_calibrated_marker_updates_version_and_is_idempotent(
         self, db: Database, inference_session: Session, mood_world: dict
@@ -538,16 +513,14 @@ class TestMoodMarkerCapability:
         identity = mood_world["identities"][0]
         assignments = MoodAssignments(strict=("happy",))
 
-        db.library.tags.replace_mood_tags(identity, assignments, CalibrationMoodMarker.calibrated(VERSION_A))
+        db.library.tags.replace_mood_tags(identity, assignments, VERSION_A)
         assert _marker(inference_session, song_id) == VERSION_A
 
-        overwritten = db.library.tags.replace_mood_tags(
-            identity, assignments, CalibrationMoodMarker.calibrated(VERSION_B)
-        )
+        overwritten = db.library.tags.replace_mood_tags(identity, assignments, VERSION_B)
         assert overwritten.status == "UPDATED"
         assert _marker(inference_session, song_id) == VERSION_B
 
-        again = db.library.tags.replace_mood_tags(identity, assignments, CalibrationMoodMarker.calibrated(VERSION_B))
+        again = db.library.tags.replace_mood_tags(identity, assignments, VERSION_B)
         assert again.status == "UNCHANGED"
         assert _marker(inference_session, song_id) == VERSION_B
 
@@ -570,7 +543,7 @@ class TestMoodReplacementOutcomes:
         _seed_non_mood_tag(db, identity, "rock")
 
         assignments = MoodAssignments(strict=("joy", "happy"), regular=("calm",), loose=("mellow",))
-        result = db.library.tags.replace_mood_tags(identity, assignments, CalibrationMoodMarker.calibrated(VERSION_A))
+        result = db.library.tags.replace_mood_tags(identity, assignments, VERSION_A)
 
         assert result.status == "UPDATED"
         assert result.assignment_count == 4
@@ -584,8 +557,8 @@ class TestMoodReplacementOutcomes:
         assert _marker(inference_session, song_id) == VERSION_A
 
     @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
-    @pytest.mark.proves("Publishing no moods while uncalibrated clears the song's moods and that record")
-    def test_none_assignments_clear_only_mood_and_marker(
+    @pytest.mark.proves("The record is written together with the moods, also when no mood applies to the song.")
+    def test_a_song_without_moods_loses_the_old_ones_and_is_recorded_with_the_new_calibration(
         self, db: Database, inference_session: Session, mood_world: dict
     ) -> None:
         song_id = mood_world["song_ids"][0]
@@ -594,15 +567,15 @@ class TestMoodReplacementOutcomes:
         db.library.tags.replace_mood_tags(
             identity,
             MoodAssignments(strict=("happy",), regular=("calm",)),
-            CalibrationMoodMarker.calibrated(VERSION_A),
+            VERSION_A,
         )
 
-        result = db.library.tags.replace_mood_tags(identity, None, CalibrationMoodMarker.uncalibrated())
+        result = db.library.tags.replace_mood_tags(identity, None, VERSION_B)
 
         assert result.status == "UPDATED"
         assert result.assignment_count == 0
         assert _mood_tags(inference_session, song_id) == set()
-        assert _marker(inference_session, song_id) is None
+        assert _marker(inference_session, song_id) == VERSION_B
         assert _non_mood_tags(inference_session, song_id) == {("nom:genre", "jazz")}
 
     @pytest.mark.spec("20261222-034755-a-song-s-mood-tags-are-replaced-as-one-set")
@@ -615,12 +588,10 @@ class TestMoodReplacementOutcomes:
         db.library.tags.replace_mood_tags(
             identity,
             MoodAssignments(strict=("x",), regular=("y",), loose=("z",)),
-            CalibrationMoodMarker.calibrated(VERSION_A),
+            VERSION_A,
         )
 
-        result = db.library.tags.replace_mood_tags(
-            identity, MoodAssignments(strict=("x",)), CalibrationMoodMarker.calibrated(VERSION_A)
-        )
+        result = db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("x",)), VERSION_A)
 
         assert result.status == "UPDATED"
         assert _mood_tags(inference_session, song_id) == {("nom:mood-strict", "x")}
@@ -636,7 +607,7 @@ class TestMoodReplacementOutcomes:
         tags in one replacement must still publish."""
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        marker = VERSION_A
         many = MoodAssignments(loose=tuple(f"m{i}" for i in range(9000)))
         assert db.library.tags.replace_mood_tags(identity, many, marker).status == "UPDATED"
 
@@ -659,7 +630,7 @@ class TestMoodReplacementOutcomes:
         db.library.replace_song_tags(
             identity, [SongTagAssignment(name="nom:source", value="flac", namespace="nom", source="ml")]
         )
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        marker = VERSION_A
         db.library.tags.replace_mood_tags(identity, None, marker, (HeadScore(retired, "0.9"), HeadScore(happy, "0.1")))
         assert _non_mood_tags(inference_session, song_id) == {(retired, "0.9"), (happy, "0.1"), ("nom:source", "flac")}
         inference_session.rollback()
@@ -683,9 +654,7 @@ class TestMoodReplacementOutcomes:
         )
         before = _all_tag_pairs(inference_session, song_id)
 
-        result = db.library.tags.replace_mood_tags(
-            stale, MoodAssignments(strict=("happy",)), CalibrationMoodMarker.calibrated(VERSION_A)
-        )
+        result = db.library.tags.replace_mood_tags(stale, MoodAssignments(strict=("happy",)), VERSION_A)
 
         assert result.status == "MISSING_LOCATOR"
         assert result.assignment_count == 0
@@ -701,7 +670,7 @@ class TestMoodReplacementOutcomes:
     ) -> None:
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        marker = VERSION_A
         conflicting = (
             _command(identity, MoodAssignments(strict=("one",)), marker),
             _command(identity, MoodAssignments(strict=("two",)), marker),
@@ -735,7 +704,7 @@ class TestMoodReplacementOutcomes:
         assert len(identities) == 1001
         assert len(set(identities)) == 1001
         assignment = MoodAssignments(strict=("bounded",))
-        marker = CalibrationMoodMarker.calibrated(VERSION_A)
+        marker = VERSION_A
 
         at_bound = tuple(_command(identity, assignment, marker) for identity in identities[:1000])
         accepted = db.library.tags.replace_mood_tags_batch(at_bound)
@@ -786,8 +755,8 @@ class TestMoodBatchAllOrNone:
         valid = mood_world["identities"][0]
         stale = SongIdentity(library=valid.library, normalized_path="/tmp/moodcap-nonexistent.flac")
         commands = (
-            _command(valid, MoodAssignments(strict=("good",)), CalibrationMoodMarker.calibrated(VERSION_A)),
-            _command(stale, MoodAssignments(strict=("ghost",)), CalibrationMoodMarker.calibrated(VERSION_A)),
+            _command(valid, MoodAssignments(strict=("good",)), VERSION_A),
+            _command(stale, MoodAssignments(strict=("ghost",)), VERSION_A),
         )
 
         result = db.library.tags.replace_mood_tags_batch(commands)
@@ -858,7 +827,7 @@ class TestMoodConcurrencyAndReaddress:
                     test_db_url,
                     identity,
                     a_assignments,
-                    CalibrationMoodMarker.calibrated(VERSION_A),
+                    VERSION_A,
                     pid_holder=a_pid,
                     result_holder=a_result,
                     errors=errors,
@@ -870,7 +839,7 @@ class TestMoodConcurrencyAndReaddress:
                     test_db_url,
                     identity,
                     b_assignments,
-                    CalibrationMoodMarker.calibrated(VERSION_B),
+                    VERSION_B,
                     pid_holder=b_pid,
                     result_holder=b_result,
                     errors=errors,
@@ -949,13 +918,13 @@ class TestMoodConcurrencyAndReaddress:
         expected_w1 = {("nom:mood-strict", w1a), ("nom:mood-regular", w1b)}
         expected_w2 = {("nom:mood-strict", w2a), ("nom:mood-regular", w2b)}
         w1_commands = (
-            _command(identity0, w1_assignments, CalibrationMoodMarker.calibrated(VERSION_A)),
-            _command(identity1, w1_assignments, CalibrationMoodMarker.calibrated(VERSION_A)),
+            _command(identity0, w1_assignments, VERSION_A),
+            _command(identity1, w1_assignments, VERSION_A),
         )
         # Reversed command order deliberately: the owner must still lock ascending.
         w2_commands = (
-            _command(identity1, w2_assignments, CalibrationMoodMarker.calibrated(VERSION_B)),
-            _command(identity0, w2_assignments, CalibrationMoodMarker.calibrated(VERSION_B)),
+            _command(identity1, w2_assignments, VERSION_B),
+            _command(identity0, w2_assignments, VERSION_B),
         )
 
         w1_pid: dict[str, int] = {}
@@ -1027,7 +996,7 @@ class TestMoodConcurrencyAndReaddress:
                     test_db_url,
                     identity,
                     MoodAssignments(strict=(a1,)),
-                    CalibrationMoodMarker.calibrated(VERSION_A),
+                    VERSION_A,
                     pid_holder=a_pid,
                     result_holder=a_result,
                     errors=errors,
@@ -1039,7 +1008,7 @@ class TestMoodConcurrencyAndReaddress:
                     test_db_url,
                     identity,
                     MoodAssignments(strict=(b1,)),
-                    CalibrationMoodMarker.calibrated(VERSION_B),
+                    VERSION_B,
                     pid_holder=b_pid,
                     result_holder=b_result,
                     errors=errors,
@@ -1072,9 +1041,7 @@ class TestMoodConcurrencyAndReaddress:
     ) -> None:
         song_id = mood_world["song_ids"][0]
         identity = mood_world["identities"][0]
-        db.library.tags.replace_mood_tags(
-            identity, MoodAssignments(strict=("old",)), CalibrationMoodMarker.calibrated(VERSION_A)
-        )
+        db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("old",)), VERSION_A)
         assert _marker(inference_session, song_id) == VERSION_A
 
         with pg_engine.begin() as conn:
@@ -1089,9 +1056,11 @@ class TestMoodConcurrencyAndReaddress:
         assert _marker(inference_session, new_id) is None
         assert _mood_tags(inference_session, new_id) == set()
 
-        result = db.library.tags.replace_mood_tags(identity, None, CalibrationMoodMarker.uncalibrated())
-        assert result.status == "UNCHANGED"
-        assert _marker(inference_session, new_id) is None
+        # The new row gets the version of its own publication, never the old row's.
+        result = db.library.tags.replace_mood_tags(identity, None, VERSION_B)
+        assert result.status == "UPDATED"
+        assert _marker(inference_session, new_id) == VERSION_B
+        assert _mood_tags(inference_session, new_id) == set()
 
 
 # ---------------------------------------------------------------------------
@@ -1165,7 +1134,7 @@ class TestMoodDriverDuplicateConstraint:
                 outcome = local_db.library.tags.replace_mood_tags(
                     identity,
                     MoodAssignments(strict=(race_value, partial_value)),
-                    CalibrationMoodMarker.calibrated(VERSION_A),
+                    VERSION_A,
                 )
                 result_holder["status"] = outcome.status
             except BaseException as exc:  # pragma: no cover - surfaced via `errors`
@@ -1230,9 +1199,7 @@ class TestMoodDriverCommitPhaseFaults:
         identity = mood_world["identities"][0]
 
         with _deferred_commit_fault(pg_engine, sqlstate) as counter:
-            result = db.library.tags.replace_mood_tags(
-                identity, MoodAssignments(strict=("retry",)), CalibrationMoodMarker.calibrated(VERSION_A)
-            )
+            result = db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=("retry",)), VERSION_A)
             attempts = self._attempts(pg_engine, counter)
 
         assert attempts == MOOD_WRITE_ATTEMPTS

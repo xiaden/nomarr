@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from nomarr.components.tagging.tag_query_comp import count_tag_co_occurrence
-from nomarr.helpers.dataclasses.song_tag_dataclass import CalibrationMoodMarker, MoodAssignments, SongTagAssignment
+from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, SongTagAssignment
 
 pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 
@@ -25,9 +25,7 @@ def test_matrix_counts_songs_carrying_both_tags(db, seed_data) -> None:
             SongTagAssignment(name="nom:genre", value="rock", namespace="nom", source="ml"),
         ],
     )
-    db.library.tags.replace_mood_tags(
-        song3, MoodAssignments(strict=("happy",), loose=("not happy",)), CalibrationMoodMarker.uncalibrated()
-    )
+    db.library.tags.replace_mood_tags(song3, MoodAssignments(strict=("happy",), loose=("not happy",)), "0" * 32)
     x = [("nom:mood-strict", "happy"), ("nom:mood-strict", "sad")]
     y = [("nom:genre", "rock"), ("nom:genre", "*"), ("nom:genre", "jazz")]
 

@@ -9,7 +9,7 @@ Every size below was timed on the production-size copy (nomarr-perf-pg, 46,464 s
 
 from __future__ import annotations
 
-#: Most songs in one mood replacement batch. A calibration chunk of 1,000 songs that also
+#: Most songs in one mood replacement batch. A chunk of 1,000 songs that also
 #: removed about 11,000 retired share tags held row locks 327-371 ms.
 MOOD_WRITE_BATCH = 1000
 
@@ -32,10 +32,6 @@ VECTOR_DRAIN_BATCH = 200
 #: Longest wait for the table locks of a library clear before it gives up. The clear
 #: itself takes about 20 ms; waiting longer would queue every other query behind it.
 LIBRARY_CLEAR_LOCK_TIMEOUT_MS = 1000
-
-#: Songs whose raw streams calibration holds at once while it reads one model output. On the
-#: production database (46,668 songs) 1,000 took 4.2 s and 6 MB; reading them all took 4.4 s and 302 MB.
-STREAM_READ_BATCH = 1000
 
 #: Characters of a song's audio fingerprint grouped on to find identical fingerprints. Grouping on
 #: the whole 1.8 KB value took 3.0 s (it unpacks every stored fingerprint); the first 120 characters

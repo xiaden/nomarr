@@ -28,8 +28,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_comp import apply_minmax_calibration_array
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_calibration_lookup, load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_CALIBRATION, apply_minmax_calibration_array
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
 from nomarr.components.ml.inference.ml_output_stream_store_comp import build_output_stream_lookup, fetch_output_streams
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.components.ml.segmentation.ml_head_share_comp import (
@@ -40,7 +40,6 @@ from nomarr.components.ml.segmentation.ml_head_share_comp import (
 )
 from nomarr.components.ml.segmentation.ml_section_index_comp import processed_songs
 from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
-from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
 from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -172,7 +171,6 @@ def build_mood_index(
     """
     heads = discover_heads(models_dir, db)
     lookup = build_output_stream_lookup(db, heads)
-    calibrations = load_calibration_lookup(db)
     thresholds = load_head_thresholds(db)
     cutoffs = {d: thresholds.get(_HEAD_OF[d][0], DEFAULT_HEAD_THRESHOLDS).regular for d in MOOD_DIMS}
     wanted = {_HEAD_OF[d]: d for d in MOOD_DIMS}
@@ -190,10 +188,11 @@ def build_mood_index(
                 meta = lookup.get(record.output_id)
                 if meta is None or record.output_index is None:
                     continue
-                dim = wanted.get((meta[0], record.output_index))
+                key = (meta[0], record.output_index)
+                dim = wanted.get(key)
                 if dim is not None:
-                    key = (meta[0], normalize_tag_label(meta[1]))
-                    calibrated[dim] = apply_minmax_calibration_array(np.asarray(record.values), calibrations.get(key))
+                    values = np.asarray(record.values)
+                    calibrated[dim] = apply_minmax_calibration_array(values, SHIPPED_CALIBRATION.get(key))
             if len(calibrated) == len(MOOD_DIMS):
                 result = song_mood(calibrated, patches.usable, patches.sections, cutoffs)
                 if result is not None:

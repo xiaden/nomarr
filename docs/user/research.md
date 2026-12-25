@@ -8,28 +8,26 @@ Research is for finding better models and better ways of searching: blind experi
 
 The first page lists two groups. **Experiments** has **Compare**, **Duels** and **Moods**. **Under the hood** has **Score charts**, **Cut-offs** (Expert only), **Models** and **Inspect a song**. A link such as `/research?tab=compare` opens one of them.
 
-What you may be looking for elsewhere: the grids of moods and tags are in [Explore](explore.md), under Charts; calibrating by hand is on [Home](home.md), under Calibrate; building an index and clearing the research data are in [Settings](settings.md).
+What you may be looking for elsewhere: the grids of moods and tags are in [Explore](explore.md), under Charts; updating moods by hand is on [Home](home.md), under Analyse; building an index and clearing the research data are in [Settings](settings.md).
 
 ## Score charts
 
 ### The quick path
 
-Read it. The top card says when calibration was last generated ("Calibration hasn't been generated yet." if never) and, per library, how many songs use the current calibration. Two more cards follow:
+Read it. The top card says which release of the shipped values this is and how many songs they were measured on. Two more cards follow:
 
-- **What calibration changed**: for each mood and tier, the count of songs before and after the last apply, largest change first.
+- **What the last mood update changed**: for each mood and tier, the count of songs before and after the last update, largest change first.
 - **Score spread per head**: click a head to see one chart per label.
-
-If some labels had no song scores, a line in the top card says those labels are left unscaled. If none did, it says calibration currently changes nothing.
 
 ### What is happening underneath
 
-Each head gives a raw score per label. Raw scores are not confidences, and every head spreads them differently, so a 0.6 from one head cannot be compared with a 0.6 from another. Calibration looks at how a head's scores spread across your library and maps them onto a common scale. The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Mood tiers are decided on that scale.
+Each head gives a raw score per label. Raw scores are not confidences, and every head spreads them differently, so a 0.6 from one head cannot be compared with a 0.6 from another. Nomarr ships a 5th and a 95th percentile for every label, measured once on a broad collection of songs, and maps scores onto a common scale. The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Mood tiers are decided on that scale.
 
-Each chart is the spread of one label's raw scores across your songs. The shaded band runs from p5 to p95. `n` is the number of songs counted. A label with no counted songs has p5 0 and p95 1, so calibrated equals raw.
+Each chart is the spread of one label's raw scores across the collection the values were measured on. The shaded band runs from p5 to p95. A label with no counted songs has an empty chart.
 
-When calibration is applied, every song's moods are re-decided on the new scale. **What calibration changed** compares how many songs held each mood before and after.
+When moods are updated, every song's moods are decided again from its stored scores. **What the last mood update changed** compares how many songs held each mood before and after.
 
-Nomarr regenerates and applies calibration on its own once a library finishes analysis. To do it by hand, use **Measure again** and **Apply to songs** on Home, under Calibrate.
+Nomarr starts a mood update on its own after a release with new values and after a change of cut-offs. To start one by hand, use **Update moods** on Home, under Analyse. Heads you add yourself get no moods and no scores, because Nomarr ships values only for its own heads.
 
 ## Cut-offs
 

@@ -352,14 +352,8 @@ class LibraryDb:
     def count_songs_for_library(self, library: Library) -> int:
         return self._songs.count_songs_for_library(library)
 
-    def count_songs_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
-        return self._songs.count_songs_in_all_states(states, library=library)
-
     def list_song_paths_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> list[str]:
         return self._songs.list_song_paths_in_all_states(states, library=library)
-
-    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
-        return self._songs.count_songs_in_states_by_library(states)
 
     def song_totals(self, library: Library | None = None) -> tuple[int, float, int]:
         return self._songs.song_totals(library)
@@ -409,9 +403,6 @@ class LibraryDb:
         stale/missing. No id, row, repository, session, or transaction is exposed.
         """
         return self._songs.move_library_song(command)
-
-    def update_song_calibration_hash(self, song: SongIdentity, calibration_hash: str) -> bool:
-        return self._songs.update_song_calibration_hash(song, calibration_hash)
 
     def update_song_calibration_hashes(self, updates: Sequence[tuple[SongIdentity, str]]) -> int:
         return self._songs.update_song_calibration_hashes(updates)

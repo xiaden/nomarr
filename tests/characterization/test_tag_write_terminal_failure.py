@@ -133,7 +133,7 @@ def _make_service(
     pipeline = LibraryPipelineService(
         db=db,
         bts=bts,
-        cfg=PipelineConfig(models_dir="models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        cfg=PipelineConfig(models_dir="models"),
         on_tags_written=on_tags_written,
     )
     return TaggingFacade(

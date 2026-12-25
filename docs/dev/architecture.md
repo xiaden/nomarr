@@ -44,12 +44,12 @@ Rules:
 ## Background jobs
 
 `services/pipeline_svc.py` (`LibraryPipelineService`) owns every library
-background job: scans, tag writes (8 files at a time), calibration generation
-and calibration apply, and Curate's format jobs (format conversion and
+background job: scans, tag writes (8 files at a time), the mood update (every
+song's moods decided again from its stored scores), and Curate's format jobs (format conversion and
 container-tag clean, which share one per-library task slot and hold the
 library's tag-write admission while they rewrite files). It starts and stops them on `BackgroundTaskService`, keeps their
-progress, reports their status, and advances each library's four pipeline
-axes (`scan_state`, `ml_state`, `calibration_state`, `tag_write_state`) when
+progress, reports their status, and advances each library's three pipeline
+axes (`scan_state`, `ml_state`, `tag_write_state`) when
 they finish. Facades call it; routes never start threads.
 
 Task ids are derived from the library's immutable `library_uuid`

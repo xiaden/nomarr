@@ -2,13 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 
-import {
-  ApplyControl,
-  CalibrateControl,
-  PrepareSearchControl,
-  ThresholdsControl,
-  WorkersControl,
-} from "@/areas/home/controls";
+import { ApplyControl, PrepareSearchControl, ThresholdsControl, WorkersControl } from "@/areas/home/controls";
 import { NavidromeConnection } from "./settings/Navidrome";
 import {
   ANALYSIS_FOLD,
@@ -49,7 +43,6 @@ function AnalysisSection() {
       <Card>
         <CardTitle>Analysis</CardTitle>
         <WorkersControl />
-        <CalibrateControl />
         <ApplyControl />
         <PrepareSearchControl libraries={libraries.data ?? []} />
         <Advanced id={ANALYSIS_FOLD} title="More controls">

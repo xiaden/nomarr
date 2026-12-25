@@ -137,32 +137,11 @@ class MoodAssignments:
 
 
 @dataclass(frozen=True, slots=True)
-class CalibrationMoodMarker:
-    """Semantic publication marker owned by the mood tag boundary."""
+class SongMoods:
+    """What was decided for one song: its mood tiers (``None`` when no mood applies) and its head scores."""
 
-    status: Literal["calibrated", "uncalibrated"]
-    version: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.status not in {"calibrated", "uncalibrated"}:
-            raise ValueError("unsupported calibration marker status")
-        if self.status == "calibrated":
-            if (
-                self.version is None
-                or len(self.version) != 32
-                or any(c not in "0123456789abcdef" for c in self.version)
-            ):
-                raise ValueError("calibration version must be lowercase 32-hex")
-        elif self.version is not None:
-            raise ValueError("uncalibrated marker cannot carry a version")
-
-    @classmethod
-    def calibrated(cls, version: str) -> CalibrationMoodMarker:
-        return cls("calibrated", version)
-
-    @classmethod
-    def uncalibrated(cls) -> CalibrationMoodMarker:
-        return cls("uncalibrated")
+    assignments: MoodAssignments | None
+    head_scores: tuple[HeadScore, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,17 +149,18 @@ class MoodReplacementCommand:
     """One locator-addressed replacement of a song's generated tags.
 
     ``assignments`` are the mood tiers and ``head_scores`` the calibrated score of every
-    head output; the owner replaces the song's whole set of both in one transaction.
+    head output; the owner replaces the song's whole set of both in one transaction, and records
+    the ``calibration_version`` they were made with.
     """
 
     song: SongIdentity
     assignments: MoodAssignments | None
-    marker: CalibrationMoodMarker
+    calibration_version: str
     head_scores: tuple[HeadScore, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.marker, CalibrationMoodMarker):
-            raise TypeError("marker must be a CalibrationMoodMarker")
+        if len(self.calibration_version) != 32 or any(c not in "0123456789abcdef" for c in self.calibration_version):
+            raise ValueError("calibration version must be lowercase 32-hex")
         if not all(isinstance(score, HeadScore) for score in self.head_scores):
             raise TypeError("head_scores must hold HeadScore values")
 
@@ -314,12 +294,12 @@ def _validate_count(value: int, field: str) -> None:
 
 
 __all__ = [
-    "CalibrationMoodMarker",
     "MoodAssignments",
     "MoodBatchResult",
     "MoodReplacementCommand",
     "MoodWriteResult",
     "RelinkResult",
+    "SongMoods",
     "SongTagAssignment",
     "TagCleanupResult",
     "TagRef",

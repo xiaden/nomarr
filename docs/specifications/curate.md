@@ -274,9 +274,9 @@ Proven by:
 
 ## A head output without calibration gets no score tag
 
-Specification `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 3
+Specification `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 4
 
-Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with this library's calibration.
+Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag.
 
 Serves:
 
@@ -285,9 +285,7 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/ml/calibration/test_ml_calibration_state_comp.py`
 - `tests/unit/components/tagging/test_head_scores_from_outputs.py`
-- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append"></a>
 
@@ -303,12 +301,12 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/ml/inference/test_ml_head_pipeline_comp.py`
-- `tests/unit/components/ml/inference/test_ml_heads_comp.py`
 - `tests/unit/components/tagging/test_file_tag_names_comp.py`
+- `tests/unit/components/tagging/test_head_scores_from_outputs.py`
 - `tests/unit/components/tagging/test_tag_write_plan_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/helpers/test_tag_key_mapping.py`
+- `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 - `tests/unit/workflows/navidrome/test_generate_navidrome_config_wf.py`
 
 <a id="20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible"></a>
@@ -592,15 +590,14 @@ Proven by:
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
-- `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
 
 <a id="20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-"></a>
 
 ## A song's moods carry the calibration they were made with
 
-Specification `20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-`, version 6
+Specification `20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-`, version 7
 
-A song with no record is unproven, never assumed calibrated. Publishing no moods while uncalibrated clears the song's moods and that record.
+A song with no record is unproven, never assumed calibrated. The record is written together with the moods, also when no mood applies to the song.
 
 Serves:
 
@@ -610,7 +607,7 @@ Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
-- `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
+- `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 
 <a id="20261224-131634-a-song-s-musicbrainz-ids-come-from-its-own-file"></a>
 
@@ -1058,9 +1055,9 @@ Proven by:
 
 ## Moods are always derived from the stored raw scores, and raw scores are never replaced
 
-Intent `20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n`, version 1
+Intent `20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n`, version 2
 
-Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated, and so does a song that is analysed again. Reading why a song has its moods changes nothing.
+Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated. Analysing a song again replaces its moods together with the scores they came from. Reading why a song has its moods changes nothing.
 
 Served by:
 
@@ -1083,7 +1080,6 @@ Proven by:
 - `tests/unit/facades/test_calibration_thresholds.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
 - `tests/unit/workflows/calibration/test_explain_song_moods_wf.py`
-- `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
 
 <a id="20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a"></a>
 

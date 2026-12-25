@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from dataclasses import replace
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from nomarr.helpers.constants.worker_limits import INTERNAL_CALIBRATION_MIN_FILES
+from nomarr.helpers.constants.pipeline_states import ML_COMPLETE, ML_STATE_FIELD
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
 
@@ -36,16 +37,7 @@ class TestIdlePipelineCompletion:
         """Completed ML libraries should advance state and emit one pipeline trigger."""
         from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
-        completed = [
-            {
-                "library": Library(name="large", root_path="/music/large"),
-                "tagged_count": INTERNAL_CALIBRATION_MIN_FILES,
-            },
-            {
-                "library": Library(name="small", root_path="/music/small"),
-                "tagged_count": INTERNAL_CALIBRATION_MIN_FILES - 1,
-            },
-        ]
+        completed = [Library(name="large", root_path="/music/large"), Library(name="small", root_path="/music/small")]
         health_pipe = MagicMock()
 
         with (
@@ -59,10 +51,10 @@ class TestIdlePipelineCompletion:
 
         assert transitions == 2
         mock_find_ml_complete_libraries.assert_called_once_with(worker_db)
-        # Should transition ML axis to ML_processed and calibration axis to not_calibrated
-        # Large library gets both ML and CAL transitions (3 calls total: 2 for large, 1 for small)
-        assert mock_transition.call_count == 3
-        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "calibration_trigger")
+        assert mock_transition.call_args_list == [
+            call(worker_db, lib, ML_STATE_FIELD, ML_COMPLETE) for lib in completed
+        ]
+        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "analysis_complete")
 
     @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
     @pytest.mark.proves("a step starts when the step before it is done")
@@ -71,12 +63,6 @@ class TestIdlePipelineCompletion:
         worker_db: MagicMock,
     ) -> None:
         """The idle path passes a domain Library through the real transition logic."""
-        from nomarr.helpers.constants.pipeline_states import (
-            CAL_NOT_CALIBRATED,
-            CAL_STATE_FIELD,
-            ML_COMPLETE,
-            ML_STATE_FIELD,
-        )
         from nomarr.helpers.dataclasses.library_domain_dataclasses import LibraryPipelineState
         from nomarr.services.workers.discovery_worker import _check_idle_pipeline_completion
 
@@ -84,7 +70,6 @@ class TestIdlePipelineCompletion:
         state = LibraryPipelineState(
             scan_state="scanned",
             ml_state="ML_processing",
-            calibration_state="calibrating",
             tag_write_state="not_written",
         )
         worker_db.library.get_pipeline_state.return_value = state
@@ -95,18 +80,17 @@ class TestIdlePipelineCompletion:
 
         with patch(
             "nomarr.components.library.library_records_comp.find_ml_complete_libraries",
-            return_value=[{"library": library, "tagged_count": INTERNAL_CALIBRATION_MIN_FILES}],
+            return_value=[library],
         ):
             transitions = _check_idle_pipeline_completion(worker_db, health_pipe)
 
         assert transitions == 1
-        assert worker_db.library.get_pipeline_state.call_count == 2
+        assert worker_db.library.get_pipeline_state.call_count == 1
         assert worker_db.library.get_pipeline_state.call_args_list[0].args == (library,)
         assert worker_db.library.set_pipeline_axis.call_args_list == [
             ((library, ML_STATE_FIELD, ML_COMPLETE), {}),
-            ((library, CAL_STATE_FIELD, CAL_NOT_CALIBRATED), {}),
         ]
-        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "calibration_trigger")
+        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "analysis_complete")
 
     @staticmethod
     def _set_pipeline_axis(
@@ -116,24 +100,10 @@ class TestIdlePipelineCompletion:
         db: MagicMock,
     ) -> None:
         """Apply the facade write in the in-memory integration fixture."""
-        from nomarr.helpers.constants.pipeline_states import ML_STATE_FIELD
-
         assert isinstance(library, Library)
+        assert axis == ML_STATE_FIELD
         current = db.library.get_pipeline_state.return_value
-        if axis == ML_STATE_FIELD:
-            db.library.get_pipeline_state.return_value = current.__class__(
-                scan_state=current.scan_state,
-                ml_state=next_state,
-                calibration_state=current.calibration_state,
-                tag_write_state=current.tag_write_state,
-            )
-        else:
-            db.library.get_pipeline_state.return_value = current.__class__(
-                scan_state=current.scan_state,
-                ml_state=current.ml_state,
-                calibration_state=next_state,
-                tag_write_state=current.tag_write_state,
-            )
+        db.library.get_pipeline_state.return_value = replace(current, ml_state=next_state)
 
     @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
     @pytest.mark.proves("a step starts when the step before it is done")
@@ -146,12 +116,9 @@ class TestIdlePipelineCompletion:
 
         stale = Library(name="stale", root_path="/music/stale")
         live = Library(name="live", root_path="/music/live")
-        completed = [
-            {"library": stale, "tagged_count": 0},
-            {"library": live, "tagged_count": INTERNAL_CALIBRATION_MIN_FILES},
-        ]
+        completed = [stale, live]
         health_pipe = MagicMock()
-        transition = MagicMock(side_effect=[LookupError("library deleted"), None, None])
+        transition = MagicMock(side_effect=[LookupError("library deleted"), None])
 
         with (
             patch(
@@ -166,5 +133,5 @@ class TestIdlePipelineCompletion:
             transitions = _check_idle_pipeline_completion(worker_db, health_pipe)
 
         assert transitions == 1
-        assert transition.call_count == 3
-        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "calibration_trigger")
+        assert transition.call_count == 2
+        health_pipe.send.assert_called_once_with(PIPELINE_FRAME_PREFIX + "analysis_complete")

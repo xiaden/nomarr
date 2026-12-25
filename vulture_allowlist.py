@@ -24,7 +24,6 @@ _.TAG_MATRIX_MAX_AXIS_SPECS  # TagMatrixRequest max_length
 
 # Type names used only inside string annotations or cast("...") calls.
 _.Hashable  # TypeVar bound="Hashable" in genre_family_comp, compare_comp, duel_comp
-_.CursorResult  # cast("CursorResult[Any]", ...) in calibration_repo
 _.MoodName  # cast("list[MoodName]", ...) in mood_mix_if
 _.RecoveryAction  # cast("RecoveryAction | None", ...) in work_status_comp
 _.SelectedRunCounts  # cast("SelectedRunCounts", ...) in work_status_comp
@@ -72,18 +71,12 @@ _.added_song_tags  # tag curation response (tag_curation_if)
 _.pending_files  # tag curation response
 _.changed_on_disk  # tag curation response
 _.is_nomarr  # tag curation response
-_.completed_files  # apply-calibration progress dict (facades/tagging/config, apply_calibration_wf)
-_.current_file  # apply-calibration progress dict
-_.current_head  # histogram generation progress dict (facades/calibration)
-_.current_head_index  # histogram generation progress dict
-_.completed_heads  # histogram generation progress dict
-_.remaining_heads  # histogram generation progress dict
-_.last_updated  # histogram generation progress dict
+_.completed_files  # mood-update progress dict (facades/tagging/config, apply_calibration_wf)
+_.current_file  # mood-update progress dict
 
 # Fields of records built from database rows and read only by tests or by JSON export.
 _.needs_tagging  # Song row mapper; asserted in tests/unit/helpers/dataclasses/test_song_dataclass.py
 _.write_claimed_by  # Song row mapper; asserted in test_song_dataclass.py
-_.calibration_state  # library pipeline-state defaults (library_domain_dataclasses)
 _.old_path  # MoveMatch, asserted in test_move_detection_comp.py
 _.old_duration  # MoveMatch, asserted in test_move_detection_comp.py
 _.saved  # CleanResult, asserted in test_container_tags_comp.py
@@ -106,3 +99,6 @@ _.remove_state_for_songs  # test setup: test_clean_nom_tags_pg.py
 _.truncate_song_state_edges  # test setup: conftest.py
 _.update_song  # test setup: test_song_hydration_repo.py, test_song_repo.py
 _.dequantise_column  # test setup: test_library_map_codec_helper.py
+
+# Called by tests only: the mood owner's single-song entry (tests/characterization); the code calls the batch.
+_.replace_mood_tags  # tests/characterization/test_mood_owner_pg.py

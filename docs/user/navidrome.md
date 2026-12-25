@@ -188,7 +188,7 @@ Returns `status: "ok"` with a list of generated playlists and `missing_songs`, t
 
 Nomarr's own tags are written with the `nom:` prefix, for example `nom:mood-strict`, `nom:mood-regular` and `nom:mood-loose`. The tag list in the rule builder is the authoritative list for your library: it offers the standard tags (artist, album, genre, year, ...) and every `nom:` tag found in your files.
 
-If you've enabled **calibration**, mood tiers are placed on one common scale across your library, which is what makes the tiers comparable between moods.
+Mood tiers are decided on one common scale that Nomarr ships, which is what makes the tiers comparable between moods.
 
 ---
 
@@ -217,7 +217,7 @@ See the plugin README's troubleshooting table: it lists each log message and its
 
 1. **Check processing** - Ensure tracks have been analyzed (see **Home**)
 2. **Loosen the rules** - Try `mood loose` instead of `mood strict`, or use *any* instead of *all*
-3. **Check calibration** - Mood tiers are only written after calibration has completed
+3. **Check the write mode** - Mood tiers reach the files only when the library's write mode allows it (**Home → Write tags**)
 4. **Check the tag names** - Open the tag menu in a rule to see which tags have data in your library
 
 ---
@@ -290,9 +290,9 @@ A: No. The plugin pushes playlists into Navidrome over the network. No shared fi
 
 A: It's a Navidrome Smart Playlist file containing a query expression. You download it from the Smart playlists tab and put it in Navidrome's playlists folder.
 
-**Q: Do playlists update when calibration changes?**
+**Q: Do playlists update when moods change?**
 
-A: Smart playlists are re-evaluated by Navidrome as tags change. After a recalibration, rewrite tags so the files carry the new mood tiers.
+A: Smart playlists are re-evaluated by Navidrome as tags change. After a mood update (a new release or changed cut-offs), rewrite tags so the files carry the new mood tiers.
 
 ---
 

@@ -62,7 +62,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         self.worker_limit = worker_limit
         self.default_enabled = default_enabled
         if self.health_monitor is not None:
-            self.health_monitor.set_pipeline_callback(self._trigger_calibration_callback)
+            self.health_monitor.set_pipeline_callback(self._on_analysis_complete)
             self.health_monitor.set_idle_callback(self._on_worker_idle)
         # Postgres: extract URL from Database._url (kept as _db_hosts for mixin compat)
         self._db_hosts: str = db._url  # full PostgreSQL URL
@@ -117,17 +117,16 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         elif new_status == "healthy" and old_status == "pending":
             self._schedule_restart_count_reset(component_id)
 
-    def _trigger_calibration_callback(self) -> None:
-        """Trigger calibration via daemon thread to avoid blocking the HealthMonitor callback."""
+    def _on_analysis_complete(self) -> None:
+        """A library has no song left to analyse: do what comes next, off the health monitor's thread."""
 
-        def _run_calibration():
+        def run() -> None:
             try:
-                self.pipeline_svc.trigger_calibration()
+                self.pipeline_svc.continue_pipeline()
             except Exception:
-                logger.warning("[WorkerSystemService] Failed to trigger calibration callback", exc_info=True)
+                logger.warning("[WorkerSystemService] Could not start the step after analysis", exc_info=True)
 
-        thread = threading.Thread(target=_run_calibration, daemon=True, name="CalibBridge")
-        thread.start()
+        threading.Thread(target=run, daemon=True, name="PipelineNext").start()
 
     def _on_worker_idle(self, worker_id: str, is_idle: bool) -> None:
         """Handle idle/active state transitions from worker processes (called on the health monitor's thread).

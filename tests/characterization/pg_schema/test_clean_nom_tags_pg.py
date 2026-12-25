@@ -6,7 +6,6 @@ import pytest
 
 from nomarr.helpers.constants.file_states import STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     HeadScore,
     MoodAssignments,
     SongTagAssignment,
@@ -31,9 +30,7 @@ def test_clean_keeps_mood_tiers_and_head_scores_drops_imported_nom_tags_and_queu
             SongTagAssignment(name="artist", value="Someone", namespace="default", source="nomarr"),
         ],
     )
-    db.library.tags.replace_mood_tags(
-        song, MoodAssignments(strict=("Happy",)), CalibrationMoodMarker.uncalibrated(), (HeadScore(_HAPPY, "0.8"),)
-    )
+    db.library.tags.replace_mood_tags(song, MoodAssignments(strict=("Happy",)), "0" * 32, (HeadScore(_HAPPY, "0.8"),))
     repo = db._song_state_repo
     song_id = db._vector_repo._resolve_song_storage_id(song)
     repo.remove_state_for_songs([song_id], STATE_TAGS_NOT_FRESH)

@@ -14,11 +14,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
-    from nomarr.helpers.dataclasses.tags_dataclass import Tags
+    from nomarr.helpers.dataclasses.song_tag_dataclass import SongMoods
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 
 
@@ -112,14 +113,13 @@ class DeferredFileWrites:
     2. ``replace_song_inference_results`` (canonical output streams + backbone
                                           vectors, one atomic aggregate write
                                           per backbone)
-    3. ``transition_song_state`` to processed + ``update_last_tagged_at``
+    3. the song's moods and head scores  (a failure leaves the song waiting for
+                                          them, not for another analysis)
+    4. ``transition_song_state`` to processed + ``update_last_tagged_at``
                                            (only if 1-2 succeeded)
-    4. ``transition_song_state`` to vectors-extracted
-                                           (only if step 3 succeeded)
-    5. ``release_claim``                  (always, even on error)
-
-    No tags are stored here: mood tiers and head scores are decided by
-    calibration's mood owner, and the version tag lives in the file only.
+    5. ``transition_song_state`` to vectors-extracted
+                                           (only if step 4 succeeded)
+    6. ``release_claim``                  (always, even on error)
 
     ``song`` is the semantic :class:`SongIdentity` of the processed file; the
     worker resolves it to the storage song row only inside persistence. No
@@ -136,6 +136,9 @@ class DeferredFileWrites:
     # Backbones that failed on this song while others worked (name -> error). What did work is
     # stored, and the song is also marked errored so that Retry errored analyses it again.
     failed_backbones: dict[str, str] = field(default_factory=dict)
+    # What the raw streams above mean, and the thresholds that was decided with; None when it could not be decided.
+    moods: SongMoods | None = None
+    head_thresholds: Mapping[str, HeadThresholds] = field(default_factory=dict)
 
 
 @dataclass
@@ -148,7 +151,5 @@ class ProcessFileResult:
     heads_processed: int
     tags_written: int
     head_results: dict[str, dict[str, Any]]
-    mood_aggregations: dict[str, int] | None
-    tags: Tags | None
     timing_summary: str | None = None
     deferred_writes: DeferredFileWrites | None = None

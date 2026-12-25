@@ -77,7 +77,6 @@ class TestFindMlCompleteLibraries:
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state="scanned",
             ml_state=ML_IN_PROGRESS,
-            calibration_state="not_calibrated",
             tag_write_state="not_written",
         )
 
@@ -99,11 +98,9 @@ class TestFindMlCompleteLibraries:
         mock_db = MagicMock()
         library = Library(name="lib-42", root_path="/m")
         mock_db.library.list_libraries.return_value = [library]
-        mock_db.library.count_songs_for_library.return_value = 12
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state="scanned",
             ml_state=ML_IN_PROGRESS,
-            calibration_state="not_calibrated",
             tag_write_state="not_written",
         )
 
@@ -115,10 +112,9 @@ class TestFindMlCompleteLibraries:
         ):
             result = find_ml_complete_libraries(mock_db)
 
-        assert result == [{"library": library, "tagged_count": 12}]
+        assert result == [library]
         mock_count_untagged_files.assert_called_once_with(mock_db, library)
         # Idle workers call this every poll: it counts, never loads song rows.
-        mock_db.library.count_songs_for_library.assert_called_once_with(library)
         mock_db.library.list_songs.assert_not_called()
 
 

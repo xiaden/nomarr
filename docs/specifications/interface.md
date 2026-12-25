@@ -55,11 +55,11 @@ Proven by:
 
 <a id="20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls"></a>
 
-## Home shows the pipeline as five steps, and what only a person can solve is listed apart
+## Home shows the pipeline as four steps, and what only a person can solve is listed apart
 
-Specification `20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls`, version 6
+Specification `20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls`, version 7
 
-The steps are Read files, Analyse, Prepare search, Calibrate and Write tags. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.
+The steps are Read files, Analyse, Prepare search and Write tags. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed. Updating moods after a change is shown under Analyse, not as a step. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.
 
 Serves:
 

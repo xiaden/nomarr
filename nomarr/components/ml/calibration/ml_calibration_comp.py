@@ -1,25 +1,49 @@
-"""Calibration module - generates and applies calibrations from library data.
+"""Calibration: rescaling raw model outputs to a common scale.
 
-Min-max calibration normalizes raw model outputs to a common scale [0, 1] based on
-the empirical distribution of predictions across the user's library. This ensures
-all models use comparable score ranges without forcing specific tag prevalence.
+Every head uses only a part of its range and each a different one. Each output is rescaled between the
+percentiles Nomarr ships for it (``SHIPPED_PERCENTILES``), so all models use comparable scores.
 """
 
 from __future__ import annotations
 
-import logging
-from typing import TYPE_CHECKING, Any
+import hashlib
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.components.ml.inference.ml_embed_comp import pool_output_stream
+from nomarr.helpers.constants.calibration import CALIBRATION_RELEASE, SHIPPED_PERCENTILES, Percentiles
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
 
-logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+    from collections.abc import Mapping
+
     from nomarr.helpers.dataclasses.tags_dataclass import Tags
-    from nomarr.persistence.db import Database
+
+CalibrationKey = tuple[str, int]
+"""``(head name, output index)``: the index stays when a user renames the output's label."""
+
+SHIPPED_CALIBRATION: Mapping[CalibrationKey, Percentiles] = {
+    (head, index): percentiles
+    for head, outputs in SHIPPED_PERCENTILES.items()
+    for index, percentiles in enumerate(outputs)
+}
+
+# Bump when what applying the calibration writes changes, so every song is written again.
+# 2: the tonal share was dropped. 3: the nom:share-* tags are no longer written.
+MOOD_TAGS_FORMAT = 3
+
+
+def calibration_version(labels: Mapping[CalibrationKey, str]) -> str:
+    """The version a song's moods must carry to be current.
+
+    Covers the shipped percentiles, ``MOOD_TAGS_FORMAT`` and *labels*, the name each output has now.
+    """
+    parts = [
+        f"{head}:{index}:{labels.get((head, index), '')}:{p.p5}:{p.p95}"
+        for (head, index), p in sorted(SHIPPED_CALIBRATION.items())
+    ]
+    text = "|".join([f"release={CALIBRATION_RELEASE}", *parts, f"moods={MOOD_TAGS_FORMAT}"])
+    return hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()
 
 
 def mood_tags_to_assignments(mood_tags: Tags | None) -> MoodAssignments | None:
@@ -29,8 +53,8 @@ def mood_tags_to_assignments(mood_tags: Tags | None) -> MoodAssignments | None:
     only maps the aggregation output's unprefixed tier names (``mood-strict``)
     onto the owner's literal ``nom:`` tiers and normalizes values to strings.
 
-    ``None`` means no mood output: the owner's clear-all representation; the marker is still applied by the owner so a
-    calibrated no-output publication is recorded.
+    ``None`` means no mood output: the owner's clear-all representation; the owner still records the song's mood version, so a
+    song decided to have no moods is recorded.
     """
     if mood_tags is None:
         return None
@@ -45,276 +69,19 @@ def mood_tags_to_assignments(mood_tags: Tags | None) -> MoodAssignments | None:
     )
 
 
-def apply_minmax_calibration(raw_score: float, calibration: dict[str, Any]) -> float:
-    """Apply min-max scale calibration to a raw model score.
-
-    Normalizes raw score to [0, 1] range based on the model's empirical output distribution
-    (5th and 95th percentiles). This makes scores from different models comparable without
-    changing the semantic meaning or prevalence of tags.
-
-    Formula: (raw - p5) / (p95 - p5), clamped to [0, 1]
-
-    Args:
-        raw_score: Raw model output score
-        calibration: Calibration data with 'p5' and 'p95' parameters
-
-    Returns:
-        Calibrated score in [0, 1] range
-
-    """
-    p5 = calibration.get("p5")
-    p95 = calibration.get("p95")
-    if p5 is None or p95 is None:
-        return raw_score
+def apply_minmax_calibration(raw_score: float, percentiles: Percentiles) -> float:
+    """Rescale a raw score so that p5 becomes 0 and p95 becomes 1; scores beyond them are clamped."""
+    p5, p95 = percentiles
     if p95 <= p5:
         return raw_score
-    scaled = (raw_score - p5) / (p95 - p5)
-    clamped: float = max(0.0, min(1.0, scaled))
-    return clamped
+    return max(0.0, min(1.0, (raw_score - p5) / (p95 - p5)))
 
 
-def apply_minmax_calibration_array(raw: np.ndarray, calibration: dict[str, Any] | None) -> np.ndarray:
+def apply_minmax_calibration_array(raw: np.ndarray, percentiles: Percentiles | None) -> np.ndarray:
     """:func:`apply_minmax_calibration` over a whole per-patch stream (same rules, vectorised)."""
     values = np.asarray(raw, dtype=np.float64)
-    if calibration is None:
+    if percentiles is None or percentiles.p95 <= percentiles.p5:
         return values
-    p5 = calibration.get("p5")
-    p95 = calibration.get("p95")
-    if p5 is None or p95 is None or p95 <= p5:
-        return values
+    p5, p95 = percentiles
     result: np.ndarray = np.clip((values - p5) / (p95 - p5), 0.0, 1.0)
     return result
-
-
-def compute_calibration_def_hash(model_id: str, head_name: str, label: str) -> str:
-    """Compute calibration definition hash from model metadata.
-
-    Stable identifier for a calibration configuration. Changes when model or label changes.
-
-    Args:
-        model_id: Stable registered-model identity (RegisteredModel.id).
-        head_name: Head name (e.g., "mood_happy")
-        label: Label name (e.g., "happy", "male")
-
-    Returns:
-        MD5 hash of calibration definition
-
-    """
-    import hashlib
-
-    calib_def_str = f"{model_id}:{head_name}:{label}"
-    return hashlib.md5(calib_def_str.encode(), usedforsecurity=False).hexdigest()
-
-
-def get_sparse_histogram(
-    db: Database,
-    *,
-    model_id: str,
-    label: str,
-    lo: float = 0.0,
-    hi: float = 1.0,
-    bins: int = 10000,
-    output_index: int | None = None,
-) -> list[dict[str, Any]]:
-    """Query sparse histogram bins for one head output.
-
-    Built from the head streams stored at ML analysis: each song's stream is
-    pooled (``pool_output_stream``) into the same raw value that applying
-    calibration rescales. Calibration changes therefore take effect without
-    rescanning.
-
-    Args:
-        db: Database instance.
-        model_id: Stable registered-model identity (e.g., a 16-hex model key).
-        label: Output label (e.g. ``"Happy"``); selects the output when
-            ``output_index`` is not given.
-        lo: Lower bound of data range. Defaults to 0.0.
-        hi: Upper bound of data range. Defaults to 1.0.
-        bins: Number of histogram bins. Defaults to 10000.
-        output_index: The label's position in the head's outputs; authoritative
-            when given, as in tag reconstruction.
-
-    Returns:
-        Sparse histogram bins as ``[{"min_val": float, "count": int,
-        "underflow_count": int, "overflow_count": int}, ...]``.
-        Returns an empty list when the model or output does not exist or no
-        song has a stream for it.
-
-    """
-    if db.ml.get_model(model_id) is None:
-        return []
-
-    outputs = db.ml.list_model_outputs(model_id)
-    if output_index is not None:
-        matching = [output for output in outputs if output.output_index == output_index]
-    else:
-        matching = [output for output in outputs if output.label == label]
-    if not matching:
-        return []
-
-    # Bin rule from the original histogram design (955b7ff8): out-of-range values
-    # are clamped into the first/last bin and flagged there as underflow/overflow;
-    # per-bin flags sum to the totals derive_percentiles_from_sparse_histogram uses.
-    bin_width = (hi - lo) / bins
-    max_bin = bins - 1
-    _raw_bins: dict[int, list[int]] = {}
-    for output in matching:
-        for values in db.ml.iter_output_stream_values(output.output_id):
-            value = pool_output_stream(values)
-            bin_idx = min(max(int((value - lo) // bin_width), 0), max_bin)
-            counts = _raw_bins.setdefault(bin_idx, [0, 0, 0])
-            counts[0] += 1
-            counts[1] += int(value < lo)
-            counts[2] += int(value > hi)
-
-    if not _raw_bins:
-        return []
-
-    sparse_bins: list[dict[str, Any]] = [
-        {
-            "min_val": round(lo + idx * bin_width, 4),
-            "count": count,
-            "underflow_count": underflow,
-            "overflow_count": overflow,
-        }
-        for idx, (count, underflow, overflow) in sorted(_raw_bins.items())
-    ]
-    return sparse_bins
-
-
-def derive_percentiles_from_sparse_histogram(
-    sparse_bins: list[dict[str, Any]],
-    lo: float = 0.0,
-    hi: float = 1.0,
-    p5_target: float = 0.05,
-    p95_target: float = 0.95,
-) -> dict[str, Any]:
-    """Derive p5/p95 from sparse histogram (only non-zero bins).
-
-    Args:
-        sparse_bins: Histogram bins - list of {min_val: float, count: int, underflow_count: int, overflow_count: int}
-        lo: Histogram lower bound (0.0)
-        hi: Histogram upper bound (1.0)
-        p5_target: 5th percentile threshold (0.05)
-        p95_target: 95th percentile threshold (0.95)
-
-    Returns:
-        {p5: float, p95: float, n: int, underflow_count: int, overflow_count: int}
-
-    Note:
-        Approximation error bounded by bin_width.
-        Exact quantiles are not a goal; bin-level precision is sufficient.
-
-    """
-    sorted_bins = sorted(sparse_bins, key=lambda x: x["min_val"])
-    total_n = sum(b["count"] for b in sorted_bins)
-    underflow_count = sum(b["underflow_count"] for b in sorted_bins)
-    overflow_count = sum(b["overflow_count"] for b in sorted_bins)
-    cumsum = underflow_count
-    p5_value = None
-    p95_value = None
-    for bin_data in sorted_bins:
-        min_val = bin_data["min_val"]
-        count = bin_data["count"]
-        cumsum += count
-        if p5_value is None and cumsum >= total_n * p5_target:
-            p5_value = min_val
-        if p95_value is None and cumsum >= total_n * p95_target:
-            p95_value = min_val
-            break
-    if p5_value is None:
-        p5_value = lo
-    if p95_value is None:
-        p95_value = hi
-    return {
-        "p5": p5_value,
-        "p95": p95_value,
-        "n": total_n,
-        "underflow_count": underflow_count,
-        "overflow_count": overflow_count,
-    }
-
-
-def generate_calibration_from_histogram(
-    db: Database,
-    model_id: str,
-    head_name: str,
-    label: str,
-    lo: float = 0.0,
-    hi: float = 1.0,
-    bins: int = 10000,
-    output_index: int | None = None,
-) -> dict[str, Any]:
-    """Generate calibration for a single label using DB histogram query.
-
-    Stateless, idempotent computation. Always computes from the current song-tag rows.
-
-    Args:
-        db: Database instance
-        model_id: Stable registered-model identity (RegisteredModel.id).
-        head_name: Head name for logging (e.g., "mood_happy")
-        label: Label to match (e.g., "happy", "male", "arousal")
-        lo: Lower bound of calibrated range (default 0.0)
-        hi: Upper bound of calibrated range (default 1.0)
-        bins: Number of uniform bins (default 10000)
-
-    Returns:
-        {p5: float, p95: float, n: int, underflow_count: int, overflow_count: int, histogram_bins: list[{val, count}]}
-
-    """
-    sparse_bins = get_sparse_histogram(
-        db, model_id=model_id, label=label, lo=lo, hi=hi, bins=bins, output_index=output_index
-    )
-    if not sparse_bins:
-        logger.warning(f"[calibration] No data for {model_id}:{head_name}:{label}")
-        return {"p5": lo, "p95": hi, "n": 0, "underflow_count": 0, "overflow_count": 0, "histogram_bins": []}
-
-    result = derive_percentiles_from_sparse_histogram(
-        sparse_bins=sparse_bins, lo=lo, hi=hi, p5_target=0.05, p95_target=0.95
-    )
-
-    # Transform sparse_bins to storage format: [{val: float, count: int}]
-    histogram_bins = [{"val": b["min_val"], "count": b["count"]} for b in sparse_bins]
-    result["histogram_bins"] = histogram_bins
-
-    logger.info(
-        f"[calibration] {model_id}:{head_name}:{label} -> p5={result['p5']:.4f}, p95={result['p95']:.4f}, "
-        f"n={result['n']}, bins={len(histogram_bins)}"
-    )
-    return result
-
-
-def compute_global_calibration_hash(calibration_states: list[CalibrationState]) -> str:
-    """Compute global calibration version hash from all calibration states.
-
-    This hash changes whenever any head's calibration changes (version bump,
-    p5/p95 update, etc). Used to detect if files need recalibration.
-
-    Note:
-        Intentional algorithm change (2026-08-31): this previously sorted by a
-        storage row ``id`` and hashed the JSONB ``state_data`` envelope. It now
-        sorts by the stable semantic identity ``(model_id, head_name, label)``
-        and hashes semantic calibration fields only, so a storage row-id
-        change or a storage-envelope reshuffle can no longer alter the
-        version hash.  Calibration validity/contents are fully determined by
-        the identity plus ``calibration_def_hash`` and the p5/p95 percentiles.
-
-    Args:
-        calibration_states: Calibration states as domain values.
-
-    Returns:
-        MD5 hash representing the combined calibration version.
-
-    """
-    import hashlib
-
-    sorted_states = sorted(
-        calibration_states,
-        key=lambda state: (state.model_id, state.head_name, state.label),
-    )
-    hash_parts = [
-        f"{state.model_id}:{state.head_name}:{state.label}:{state.calibration_def_hash}:{state.p5}:{state.p95}"
-        for state in sorted_states
-    ]
-    combined = "|".join(hash_parts)
-    return hashlib.md5(combined.encode(), usedforsecurity=False).hexdigest()

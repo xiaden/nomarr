@@ -7,7 +7,6 @@ import { getSessionToken } from "./session";
 export interface StatusSnapshot {
   libraries: LibraryStatus[];
   calibration: {
-    generating: boolean;
     error: string | null;
     applying: boolean;
     apply_progress: { done: number; total: number };
@@ -20,10 +19,8 @@ export interface LibraryStatus {
   pipeline: {
     scan_state: string;
     ml_state: string;
-    calibration_state: string;
     tag_write_state: string;
     untagged_count: number | null;
-    uncalibrated_count: number | null;
     pending_write_count: number | null;
     write_outcome: string | null;
     library_auto_write: boolean;

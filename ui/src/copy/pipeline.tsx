@@ -1,5 +1,5 @@
 /**
- * Explanation copy for Home: the pipeline's five steps and the controls inside them.
+ * Explanation copy for Home: the pipeline's four steps and the controls inside them.
  * Drafted from the code and ADRs; awaiting the user's review for accuracy and voice.
  */
 import type { ReactNode } from "react";
@@ -10,11 +10,11 @@ import type { StepKey } from "@/lib/pipelineSteps";
 export const PIPELINE_OVERVIEW: ReactNode = (
   <>
     <p>
-      Nomarr turns audio files into tags in five steps, and they run on their own. It <b>reads your files</b> (what's
+      Nomarr turns audio files into tags in four steps, and they run on their own. It <b>reads your files</b> (what's
       there, what changed, existing tags, an audio fingerprint so moves are recognised), <b>listens</b> to each song
-      with machine-learning models, <b>prepares search</b> as it goes, so you can find songs by how they sound and see
-      them on the map, <b>calibrates</b> what the models say against your whole collection, and <b>writes</b> the
-      results into your files as <code>nom:</code> tags that any player can read.
+      with machine-learning models and decides its moods, <b>prepares search</b> as it goes, so you can find songs by
+      how they sound and see them on the map, and <b>writes</b> the results into your files as <code>nom:</code> tags
+      that any player can read.
     </p>
     <p className="mt-2">
       Nothing leaves your machine, and your files are only changed in the last step — and only if you allowed it.
@@ -33,22 +33,24 @@ export const STAGE_EXPLAINERS: Record<StepKey, ReactNode> = {
   ),
   analyse: (
     <>
-      Each song is decoded and fed through two families of neural networks (Discogs EffNet and MusiCNN). Their
-      &ldquo;backbones&rdquo; turn the sound into an embedding — a list of numbers that places the song in a space where
-      similar-sounding songs sit close together. Small &ldquo;heads&rdquo; read that embedding and score specific
-      qualities: is it danceable, happy, aggressive, relaxed, sung or instrumental. This runs on your GPU when there is
-      one.
-    </>
-  ),
-  calibrate: (
-    <>
-      Each head outputs a raw score on its own scale. It isn't a probability or a confidence; it only means something
-      next to other scores from the same head, and one head may rarely go above 0.3 while another hovers near 0.9.
-      Calibration looks at how every head scores your whole library and places those scores on one common scale, so a
-      score from one head can be weighed against a score from another. Songs then land in mood tiers: <b>strict</b>{" "}
-      holds the moods with the highest calibrated scores, <b>regular</b> adds the next band, and <b>loose</b> adds the
-      rest that clear the bar. Each wider tier includes the narrower ones, and when two opposite moods both qualify
-      (say, aggressive and relaxed) neither is written.
+      <p>
+        Each song is decoded and fed through two families of neural networks (Discogs EffNet and MusiCNN). Their
+        &ldquo;backbones&rdquo; turn the sound into an embedding — a list of numbers that places the song in a space
+        where similar-sounding songs sit close together. Small &ldquo;heads&rdquo; read that embedding and score
+        specific qualities: is it danceable, happy, aggressive, relaxed, sung or instrumental. This runs on your GPU
+        when there is one.
+      </p>
+      <p className="mt-2">
+        Each head outputs a raw score on its own scale. It isn't a probability or a confidence; it only means something
+        next to other scores from the same head, and one head may rarely go above 0.3 while another hovers near 0.9.
+        Nomarr ships a fixed 5th and 95th percentile for every head, measured on a broad collection of songs, and uses
+        them to place the scores on one common scale, so a score from one head can be weighed against a score from
+        another. Each song gets its moods as soon as it is analysed. Songs land in mood tiers: <b>strict</b> holds the
+        moods with the highest calibrated scores, <b>regular</b> adds the next band, and <b>loose</b> adds the rest that
+        clear the bar. Each wider tier includes the narrower ones, and when two opposite moods both qualify (say,
+        aggressive and relaxed) neither is written. The raw scores are kept, so moods can be decided again after a
+        cut-off changes or a new release, without listening again.
+      </p>
     </>
   ),
   write: (
@@ -86,12 +88,12 @@ export const WRITE_MODES = [
 export const WRITE_MODE_HINTS = {
   none: "Files are never touched. Results stay inside Nomarr.",
   minimal: "Writes the mood tiers into each file. Players and smart playlists can use them.",
-  full: "Writes every raw score as well as the mood tiers. Raw scores can still move when moods are re-calibrated, so files may be rewritten afterwards.",
+  full: "Writes every raw score as well as the mood tiers. Raw scores can still move when moods are updated, so files may be rewritten afterwards.",
 } as const;
 
 /** Why Full is greyed out (shown only while Full is not the current mode). */
 export const FULL_WRITE_PENDING =
-  "Full (every raw score) isn't available yet: those scores still move each time moods are re-calibrated.";
+  "Full (every raw score) isn't available yet: those scores still move each time moods are updated.";
 
 /** Labels for the write-mode control. */
 export const WRITE_MODE_LABELS = { none: "Don't write", minimal: "Mood tags", full: "Every score" } as const;
@@ -115,9 +117,7 @@ export const WATCH_EXPLAINER: ReactNode = (
 /** One line under each step's name when it is opened, before its controls. */
 export const STEP_WHY: Record<StepKey, string> = {
   scan: "Walks your music folders and notes every song. Moved files keep their analysis.",
-  analyse: "Listens to each song and works out how it sounds.",
-  calibrate:
-    "Puts every model's scores on one scale made from your library, then decides moods. Runs by itself after analysis.",
+  analyse: "Listens to each song, works out how it sounds and decides its moods.",
   write: "The only step that changes your files, and only where you allow it.",
   search: "Lets you find songs by describing them, such as “calm piano at night”. Runs by itself after analysis.",
 };
@@ -125,7 +125,6 @@ export const STEP_WHY: Record<StepKey, string> = {
 export const STEP_LABELS: Record<StepKey, string> = {
   scan: "Read files",
   analyse: "Analyse",
-  calibrate: "Calibrate",
   write: "Write tags",
   search: "Prepare search",
 };
@@ -138,6 +137,7 @@ export const WELCOME_TEXT = "Nomarr listens to every song and works out how it s
 /** Home's status line, by what the pipeline is doing. */
 export const homeHeadline = {
   upToDate: "Everything is up to date",
+  updatingMoods: "Updating moods",
   watching: (count: number) =>
     count === 1
       ? "Nomarr is watching your library for new music."
@@ -150,7 +150,6 @@ export const homeHeadline = {
   working: {
     scan: "Reading your files",
     analyse: "Listening to your music",
-    calibrate: "Calibrating moods",
     write: "Writing tags into your files",
     search: "Preparing search",
   } as Record<StepKey, string>,
@@ -227,15 +226,10 @@ export const CONTROLS = {
     help: "Automatic uses as many as your GPU memory, RAM and CPU have room for. A number is the most it may run; a lower one uses less of your graphics card.",
     words: ["Automatic", "Graphics card", "GPU", "Workers"],
   },
-  calibrate: {
-    title: "Measure again",
-    help: "Looks at every score in your library and puts them on one scale, so a song's moods are judged against your own music.",
-    words: ["Measure again", "Calibrate", "Calibration"],
-  },
   apply: {
-    title: "Apply to songs",
-    help: "Decides every song's moods again from the last measurement.",
-    words: ["Apply", "Calibrate", "Calibration"],
+    title: "Update moods",
+    help: "Decides every song's moods again from the scores kept for it, without listening again. It starts by itself after a new release or a changed cut-off.",
+    words: ["Update moods", "Calibrate", "Calibration"],
   },
   thresholds: {
     title: "Cut-offs and score charts",

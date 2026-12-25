@@ -15,7 +15,7 @@ do the thing" happy path.
 
 | Area      | Holds                                                                                                                                              |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Home      | First-run setup; then the pipeline: a status line, what needs you, and five steps (Read files, Analyse, Calibrate, Write tags, Prepare search) that open to their explanation, live progress and controls |
+| Home      | First-run setup; then the pipeline: a status line, what needs you, and four steps (Read files, Analyse, Prepare search, Write tags) that open to their explanation, live progress and controls |
 | Explore   | Browse and search, similar tracks, text search, collection insights                                                                                |
 | Playlists | Smart and personal playlists, mood mixes, playlist import                                                                                          |
 | Curate    | Genre checks by sound, tag curation (rename, merge, split, edit), song edits, Seasonal, and Formats                                                |
@@ -26,7 +26,7 @@ There is no Pipeline area: Home is the pipeline, and `/pipeline` is gone.
 
 Every control exists once as a component and is imported wherever it shows.
 Home's step panels and Settings use the same write mode, auto-write, watch,
-scan, workers, calibrate, apply and prepare-search controls;
+scan, workers, update-moods and prepare-search controls;
 `ui/src/copy/pipeline.tsx` (`CONTROLS`) holds their wording for both, and
 Settings search reads the same copy. A control carries `data-control="<id>"`,
 so search and links (`?section=indexes`, `?focus=<id>`) can scroll to it.
@@ -44,20 +44,19 @@ by Home, Settings and Explore.
 - Every surface has layers: the default view, an **Explain** layer, and an
   **Advanced** layer. A layer opened by hand stays open in either mode.
 - Every visible thing explains itself. A capability that becomes available
-  for the first time (for example, calibration finishing) gets a one-time
+  for the first time (for example, the first songs being ready) gets a one-time
   intro.
 - Explanations are written copy, plus live "why" from the user's data in
   three places: why a song has a mood (head scores against calibrated
   thresholds and tier), why tracks are similar (backbone, score, shared moods
-  and genres), and what calibration changed (threshold moves, moods gained or
-  lost).
+  and genres), and what the last mood update changed (moods gained or lost).
 - Explanatory copy lives in `ui/src/copy/`, one file per area.
 
 ## Happy path
 
 Setup asks for the music folder and whether Nomarr may write tags into files
 (and in which mode). After that, everything runs on its own: scan, ML,
-calibration, apply, auto-write, Navidrome rescan. Navidrome is offered later
+auto-write, Navidrome rescan. Navidrome is offered later
 as a Playlists next step.
 
 ## Feel
@@ -86,7 +85,7 @@ Explore and Playlists also lay out properly on a phone.
   the URL (`?tab=`). Tap targets are at least 24 px (44 px for primary
   actions on touch).
 - Content is 1,024 px wide, except data views (Curate lists, Library charts,
-  Calibration), which go to about 1,280 px.
+  Score charts), which go to about 1,280 px.
 - "Pin" is named "Show in Simple".
 - Waiting and failure are always visible: one shared status component
   (loading, empty, error, done), an activity dot in the top bar when live status is

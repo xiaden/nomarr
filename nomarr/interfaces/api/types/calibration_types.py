@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
 
-class ClearCalibrationResponse(BaseModel):
-    """Response after clearing all calibration data."""
-
-    changed_songs: int
-    bookkeeping_values_cleared: int
-
-
 class BackgroundStartResponse(BaseModel):
-    """Response when starting a background task (apply or histogram generation)."""
+    """Response when starting a background task."""
 
     status: str
     message: str
@@ -52,71 +45,22 @@ class ApplyCalibrationStatusResponse(BaseModel):
     mood_changes: list[MoodChange] = []
 
 
-class LibraryCalibrationStatusResponse(BaseModel):
-    """Calibration status for a single library."""
+class ShippedCalibrationOutput(BaseModel):
+    """One label's shipped calibration; ``spread`` counts songs in equal steps of the raw score from 0 to 1."""
 
-    library_id: str
-    library_name: str
-    total_files: int
-    current_count: int
-    outdated_count: int
-    percentage: float
-
-
-class CalibrationStatusResponse(BaseModel):
-    """Global calibration status with per-library breakdown."""
-
-    global_version: str | None
-    last_run: int | None
-    libraries: list[LibraryCalibrationStatusResponse]
-
-
-class HistogramGenerationStatusResponse(BaseModel):
-    """Combined background histogram-generation lifecycle and progress snapshot."""
-
-    running: bool
-    completed: bool
-    error: str | None
-    result: dict[str, Any] | None
-    current_head: str | None
-    current_head_index: int | None
-    total_heads: int
-    completed_heads: int
-    remaining_heads: int
-    last_updated: int | None
-    is_running: bool
-
-
-class CalibrationHistogramItem(BaseModel):
-    """One flat calibration histogram record for the frontend histogram view.
-
-    Mirrors the frontend ``HeadHistogramResponse`` flat contract (the stable
-    per-model ``model_key``, head/label identity, histogram bins, percentiles,
-    sample count, and histogram spec) plus the optional fields already carried
-    by the domain state.  ``model_key`` is the stable ``CalibrationState.model_id``
-    (the 16-hex ``RegisteredModel.id`` surfaced to the frontend as the model id
-    elsewhere); ``histogram_spec`` is the calibration ``histogram`` and ``n`` is
-    the ``sample_count``.  No storage envelope, row id, or nested
-    ``CalibrationState`` is exposed.
-    """
-
-    model_key: str
-    head_name: str
+    head: str
     label: str
-    histogram_bins: list[dict[str, Any]]
-    p5: float | None
-    p95: float | None
-    n: int
-    histogram_spec: dict[str, Any]
-    calibration_def_hash: str | None = None
-    underflow_count: int | None = None
-    overflow_count: int | None = None
+    p5: float
+    p95: float
+    spread: list[int]
 
 
-class GetAllCalibrationHistogramsResponse(BaseModel):
-    """Wrapper for all calibration histograms (one per label)."""
+class ShippedCalibrationResponse(BaseModel):
+    """The calibration this version ships and how many songs it was measured on."""
 
-    calibrations: list[CalibrationHistogramItem]
+    release: int
+    songs: int
+    outputs: list[ShippedCalibrationOutput]
 
 
 class HeadThresholdValues(BaseModel):
@@ -146,6 +90,6 @@ class HeadThresholdsListResponse(BaseModel):
 
 
 class HeadThresholdsUpdateResponse(BaseModel):
-    """Whether re-applying calibration started after the change."""
+    """Whether the mood update started after the change."""
 
     reapply_started: bool

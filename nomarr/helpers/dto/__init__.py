@@ -51,7 +51,6 @@ from nomarr.helpers.dto.library_dto import LibraryPipelineStatusDTO
 from nomarr.helpers.dto.ml_dto import (
     AnalyzeWithSegmentsResult,
     ComputeEmbeddingsForBackboneParams,
-    GenerateMinmaxCalibrationResult,
     LoadAudioMonoResult,
     ProcessHeadPredictionsResult,
     SegmentWaveformParams,
@@ -100,7 +99,6 @@ __all__ = [
     "ComponentPolicy",
     "ComponentStatus",
     "ComputeEmbeddingsForBackboneParams",
-    "GenerateMinmaxCalibrationResult",
     "HeadInfo",
     "HydrateSongInput",
     "LibraryPath",

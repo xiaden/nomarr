@@ -6,9 +6,9 @@ import { describeLibrary, type StageKey } from "./stage";
 import type { StatusSnapshot } from "./status";
 import { type TextSearchStatus, textSearchState } from "./textSearch";
 
-/** The pipeline's five steps, in the order they can finish. Prepare search is not per library, and needs Analyse only. */
+/** The pipeline's four steps, in the order they can finish. Prepare search is not per library, and needs Analyse only. */
 export type StepKey = StageKey | "search";
-export const STEP_KEYS: readonly StepKey[] = ["scan", "analyse", "search", "calibrate", "write"];
+export const STEP_KEYS: readonly StepKey[] = ["scan", "analyse", "search", "write"];
 
 /** `warn` needs the person; `off` is a step the person turned off; `waiting` starts by itself later. */
 export type StepTone = "done" | "active" | "waiting" | "warn" | "off";
@@ -24,14 +24,14 @@ export interface PipelineStep {
   action?: StepAction;
   /** For `warn` steps: the title and detail shown under "Needs you". */
   attention?: { title: string; detail: string };
+  /** Analyse only: moods are being decided again from stored scores, not songs listened to. */
+  updatingMoods?: boolean;
 }
 
 export interface PipelineInput {
   libraries: readonly Library[] | undefined;
   snapshot: StatusSnapshot | undefined;
   search: TextSearchStatus | undefined;
-  /** When calibration last ran (the calibration status's `last_run`). */
-  calibratedAt?: number | null;
   /** Songs with edits from Curate that are not in the files yet. */
   curateWaiting?: number;
   now?: number;
@@ -129,7 +129,7 @@ function searchStepOf(search: TextSearchStatus | undefined): PipelineStep {
 }
 
 /**
- * What each of the five steps says about the whole installation: all libraries together, in plain words.
+ * What each of the four steps says about the whole installation: all libraries together, in plain words.
  * Per-library detail stays in `describeLibrary`; this adds up what Home shows in one line per step.
  */
 export function describePipeline(input: PipelineInput): PipelineStep[] {
@@ -200,6 +200,8 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
 
   // Analyse
   const listening = views.filter(({ view }) => view.steps.analyse === "active");
+  const updating = snapshot.calibration.applying;
+  const moodError = snapshot.calibration.error;
   const left = views.reduce((sum, { status }) => sum + (status?.pipeline?.untagged_count ?? 0), 0);
   const analysedDone = views.every(({ view }) => view.steps.analyse === "done");
   let analyse: PipelineStep;
@@ -209,6 +211,31 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       state: "active",
       text: `${n(Math.max(songs - left, 0))} of ${n(songs)} songs listened to.`,
       progress: songs ? { done: Math.max(songs - left, 0), total: songs } : undefined,
+    };
+  } else if (updating) {
+    // Deciding moods again from stored scores is shown here, under Analyse. It is not a step.
+    const apply = snapshot.calibration.apply_progress;
+    analyse = apply.total
+      ? {
+          key: "analyse",
+          state: "active",
+          text: `Updating moods: ${n(apply.done)} of ${n(apply.total)} songs.`,
+          progress: { done: apply.done, total: apply.total },
+          updatingMoods: true,
+        }
+      : {
+          key: "analyse",
+          state: "active",
+          text: "Updating moods.",
+          progress: { done: 0, total: 0, unknown: true },
+          updatingMoods: true,
+        };
+  } else if (moodError) {
+    analyse = {
+      key: "analyse",
+      state: "warn",
+      text: `Moods could not be updated: ${moodError}`,
+      attention: { title: "Moods could not be updated", detail: moodError },
     };
   } else if (analysedDone) {
     analyse = { key: "analyse", state: "done", text: `All ${n(songs)} songs listened to.` };
@@ -220,48 +247,6 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       state: "waiting",
       text: `${n(left)} ${left === 1 ? "song" : "songs"} still to listen to.`,
     };
-  }
-
-  // Calibrate
-  const calibration = snapshot.calibration;
-  const calibrating =
-    views.some(({ view }) => view.steps.calibrate === "active") || calibration.generating || calibration.applying;
-  let calibrate: PipelineStep;
-  if (calibration.error && !calibrating) {
-    calibrate = {
-      key: "calibrate",
-      state: "warn",
-      text: `Calibration failed: ${calibration.error}`,
-      attention: { title: "Calibration failed", detail: calibration.error },
-    };
-  } else if (calibrating) {
-    const apply = calibration.apply_progress;
-    calibrate =
-      calibration.applying && apply.total
-        ? {
-            key: "calibrate",
-            state: "active",
-            text: `Deciding moods: ${n(apply.done)} of ${n(apply.total)} songs.`,
-            progress: { done: apply.done, total: apply.total },
-          }
-        : {
-            key: "calibrate",
-            state: "active",
-            text: "Measuring your library.",
-            progress: { done: 0, total: 0, unknown: true },
-          };
-  } else if (views.every(({ view }) => view.steps.calibrate === "done")) {
-    const since = input.calibratedAt ? new Date(input.calibratedAt) : undefined;
-    const valid = since && !Number.isNaN(since.getTime());
-    calibrate = {
-      key: "calibrate",
-      state: "done",
-      text: valid
-        ? `Up to date since ${since.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.`
-        : "Up to date.",
-    };
-  } else {
-    calibrate = { key: "calibrate", state: "waiting", text: "Starts when analysis has finished." };
   }
 
   // Write tags
@@ -286,8 +271,8 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       action: "write",
       attention: { title: `${WRITE_FAILED.title} in ${troubled.library.name}`, detail: WRITE_FAILED.detail },
     };
-  } else if (waitingFiles > 0 && !(analyse.state === "done" && calibrate.state === "done")) {
-    write = { key: "write", state: "waiting", text: "Waits for Calibrate." };
+  } else if (waitingFiles > 0 && analyse.state !== "done") {
+    write = { key: "write", state: "waiting", text: "Waits for Analyse." };
   } else if (waitingFiles > 0) {
     write = {
       key: "write",
@@ -303,9 +288,9 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       text: `Analysis results are written. ${n(edits)} ${edits === 1 ? "edit" : "edits"} from Curate ${edits === 1 ? "is" : "are"} not in your files yet.`,
       action: "write",
     };
-  } else if (!(analyse.state === "done" && calibrate.state === "done")) {
+  } else if (analyse.state !== "done") {
     // Nothing waits yet because nothing has been analysed yet: that is not the same as done.
-    write = { key: "write", state: "waiting", text: "Waits for Calibrate." };
+    write = { key: "write", state: "waiting", text: "Waits for Analyse." };
   } else {
     write = { key: "write", state: "done", text: "Up to date." };
   }
@@ -317,7 +302,7 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
     search_.text = searchStep.filling(search.with_vector, songs);
     search_.progress = songs ? { done: Math.min(search.with_vector, songs), total: songs } : undefined;
   }
-  return [read, analyse, search_, calibrate, write];
+  return [read, analyse, search_, write];
 }
 
 /**

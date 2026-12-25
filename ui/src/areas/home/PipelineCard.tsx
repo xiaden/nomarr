@@ -110,7 +110,7 @@ export function StepButton({
 }
 
 /**
- * The five steps, each opening to its explanation and controls. The open ones live in the page address
+ * The four steps, each opening to its explanation and controls. The open ones live in the page address
  * (`?step=write`), so "Needs you" and the text search sentence in Explore can open the right one.
  */
 export function PipelineCard({ steps, libraries }: { steps: readonly PipelineStep[]; libraries: readonly Library[] }) {

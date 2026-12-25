@@ -23,8 +23,8 @@ export const MOOD_TIERS: ReactNode = (
 export const MOOD_WHY: ReactNode = (
   <>
     Each row is one head: a small model that scores one quality from the song's embedding. <b>Raw</b> is the head's own
-    score, on its own scale. <b>Calibrated</b> places it on the scale shared by every head, built from your whole
-    library, and that calibrated score decides the tier. <b>Cut-offs</b> are the head's loose, regular and strict
+    score, on its own scale. <b>Calibrated</b> places it on the scale shared by every head, set from a broad collection
+    of songs, and that calibrated score decides the tier. <b>Cut-offs</b> are the head's loose, regular and strict
     thresholds: a calibrated score at or above one reaches that tier. A score that clears a cut-off can still get no
     tier when the head varies too much along the song or its opposite mood reaches the same tier; then neither is
     written.

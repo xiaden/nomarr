@@ -174,7 +174,6 @@ Proven by:
 - `tests/unit/persistence/api/test_mood_owner.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 - `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
-- `tests/unit/workflows/calibration/test_write_calibrated_tags_wf.py`
 
 <a id="20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden"></a>
 
@@ -245,7 +244,7 @@ Home shows what the pipeline is doing and what it needs from a person, and has t
 Served by:
 
 - [Make a mix is one form for every way to start](playlists.md#20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths)
-- [Home shows the pipeline as five steps, and what only a person can solve is listed apart](interface.md#20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls)
+- [Home shows the pipeline as four steps, and what only a person can solve is listed apart](interface.md#20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls)
 - [Every control is found by the words people use for it](interface.md#20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-)
 - [A destructive Curate change is sent only when its undo window closes](curate.md#20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes)
 - [The page says when it shows, searches or saves only a part](interface.md#20261224-111054-the-page-says-when-songs-were-left-out-of-a-playlist-file)
@@ -301,7 +300,6 @@ Proven by:
 - `tests/unit/services/test_pipeline_jobs.py`
 - `tests/unit/services/test_stopping_jobs.py`
 - `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
-- `tests/unit/workflows/calibration/test_generate_calibration_wf.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
 - `tests/unit/workflows/library/test_scan_cancellation_terminal.py`
 - `tests/unit/workflows/processing/test_reconcile_library_tags_wf.py`
@@ -363,7 +361,6 @@ Proven by:
 
 - `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
 - `tests/characterization/test_mood_owner_pg.py`
-- `tests/unit/components/ml/calibration/test_ml_calibration_state_comp.py`
 - `tests/unit/interfaces/cli/test_cleanup_cli.py`
 - `tests/unit/interfaces/v1/test_navidrome_v1_if.py`
 - `tests/unit/interfaces/web/test_library_scan_if.py`
@@ -561,9 +558,9 @@ Proven by:
 
 ## Removing or clearing library data leaves nothing built from the removed songs
 
-Requirement `20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-`, version 2
+Requirement `20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-`, version 3
 
-Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks, duplicates kept and re-acquire flags belong to the songs and go with them.
+Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks, duplicates kept and re-acquire flags belong to the songs and go with them.
 
 Proven by:
 
@@ -816,7 +813,6 @@ Work over a whole library or a page of results runs a fixed number of queries, n
 
 Served by:
 
-- [Percentiles are read from a histogram, never from all scores at once](analysis.md#20261221-061056-calibration-state-is-derived-from-bounded-database-histograms-and-suppor)
 - [Large index arrays are mapped from disk, not read into memory](workers.md#20261221-073411-cached-indexes-stored-uncompressed-in-npz-files-are-memory-mapped)
 - [A play history is resolved with one title query, because Navidrome ends a plugin call after 30 s](playlists.md#20261221-073412-a-play-history-request-resolves-all-its-descriptors-with-one-title-query)
 - [Tag writing works on a fixed number of files at once](analysis.md#20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once)
@@ -826,7 +822,6 @@ Served by:
 
 Proven by:
 
-- `tests/characterization/pg_schema/test_count_uncalibrated_pg.py`
 - `tests/characterization/pg_schema/test_uncalibrated_paths_pg.py`
 - `tests/characterization/test_navidrome_descriptor_batch_pg.py`
 - `tests/characterization/test_path_lookups_pg.py`
@@ -838,7 +833,6 @@ Proven by:
 - `tests/unit/persistence/api/test_library_songs_folder_domain.py`
 - `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/database/test_app_repo.py`
-- `tests/unit/persistence/database/test_output_repo.py`
 - `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/services/domain/test_tagging_svc_search.py`
 - `tests/unit/services/test_library_map_svc.py`

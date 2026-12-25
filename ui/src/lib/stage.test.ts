@@ -13,10 +13,8 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
     pipeline: {
       scan_state: "scanning",
       ml_state: "ML_processed",
-      calibration_state: "calibrated",
       tag_write_state: "written",
       untagged_count: 0,
-      uncalibrated_count: 0,
       pending_write_count: 0,
       write_outcome: null,
       library_auto_write: true,
@@ -26,24 +24,23 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
   };
 }
 
-describe("failed calibration", () => {
+describe("moods that could not be decided", () => {
   // Spec: 20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed
-  // Proves: Home shows it as failed with the reason
-  it("says calibration failed and why instead of waiting for the next step", () => {
+  // Proves: A song that cannot be decided stays waiting, and Home shows that with the reason
+  it("says the moods could not be updated and why instead of waiting for the next step", () => {
     const status = scanning(0, 0);
-    status.pipeline = { ...status.pipeline!, scan_state: "scanned", calibration_state: "none" };
+    status.pipeline = { ...status.pipeline!, scan_state: "scanned" };
     const snapshot = {
       libraries: [status],
       calibration: {
-        generating: false,
-        error: "Not enough songs",
+        error: "2 songs have no stored scores",
         applying: false,
         apply_progress: { done: 0, total: 0 },
       },
     };
     expect(describeLibrary(library, status, snapshot)).toMatchObject({
-      headline: "Calibration failed",
-      detail: "Not enough songs",
+      headline: "Moods could not be updated",
+      detail: "2 songs have no stored scores",
       busy: false,
     });
   });

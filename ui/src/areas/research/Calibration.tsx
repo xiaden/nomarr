@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
 import { CALIBRATION_HOW, CALIBRATION_MOVED, HISTOGRAM_HOW, MOOD_CHANGES_HOW, NO_HISTOGRAM } from "@/copy/research";
-import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { token } from "@/lib/cn";
 import { useCalibration } from "@/lib/calibration";
@@ -14,30 +12,26 @@ import { ProgressBar } from "@/ui/Progress";
 
 import { formatCount } from "@/lib/format";
 
-type Histogram = components["schemas"]["CalibrationHistogramItem"];
-const BUCKETS = 50;
+type Histogram = components["schemas"]["ShippedCalibrationOutput"];
 
-/** Re-bucket the stored fine histogram (up to 10 000 bins) into BUCKETS for display. */
-function coarse(item: Histogram) {
-  const counts = new Array<number>(BUCKETS).fill(0);
-  for (const bin of item.histogram_bins as { val: number; count: number }[]) {
-    counts[Math.min(BUCKETS - 1, Math.floor(bin.val * BUCKETS))] += bin.count;
-  }
-  return counts.map((count, index) => ({ x: (index + 0.5) / BUCKETS, count }));
+/** The shipped spread counts songs in equal steps of the raw score from 0 to 1. */
+function steps(item: Histogram) {
+  const count = item.spread.length;
+  return item.spread.map((songs, index) => ({ x: (index + 0.5) / count, count: songs }));
 }
 
 function HistogramCard({ item }: { item: Histogram }) {
   useThemeVersion(); // re-render on theme change so token() colours follow
-  const data = useMemo(() => coarse(item), [item]);
-  const p5 = item.p5 ?? 0;
-  const p95 = item.p95 ?? 1;
+  const data = useMemo(() => steps(item), [item]);
+  const p5 = item.p5;
+  const p95 = item.p95;
+  const total = item.spread.reduce((sum, songs) => sum + songs, 0);
   return (
     <div className="rounded-lg bg-raised p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-medium">{item.label}</span>
-        <span className="text-xs tabular-nums text-muted">n = {formatCount(item.n)}</span>
       </div>
-      {item.n > 0 ? (
+      {total > 0 ? (
         <>
           <div className="h-24">
             <ResponsiveContainer width="100%" height="100%">
@@ -72,19 +66,14 @@ function HistogramCard({ item }: { item: Histogram }) {
 }
 
 export function CalibrationTab() {
-  const histograms = useQuery({
-    queryKey: ["research", "histograms"],
-    queryFn: async () => unwrap(await api.GET("/api/web/calibration/histogram")).calibrations,
-  });
-  const { status, generation, apply } = useCalibration();
+  const { shipped, apply } = useCalibration();
   const [head, setHead] = useState<string | null>(null);
 
   const byHead = useMemo(() => {
     const groups = new Map<string, Histogram[]>();
-    for (const item of histograms.data ?? []) groups.set(item.head_name, [...(groups.get(item.head_name) ?? []), item]);
+    for (const item of shipped.data?.outputs ?? []) groups.set(item.head, [...(groups.get(item.head) ?? []), item]);
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [histograms.data]);
-  const empty = (histograms.data ?? []).filter((item) => item.n === 0).length;
+  }, [shipped.data]);
   const changes = useMemo(
     () =>
       (apply.data?.mood_changes ?? [])
@@ -102,42 +91,17 @@ export function CalibrationTab() {
     <div className="flex flex-col gap-5">
       <Card>
         <CardTitle>Calibration</CardTitle>
-        <p className="text-sm text-muted">
-          {status.data?.last_run
-            ? `Last generated ${new Date(status.data.last_run).toLocaleString()}.`
-            : "Calibration hasn't been generated yet."}{" "}
-          {status.data?.libraries?.map((library) => (
-            <span key={library.library_id}>
-              {library.library_name}: {formatCount(library.current_count)} of {formatCount(library.total_files)} songs
-              use the current calibration.{" "}
-            </span>
-          ))}
-        </p>
-        {histograms.data && empty > 0 && (
-          <p className="mt-2 text-sm text-accent">
-            {empty === histograms.data.length
-              ? "No label"
-              : `${formatCount(empty)} of ${formatCount(histograms.data.length)} labels`}{" "}
-            had any song scores to measure, so{" "}
-            {empty === histograms.data.length
-              ? "calibration currently changes nothing"
-              : "those labels are left unscaled"}
-            .
+        {shipped.data && (
+          <p className="text-sm text-muted">
+            Release {shipped.data.release}, measured on {formatCount(shipped.data.songs)} songs.
           </p>
         )}
         <Explain id="research.calibration" title="What calibration does">
           {CALIBRATION_HOW}
         </Explain>
-        {generation.data?.is_running && (
-          <div className="mt-3 text-sm">
-            Measuring {generation.data.current_head ?? "…"} ({generation.data.completed_heads}/
-            {generation.data.total_heads})
-            <ProgressBar done={generation.data.completed_heads} total={generation.data.total_heads} />
-          </div>
-        )}
         {apply.data?.is_running && (
           <div className="mt-3 text-sm">
-            Re-deciding moods ({apply.data.completed_files}/{apply.data.total_files})
+            Updating moods ({apply.data.completed_files}/{apply.data.total_files})
             <ProgressBar done={apply.data.completed_files} total={apply.data.total_files} />
           </div>
         )}
@@ -145,7 +109,7 @@ export function CalibrationTab() {
       </Card>
 
       <Card>
-        <CardTitle>What calibration changed</CardTitle>
+        <CardTitle>What the last mood update changed</CardTitle>
         {apply.data?.mood_changes?.length ? (
           changes.length ? (
             <>
@@ -168,10 +132,10 @@ export function CalibrationTab() {
               </ul>
             </>
           ) : (
-            <p className="text-sm text-muted">The last apply left every mood count where it was.</p>
+            <p className="text-sm text-muted">The last update left every mood count where it was.</p>
           )
         ) : (
-          <p className="text-sm text-muted">Nothing recorded yet — it appears after calibration is next applied.</p>
+          <p className="text-sm text-muted">Nothing recorded yet — it appears after moods are next updated.</p>
         )}
         <Explain id="research.mood-changes" title="How to read this">
           {MOOD_CHANGES_HOW}
@@ -199,7 +163,7 @@ export function CalibrationTab() {
               {head === name && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {items.map((item) => (
-                    <HistogramCard key={`${item.model_key}-${item.label}`} item={item} />
+                    <HistogramCard key={`${item.head}-${item.label}`} item={item} />
                   ))}
                 </div>
               )}

@@ -18,8 +18,10 @@ from nomarr.helpers.constants.file_states import (
     STATE_VECTORS_EXTRACTED,
 )
 from nomarr.helpers.constants.resource_limits import MIN_RAM_TO_LOAD_MODELS_MB
+from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, MoodReplacementCommand, SongMoods
 from nomarr.helpers.dataclasses.vector_dataclass import BackboneInferenceWrite, BackboneVectorWrite
 from nomarr.helpers.dto.processing_dto import (
     DeferredBackboneVectorWrite,
@@ -232,6 +234,7 @@ class TestProcessClaimedFile:
     _PATCH_PROCESS = "nomarr.workflows.processing.process_file_wf.process_file_workflow"
     _PATCH_TRANSITION = "nomarr.components.library.library_song_state_comp.transition_song_state"
     _PATCH_UPDATE_TAGGED = f"{_MODULE}.update_last_tagged_at"
+    _PATCH_PUBLISH = "nomarr.components.tagging.mood_publication_comp.publish_song_moods"
     _PATCH_GETSIZE = f"{_MODULE}.os.path.getsize"
     _PATCH_MALLOC_TRIM = f"{_MODULE}._malloc_trim"
 
@@ -446,6 +449,7 @@ class TestExecuteDeferredWrites:
     _PATCH_TRANSITION = "nomarr.components.library.library_song_state_comp.transition_song_state"
     _PATCH_RELEASE = "nomarr.components.workers.worker_discovery_comp.release_claim"
     _PATCH_UPDATE_TAGGED = f"{_MODULE}.update_last_tagged_at"
+    _PATCH_PUBLISH = "nomarr.components.tagging.mood_publication_comp.publish_song_moods"
 
     def _call(self, db, writes, *, chromaprint_side_effect=None, transition_side_effect=None):
         """Invoke ``_execute_deferred_writes`` with component deps mocked."""
@@ -506,15 +510,10 @@ class TestExecuteDeferredWrites:
         ]
 
     @pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
-    @pytest.mark.proves("and so does a song that is analysed again")
+    @pytest.mark.proves("Analysing a song again replaces its moods together with the scores they came from.")
     @pytest.mark.parametrize("with_outputs", [True, False])
-    def test_new_outputs_send_the_song_back_to_calibration(self, with_outputs: bool) -> None:
-        """A re-analysed song that stays calibrated is skipped by apply, and keeps tags decided from
-        its replaced outputs.
-
-        Saving a song's model outputs moves it calibrated -> not_calibrated so apply decides
-        its moods and shares again; a write that saves no outputs leaves calibration alone.
-        """
+    def test_replaced_scores_take_the_old_moods_out_of_date(self, with_outputs: bool) -> None:
+        """Until the new moods are stored the song has none that count; a write without scores changes nothing."""
         writes = self._writes(with_vectors=with_outputs, with_streams=with_outputs)
         mock_transition, _ = self._call(MagicMock(), writes)
         moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
@@ -533,6 +532,52 @@ class TestExecuteDeferredWrites:
         db.ml.replace_song_analysis_results.assert_called_once()
         assert (STATE_NOT_PROCESSED, STATE_PROCESSED) in moves
         assert moves[-1] == (STATE_NOT_ERRORED, STATE_ERRORED)
+
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("Analysing a song decides its moods and scores in the same step, from the first song on")
+    def test_a_songs_moods_are_stored_with_its_analysis_before_it_counts_as_analysed(self) -> None:
+        db = MagicMock()
+        db.app.get_calibration_version.return_value = "a" * 32
+        db.app.get_head_thresholds.return_value = {}
+        moods = SongMoods(MoodAssignments(strict=("Happy",)))
+        order: list[object] = []
+        with patch(self._PATCH_PUBLISH, side_effect=lambda _db, commands: order.append(commands)):
+            mock_transition, _ = self._call(
+                db,
+                replace(self._writes(), moods=moods),
+                transition_side_effect=lambda _db, _songs, _from, to: order.append(to),
+            )
+        assert order[:3] == [
+            STATE_NOT_CALIBRATED,
+            [MoodReplacementCommand(_song(), moods.assignments, "a" * 32)],
+            STATE_PROCESSED,
+        ]
+        assert mock_transition.call_count == 3  # and the thresholds did not change meanwhile
+
+    @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
+    @pytest.mark.proves(
+        "an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed."
+    )
+    def test_thresholds_changed_during_the_analysis_send_the_song_back(self) -> None:
+        db = MagicMock()
+        db.app.get_calibration_version.return_value = "a" * 32
+        db.app.get_head_thresholds.return_value = {"mood_happy": HeadThresholds(0.5, 0.6, 0.7).to_dict()}
+        writes = replace(self._writes(with_streams=False, with_vectors=False), moods=SongMoods(None))
+        with patch(self._PATCH_PUBLISH):
+            mock_transition, _ = self._call(db, writes)
+        assert mock_transition.call_args_list[0].args == (db, [_song()], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
+
+    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.proves("A song that cannot be decided stays waiting")
+    def test_moods_that_cannot_be_stored_do_not_cost_the_analysis(self) -> None:
+        db = MagicMock()
+        db.app.get_calibration_version.return_value = "a" * 32
+        with patch(self._PATCH_PUBLISH, side_effect=RuntimeError("db down")):
+            mock_transition, mock_release = self._call(db, replace(self._writes(), moods=SongMoods(None)))
+        moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
+        assert (STATE_NOT_PROCESSED, STATE_PROCESSED) in moves
+        assert (STATE_NOT_ERRORED, STATE_ERRORED) not in moves
+        mock_release.assert_called_once_with(db, _song(), "worker:tag:0")
 
     def _writes(self, *, with_vectors: bool = True, with_streams: bool = True) -> DeferredFileWrites:
         return DeferredFileWrites(
@@ -620,7 +665,7 @@ class TestExecuteDeferredWrites:
             db, writes, transition_side_effect=[None, RuntimeError("state down"), None]
         )
 
-        # The first transition sends the song back to calibration; the second fails.
+        # The first transition takes the old moods out of date; the second fails.
         assert mock_transition.call_args_list[1].args == (db, [_song()], STATE_NOT_PROCESSED, STATE_PROCESSED)
         mock_transition.assert_any_call(db, [_song()], STATE_NOT_ERRORED, STATE_ERRORED)
         mock_release.assert_called_once_with(db, _song(), "worker:tag:0")

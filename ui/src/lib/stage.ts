@@ -2,7 +2,7 @@ import type { Library } from "./libraries";
 import type { LibraryStatus, StatusSnapshot } from "./status";
 import { formatCount } from "@/lib/format";
 
-export type StageKey = "scan" | "analyse" | "calibrate" | "write";
+export type StageKey = "scan" | "analyse" | "write";
 export type StepState = "waiting" | "active" | "done" | "skipped";
 
 export interface StageView {
@@ -14,6 +14,8 @@ export interface StageView {
   /** The obvious next thing to do, if any. */
   next?: "scan" | "write";
   busy: boolean;
+  /** Moods are being decided again from stored scores. Shown under Analyse; it is not a step. */
+  updatingMoods?: boolean;
 }
 
 const n = (value: number) => formatCount(value);
@@ -29,8 +31,6 @@ export function describeLibrary(
   const steps: Record<StageKey, StepState> = {
     scan: p?.scan_state === "scanned" ? "done" : p?.scan_state === "scanning" ? "active" : "waiting",
     analyse: p?.ml_state === "ML_processed" ? "done" : p?.ml_state === "ML_processing" ? "active" : "waiting",
-    calibrate:
-      p?.calibration_state === "calibrated" ? "done" : p?.calibration_state === "calibrating" ? "active" : "waiting",
     write: writesOff
       ? "skipped"
       : p?.tag_write_state === "written"
@@ -71,17 +71,15 @@ export function describeLibrary(
       busy: true,
     };
   }
-  if (steps.calibrate === "active" || snapshot?.calibration.generating || snapshot?.calibration.applying) {
-    const apply = snapshot?.calibration.apply_progress;
+  if (snapshot?.calibration.applying) {
+    const apply = snapshot.calibration.apply_progress;
     return {
-      headline: "Calibrating moods",
-      detail:
-        snapshot?.calibration.applying && apply?.total
-          ? `${n(apply.done)} of ${n(apply.total)} songs updated`
-          : undefined,
-      progress: snapshot?.calibration.applying && apply?.total ? { done: apply.done, total: apply.total } : undefined,
-      steps: { ...steps, calibrate: "active" },
+      headline: "Updating moods",
+      detail: apply.total ? `${n(apply.done)} of ${n(apply.total)} songs updated` : undefined,
+      progress: apply.total ? { done: apply.done, total: apply.total } : undefined,
+      steps,
       busy: true,
+      updatingMoods: true,
     };
   }
   if (steps.write === "active") {
@@ -97,15 +95,18 @@ export function describeLibrary(
       busy: true,
     };
   }
+  if (snapshot?.calibration.error) {
+    return {
+      headline: "Moods could not be updated",
+      detail: snapshot.calibration.error,
+      steps,
+      busy: false,
+    };
+  }
   if (steps.scan === "waiting") {
     return { headline: "Not scanned yet", steps, next: "scan", busy: false };
   }
-  if (
-    steps.analyse === "done" &&
-    steps.calibrate === "done" &&
-    steps.write === "waiting" &&
-    (p.pending_write_count ?? 0) > 0
-  ) {
+  if (steps.analyse === "done" && steps.write === "waiting" && (p.pending_write_count ?? 0) > 0) {
     return {
       headline: "Analysed — tags ready to write",
       detail: `${n(p.pending_write_count ?? 0)} files have tags waiting to be written`,
@@ -114,18 +115,10 @@ export function describeLibrary(
       busy: false,
     };
   }
-  if (steps.analyse === "done" && steps.calibrate === "done") {
+  if (steps.analyse === "done") {
     return {
       headline: writesOff ? "Up to date (tags kept in Nomarr only)" : "Up to date",
       detail: `${n(library.file_count ?? 0)} songs analysed${writesOff ? "" : " and tagged"}`,
-      steps,
-      busy: false,
-    };
-  }
-  if (snapshot?.calibration.error) {
-    return {
-      headline: "Calibration failed",
-      detail: snapshot.calibration.error,
       steps,
       busy: false,
     };

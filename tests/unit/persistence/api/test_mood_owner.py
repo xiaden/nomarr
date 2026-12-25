@@ -31,7 +31,6 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, Operation
 from nomarr.helpers.constants.retry_policy import MOOD_WRITE_ATTEMPTS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     HeadScore,
     MoodAssignments,
     MoodBatchResult,
@@ -42,8 +41,9 @@ from nomarr.persistence.database.song_tag_repo import SongTagRepository
 
 LIBRARY_UUID = "de131b32-af5c-5a84-8874-58e3dc0e2dcd"
 SONG = SongIdentity(LibraryIdentity(LIBRARY_UUID), "a.mp3")
-MARKER = CalibrationMoodMarker.calibrated("a" * 32)
-UNCALIBRATED = CalibrationMoodMarker.uncalibrated()
+VERSION = "a" * 32
+#: What the marker read returns for a song whose stored moods were made with ``VERSION``.
+STORED = [(7, VERSION)]
 _HAPPY = "nom:happy_musicnn_mood_happy-msd-musicnn-1"
 
 
@@ -206,11 +206,13 @@ def _make_facade(
 
 def _command(
     assignments: MoodAssignments | None,
-    marker: CalibrationMoodMarker = UNCALIBRATED,
+    version: str = VERSION,
     song: SongIdentity = SONG,
     head_scores: tuple[HeadScore, ...] = (),
 ) -> MoodReplacementCommand:
-    return MoodReplacementCommand(song=song, assignments=assignments, marker=marker, head_scores=head_scores)
+    return MoodReplacementCommand(
+        song=song, assignments=assignments, calibration_version=version, head_scores=head_scores
+    )
 
 
 def _compiled(statement: Any) -> str:
@@ -229,7 +231,7 @@ class TestMoodReplacementSemantics:
         # Same identity already exists: the owner must not delete/reinsert it, so
         # stored confidence/source/created_at are untouched.
         existing = [(7, "nom:mood-strict", "happy", 11)]
-        facade, session = _make_facade(select_results=[existing, []])
+        facade, session = _make_facade(select_results=[existing, STORED])
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
         assert result == MoodBatchResult("UNCHANGED", command_count=1, changed_count=0)
         assert session.mutations == []
@@ -240,7 +242,7 @@ class TestMoodReplacementSemantics:
     def test_tier_replacement_only_touches_mood_edges(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(
-            select_results=[existing, []],
+            select_results=[existing, STORED],
             tag_ids=_tag_ids_for(("nom:mood-regular", "calm")),
         )
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(regular=("calm",))),))
@@ -256,7 +258,7 @@ class TestMoodReplacementSemantics:
     def test_marker_only_change_commits(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
         facade, session = _make_facade(select_results=[existing, []])
-        result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",)), marker=MARKER),))
+        result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
         assert result == MoodBatchResult("UPDATED", command_count=1, changed_count=1, changed_songs=(SONG,))
         assert len(session.mutations) == 1
         assert "INSERT INTO song_mood_calibration_markers" in _compiled(session.mutations[0])
@@ -279,7 +281,7 @@ class TestMoodLocatorAndFailure:
     def test_injected_fault_rolls_back_and_disposes_session(self) -> None:
         """Every failed attempt is rolled back and its session discarded before the next one."""
         facade, session = _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             fail_select_numbers={n: RuntimeError("fault after first select") for n in range(2, 101)},
         )
         result = facade.replace_mood_tags_batch((_command(None),))
@@ -297,7 +299,7 @@ class TestMoodRetryAndAmbiguity:
 
     def _single_command_facade(self, failure: BaseException) -> tuple[LibraryTagsDb, _FakeSession]:
         return _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             fail_select_numbers={1: failure},
         )
 
@@ -339,7 +341,7 @@ class TestMoodRetryAndAmbiguity:
         left to write, so it reports UNCHANGED and writes nothing twice."""
         landed = [(7, "nom:mood-strict", "happy", 100)]
         facade, session = _make_facade(
-            select_results=[[], [], landed, []],
+            select_results=[[], [], landed, STORED],
             tag_ids=_tag_ids_for(("nom:mood-strict", "happy")),
             fail_commit=self._operational("40003"),
             fail_commit_times=1,
@@ -365,7 +367,7 @@ class TestMoodBatchAllOrNoneAndBounds:
     def test_multi_command_all_or_none_rolls_back_all_members(self) -> None:
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "b.mp3")
         facade, session = _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             fail_select_numbers={n: RuntimeError("fault before marker read") for n in range(2, 101)},
             song_map={(1, "a.mp3"): 7, (1, "b.mp3"): 8},
         )
@@ -386,7 +388,7 @@ class TestMoodBatchAllOrNoneAndBounds:
     @pytest.mark.proves("when all fail nothing of the batch is stored")
     def test_duplicate_edge_23505_is_infra_not_silent(self) -> None:
         facade, session = _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             fail_select_numbers={n: _dbapi_error(IntegrityError, "23505") for n in range(1, 101)},
         )
         result = facade.replace_mood_tags_batch((_command(MoodAssignments(strict=("happy",))),))
@@ -400,7 +402,7 @@ class TestMoodPreservationAndBackfill:
     @pytest.mark.spec("20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-")
     @pytest.mark.proves("A song with no record is unproven, never assumed calibrated")
     def test_uncalibrated_missing_marker_does_not_backfill(self) -> None:
-        facade, session = _make_facade(select_results=[[], []])
+        facade, session = _make_facade(select_results=[[], STORED])
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result == MoodBatchResult("UNCHANGED", command_count=1, changed_count=0)
         assert session.mutations == []
@@ -414,7 +416,7 @@ class TestMoodPreservationAndBackfill:
     def test_a_foreign_nom_tag_is_never_replaced(self) -> None:
         """Head scores joined the owned set; any other ``nom:`` tag (old keys) stays."""
         existing = [(7, "nom:source", "flac", 31), (7, "nom:happy_legacy_none_0", "0.4", 32)]
-        facade, session = _make_facade(select_results=[existing, []])
+        facade, session = _make_facade(select_results=[existing, STORED])
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "UNCHANGED"
         assert session.mutations == []
@@ -425,7 +427,7 @@ class TestMoodPreservationAndBackfill:
         stale = "nom:sad_musicnn_mood_sad-msd-musicnn-1"
         existing = [(7, _HAPPY, "0.5", 41), (7, stale, "0.9", 42)]
         facade, session = _make_facade(
-            select_results=[existing, []],
+            select_results=[existing, STORED],
             tag_ids=_tag_ids_for((_HAPPY, "0.7")),
         )
         result = facade.replace_mood_tags_batch((_command(None, head_scores=(HeadScore(_HAPPY, "0.7"),)),))
@@ -439,7 +441,7 @@ class TestMoodPreservationAndBackfill:
     @pytest.mark.proves("publishing the same state again reports no change")
     def test_identical_head_scores_leave_the_song_unchanged(self) -> None:
         facade, session = _make_facade(
-            select_results=[[(7, _HAPPY, "0.7", 41)], []],
+            select_results=[[(7, _HAPPY, "0.7", 41)], STORED],
             tag_ids=_tag_ids_for((_HAPPY, "0.7")),
         )
         result = facade.replace_mood_tags_batch((_command(None, head_scores=(HeadScore(_HAPPY, "0.7"),)),))
@@ -450,7 +452,7 @@ class TestMoodPreservationAndBackfill:
     @pytest.mark.proves("an unchanged field stays byte-for-byte")
     def test_changed_edges_never_rewrite_unrelated_metadata(self) -> None:
         existing = [(7, "nom:mood-strict", "happy", 11)]
-        facade, session = _make_facade(select_results=[existing, []])
+        facade, session = _make_facade(select_results=[existing, STORED])
         result = facade.replace_mood_tags_batch((_command(None),))
         assert result.status == "UPDATED"
         assert len(session.mutations) == 1
@@ -462,7 +464,7 @@ class TestMoodPreservationAndBackfill:
 @pytest.mark.unit
 class TestMoodCommitPhase:
     def _facade_with_commit_failure(self, exc: BaseException) -> tuple[LibraryTagsDb, _FakeSession]:
-        return _make_facade(select_results=[[], []], fail_commit=exc)
+        return _make_facade(select_results=[[], STORED], fail_commit=exc)
 
     @pytest.mark.spec("20261221-102010-a-mood-replacement-is-attempted-at-most-3-times-each-on-a-fresh-session")
     @pytest.mark.proves("The number of attempts is bounded, and when all fail nothing of the batch is stored.")
@@ -504,7 +506,7 @@ class TestMoodSameLocatorSerialization:
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     @pytest.mark.proves("The song rows are locked in a fixed order before their mood tags are replaced")
     def test_lock_statement_targets_resolved_songs_row_for_update(self) -> None:
-        facade, session = _make_facade(select_results=[[], []])
+        facade, session = _make_facade(select_results=[[], STORED])
         facade.replace_mood_tags_batch((_command(None),))
         assert len(session.locks) == 1, "exactly one serialization lock per intent"
         compiled = session.locks[0].compile(dialect=postgresql.dialect())
@@ -521,7 +523,7 @@ class TestMoodSameLocatorSerialization:
         # order; the batch must lock them as [7, 8] in ONE all-or-none statement.
         song_b = SongIdentity(LibraryIdentity(LIBRARY_UUID), "b.mp3")
         facade, session = _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             song_map={(1, "a.mp3"): 8, (1, "b.mp3"): 7},
         )
         facade.replace_mood_tags_batch((_command(None, song=SONG), _command(None, song=song_b)))
@@ -534,7 +536,7 @@ class TestMoodSameLocatorSerialization:
     @pytest.mark.spec("20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row")
     @pytest.mark.proves("The song rows are locked in a fixed order before their mood tags are replaced")
     def test_lock_executes_before_the_mood_edge_read(self) -> None:
-        facade, session = _make_facade(select_results=[[], []])
+        facade, session = _make_facade(select_results=[[], STORED])
         facade.replace_mood_tags_batch((_command(None),))
         assert "lock" in session.call_order
         assert "select" in session.call_order
@@ -547,7 +549,7 @@ class TestMoodSameLocatorSerialization:
         # the existing retryable path (bounded fresh-session replay), never
         # reclassified through the commit phase.
         facade, session = _make_facade(
-            select_results=[[], []],
+            select_results=[[], STORED],
             fail_lock_numbers={1: _dbapi_error(OperationalError, "40001")},
         )
         result = facade.replace_mood_tags_batch((_command(None),))

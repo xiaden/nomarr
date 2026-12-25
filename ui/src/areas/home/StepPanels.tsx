@@ -11,7 +11,6 @@ import {
   ApplyControl,
   AuthorityControl,
   AutoWriteControl,
-  CalibrateControl,
   FullRescanControl,
   PrepareSearchControl,
   RepairTagsControl,
@@ -75,13 +74,8 @@ export function StepPanel({ step, libraries }: { step: PipelineStep; libraries: 
       {key === "analyse" && (
         <>
           <WorkersControl />
-        </>
-      )}
-      {key === "calibrate" && (
-        <>
-          <CalibrateControl />
           <ApplyControl />
-          <Advanced id="home.calibrate" title="More controls">
+          <Advanced id="home.analyse" title="More controls">
             <ThresholdsControl />
           </Advanced>
         </>

@@ -9,8 +9,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_IN_PROGRESS,
-    CAL_STATE_FIELD,
     ML_IN_PROGRESS,
     ML_STATE_FIELD,
     SCAN_IN_PROGRESS,
@@ -88,12 +86,11 @@ def compute_work_status(
     pipeline_states = pipeline_states or {}
 
     # Active (in-progress) pole per axis. Any library in one of these poles
-    # means user-visible work is underway (scan, ML inference, calibration, or
+    # means user-visible work is underway (scan, ML inference or
     # tag writing), so the frontend must keep fast-polling.
     _active_axis_poles = {
         SCAN_STATE_FIELD: SCAN_IN_PROGRESS,
         ML_STATE_FIELD: ML_IN_PROGRESS,
-        CAL_STATE_FIELD: CAL_IN_PROGRESS,
         WRITE_STATE_FIELD: WRITE_IN_PROGRESS,
     }
     has_active_work = any(
@@ -166,7 +163,7 @@ def compute_work_status(
 def _derive_pipeline_state(axis_state: dict[str, str]) -> str:
     """Derive a single pipeline state string from axis-level states.
 
-    Maps the four pipeline axes to a unified state label.
+    Maps the three pipeline axes to a unified state label.
     An axis that is in a non-terminal state (not_completed, in_progress)
     means that phase of the pipeline needs work.
     Returns the first incomplete axis found; if all axes are terminal → ``"done"``.
@@ -184,19 +181,16 @@ def _derive_pipeline_state(axis_state: dict[str, str]) -> str:
     axis_map: list[tuple[str, str]] = [
         ("scan_state", "scan_ready"),
         ("ml_state", "ml_ready"),
-        ("calibration_state", "cal_ready"),
         ("tag_write_state", "write_ready"),
     ]
     active_labels = {
         "not_scanned": "scan_ready",
         "not_ML_processed": "ml_ready",
         "ML_processing": "ml_running",
-        "not_calibrated": "awaiting_calibration",
-        "calibrating": "calibrating",
         "not_written": "write_ready",
         "writing": "writing",
     }
-    terminal_values = {"scanned", "ML_processed", "calibrated", "written", ""}
+    terminal_values = {"scanned", "ML_processed", "written", ""}
 
     for key, label in axis_map:
         val = axis_state.get(key, "")

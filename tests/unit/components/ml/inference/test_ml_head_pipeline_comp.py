@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import numpy as np
+from typing import TYPE_CHECKING
+
 import pytest
 
 from nomarr.components.ml.inference.ml_head_pipeline_comp import (
@@ -10,6 +11,9 @@ from nomarr.components.ml.inference.ml_head_pipeline_comp import (
 )
 from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 def _make_sigmoid_head_info() -> HeadInfo:
@@ -29,22 +33,6 @@ def _make_sigmoid_head_info() -> HeadInfo:
 @pytest.mark.unit
 class TestRunSingleHeadWithRealObjects:
     """Tests for run_single_head() using real HeadInfo + ONNXHeadModel (no ONNX session)."""
-
-    @pytest.mark.spec("20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append")
-    @pytest.mark.proves("The database keeps each score under a versioned key of label, build, backbone and model.")
-    def test_tag_keys_use_versioned_format(self) -> None:
-        hi = _make_sigmoid_head_info()
-        model = ONNXHeadModel("/models/effnet/heads/sigmoid/mood_happy.onnx", meta=hi)
-
-        def predict_fn():
-            return np.array([[0.9, 0.1]], dtype=np.float32)
-
-        result = run_single_head(model, predict_fn)
-
-        assert result.head_outputs is not None
-        model_keys = [o.model_key for o in result.head_outputs]
-        assert "happy_effnet_mood_happy" in model_keys
-        assert "not_happy_effnet_mood_happy" in model_keys
 
     @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
     @pytest.mark.proves(

@@ -22,11 +22,10 @@ import pytest
 from nomarr.persistence.api.ml import MlDb
 
 
-def _make_ml_db() -> tuple[MlDb, MagicMock, MagicMock, MagicMock, MagicMock, MagicMock]:
+def _make_ml_db() -> tuple[MlDb, MagicMock, MagicMock, MagicMock, MagicMock]:
     vector_repo = MagicMock()
     model_repo = MagicMock()
     output_repo = MagicMock()
-    calibration_repo = MagicMock()
     embedding_stream_repo = MagicMock()
     ml_inference_repo = MagicMock()
     db = MlDb(
@@ -34,18 +33,17 @@ def _make_ml_db() -> tuple[MlDb, MagicMock, MagicMock, MagicMock, MagicMock, Mag
         vector_repo=vector_repo,
         model_repo=model_repo,
         output_repo=output_repo,
-        calibration_repo=calibration_repo,
         embedding_stream_repo=embedding_stream_repo,
         ml_inference_repo=ml_inference_repo,
     )
-    return db, vector_repo, model_repo, output_repo, calibration_repo, embedding_stream_repo
+    return db, vector_repo, model_repo, output_repo, embedding_stream_repo
 
 
 @pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
 @pytest.mark.proves("Registering a model again keeps what was configured for it.")
 @pytest.mark.unit
 def test_register_model_preserves_existing_flags_for_idempotent_path_registration() -> None:
-    db, _, model_repo, _, _, _ = _make_ml_db()
+    db, _, model_repo, _, _ = _make_ml_db()
     existing = {
         "id": "existing-id",
         "model_type": "old-head",

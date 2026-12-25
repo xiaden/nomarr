@@ -51,7 +51,6 @@ from sqlalchemy.pool import QueuePool
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     MoodAssignments,
     MoodBatchResult,
     MoodReplacementCommand,
@@ -234,9 +233,8 @@ def test_drop_ack_batch_is_retried_and_the_landed_write_is_not_repeated(
     value_a = f"dropack-a-{uuid.uuid4().hex[:8]}"
     value_b = f"dropack-b-{uuid.uuid4().hex[:8]}"
     marker = uuid.uuid4().hex
-    marker_obj = CalibrationMoodMarker.calibrated(marker)
     commands = tuple(
-        MoodReplacementCommand(song=identity, assignments=MoodAssignments(strict=(value,)), marker=marker_obj)
+        MoodReplacementCommand(song=identity, assignments=MoodAssignments(strict=(value,)), calibration_version=marker)
         for identity, value in zip(identities, (value_a, value_b), strict=True)
     )
 
@@ -328,9 +326,7 @@ def test_sever_commit_phase_is_retried_to_the_requested_state_with_no_leak(
         proxy.arm(PgFaultMode.SEVER)
         local_db = _open_proxied_db(proxy.build_proxied_url(test_db_url))
         try:
-            result = local_db.library.tags.replace_mood_tags(
-                identity, MoodAssignments(strict=(value,)), CalibrationMoodMarker.calibrated(marker)
-            )
+            result = local_db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=(value,)), marker)
             # Pool hygiene ON the live driver pool while still inside the proxy
             # context and BEFORE any test-side close()/dispose. NOTE: this is NOT
             # the leak proof — a severed connection is invalidated and returned
@@ -395,9 +391,7 @@ def test_pre_commit_sever_is_retried_and_published(mood_fault_world: dict, pg_en
         proxy.arm(PgFaultMode.SEVER_PRE_COMMIT)
         local_db = _open_proxied_db(proxy.build_proxied_url(test_db_url))
         try:
-            result = local_db.library.tags.replace_mood_tags(
-                identity, MoodAssignments(strict=(value,)), CalibrationMoodMarker.calibrated(marker)
-            )
+            result = local_db.library.tags.replace_mood_tags(identity, MoodAssignments(strict=(value,)), marker)
             # Pool hygiene only: the pre-commit pool signal is non-discriminating
             # (see _assert_driver_pool_released). The genuine leak proof is the
             # fault-disarmed owner call below.

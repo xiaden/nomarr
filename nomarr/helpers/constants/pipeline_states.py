@@ -1,13 +1,12 @@
 """Library pipeline state constants — multi-axis model.
 
-Each library carries four independent state axes stored in the
+Each library carries three independent state axes stored in the
 ``pipeline_states`` table.
 Each axis has three lifecycle poles: not_started, in_progress, completed.
 
 Axes:
     scan: Has the filesystem been walked?
     ml: Have all files been through ML inference?
-    calibration: Have calibration thresholds been computed and applied?
     tag_write: Have tags been written to audio files on disk?
 
 Backwards transitions are valid — new files or config changes can reset an axis
@@ -49,21 +48,6 @@ ML_AXIS: tuple[str, ...] = (
 )
 
 # ---------------------------------------------------------------------------
-#  calibration axis
-# ---------------------------------------------------------------------------
-CAL_NOT_CALIBRATED = "not_calibrated"
-CAL_IN_PROGRESS = "calibrating"
-CAL_COMPLETE = "calibrated"
-
-type CalibrationState = Literal["not_calibrated", "calibrating", "calibrated"]
-
-CAL_AXIS: tuple[str, ...] = (
-    CAL_NOT_CALIBRATED,
-    CAL_IN_PROGRESS,
-    CAL_COMPLETE,
-)
-
-# ---------------------------------------------------------------------------
 #  tag_write axis
 # ---------------------------------------------------------------------------
 WRITE_NOT_WRITTEN = "not_written"
@@ -83,14 +67,12 @@ WRITE_AXIS: tuple[str, ...] = (
 # ---------------------------------------------------------------------------
 SCAN_STATE_FIELD = "scan_state"
 ML_STATE_FIELD = "ml_state"
-CAL_STATE_FIELD = "calibration_state"
 WRITE_STATE_FIELD = "tag_write_state"
 
-# All four axis field names, for iteration
+# The axis field names, for iteration
 PIPELINE_AXIS_FIELDS: tuple[str, ...] = (
     SCAN_STATE_FIELD,
     ML_STATE_FIELD,
-    CAL_STATE_FIELD,
     WRITE_STATE_FIELD,
 )
 
@@ -98,7 +80,6 @@ PIPELINE_AXIS_FIELDS: tuple[str, ...] = (
 PIPELINE_DEFAULTS: dict[str, str] = {
     SCAN_STATE_FIELD: SCAN_NOT_SCANNED,
     ML_STATE_FIELD: ML_NOT_PROCESSED,
-    CAL_STATE_FIELD: CAL_NOT_CALIBRATED,
     WRITE_STATE_FIELD: WRITE_NOT_WRITTEN,
 }
 
@@ -117,12 +98,6 @@ VALID_ML_TRANSITIONS: dict[str, set[str]] = {
     ML_COMPLETE: {ML_IN_PROGRESS, ML_NOT_PROCESSED},
 }
 
-VALID_CAL_TRANSITIONS: dict[str, set[str]] = {
-    CAL_NOT_CALIBRATED: {CAL_IN_PROGRESS},
-    CAL_IN_PROGRESS: {CAL_NOT_CALIBRATED, CAL_COMPLETE},
-    CAL_COMPLETE: {CAL_IN_PROGRESS, CAL_NOT_CALIBRATED},
-}
-
 VALID_WRITE_TRANSITIONS: dict[str, set[str]] = {
     WRITE_NOT_WRITTEN: {WRITE_IN_PROGRESS},
     WRITE_IN_PROGRESS: {WRITE_NOT_WRITTEN, WRITE_COMPLETE},
@@ -132,17 +107,10 @@ VALID_WRITE_TRANSITIONS: dict[str, set[str]] = {
 VALID_PIPELINE_TRANSITIONS: dict[str, dict[str, set[str]]] = {
     SCAN_STATE_FIELD: VALID_SCAN_TRANSITIONS,
     ML_STATE_FIELD: VALID_ML_TRANSITIONS,
-    CAL_STATE_FIELD: VALID_CAL_TRANSITIONS,
     WRITE_STATE_FIELD: VALID_WRITE_TRANSITIONS,
 }
 
 __all__ = [
-    "CAL_AXIS",
-    "CAL_COMPLETE",
-    "CAL_IN_PROGRESS",
-    # calibration axis
-    "CAL_NOT_CALIBRATED",
-    "CAL_STATE_FIELD",
     "ML_AXIS",
     "ML_COMPLETE",
     "ML_IN_PROGRESS",
@@ -166,7 +134,6 @@ __all__ = [
     # tag_write axis
     "WRITE_NOT_WRITTEN",
     "WRITE_STATE_FIELD",
-    "CalibrationState",
     "MlState",
     "ScanState",
     "TagWriteState",
