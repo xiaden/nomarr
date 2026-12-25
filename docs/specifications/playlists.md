@@ -378,7 +378,9 @@ Served by:
 
 Proven by:
 
+- `tests/unit/components/playlist_import/test_deezer_fetcher_comp.py`
 - `tests/unit/components/playlist_import/test_metadata_normalizer_comp.py`
+- `tests/unit/components/playlist_import/test_spotify_fetcher_comp.py`
 - `tests/unit/components/playlist_import/test_track_matcher_comp.py`
 - `tests/unit/workflows/playlist_import/test_convert_playlist_wf.py`
 

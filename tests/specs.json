@@ -780,10 +780,10 @@
   "version": "2"
  },
  "20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c": {
-  "content": "A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and standard tags are kept. A song whose cover art cannot be read is not converted.",
+  "content": "A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.",
   "kind": "CSR",
   "title": "Converting or relocating audio keeps each file and its database record consistent",
-  "version": "3"
+  "version": "4"
  },
  "20261222-034755-essentia-stays-behind-the-two-audio-modules": {
   "content": "Only ml_audio_comp.py and ml_preprocess_comp.py import Essentia, because the development environment does not carry it.",
@@ -804,10 +804,10 @@
   "version": "2"
  },
  "20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it": {
-  "content": "A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises. A model that does not fit runs on CPU, and when the memory of the GPU cannot be read, no model is loaded on it. A promise is given back whole when its model unloads or fails to load and when its worker ends, and one that a crashed run left behind is released at startup.",
+  "content": "A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises. A model that does not fit runs on CPU, and when the memory of the GPU cannot be read, no model is loaded on it. A promise is given back whole when its model unloads or fails to load and when its worker ends, and one that a crashed run left behind is released at startup. A model changes between GPU and CPU only when Nomarr moves it: ONNX Runtime's own silent retry on the CPU is switched off. When the GPU fails during a run, the model moves to the CPU, or is unloaded when it may run on the GPU only.",
   "kind": "CSR",
   "title": "Model execution stays within the GPU memory measured or allowed for it",
-  "version": "3"
+  "version": "4"
  },
  "20261222-034755-only-a-scan-that-proves-a-file-absent-removes-its-library-record": {
   "content": "Every other operation keeps the record when a file is missing or the result is inconclusive.",
@@ -1446,10 +1446,10 @@
   "version": "1"
  },
  "20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with": {
-  "content": "Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other.",
+  "content": "Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own.",
   "kind": "CSR",
   "title": "An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles",
-  "version": "2"
+  "version": "3"
  },
  "20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage": {
   "content": "When a library folder is unavailable, or the database, the GPU or a model fails, the work waits or its run ends as failed, and the songs in hand are left as they were. Only a file that itself cannot be read or decoded counts against its song. A worker with too little free RAM for its models gives the song back and tries again later.",
