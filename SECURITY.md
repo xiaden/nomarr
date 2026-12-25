@@ -163,7 +163,6 @@ Once a vulnerability is fixed:
 1. **Fix is merged** to main branch
 2. **Security advisory is published** (GitHub Security Advisories)
 3. **Release notes include** CVE/vulnerability details
-4. **Users are notified** via GitHub Discussions
 
 We follow **coordinated disclosure** - vulnerabilities are not made public until a fix is available.
 

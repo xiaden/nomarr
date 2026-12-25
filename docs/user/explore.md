@@ -121,10 +121,12 @@ The run continues where it left off after a restart, and songs become searchable
 
 ## Charts
 
+![Charts: how many songs have each mood, its opposite, or neither](../screenshots/charts.png)
+
 Counts of what is in your library, and how its moods and genres fit together.
 
 - Three tiles: **Songs**, **Hours of music**, **On disk**.
-- **Moods across your library**: a bar list of the 15 most common moods. The **Mood tier** switch (strict, regular, loose) changes which tier is counted. It starts on regular. Strict songs are also counted in regular and loose.
+- **Moods across your library**: one row per pair of opposites (Not happy and Happy), by name. Each row is as wide as your library: the share with the "not" mood on the left, songs with neither in the middle, the share with the mood on the right, with the song counts. The **Mood tier** switch (strict, regular, loose) changes which tier is counted. It starts on regular. Strict songs are also counted in regular and loose.
 - **Genres**: the 15 most common genres.
 - **Years**: a bar chart of the year each song first came out, shown when there is more than one year.
 

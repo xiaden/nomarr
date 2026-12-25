@@ -79,6 +79,9 @@ dev = [
 # committed Essentia models. Never installed in the runtime image. PyPI "onnx" is the onnx/onnx
 # project (github.com/onnx/onnx, Apache-2.0).
 build = ["onnx>=1.24.0"]
+# The docs website only (mkdocs.yml, .github/workflows/docs-site.yml). MkDocs 1.x: Material 9 is not made for 2.
+# Upstream: github.com/squidfunk/mkdocs-material, github.com/mkdocs/mkdocs.
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.3,<10"]
 # Mutually exclusive CPU/GPU ONNX forks in one uv.lock. CPU is the default (dev/CI); GPU is the
 # Docker production selection derived from the same lock (no install-then-replace).
 cpu = ["onnxruntime>=1.32.0"]

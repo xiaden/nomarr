@@ -1,0 +1,115 @@
+# The docs website (GitHub Pages), built from docs/ by .github/workflows/docs-site.yml.
+# Try it: uv run --only-group docs mkdocs serve
+site_name: Nomarr
+site_url: https://xiaden.github.io/nomarr/
+site_description: Tags your music files with the moods it hears, and makes playlists from how songs sound.
+repo_url: https://github.com/xiaden/nomarr
+repo_name: xiaden/nomarr
+edit_uri: edit/develop/docs/
+docs_dir: docs
+strict: true
+validation:
+  links:
+    anchors: warn
+
+# Notes copied from other projects; pages that link to them reach them on GitHub.
+exclude_docs: |
+  upstream/
+
+hooks:
+  - scripts/docs_site/links.py
+
+theme:
+  name: material
+  font: false # nothing is loaded from other hosts
+  logo: assets/nomarr-mark-dark.svg
+  favicon: assets/nomarr-mark-light.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+
+plugins:
+  - search
+
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Guides:
+      - Getting started: user/getting_started.md
+      - Deployment: user/deployment.md
+      - Home and the pipeline: user/home.md
+      - Explore: user/explore.md
+      - Playlists: user/playlists.md
+      - Curate: user/curate.md
+      - Research: user/research.md
+      - Settings: user/settings.md
+      - Troubleshooting: user/troubleshooting.md
+  - Connections:
+      - Navidrome: user/navidrome.md
+      - Lidarr: user/lidarr.md
+      - Playlist import: user/playlist_import.md
+  - How it works:
+      - The models and the pieces: user/how_it_works.md
+      - The shared dataset plan: user/shared_dataset.md
+  - For developers:
+      - Architecture: dev/architecture.md
+      - Domains: dev/domains.md
+      - Workers: dev/workers.md
+      - Health: dev/health.md
+      - Song states: dev/file-state-machine.md
+      - Migrations: dev/migrations.md
+      - Vector stores: dev/vector-stores.md
+      - Calibration: dev/calibration-troubleshooting.md
+      - UI design: dev/ui-design.md
+      - Server file picker: dev/server-file-picker.md
+      - Naming: dev/naming.md
+      - Versioning: dev/versioning.md
+      - Checks: dev/qc.md
+      - Validating a commit: dev/validate-commit.md
+      - Security review: dev/asvs.md
+  - Specifications:
+      - specifications/README.md
+      - specifications/requirements.md
+      - specifications/analysis.md
+      - specifications/explore.md
+      - specifications/playlists.md
+      - specifications/curate.md
+      - specifications/library.md
+      - specifications/research.md
+      - specifications/interface.md
+      - specifications/api.md
+      - specifications/workers.md
+      - specifications/storage.md
+      - specifications/build.md
