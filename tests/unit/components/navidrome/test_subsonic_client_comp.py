@@ -100,3 +100,36 @@ def test_the_api_key_is_sent_alone_and_is_not_in_the_address_or_in_the_text_of_a
     assert not {"u", "p", "t", "s"} & fields.keys()  # Navidrome refuses a key next to these
     assert "nds_made-up" not in str(sent.url)
     assert "nds_made-up" not in str(caught.value)
+
+
+@pytest.mark.spec("20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req")
+@pytest.mark.proves(
+    "The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none."
+)
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("answer", "ok", "says"),
+    [
+        ({"subsonic-response": {"status": "ok", "users": {"user": []}}}, True, ""),
+        (_error_response(50, "User is not authorized for the given operation"), False, "not an admin"),
+        (_error_response(44, "Invalid API key"), False, "did not accept the API key"),
+        (requests.ConnectionError("refused"), False, "did not answer"),
+    ],
+)
+def test_the_connection_test_tells_a_key_without_admin_rights_from_a_wrong_one(
+    answer: dict | Exception, ok: bool, says: str
+) -> None:
+    from nomarr.facades.navidrome import NavidromeFacade
+
+    settings = {"navidrome_api_url": "http://navidrome:4533", "navidrome_api_key": "nds_made-up"}
+    facade = NavidromeFacade.__new__(NavidromeFacade)
+    facade._config_service = MagicMock(get=settings.get)
+    facade._client = facade._client_creds = None
+    reply = {"side_effect": answer} if isinstance(answer, Exception) else {"return_value": _mock_response(answer)}
+
+    with patch.object(requests.Session, "post", **reply) as post:
+        worked, error = facade.ping()
+
+    assert worked is ok
+    assert says in error
+    assert [call.args[0].rsplit("/", 1)[1] for call in post.call_args_list] == ["getUsers.view"]

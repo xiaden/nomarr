@@ -1082,8 +1082,8 @@ Served by:
 - [The mood mix's weights are derived from the shipped heads at image build](research.md#20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads)
 - [A head output without calibration gets no score tag and no mood](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
 - [A song's embeddings are stored as float16, with the loudness of each patch beside them](analysis.md#20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn)
-- [Songs get whole-song mood tiers, and mood shares stay out until one makes better playlists](research.md#20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes)
 - [The mood heads stay on musicnn unless a pre-registered held-out test says otherwise](analysis.md#20261224-131849-the-mood-heads-stay-on-musicnn-unless-a-pre-registered-held-out-test-say)
+- [Songs get whole-song mood tiers, and mood shares stay out until one makes better playlists](research.md#20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes)
 - [A song carries at most one side of each opposing mood pair](curate.md#20261222-034755-a-song-carries-at-most-one-side-of-each-opposing-mood-pair)
 
 Proven by:

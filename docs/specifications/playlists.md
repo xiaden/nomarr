@@ -472,9 +472,9 @@ Proven by:
 
 ## Nomarr signs in to Navidrome with an API key, sent in the body of the request
 
-Specification `20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req`, version 1
+Specification `20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req`, version 2
 
-API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors.
+API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors. The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none: a key without that right would otherwise look connected while every rescan failed.
 
 Serves:
 
