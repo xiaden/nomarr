@@ -102,6 +102,7 @@ REQUEST_IN_LINE = "in_line"  # sent with a whole list
 REQUEST_SEARCHING = "searching"
 REQUEST_GRABBED = "grabbed"
 REQUEST_QUEUED = "queued"
+REQUEST_ARRIVED = "arrived"  # Lidarr replaced the file; the next scan takes it in and ends the request
 REQUEST_DROPPED = "dropped"  # sent to download, but Lidarr has it no longer and the file is the old one
 REQUEST_NO_LOSSLESS = "no_lossless"
 REQUEST_OTHER_EDITION = "other_edition"  # lossless releases, but none as long as the edition on disk
@@ -124,5 +125,15 @@ REQUESTS_SENDABLE = (
     REQUEST_CHANGED,
 )
 
+#: Outcomes of a song sent with success: its album is on its way, or here.
+REQUESTS_SENT = (REQUEST_GRABBED, REQUEST_ARRIVED)
+
 #: Outcomes a song keeps when its album is sent again by hand: it is already downloading or being dealt with.
-REQUESTS_KEPT_WHEN_SENT = (REQUEST_GRABBED, REQUEST_QUEUED, REQUEST_SEARCHING, REQUEST_ARTIST_ADDED, REQUEST_MATCHED)
+REQUESTS_KEPT_WHEN_SENT = (
+    REQUEST_GRABBED,
+    REQUEST_QUEUED,
+    REQUEST_ARRIVED,
+    REQUEST_SEARCHING,
+    REQUEST_ARTIST_ADDED,
+    REQUEST_MATCHED,
+)

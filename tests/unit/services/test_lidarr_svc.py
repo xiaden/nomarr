@@ -19,6 +19,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_LOOKUP_RETRY_S,
     LIDARR_MAX_DOWNLOADS,
     LIDARR_WAITING_POLL_S,
+    REQUEST_ARRIVED,
     REQUEST_ARTIST_ADDED,
     REQUEST_CHANGED,
     REQUEST_DROPPED,
@@ -432,6 +433,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
         return store.outcomes()[lost]
 
     assert look(0) == REQUEST_GRABBED
+    assert store.outcomes()[imported] == REQUEST_ARRIVED  # its file is a new one
     fake_lidarr.queue = [{"albumId": 11}]  # it is there after all: the hour starts again
     assert look(3600) == REQUEST_GRABBED
     fake_lidarr.queue = []
@@ -442,7 +444,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
     assert look(7300) == REQUEST_GRABBED
     assert look(10899) == REQUEST_GRABBED
     assert look(10900) == REQUEST_DROPPED
-    assert store.outcomes()[imported] == REQUEST_GRABBED  # its file is a new one: the next scan settles it
+    assert store.outcomes()[imported] == REQUEST_ARRIVED
 
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")

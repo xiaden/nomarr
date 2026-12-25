@@ -12,11 +12,11 @@ const IN_PROGRESS = new Set(["next", "in_line", "scanned", "searching", "queued"
 const SENDABLE = new Set(["failed", "dropped", "no_lossless", "other_edition", "not_in_lidarr", "changed"]);
 
 /** Sent with success. Every other outcome that is not in progress is a failure. */
-const DONE = "grabbed";
+const DONE = new Set(["grabbed", "arrived"]);
 
 function rank(outcome: string): number {
   if (IN_PROGRESS.has(outcome)) return 0;
-  return outcome === DONE ? 2 : 1;
+  return DONE.has(outcome) ? 2 : 1;
 }
 
 /** The outcome that matters to the user: something in progress first, then a failure, then done. None when no song was sent. */

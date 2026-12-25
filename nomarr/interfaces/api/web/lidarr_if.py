@@ -47,7 +47,7 @@ class LidarrReacquireResponse(BaseModel):
 
 class LidarrRequestResponse(BaseModel):
     song_id: str
-    outcome: str  # searching, grabbed, queued, dropped, no_lossless, other_edition, not_in_lidarr, artist_added, matched, changed, failed
+    outcome: str  # searching, grabbed, queued, arrived, dropped, no_lossless, other_edition, not_in_lidarr, artist_added, matched, changed, failed
     detail: str | None
     requested_at: int
 
@@ -57,7 +57,7 @@ class LidarrLineResponse(BaseModel):
     waiting_albums: int
     current: str | None  # the album folder being worked on
     held: str | None  # why the line is standing still
-    counts: dict[str, int]  # outcome -> songs
+    counts: dict[str, int]  # outcome -> albums
     recent: list[LidarrRequestResponse]  # the latest outcomes, newest first
 
 

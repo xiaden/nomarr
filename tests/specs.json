@@ -1446,10 +1446,10 @@
   "version": "1"
  },
  "20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with": {
-  "content": "Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own.",
+  "content": "Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own. Every count of what was sent is in albums, as Lidarr downloads them. When Lidarr has replaced a sent song's file, the list says that the new file is here and that a scan takes it in.",
   "kind": "CSR",
   "title": "An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles",
-  "version": "3"
+  "version": "4"
  },
  "20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage": {
   "content": "When a library folder is unavailable, or the database, the GPU or a model fails, the work waits or its run ends as failed, and the songs in hand are left as they were. Only a file that itself cannot be read or decoded counts against its song. A worker with too little free RAM for its models gives the song back and tries again later.",
@@ -1524,10 +1524,10 @@
   "version": "1"
  },
  "20261224-131634-mood-and-tag-charts-count-songs-not-tags": {
-  "content": "Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them.",
+  "content": "Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them. The mood chart has one row for a mood and its opposite, in order of the mood's name whatever the counts, and each row is as wide as the library: the opposite on the left, the mood on the right, and the songs that are neither in between. Ranked by count, moods that have nothing to do with each other read as a contest, and a common one looks over-labelled.",
   "kind": "CSR",
   "title": "Mood and tag charts count songs, not tags",
-  "version": "1"
+  "version": "2"
  },
  "20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n": {
   "content": "Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated. Analysing a song again replaces its moods together with the scores they came from. Reading why a song has its moods changes nothing.",

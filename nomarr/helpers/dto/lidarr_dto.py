@@ -67,7 +67,7 @@ class LidarrLine:
     waiting_albums: int
     current: str | None  # the album folder being worked on, library-relative
     held: str | None  # why the line is not moving
-    counts: dict[str, int]  # outcome -> songs
+    counts: dict[str, int]  # outcome -> albums
     recent: list[tuple[str, LidarrRequestRecord]]  # (song token, record), latest first, without songs in line
 
 

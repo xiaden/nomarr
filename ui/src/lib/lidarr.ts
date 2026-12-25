@@ -33,7 +33,8 @@ export function useLidarrLine(enabled: boolean) {
     refetchInterval: (query) => {
       if (lineIsBusy(query.state.data)) return 3000;
       const counts = query.state.data?.counts;
-      return counts?.artist_added || counts?.matched ? 60_000 : false; // waiting for Lidarr's own work can take hours
+      // Lidarr's own work, downloads included, can take hours.
+      return counts?.artist_added || counts?.matched || counts?.grabbed || counts?.queued ? 60_000 : false;
     },
   });
 }
