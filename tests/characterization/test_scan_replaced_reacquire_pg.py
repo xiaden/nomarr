@@ -15,7 +15,13 @@ import pytest
 
 from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
 from nomarr.components.library.library_song_state_comp import transition_song_state
-from nomarr.helpers.constants.file_states import STATE_NOT_HYDRATED, STATE_NOT_PROCESSED, STATE_PROCESSED, STATE_SCANNED
+from nomarr.helpers.constants.file_states import (
+    STATE_HYDRATED,
+    STATE_NOT_HYDRATED,
+    STATE_NOT_PROCESSED,
+    STATE_PROCESSED,
+    STATE_SCANNED,
+)
 from nomarr.helpers.constants.pipeline_states import SCAN_IN_PROGRESS, SCAN_STATE_FIELD
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -154,3 +160,31 @@ def test_a_file_that_cannot_be_fingerprinted_keeps_its_flag(
     _rewrite(library, "replaced.opus", b"B half written")
     scan()
     assert db.library.get_conversion(song) == _FLAG
+
+
+@pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")
+@pytest.mark.proves("the record moves to the new path and keeps everything Nomarr knows")
+def test_a_moved_file_keeps_its_record_whole(db: Database, library: Library, scan: Callable[[], dict]) -> None:
+    scan()
+    old, new = _song(library, "retagged.opus"), _song(library, "renamed.opus")
+    transition_song_state(db, [old], STATE_NOT_HYDRATED, STATE_HYDRATED)
+    transition_song_state(db, [old], STATE_NOT_PROCESSED, STATE_PROCESSED)
+    db.library.set_conversion(old, source=_FLAG[0], reacquire=_FLAG[1])
+    db.seasonal.set_marks([old], season="christmas", status=MARK_CONFIRMED, source="user")
+    before = db.library.get_song(old)
+    assert before is not None
+
+    folder = f"{library.root_path}/{_ALBUM}"
+    os.rename(f"{folder}/retagged.opus", f"{folder}/renamed.opus")
+    assert scan()["files_moved"] == 1
+
+    after = db.library.get_song(new)
+    assert after is not None and db.library.get_song(old) is None
+    assert (after.chromaprint, after.created_at, after.duration_seconds) == (
+        before.chromaprint,
+        before.created_at,
+        before.duration_seconds,
+    )
+    assert _with(db, STATE_HYDRATED) == _with(db, STATE_PROCESSED) == {new.normalized_path}
+    assert db.library.get_conversion(new) == _FLAG
+    assert db.seasonal.list_confirmed() == {new: "christmas"}

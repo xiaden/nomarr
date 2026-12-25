@@ -63,6 +63,7 @@ def test_code_buys_one_working_credential_and_only_hashes_are_stored() -> None:
     keys, app = _facade()
     code, expires_at = keys.create_navidrome_enrolment_code()
     assert expires_at - now_s().value == pytest.approx(ENROLMENT_CODE_TTL_SECONDS, abs=5)
+    assert len(app.codes) == 1 and code not in app.codes  # looked at before the code is spent and gone
 
     enrolment = keys.enrol_navidrome_client(code, "pod")
     assert enrolment is not None
