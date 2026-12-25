@@ -87,6 +87,7 @@ def _ctx(**overrides: object) -> dict[str, object]:
         "genre_families": "",
         "kept_out": ("christmas",),
         "season": None,
+        "leave_out": frozenset(),
         **overrides,
     }
 

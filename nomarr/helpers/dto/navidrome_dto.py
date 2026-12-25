@@ -11,7 +11,10 @@ Rules:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
 
 # Maximum nesting depth for rule groups to prevent stack overflow
 MAX_RULE_GROUP_DEPTH = 5
@@ -258,6 +261,8 @@ class NavidromePersonalPlaylistContext(TypedDict):
     ``genre_families`` is the genre family list (``genre_family_comp``); empty = one mix per tag.
 
     ``kept_out`` names the seasons whose confirmed songs stay out of the everyday mixes; ``season`` names the season of a seasonal mix.
+
+    ``leave_out`` holds the songs that are talk (recordings of people talking); no search of any mix returns them.
     """
 
     backbone_id: str
@@ -271,6 +276,7 @@ class NavidromePersonalPlaylistContext(TypedDict):
     genre_families: str
     kept_out: tuple[str, ...]
     season: str | None
+    leave_out: frozenset[SongIdentity]
 
 
 class NavidromePersonalPlaylistEntry(TypedDict):

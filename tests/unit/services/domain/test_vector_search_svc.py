@@ -170,3 +170,26 @@ class TestSearchSimilarTracksSuccess:
         _make_service(db).search_similar_tracks(_SEED_SONG, "effnet", limit=10)
 
         assert db.ml.search_similar_vectors.call_args.kwargs["seasonal"] == expected
+
+
+@pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+@pytest.mark.proves(
+    "A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words."
+)
+@pytest.mark.unit
+def test_similar_songs_leave_talk_out_unless_the_source_is_talk() -> None:
+    other = _sid("songs/skit.mp3")
+    db = _make_db()
+    service = VectorSearchFacade(
+        db=db, config_svc=MagicMock(get=lambda _key, default=None: default), talk_songs=lambda: frozenset({other})
+    )
+    service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
+    assert db.ml.search_similar_vectors.call_args.kwargs["leave_out"] == frozenset({other})
+
+    service = VectorSearchFacade(
+        db=db,
+        config_svc=MagicMock(get=lambda _key, default=None: default),
+        talk_songs=lambda: frozenset({other, _SEED_SONG}),
+    )
+    service.search_similar_tracks(_SEED_SONG, "effnet", limit=10)
+    assert not db.ml.search_similar_vectors.call_args.kwargs["leave_out"]

@@ -650,6 +650,30 @@ Proven by:
 - `tests/unit/interfaces/web/test_song_mix_if.py`
 - `ui/src/areas/playlists/MakeMix.test.tsx`
 
+<a id="20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes"></a>
+
+## Talk is left out of every playlist, mix and search result Nomarr makes
+
+Intent `20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes`, version 1
+
+Skits, voicemails, interviews and other recordings of people talking are not songs anyone wants in a playlist. Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste. A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words. Talk stays in the library, in search by name, in Curate and on the map, and no tag or file is changed for it. Without the text search model nothing is taken for talk.
+
+Served by:
+
+- [A track counts as talk when its sound is closer to descriptions of talk than to descriptions of music](explore.md#20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-)
+
+Proven by:
+
+- `tests/unit/facades/test_mood_mix.py`
+- `tests/unit/facades/test_navidrome_talk.py`
+- `tests/unit/facades/test_song_mix.py`
+- `tests/unit/facades/test_text_search.py`
+- `tests/unit/services/domain/test_vector_search_svc.py`
+- `tests/unit/services/test_text_search_talk.py`
+- `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
+- `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
+- `tests/unit/workflows/test_talk_left_out.py`
+
 <a id="20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input"></a>
 
 ## Text a person types is taken literally and within bounds

@@ -58,6 +58,7 @@ def find_similar_tracks(
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[SimilarTrackResult]:
     """Find tracks similar to a portable seed descriptor.
 
@@ -77,6 +78,7 @@ def find_similar_tracks(
         artist_repeat_share: Artist re-ranking push-back as a share of ``count``.
         kept_out: Seasons whose confirmed songs stay out of the result, unless the seed is
             itself one (asking for more of a Christmas song means Christmas songs).
+        talk: Songs that are recordings of people talking; they stay out of the result unless the seed is one.
 
     Returns:
         List of similar tracks with portable descriptors and score,
@@ -130,6 +132,7 @@ def find_similar_tracks(
         seed_vector=seed_vector,
         result_limit=fetch_limit,
         seasonal=seasonal,
+        leave_out=() if seed_identity in talk else talk,
     )
 
     # Exclude the seed track itself by comparing natural identities.

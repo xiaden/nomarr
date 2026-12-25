@@ -14,7 +14,7 @@ from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_son
 from nomarr.workflows.song_mix import SongMixResult, SongMixSeedError, find_song_alchemy, find_song_path
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
     from nomarr.persistence.db import Database
@@ -50,9 +50,15 @@ class SearchableBackbone:
 class SongMixFacade:
     """Song path and song alchemy over the stored embeddings and their vector index."""
 
-    def __init__(self, db: Database, config_service: ConfigService) -> None:
+    def __init__(
+        self,
+        db: Database,
+        config_service: ConfigService,
+        talk_songs: Callable[[], frozenset[SongIdentity]] = lambda: frozenset(),
+    ) -> None:
         self._db = db
         self._config = config_service
+        self._talk_songs = talk_songs
 
     def default_backbone(self) -> str:
         """The backbone used when a request names none (the personal-mix backbone setting)."""
@@ -104,6 +110,7 @@ class SongMixFacade:
             self._db,
             self._share(),
             kept_out_seasons(self._config.get("seasonal_kept_out"), seasonal_songs),
+            self._talk_songs(),
         )
 
     def alchemy(
@@ -123,6 +130,7 @@ class SongMixFacade:
             self._db,
             self._share(),
             kept_out_seasons(self._config.get("seasonal_kept_out"), seasonal_songs),
+            self._talk_songs(),
         )
 
     def _locate(self, descriptor: dict[str, object]) -> SongIdentity:

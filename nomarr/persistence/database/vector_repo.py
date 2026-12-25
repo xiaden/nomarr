@@ -13,11 +13,28 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from pgvector.sqlalchemy import HALFVEC
-from sqlalchemy import Float, Table, Text, delete, exists, func, insert, literal, or_, select, text, update
+from sqlalchemy import (
+    Float,
+    Integer,
+    Table,
+    Text,
+    all_,
+    delete,
+    exists,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    text,
+    tuple_,
+    update,
+)
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql import ARRAY
 
-from nomarr.helpers.constants.db_batches import VECTOR_DRAIN_BATCH
+from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH, VECTOR_DRAIN_BATCH
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED
 from nomarr.helpers.constants.vector_index import HNSW_BUILD_MEMORY, HNSW_EF_SEARCH, HNSW_LOCK_POLL_SECONDS
@@ -45,7 +62,7 @@ from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Collection, Iterator, Sequence
 
     import numpy as np
     from sqlalchemy.engine import Connection, Engine, Row
@@ -500,11 +517,14 @@ class VectorRepo:
         min_score: float = 0.0,
         include_vector: bool = False,
         seasonal: SeasonalFilter | None = None,
+        leave_out: Collection[SongIdentity] = (),
     ) -> tuple[VectorMatch, ...]:
         """Approximate nearest-neighbour search returning domain ``VectorMatch``.
 
         ``seasonal`` narrows the songs searched by their season mark (see :class:`SeasonalFilter`); the
         songs of one season are a small set, so they are ranked exactly instead of through the index.
+        ``leave_out`` names songs that are never returned; the condition is inside the query, so the limit
+        counts only songs that pass it.
 
         Cold/backbone ANN query on the ``embeddings`` table using pgvector
         ``<=>`` with the same ``SET LOCAL`` HNSW settings as :meth:`find_nearest`.
@@ -523,6 +543,7 @@ class VectorRepo:
             self._session.execute(text(f"SET LOCAL hnsw.ef_search = {HNSW_EF_SEARCH}"))
 
             distance_expr = _distance(query_vector)
+            left_out = self._leave_out_ids(leave_out)
             columns: list[Any] = [
                 Library.__table__.c.library_uuid.label("library_uuid"),
                 Library.__table__.c.name.label("library_name"),
@@ -544,6 +565,7 @@ class VectorRepo:
                     _T.c.tier == "cold",
                     _T.c.backbone_id == backbone,
                     *_seasonal_conditions(seasonal),
+                    *([_T.c.song_id != all_(sa_cast(left_out, ARRAY(Integer)))] if left_out else []),
                 )
                 .order_by(distance_expr + 0 if seasonal is not None and seasonal.mode == "only" else distance_expr)
                 .limit(limit)
@@ -558,12 +580,19 @@ class VectorRepo:
             return tuple(matches)
 
     def search_neighbours_batch(
-        self, backbone: str, queries: np.ndarray, *, limit: int, seasonal: SeasonalFilter | None = None
+        self,
+        backbone: str,
+        queries: np.ndarray,
+        *,
+        limit: int,
+        seasonal: SeasonalFilter | None = None,
+        leave_out: Collection[SongIdentity] = (),
     ) -> NeighbourBatch:
         """The *limit* nearest cold songs of every row of *queries* ([queries, dims]) in one statement.
 
         ``seasonal`` (see :class:`SeasonalFilter`) is applied inside each lateral lookup, so the limit counts
-        only songs that pass it and the backbone's partial HNSW index is still the access path.
+        only songs that pass it and the backbone's partial HNSW index is still the access path. ``leave_out`` names
+        songs that are never returned, by the same rule.
 
         One lateral HNSW lookup per query on the backbone's cosine index, with the stored vectors read in
         binary (half precision) rather than as text, so a 50-query batch costs one round trip and no
@@ -579,6 +608,8 @@ class VectorRepo:
         )
         join_sql = " JOIN songs ON songs.id = e.song_id" if conditions else ""
         with map_persistence_exceptions(self._session):
+            left_out = self._leave_out_ids(leave_out)
+            leave_out_sql = " AND e.song_id <> ALL(CAST(:left_out AS integer[]))" if left_out else ""
             self._session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self._session.execute(text(f"SET LOCAL hnsw.ef_search = {get_ef_search_for_limit(limit)}"))
             rows = self._session.execute(
@@ -587,7 +618,7 @@ class VectorRepo:
                     "FROM unnest(CAST(:queries AS text[])) WITH ORDINALITY AS q(v, i) "
                     "CROSS JOIN LATERAL ("
                     f"  SELECT e.song_id, e.embedding, e.embedding::halfvec({dim}) <=> q.v::halfvec({dim}) AS d "
-                    f"  FROM embeddings e{join_sql} WHERE e.tier = 'cold' AND e.backbone_id = :backbone{season_sql} "
+                    f"  FROM embeddings e{join_sql} WHERE e.tier = 'cold' AND e.backbone_id = :backbone{season_sql}{leave_out_sql} "
                     f"  ORDER BY e.embedding::halfvec({dim}) <=> q.v::halfvec({dim}) LIMIT :limit"
                     ") AS n "
                     "JOIN songs s ON s.id = n.song_id JOIN libraries l ON l.id = s.library_id "
@@ -597,6 +628,7 @@ class VectorRepo:
                     "queries": ["[" + ",".join(f"{float(v):.7g}" for v in row) + "]" for row in queries],
                     "backbone": backbone,
                     "limit": int(limit),
+                    **({"left_out": left_out} if left_out else {}),
                 },
             ).all()
         libraries: dict[str, LibraryIdentity] = {}
@@ -615,6 +647,78 @@ class VectorRepo:
             hits[int(query_number) - 1].append(index)
         matrix = np.stack(vectors).astype(np.float32) if vectors else np.zeros((0, dim), dtype=np.float32)
         return NeighbourBatch(songs=tuple(songs), vectors=matrix, hits=tuple(np.array(h, dtype=np.int64) for h in hits))
+
+    def _leave_out_ids(self, songs: Collection[SongIdentity]) -> list[int]:
+        """Storage ids of *songs* (those that resolve), for a ``song_id <> ALL(...)`` condition."""
+        pairs = [(song.library.library_uuid, song.normalized_path) for song in songs]
+        ids: list[int] = []
+        for start in range(0, len(pairs), SONG_RESOLVE_BATCH):
+            stmt = (
+                select(Song.__table__.c.id)
+                .select_from(
+                    Song.__table__.join(Library.__table__, Song.__table__.c.library_id == Library.__table__.c.id)
+                )
+                .where(
+                    tuple_(Library.__table__.c.library_uuid, Song.__table__.c.normalized_path).in_(
+                        pairs[start : start + SONG_RESOLVE_BATCH]
+                    )
+                )
+            )
+            ids.extend(int(row[0]) for row in self._session.execute(stmt))
+        return ids
+
+    def talk_songs(
+        self,
+        backbone: str,
+        model_tag: str,
+        talk_vectors: Sequence[Sequence[float]],
+        music_vectors: Sequence[Sequence[float]],
+        margin: float,
+    ) -> frozenset[SongIdentity]:
+        """Cold songs of *backbone* made by *model_tag* whose best talk similarity beats their best music one by *margin*.
+
+        Both sets of description vectors are compared to each song's vector by cosine similarity
+        (``1 - (a <=> b)``) in one statement; nothing is stored. Songs whose vector was made by another model
+        version are never in the set.
+
+        The descriptions are cast to vectors as a whole array, once: cast one by one inside the subquery they are
+        parsed again for every song (46,668 songs: 29 s, against 0.2 s).
+        """
+        if not talk_vectors or not music_vectors:
+            return frozenset()
+        dim = len(talk_vectors[0])
+
+        def best(parameter: str) -> str:
+            return (
+                f"(SELECT max(1 - (e.embedding::halfvec({dim}) <=> t.v)) "
+                f"FROM unnest(CAST(:{parameter} AS halfvec[])) AS t(v))"
+            )
+
+        def literal_vectors(vectors: Sequence[Sequence[float]]) -> list[str]:
+            return ["[" + ",".join(f"{float(v):.7g}" for v in row) + "]" for row in vectors]
+
+        with map_persistence_exceptions(self._session):
+            rows = self._session.execute(
+                text(
+                    "SELECT l.library_uuid, s.normalized_path FROM embeddings e "
+                    "JOIN songs s ON s.id = e.song_id JOIN libraries l ON l.id = s.library_id "
+                    "WHERE e.tier = 'cold' AND e.backbone_id = :backbone AND e.model_id = :model "
+                    f"AND {best('talk')} - {best('music')} > :margin"
+                ),
+                {
+                    "backbone": backbone,
+                    "model": model_tag,
+                    "talk": literal_vectors(talk_vectors),
+                    "music": literal_vectors(music_vectors),
+                    "margin": float(margin),
+                },
+            ).all()
+            self._session.rollback()
+        libraries: dict[str, LibraryIdentity] = {}
+        return frozenset(
+            SongIdentity(library=libraries.setdefault(uuid, LibraryIdentity(library_uuid=uuid)), normalized_path=path)
+            for uuid, path in rows
+        )
 
     def cold_vector_signature(self, backbone: str) -> ColdVectorSignature:
         """Count and newest ``updated_at`` of the backbone's cold vectors (a cache key for indexes built from them)."""

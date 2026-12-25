@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.ml.text_search.ml_talk_query_comp import asks_for_talk
 from nomarr.components.navidrome.descriptor_match_comp import descriptors_for_locators
 from nomarr.components.tagging.mood_gate_comp import songs_with_mood
 from nomarr.helpers.constants.text_search import (
@@ -89,6 +90,9 @@ class TextSearchFacade:
         *mood* keeps only songs that carry that mood (a filter on the tags Nomarr wrote). It is applied
         after the nearest-song read, which fetches ``TEXT_SEARCH_FILTER_OVERFETCH`` times *limit* songs
         (at most 2000): a rare mood can therefore return fewer songs than *limit* even when more exist.
+        Songs that are talk (see ``TextSearchService.talk_songs``) are left out inside the query, unless the
+        description asks for talk in its words (``asks_for_talk``).
+
         The mood is not filtered inside the vector query because the mood tags live in other tables
         than the vectors, and a join in the ordered nearest-neighbour query would defeat the index scan.
 
@@ -118,7 +122,13 @@ class TextSearchFacade:
                 raise ValueError(msg)
         vector = self._service.embed_query(text)
         fetch = limit if carriers is None else min(limit * TEXT_SEARCH_FILTER_OVERFETCH, 2000)
-        matches = self._db.ml.search_similar_vectors(VIBE_BACKBONE, vector.tolist(), limit=fetch, min_score=-1.0)
+        matches = self._db.ml.search_similar_vectors(
+            VIBE_BACKBONE,
+            vector.tolist(),
+            limit=fetch,
+            min_score=-1.0,
+            leave_out=frozenset() if asks_for_talk(text) else self._service.talk_songs(),
+        )
         if carriers is not None:
             matches = tuple(m for m in matches if m.song in carriers)[:limit]
         descriptors = descriptors_for_locators(self._db, [m.song for m in matches])

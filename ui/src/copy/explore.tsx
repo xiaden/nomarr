@@ -181,8 +181,9 @@ export const TEXT_SEARCH_HOW: ReactNode = (
     One model reads your words, and the same model listened to each song once and kept a short list of numbers for how
     it sounds. A song matches when its numbers lie close to the numbers of your words. The match is made on sound alone,
     not on titles or tags, and it can be wrong: it knows moods and styles better than names, instruments or languages,
-    and a short plain description usually works better than a long one. The score is that closeness, from 1 for a
-    perfect match down to 0 for unrelated.
+    and a short plain description usually works better than a long one. Songs that are mostly spoken, such as skits and
+    voicemails, are left out unless your words ask for them (skit, spoken word, stand-up, voicemail), and a skit with
+    music in it can still get through. The score is that closeness, from 1 for a perfect match down to 0 for unrelated.
   </>
 );
 

@@ -69,6 +69,7 @@ def _make_ctx(**overrides: object) -> dict:
         "genre_families": DEFAULT_GENRE_FAMILIES,
         "kept_out": ("christmas",),
         "season": None,
+        "leave_out": frozenset(),
     }
     base.update(overrides)
     return base

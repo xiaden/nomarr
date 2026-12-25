@@ -1708,5 +1708,17 @@
   "kind": "SPEC",
   "title": "The password Nomarr generates only serves to choose another one",
   "version": "1"
+ },
+ "20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes": {
+  "content": "Skits, voicemails, interviews and other recordings of people talking are not songs anyone wants in a playlist. Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste. A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words. Talk stays in the library, in search by name, in Curate and on the map, and no tag or file is changed for it. Without the text search model nothing is taken for talk.",
+  "kind": "CSR",
+  "title": "Talk is left out of every playlist, mix and search result Nomarr makes",
+  "version": "1"
+ },
+ "20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-": {
+  "content": "The text search model scores each track against five descriptions of talk and five of music. A track is talk when its best talk score is more than 0.03 above its best music score. A track without a vector made by the installed model is never talk. The set is worked out again when the vectors change. Talk is left out inside the vector search, because filtering afterwards would return short lists. Whether a search asks for talk is read from its words, not from its score: a joke can score as close to talk as a request for it does.",
+  "kind": "SPEC",
+  "title": "A track counts as talk when its sound is closer to descriptions of talk than to descriptions of music",
+  "version": "1"
  }
 }
