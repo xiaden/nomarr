@@ -60,10 +60,10 @@
   "version": "7"
  },
  "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv": {
-  "content": "An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note (\"non monotonically increasing dts to muxer\"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.",
+  "content": "An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and its audio must decode without any ffmpeg error output. Only the audio is judged: a cover that ffmpeg cannot decode was already so in the source and does not stop the conversion, so ffmpeg is told not to look into the other streams while it opens the file. One message is not an error: the duplicate-timestamp note (\"non monotonically increasing dts to muxer\"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.",
   "kind": "SPEC",
   "title": "A converted file is decoded in full before it replaces the original",
-  "version": "11"
+  "version": "12"
  },
  "20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co": {
   "content": "No file is opened, so a whole library is planned in well under a second. It comes from what the database knows and is therefore a prediction: the check for a lossy origin runs only during the conversion.",

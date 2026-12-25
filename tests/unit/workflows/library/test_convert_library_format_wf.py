@@ -3,7 +3,10 @@
 Proves, on real files with a stand-in database: a FLAC becomes an Opus file in the same folder, the
 song's record is moved onto it (so tags and analysis stay), and only then is the original deleted;
 a low-bitrate MP3 is converted and flagged for re-acquiring with its source recorded; an Opus file is
-left alone; when the database move fails the converted file is removed and the original kept; a file
+left alone; when the database move fails the converted file is removed and the original kept (and for a file that
+keeps its name, ALAC to AAC, the record is moved before the file is replaced, so the original's bytes
+survive a failed or raising move, a failed replace puts the record back, and a tag write that breaks
+the finished file is caught by the one check); a file
 changed on disk since the last scan is skipped; a song another worker holds is left for the next run;
 and every claim taken is released. The converter writes the song's ``nom:`` tags into the new file
 itself and marks it written, so a converted song needs no second tag write; the source and
@@ -12,6 +15,7 @@ re-acquire reason go on the song row, never into the file.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 import subprocess
@@ -23,6 +27,7 @@ from unittest.mock import MagicMock
 import mutagen
 import pytest
 
+from nomarr.components.conversion.audio_probe_comp import probe_audio
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
 from nomarr.helpers.constants.file_states import STATE_NOT_WRITTEN, STATE_WRITTEN
 from nomarr.helpers.dataclasses.library_dataclass import Library
@@ -395,4 +400,160 @@ def test_a_file_that_no_longer_resolves_inside_the_root_is_not_touched(
     assert (result.converted, result.failed) == (0, 1)
     assert (library_root / "Band/a.flac").exists()
     assert not (library_root / "Band/a.opus").exists()
+    db.library.move_library_song.assert_not_called()
+
+
+_RECORD = "20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c"
+_CONVERSION_SPEC = "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv"
+_KEPT = "any failed step leaves the original in place and no temporary file behind, and a failed database update is reported"
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _no_temp_files(root: Path) -> bool:
+    return not [p for p in root.parent.rglob("*") if p.is_file() and p.name.endswith(wf._TEMP_SUFFIX)]
+
+
+@pytest.fixture
+def alac_root(library_root: Path) -> Path:
+    """The library plus ``Band/d.m4a``, an ALAC file: converting it to AAC keeps its name."""
+    _ffmpeg("-i", str(library_root / "Band/a.flac"), "-c:a", "alac", str(library_root / "Band/d.m4a"))
+    return library_root
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_KEPT)
+@pytest.mark.parametrize("failure", ["false", "raises"])
+def test_a_failed_database_update_keeps_an_original_that_has_the_target_name(
+    alac_root: Path, failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Spec: ALAC to AAC is the same path. The original is only replaced once the record is moved, so a
+    # move that returns False or raises leaves the original's bytes as they were and no temp file.
+    original = alac_root / "Band/d.m4a"
+    before = _sha(original)
+    db = _db([_song(alac_root, "Band/d.m4a")], move_ok=False)
+    if failure == "raises":
+        db.library.move_library_song.side_effect = RuntimeError("connection lost")
+
+    with caplog.at_level(logging.WARNING, logger="nomarr.workflows.library.convert_library_format_wf"):
+        result = _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert result.failures[0].reason == "database update failed; original kept"
+    assert "Failed Band/d.m4a: database update failed; original kept" in caplog.text
+    assert _sha(original) == before
+    assert probe_audio(original).codec == "alac"
+    assert _no_temp_files(alac_root)
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_KEPT)
+def test_a_same_name_conversion_moves_the_record_before_it_replaces_the_original(alac_root: Path) -> None:
+    # Spec: the file in place is the AAC one and the record holds that file's own size and time; the
+    # record was moved while the original still lay in place.
+    original = alac_root / "Band/d.m4a"
+    before = _sha(original)
+    seen_at_move: list[str] = []
+    db = _db([_song(alac_root, "Band/d.m4a")])
+    db.library.move_library_song.side_effect = lambda command: (
+        seen_at_move.append(_sha(original)) or command.song_identity
+    )
+
+    result = _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert (result.converted, result.failed) == (1, 0)
+    assert seen_at_move == [before]
+    assert probe_audio(original).codec == "aac"
+    stat = original.stat()
+    command = db.library.move_library_song.call_args_list[-1].args[0]
+    assert (command.scan.file_size, command.scan.modified_time) == (stat.st_size, int(stat.st_mtime * 1000))
+    assert command.new_path == str(original)
+    assert _no_temp_files(alac_root)
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_KEPT)
+def test_a_failed_replace_after_the_database_moved_puts_the_record_back(
+    alac_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: when the file cannot be put in place after the record moved, the original is kept and the
+    # record gets the original's size, time and duration again.
+    original = alac_root / "Band/d.m4a"
+    before = _sha(original)
+    song = _song(alac_root, "Band/d.m4a")
+    db = _db([song])
+
+    def refuse(_src: object, _dst: object) -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(wf.os, "replace", refuse)
+
+    result = _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert "original kept" in result.failures[0].reason
+    assert _sha(original) == before
+    commands = [c.args[0] for c in db.library.move_library_song.call_args_list]
+    assert len(commands) == 2
+    assert commands[0].scan.file_size != song.file_size
+    last = commands[-1]
+    assert (last.scan.file_size, last.scan.modified_time, last.scan.duration_seconds) == (
+        song.file_size,
+        song.modified_time,
+        song.duration_seconds,
+    )
+    assert _no_temp_files(alac_root)
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_KEPT)
+def test_a_failed_replace_and_a_failed_put_back_tell_the_reader_to_scan(
+    alac_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = alac_root / "Band/d.m4a"
+    before = _sha(original)
+    db = _db([_song(alac_root, "Band/d.m4a")])
+    answers = iter([True])  # the first move commits; the put-back does not
+    db.library.move_library_song.side_effect = lambda command: command.song_identity if next(answers, False) else None
+
+    def refuse(_src: object, _dst: object) -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(wf.os, "replace", refuse)
+
+    result = _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert result.failed == 1
+    assert "scan the library" in result.failures[0].reason
+    assert _sha(original) == before
+
+
+@pytest.mark.spec(_CONVERSION_SPEC)
+@pytest.mark.proves("The check runs on the finished file, after its tags and cover art are in it")
+def test_a_tag_write_that_breaks_the_finished_file_fails_the_conversion(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: a last write that leaves a damaged file must be caught by the check, which runs after it.
+    original = library_root / "Band/a.flac"
+    before = _sha(original)
+
+    class Damaging:
+        def __init__(self, **_: Any) -> None:
+            pass
+
+        def write_unplaced(self, path: Path, *_args: Any, **_kwargs: Any) -> None:
+            data = path.read_bytes()
+            path.write_bytes(data[: len(data) // 2])
+
+    monkeypatch.setattr(wf, "TagWriter", Damaging)
+    db = _db([_song(library_root, "Band/a.flac")])
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert _sha(original) == before
+    assert not (library_root / "Band/a.opus").exists()
+    assert _no_temp_files(library_root)
     db.library.move_library_song.assert_not_called()

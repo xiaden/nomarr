@@ -34,6 +34,8 @@ pytestmark = [
     pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs the ffmpeg CLI"),
 ]
 
+
+# A picture ffmpeg cannot decode (its image data is damaged), as covers in real files can be.
 _PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082"
@@ -239,3 +241,77 @@ def test_a_source_whose_cover_art_cannot_be_read_is_not_converted(
     with pytest.raises(TranscodeError, match="cover art"):
         transcode(source, dest, probe_audio(source), FormatPolicy(), soxr=False)
     assert not dest.exists()
+
+
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("The check runs on the finished file, after its tags and cover art are in it")
+@pytest.mark.parametrize("target", ["opus", "aac", "mp3", "flac"])
+def test_the_one_check_runs_after_the_finishing_write_and_catches_what_it_breaks(
+    audio: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str
+) -> None:
+    # Spec: a write after the encode that cuts the file short is caught, also in an MP3, whose header
+    # still states the full length: the check runs last, once.
+    from nomarr.components.conversion import transcode_comp
+
+    order: list[str] = []
+    real_verify = transcode_comp._verify
+
+    def verify(*args: Any, **kwargs: Any) -> Any:
+        order.append("verify")
+        return real_verify(*args, **kwargs)
+
+    def finish(path: Path) -> None:
+        order.append("finish")
+        data = path.read_bytes()
+        path.write_bytes(data[: len(data) // 2])
+
+    monkeypatch.setattr(transcode_comp, "_verify", verify)
+    dest = tmp_path / "out.nomarr-convert"
+
+    with pytest.raises(TranscodeError):
+        transcode(
+            audio / "real.flac",
+            dest,
+            probe_audio(audio / "real.flac"),
+            FormatPolicy(target=target),
+            soxr=False,
+            finish=finish,
+        )
+
+    assert order == ["finish", "verify"]
+    assert not dest.exists()
+
+
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves(
+    "An encoder can end without an error and leave a broken file, and so can writing tags or cover art."
+)
+def test_an_unreadable_encoder_result_is_a_transcode_error_not_a_mutagen_one(
+    audio: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nomarr.components.conversion import transcode_comp
+
+    monkeypatch.setattr(transcode_comp, "_encode", lambda _s, dest, *_a, **_k: dest.write_bytes(b"not audio at all"))
+    dest = tmp_path / "out.nomarr-convert"
+
+    with pytest.raises(TranscodeError, match="unreadable"):
+        transcode(audio / "real.flac", dest, probe_audio(audio / "real.flac"), FormatPolicy(), soxr=False)
+    assert not dest.exists()
+
+
+@pytest.mark.spec("20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv")
+@pytest.mark.proves("a cover that ffmpeg cannot decode was already so in the source and does not stop the conversion")
+@pytest.mark.parametrize("target", ["opus", "aac", "mp3", "flac"])
+def test_a_cover_ffmpeg_cannot_decode_does_not_stop_the_conversion(audio: Path, tmp_path: Path, target: str) -> None:
+    source = tmp_path / "song.flac"
+    shutil.copy(audio / "real.flac", source)
+    flac = FLAC(str(source))
+    picture = Picture()
+    picture.data, picture.mime, picture.type = _PNG, "image/png", 3
+    flac.add_picture(picture)
+    flac.save()
+    dest = tmp_path / "out.nomarr-convert"
+
+    transcode(source, dest, probe_audio(source), FormatPolicy(target=target), soxr=False)
+
+    assert [p.data for p in read_pictures(dest)] == [_PNG]
