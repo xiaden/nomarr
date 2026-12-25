@@ -862,7 +862,6 @@ Proven by:
 - `tests/characterization/test_song_typed_boundary_failure_safety.py`
 - `tests/characterization/test_vibe_pipeline_pg.py`
 - `tests/unit/components/library/test_library_admin_comp.py`
-- `tests/unit/components/ml/inference/test_head_thresholds.py`
 - `tests/unit/components/navidrome/test_subsonic_client_comp.py`
 - `tests/unit/components/playlist_import/test_deezer_fetcher_comp.py`
 - `tests/unit/components/playlist_import/test_spotify_fetcher_comp.py`
@@ -875,6 +874,7 @@ Proven by:
 - `tests/unit/facades/test_research_duels.py`
 - `tests/unit/helpers/dataclasses/test_library_domain_contracts.py`
 - `tests/unit/helpers/dataclasses/test_worker_claim_dataclass.py`
+- `tests/unit/helpers/test_tier_cutoffs_dataclass.py`
 - `tests/unit/interfaces/test_route_authentication.py`
 - `tests/unit/interfaces/v1/test_navidrome_mood_mix.py`
 - `tests/unit/interfaces/v1/test_navidrome_seasonal.py`

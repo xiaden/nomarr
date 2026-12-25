@@ -214,7 +214,7 @@ Analysis runs automatically; there is no pause switch in the UI. Watch progress 
 
 ### 6. Moods
 
-Each model head gives raw scores. Nomarr places them on one common scale with a 5th and a 95th percentile that it ships for every label, measured on 46,668 songs, and that scaled score decides the mood tiers. A song has its moods as soon as it is analysed, with no minimum library size. When a new release ships different values, or you change a head's cut-offs, **Home → Analyse** shows **Updating moods** while every song is decided again from its stored scores; see [Calibration and Mood Updates](../dev/calibration-troubleshooting.md).
+Each model head gives raw scores. Nomarr places them on one common scale with a 5th and a 95th percentile that it ships for every label, measured on 46,668 songs, and that scaled score decides the mood tiers. A song has its moods as soon as it is analysed, with no minimum library size. When a new release ships different values, or you change a label's cut-offs, **Home → Analyse** shows **Updating moods** while every song is decided again from its stored scores; see [Calibration and Mood Updates](../dev/calibration-troubleshooting.md).
 
 ---
 

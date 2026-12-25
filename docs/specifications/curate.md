@@ -1066,7 +1066,7 @@ Served by:
 - [Changing what a calibration writes makes every song outdated, not only a new calibration](analysis.md#20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s)
 - [A song's moods carry the calibration they were made with](curate.md#20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-)
 - [Mood tiers include each other: strict is also in regular, and regular in loose](curate.md#20261221-073410-mood-labels-are-stored-in-three-inclusive-tiers)
-- [A head's tier needs a high score and a steady one](analysis.md#20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab)
+- [A label's tier is decided by its own three cut-offs, taken from where its scores lie](analysis.md#20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab)
 - [A label's share of a song is measured in the way each head was found to work best](research.md#20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-)
 - [The mood mix's weights are derived from the shipped heads at image build](research.md#20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads)
 - [A head output without calibration gets no score tag and no mood](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)

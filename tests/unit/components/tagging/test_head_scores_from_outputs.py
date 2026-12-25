@@ -6,7 +6,7 @@ import pytest
 
 from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_CALIBRATION
 from nomarr.components.tagging.tagging_reconstruction_comp import decide_song_moods
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
@@ -35,7 +35,11 @@ def _streams(stem: str = _STEM) -> list[LoadedOutputStream]:
     ]
 
 
-_EASY = HeadThresholds(loose=0.01, regular=0.02, strict=0.03)
+_EASY = TierCutoffs(loose=0.01, regular=0.02, strict=0.03)
+
+
+def _easy(stem: str) -> dict[tuple[str, int], TierCutoffs]:
+    return {(stem, 0): _EASY, (stem, 1): _EASY}
 
 
 @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
@@ -46,7 +50,7 @@ _EASY = HeadThresholds(loose=0.01, regular=0.02, strict=0.03)
 @pytest.mark.proves("The database keeps each score under a versioned key of label, build, backbone and model.")
 @pytest.mark.unit
 def test_every_output_becomes_a_score_tag_under_its_versioned_key_with_the_rescaled_value() -> None:
-    moods = decide_song_moods(_streams(), [_head()], {_STEM: _EASY})
+    moods = decide_song_moods(_streams(), [_head()], _easy(_STEM))
     scores = {score.name: float(score.value) for score in moods.head_scores}
     assert set(scores) == {_HAPPY, _NOT_HAPPY}
     for name, index, raw in ((_HAPPY, 0, 0.6), (_NOT_HAPPY, 1, 0.4)):
@@ -62,6 +66,6 @@ def test_every_output_becomes_a_score_tag_under_its_versioned_key_with_the_resca
 def test_a_head_without_a_shipped_calibration_gets_neither_a_score_nor_a_mood() -> None:
     """The same scores and thresholds give moods for the shipped head above."""
     own = "mood_happy-my-own-1"
-    moods = decide_song_moods(_streams(own), [_head(own)], {own: _EASY})
+    moods = decide_song_moods(_streams(own), [_head(own)], _easy(own))
     assert moods.head_scores == ()
     assert moods.assignments is None

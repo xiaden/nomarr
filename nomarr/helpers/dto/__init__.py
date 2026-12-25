@@ -28,7 +28,7 @@ Dataclass Classification:
     HealthMonitorConfig, CalibrationConfig, AnalyticsConfig
 
 - Category C (Component-internal helpers): Kept in component modules
-  * ML: HeadOutput, HeadSpec, Cascade, Segments
+  * ML: HeadOutput, Segments
 """
 
 from __future__ import annotations

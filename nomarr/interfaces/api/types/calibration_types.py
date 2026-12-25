@@ -63,33 +63,31 @@ class ShippedCalibrationResponse(BaseModel):
     outputs: list[ShippedCalibrationOutput]
 
 
-class HeadThresholdValues(BaseModel):
-    """Tier cut-offs on the calibrated scale and segment-stability caps for one head."""
+class TierCutoffValues(BaseModel):
+    """The loose, regular and strict cut-off of one label, on the calibrated scale."""
 
     loose: float
     regular: float
     strict: float
-    max_std_strict: float
-    max_std_regular: float
-    max_std_any: float
 
 
-class HeadThresholdsItem(BaseModel):
-    """One classification head and the thresholds it uses."""
+class LabelCutoffsItem(BaseModel):
+    """One output with shipped cut-offs: the ones it uses now and the ones Nomarr ships."""
 
     head: str
+    output_index: int
     backbone: str
-    labels: list[str]
-    thresholds: HeadThresholdValues
+    label: str
+    cutoffs: TierCutoffValues
+    shipped: TierCutoffValues
     is_default: bool
 
 
-class HeadThresholdsListResponse(BaseModel):
-    heads: list[HeadThresholdsItem]
-    defaults: HeadThresholdValues
+class LabelCutoffsListResponse(BaseModel):
+    outputs: list[LabelCutoffsItem]
 
 
-class HeadThresholdsUpdateResponse(BaseModel):
+class CutoffsUpdateResponse(BaseModel):
     """Whether the mood update started after the change."""
 
     reapply_started: bool

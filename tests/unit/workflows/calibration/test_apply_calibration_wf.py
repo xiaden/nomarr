@@ -16,9 +16,9 @@ from nomarr.helpers.constants.file_states import (
     STATE_TAGS_CURRENT,
     STATE_TAGS_NOT_FRESH,
 )
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, MoodBatchResult, SongMoods
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 from nomarr.helpers.dto.ml_dto import LoadedOutputStream
 from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
@@ -53,7 +53,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(module, "build_output_stream_lookup", lambda _db, _heads: {})
     monkeypatch.setattr(module, "_song_for_path", lambda _db, path: _song(path))
     monkeypatch.setattr(module, "load_output_streams_for_song", lambda *_a, **_k: ["stream"])
-    monkeypatch.setattr(module, "decide_song_moods", lambda _streams, _heads, _thresholds: _MOODS)
+    monkeypatch.setattr(module, "decide_song_moods", lambda _streams, _heads, _cutoffs: _MOODS)
     return db
 
 
@@ -109,7 +109,9 @@ def test_a_stored_score_is_keyed_by_label_backbone_and_the_model_that_made_it(wo
     monkeypatch.setattr(module, "discover_heads", lambda _dir, _db: [head])
     monkeypatch.setattr(module, "load_output_streams_for_song", lambda *_a, **_k: streams)
     monkeypatch.setattr(module, "decide_song_moods", decide_song_moods)
-    world.app.get_head_thresholds.return_value = {stem: HeadThresholds(loose=0.01, regular=0.02, strict=0.03).to_dict()}
+    world.app.get_head_thresholds.return_value = {
+        stem: {str(index): TierCutoffs(loose=0.01, regular=0.02, strict=0.03).to_dict() for index in (0, 1)}
+    }
 
     result = _apply(world, ["a"])
 

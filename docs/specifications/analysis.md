@@ -81,9 +81,9 @@ Proven by:
 
 ## A head's output labels come from its own Essentia metadata
 
-Specification `20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met`, version 5
+Specification `20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met`, version 6
 
-The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like the vocal and timbre pairs, keep their own names.
+The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like High-pitch vocal and Low-pitch vocal, keep their own names.
 
 Serves:
 
@@ -95,11 +95,11 @@ Proven by:
 
 <a id="20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab"></a>
 
-## A head's tier needs a high score and a steady one
+## A label's tier is decided by its own three cut-offs, taken from where its scores lie
 
-Specification `20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab`, version 4
+Specification `20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab`, version 5
 
-Each head has its own loose, regular and strict cut-offs, and its own caps on the standard deviation over the song. A score whose spread exceeds a cap drops to a lower tier, because a mood that comes and goes is not the mood of the song.
+Each label has its own loose, regular and strict cut-off on the calibrated scale, and a song's score reaches a tier when it is at or above that cut-off. The shipped cut-offs come from the scores of 0.5 and more in the library the calibration was measured on: strict is the score most of them have, which is 1.0, the top of the scale, for every label; regular is the median of those below strict; loose is the median of those below regular. How much a score varies along the song does not change its tier. Research can change the cut-offs of a label.
 
 Serves:
 
@@ -107,7 +107,9 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/ml/inference/test_head_thresholds.py`
+- `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
+- `tests/unit/components/ml/inference/test_tier_cutoffs.py`
+- `tests/unit/facades/test_calibration_thresholds.py`
 
 <a id="20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e"></a>
 
@@ -245,9 +247,9 @@ Proven by:
 
 ## Changing what a calibration writes makes every song outdated, not only a new calibration
 
-Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 8
+Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 9
 
-The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.
+The calibration version is a hash of the percentiles and the cut-offs Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.
 
 Serves:
 
@@ -473,7 +475,7 @@ Serves:
 Proven by:
 
 - `tests/unit/components/ml/calibration/test_ml_calibration_comp.py`
-- `tests/unit/components/ml/inference/test_head_thresholds.py`
+- `tests/unit/components/ml/inference/test_tier_cutoffs.py`
 - `tests/unit/facades/test_calibration_thresholds.py`
 
 <a id="20261221-102010-a-tag-reconciliation-batch-writes-up-to-8-files-at-once"></a>

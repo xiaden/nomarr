@@ -224,7 +224,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 - `audio/` — Audio loading (`ml_audio_comp.py` via Essentia MonoLoader), chromaprint, mel preprocessing
 - `segmentation/` — Section/segment indexes, mood subspace, head-share and section similarity
-- `calibration/` — Rescaling with the shipped per-label percentiles, the calibration version and per-head thresholds
+- `calibration/` — Rescaling with the shipped per-label percentiles, the calibration version and per-label cut-offs
 - `inference/` — Backbone embedding, head pipeline, segment stats
 - `onnx/` — ONNX Runtime session management, model discovery, caching
 - `resources/` — VRAM promises and limits, worker pool size, timing

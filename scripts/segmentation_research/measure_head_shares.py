@@ -22,7 +22,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
 from nomarr.components.ml.segmentation.ml_head_share_comp import head_mode, label_share, trimmed_mean
 from nomarr.components.ml.segmentation.ml_segmentation_comp import segment_stream, silence_mask
@@ -30,7 +30,6 @@ from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
 from nomarr.helpers.constants.calibration import SHIPPED_PERCENTILES
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.persistence.db import Database
 
@@ -54,7 +53,12 @@ def main() -> int:
         for head in SHIPPED_PERCENTILES
         for index, label in KNOWN_MODELS[head]
     }
-    head_thresholds = load_head_thresholds(db)
+    label_cutoffs = load_cutoffs(db)
+    regular_cutoff = {
+        (head, label): label_cutoffs[(head, index)].regular
+        for head in SHIPPED_PERCENTILES
+        for index, label in KNOWN_MODELS[head]
+    }
     section_thresholds = dict(SECTION_THRESHOLDS)
 
     songs = []
@@ -93,8 +97,8 @@ def main() -> int:
             vocal = calibrated(voice[sung][1], VOICE_HEAD, sung) >= 0.5
         for head, labels in streams.items():
             mode, own = head_mode(head)
-            cutoff = head_thresholds.get(head, DEFAULT_HEAD_THRESHOLDS).regular
             for label, (backbone, raw) in labels.items():
+                cutoff = regular_cutoff[(head, label)]
                 if backbone not in per_backbone:
                     continue
                 usable, sections = per_backbone[backbone]
@@ -119,7 +123,7 @@ def main() -> int:
     for (head, label), values in sorted(rows.items()):
         share = np.array([v[0] for v in values])
         whole = np.array([v[1] for v in values])
-        cutoff = head_thresholds.get(head, DEFAULT_HEAD_THRESHOLDS).regular
+        cutoff = regular_cutoff[(head, label)]
         no, yes = whole < cutoff, whole >= cutoff
         row = {
             "head": head,

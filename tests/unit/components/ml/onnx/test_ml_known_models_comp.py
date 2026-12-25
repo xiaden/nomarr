@@ -105,15 +105,9 @@ class TestKnownModelsLabelOrdering:
         """Index 0 is the *female/high-pitch* class (upstream: "female, male")."""
         assert self._label_at("gender-msd-musicnn-1", 0) == "High-pitch vocal"
 
-    @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
-    def test_timbre_index0_is_bright(self) -> None:
-        """Index 0 is the *bright* class (upstream: "bright, dark")."""
-        assert self._label_at("timbre-discogs-effnet-1", 0) == "Bright timbre"
 
-
-_NAMED_BY_WHAT_IS_HEARD = {"gender-msd-musicnn-1", "timbre-discogs-effnet-1", "voice_instrumental-msd-musicnn-1"}
-"""The vocal and timbre pairs: both classes name something heard, so both keep their own names."""
+_NAMED_BY_WHAT_IS_HEARD = {"gender-msd-musicnn-1", "voice_instrumental-msd-musicnn-1"}
+"""The vocal pairs: both classes name something heard, so both keep their own names."""
 
 
 @pytest.mark.unit

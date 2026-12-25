@@ -1,11 +1,12 @@
-"""Calibration for the interface: what Nomarr ships, and each head's own thresholds."""
+"""Calibration for the interface: what Nomarr ships, and the cut-offs of each label."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds, save_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_TIER_CUTOFFS
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoff_overrides, save_cutoff_override
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.helpers.constants.calibration import (
     CALIBRATION_RELEASE,
@@ -13,7 +14,7 @@ from nomarr.helpers.constants.calibration import (
     SHIPPED_PERCENTILES,
     SHIPPED_SPREAD,
 )
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS, HeadThresholds
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 
 if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_discovery_comp import HeadInfo
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 
 
 class CalibrationFacade:
-    """The shipped calibration and the thresholds moods are decided with."""
+    """The shipped calibration and the cut-offs moods are decided with."""
 
     def __init__(self, db: Database, models_dir: str, pipeline: LibraryPipelineService) -> None:
         self._db = db
@@ -53,39 +54,43 @@ class CalibrationFacade:
             ],
         }
 
-    def list_head_thresholds(self) -> list[dict[str, Any]]:
-        """Every discovered head with its tier thresholds (its own, or the defaults)."""
-        overrides = load_head_thresholds(self._db)
+    def list_cutoffs(self) -> list[dict[str, Any]]:
+        """Every output with shipped cut-offs: the ones in force (its own, or the shipped) and the shipped ones."""
+        overrides = load_cutoff_overrides(self._db)
         return [
             {
                 "head": head.name,
+                "output_index": index,
                 "backbone": head.backbone,
-                "labels": list(head.labels),
-                "thresholds": overrides.get(head.name, DEFAULT_HEAD_THRESHOLDS).to_dict(),
-                "is_default": head.name not in overrides,
+                "label": label,
+                "cutoffs": overrides.get((head.name, index), SHIPPED_TIER_CUTOFFS[head.name, index]).to_dict(),
+                "shipped": SHIPPED_TIER_CUTOFFS[head.name, index].to_dict(),
+                "is_default": (head.name, index) not in overrides,
             }
             for head in self._heads()
+            for index, label in enumerate(head.labels)
+            if (head.name, index) in SHIPPED_TIER_CUTOFFS
         ]
 
-    def set_head_thresholds(self, head_name: str, values: dict[str, Any] | None) -> bool:
-        """Store one head's thresholds (None resets it to the defaults) and decide every song's moods again.
+    def set_cutoffs(self, head_name: str, output_index: int, values: dict[str, Any] | None) -> bool:
+        """Store the cut-offs of one label (None returns it to the shipped ones) and decide every song's moods again.
 
         The moods come from the stored scores, so the change reaches every song without a rescan.
         Returns whether that mood update started.
 
         Raises:
-            LookupError: ``head_name`` is not a discovered head.
+            LookupError: the head is not discovered, or the output has no shipped cut-offs.
             ValueError: the values are out of range or out of order.
             RuntimeError: a mood update is running right now.
 
         """
-        if head_name not in {head.name for head in self._heads()}:
-            msg = f"Unknown head: {head_name}"
+        if not any(item["head"] == head_name and item["output_index"] == output_index for item in self.list_cutoffs()):
+            msg = f"Unknown output: {head_name} {output_index}"
             raise LookupError(msg)
-        thresholds = HeadThresholds.from_dict(values) if values is not None else None
+        cutoffs = TierCutoffs.from_dict(values) if values is not None else None
         if self._pipeline.is_calibration_apply_running():
             msg = "Moods are being updated; try again when that finishes"
             raise RuntimeError(msg)
-        save_head_thresholds(self._db, head_name, thresholds)
+        save_cutoff_override(self._db, (head_name, output_index), cutoffs)
         bulk_set_not_calibrated(self._db)
         return self._pipeline.start_calibration_apply()

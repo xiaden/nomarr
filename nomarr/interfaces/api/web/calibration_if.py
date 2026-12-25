@@ -14,19 +14,18 @@ from nomarr.facades.calibration import (
 from nomarr.facades.tagging import (
     TaggingFacade,  # FastAPI resolves Annotated[...] at route registration
 )
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.calibration_types import (
     ApplyCalibrationResultResponse,
     ApplyCalibrationStatusResponse,
     BackgroundStartResponse,
-    HeadThresholdsItem,
-    HeadThresholdsListResponse,
-    HeadThresholdsUpdateResponse,
-    HeadThresholdValues,
+    CutoffsUpdateResponse,
+    LabelCutoffsItem,
+    LabelCutoffsListResponse,
     MoodChange,
     ShippedCalibrationResponse,
+    TierCutoffValues,
 )
 from nomarr.interfaces.api.web.dependencies import get_calibration_service, get_tagging_service
 
@@ -79,50 +78,53 @@ async def get_apply_calibration_status(
     )
 
 
-@router.get("/thresholds", response_model=HeadThresholdsListResponse, dependencies=[Depends(verify_session)])
-async def list_head_thresholds(
+@router.get("/thresholds", response_model=LabelCutoffsListResponse, dependencies=[Depends(verify_session)])
+async def list_cutoffs(
     calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
-) -> HeadThresholdsListResponse:
-    """Every classification head with the tier thresholds it uses."""
-    heads = await asyncio.to_thread(calibration_service.list_head_thresholds)
-    return HeadThresholdsListResponse(
-        heads=[HeadThresholdsItem(**head) for head in heads],
-        defaults=HeadThresholdValues(**DEFAULT_HEAD_THRESHOLDS.to_dict()),
-    )
+) -> LabelCutoffsListResponse:
+    """Every output with shipped cut-offs, with the cut-offs it uses."""
+    outputs = await asyncio.to_thread(calibration_service.list_cutoffs)
+    return LabelCutoffsListResponse(outputs=[LabelCutoffsItem(**output) for output in outputs])
 
 
-async def _set_thresholds(
-    calibration_service: CalibrationFacade, head_name: str, values: dict[str, Any] | None
-) -> HeadThresholdsUpdateResponse:
+async def _set_cutoffs(
+    calibration_service: CalibrationFacade, head_name: str, output_index: int, values: dict[str, Any] | None
+) -> CutoffsUpdateResponse:
     try:
-        started = await asyncio.to_thread(calibration_service.set_head_thresholds, head_name, values)
+        started = await asyncio.to_thread(calibration_service.set_cutoffs, head_name, output_index, values)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
-    return HeadThresholdsUpdateResponse(reapply_started=started)
+    return CutoffsUpdateResponse(reapply_started=started)
 
 
 @router.put(
-    "/thresholds/{head_name}", response_model=HeadThresholdsUpdateResponse, dependencies=[Depends(verify_session)]
+    "/thresholds/{head_name}/{output_index}",
+    response_model=CutoffsUpdateResponse,
+    dependencies=[Depends(verify_session)],
 )
-async def set_head_thresholds(
+async def set_cutoffs(
     head_name: str,
-    values: HeadThresholdValues,
+    output_index: int,
+    values: TierCutoffValues,
     calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
-) -> HeadThresholdsUpdateResponse:
-    """Give one head its own thresholds, then decide every song's moods again from its stored scores."""
-    return await _set_thresholds(calibration_service, head_name, values.model_dump())
+) -> CutoffsUpdateResponse:
+    """Give one label its own cut-offs, then decide every song's moods again from its stored scores."""
+    return await _set_cutoffs(calibration_service, head_name, output_index, values.model_dump())
 
 
 @router.delete(
-    "/thresholds/{head_name}", response_model=HeadThresholdsUpdateResponse, dependencies=[Depends(verify_session)]
+    "/thresholds/{head_name}/{output_index}",
+    response_model=CutoffsUpdateResponse,
+    dependencies=[Depends(verify_session)],
 )
-async def reset_head_thresholds(
+async def reset_cutoffs(
     head_name: str,
+    output_index: int,
     calibration_service: Annotated[CalibrationFacade, Depends(get_calibration_service)],
-) -> HeadThresholdsUpdateResponse:
-    """Return one head to the default thresholds, then decide every song's moods again."""
-    return await _set_thresholds(calibration_service, head_name, None)
+) -> CutoffsUpdateResponse:
+    """Return one label to its shipped cut-offs, then decide every song's moods again."""
+    return await _set_cutoffs(calibration_service, head_name, output_index, None)

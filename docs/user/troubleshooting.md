@@ -302,9 +302,9 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 
 ### Moods Did Not Update
 
-**Symptoms:** Home says **Moods could not be updated**, or moods look the same after you changed a head's cut-offs.
+**Symptoms:** Home says **Moods could not be updated**, or moods look the same after you changed a label's cut-offs.
 
-**Cause:** A song's moods are decided when it is analysed. They are decided again, from the stored scores, when a release ships different values or when you change a head's cut-offs. That update can stop when storing a song's moods fails.
+**Cause:** A song's moods are decided when it is analysed. They are decided again, from the stored scores, when a release ships different values or when you change a label's cut-offs. That update can stop when storing a song's moods fails.
 
 **Solution:**
 

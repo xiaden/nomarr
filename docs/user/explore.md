@@ -68,10 +68,10 @@ If nothing matches a search, the list says "Nothing matches that."
 | Quality | The label, and the backbone it came from |
 | Raw | The head's own score, on its own scale |
 | Calibrated | The score on the scale shared by all heads, set from a broad collection of songs |
-| Cut-offs | The head's loose / regular / strict thresholds |
+| Cut-offs | The label's own loose / regular / strict cut-offs |
 | Tier | The tier the song got, or a dash |
 
-A row can pass a cut-off and still show no tier. It then says "held back by variation cap or opposite mood".
+A row can pass a cut-off and still show no tier. It then says "held back: the other label of this head is stronger", because a head keeps only the stronger of its two labels. Each head decides by itself, so a song can carry two different moods, such as Happy and Sad.
 
 **What makes songs similar?** Every song has an embedding, a list of numbers produced from the sound. Songs whose embeddings point in nearly the same direction are similar. The score is the cosine similarity: 1 for identical, 0 for unrelated. The chips are a hint only. Similarity comes from the sound, not from the tags.
 

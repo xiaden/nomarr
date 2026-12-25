@@ -14,3 +14,8 @@ export function clock(seconds: number): string {
 export function timeOfDay(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
+
+/** A cut-off or score with up to three decimals and no trailing zeros (0.7346, 0.75, 1). */
+export function cutoffText(value: number): string {
+  return String(Number(value.toFixed(3)));
+}

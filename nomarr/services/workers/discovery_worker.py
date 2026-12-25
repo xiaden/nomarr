@@ -50,8 +50,8 @@ if TYPE_CHECKING:
 
     from nomarr.components.ml.onnx.ml_base import DevicePlacement as _DevicePlacement
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
-    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
     from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
     from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessorConfig
     from nomarr.persistence.db import Database
@@ -207,14 +207,14 @@ def _malloc_trim() -> None:
 
 
 def _publish_moods(
-    db: Database, song: SongIdentity, moods: SongMoods, head_thresholds: Mapping[str, HeadThresholds] | None
+    db: Database, song: SongIdentity, moods: SongMoods, cutoffs: Mapping[tuple[str, int], TierCutoffs] | None
 ) -> None:
     """Store a song's moods. Whatever goes wrong, the song waits for them and its analysis still counts.
 
-    ``head_thresholds`` are the ones the moods were decided with; None when no threshold was involved.
+    ``cutoffs`` are the ones the moods were decided with; None when no cut-off was involved.
     """
     from nomarr.components.library.library_song_state_comp import transition_song_state
-    from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+    from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
     from nomarr.components.tagging.mood_publication_comp import publish_song_moods
     from nomarr.helpers.dataclasses.song_tag_dataclass import MoodReplacementCommand
 
@@ -223,9 +223,9 @@ def _publish_moods(
         if version is None:
             raise RuntimeError("no calibration version is stored")
         publish_song_moods(db, [MoodReplacementCommand(song, moods.assignments, version, moods.head_scores)])
-        # A change of the thresholds sends every calibrated song back, but this one was not calibrated yet
+        # A change of the cut-offs sends every calibrated song back, but this one was not calibrated yet
         # when that happened between reading them and here.
-        if head_thresholds is not None and load_head_thresholds(db) != head_thresholds:
+        if cutoffs is not None and load_cutoffs(db) != cutoffs:
             transition_song_state(db, [song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
     except Exception:
         logger.exception("The moods of %s were not stored; it waits for them", song.normalized_path)
@@ -277,7 +277,7 @@ def _execute_deferred_writes(
                 # Its old moods came from the scores just replaced: until the new ones are stored it has none.
                 transition_song_state(db, [writes.song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
             if writes.moods is not None:
-                _publish_moods(db, writes.song, writes.moods, writes.head_thresholds)
+                _publish_moods(db, writes.song, writes.moods, writes.cutoffs)
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)

@@ -21,7 +21,7 @@ Read it. The top card says which release of the shipped values this is and how m
 
 ### What is happening underneath
 
-Each head gives a raw score per label. Raw scores are not confidences, and every head spreads them differently, so a 0.6 from one head cannot be compared with a 0.6 from another. Nomarr ships a 5th and a 95th percentile for every label, measured once on a broad collection of songs, and maps scores onto a common scale. The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Mood tiers are decided on that scale.
+Each head gives a raw score per label. Raw scores are not confidences, and every head spreads them differently, so a 0.6 from one head cannot be compared with a 0.6 from another. Nomarr ships a 5th and a 95th percentile for every label, measured once on a broad collection of songs, and maps scores onto a common scale. The 5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Each label's mood tier is decided on that scale.
 
 Each chart is the spread of one label's raw scores across the collection the values were measured on. The shaded band runs from p5 to p95. A label with no counted songs has an empty chart.
 
@@ -31,7 +31,7 @@ Nomarr starts a mood update on its own after a release with new values and after
 
 ## Cut-offs
 
-Shown in Expert mode. Click a head to edit its cut-offs. **Loose from**, **Regular from** and **Strict from** are the calibrated score a label needs to reach each tier. **Strict needs variation below**, **Regular needs variation below** and **Any tier needs variation below** cap how much a score may vary across the song's sections; a song that varies more cannot reach that tier. Values must be above 0 and at most 1, cut-offs must rise (loose, regular, strict) and caps must rise (strict, regular, any). The page checks this before you save. **Save and re-apply** re-decides every song's moods from the stored analysis, with no rescan, and files are rewritten if the library writes tags automatically. **Reset to defaults** appears for heads you changed. Each head shows "defaults" or "custom".
+Shown in Expert mode. Heads are listed with their two labels; click a label to edit its cut-offs. **Loose from**, **Regular from** and **Strict from** are the calibrated score the label needs to reach each tier: at or above the value counts, and nothing else limits it (how much the score varies along the song does not matter). Values must be above 0 and at most 1 and must rise (loose, regular, strict); the page checks this before you save. The shipped cut-offs are found from the songs whose calibrated score is 0.5 or more: strict is the top of the scale, regular is the middle of the scores between 0.5 and strict, and loose is the middle of those below regular. Each head decides by itself, so a song may carry two different moods, such as Happy and Sad; only when both labels of one head reach a tier is the stronger one kept. **Save and re-apply** re-decides every song's moods from the stored analysis, with no rescan, and files are rewritten if the library writes tags automatically. **Reset to shipped** appears for labels you changed and returns them to the shipped cut-offs, which are shown under the fields. Each label shows "shipped" or "custom".
 
 ## Compare, Duels and Moods
 

@@ -16,10 +16,10 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.song_tag_dataclass import SongMoods
+    from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
 
 
@@ -136,9 +136,9 @@ class DeferredFileWrites:
     # Backbones that failed on this song while others worked (name -> error). What did work is
     # stored, and the song is also marked errored so that Retry errored analyses it again.
     failed_backbones: dict[str, str] = field(default_factory=dict)
-    # What the raw streams above mean, and the thresholds that was decided with; None when it could not be decided.
+    # What the raw streams above mean, and the cut-offs it was decided with; None when it could not be decided.
     moods: SongMoods | None = None
-    head_thresholds: Mapping[str, HeadThresholds] = field(default_factory=dict)
+    cutoffs: Mapping[tuple[str, int], TierCutoffs] = field(default_factory=dict)
 
 
 @dataclass

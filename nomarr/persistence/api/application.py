@@ -499,11 +499,11 @@ class AppDb:
         self._app_repo.set_genre_wiki(genre, answer)
 
     def get_head_thresholds(self) -> dict[str, Any]:
-        """Per-head tier threshold overrides, keyed by head name."""
+        """Label cut-off overrides, ``{head name: {"<output index>": {loose, regular, strict}}}``."""
         return self._app_repo.get_head_thresholds()
 
     def set_head_thresholds(self, thresholds: dict[str, Any]) -> None:
-        """Replace the per-head tier threshold overrides."""
+        """Replace the label cut-off overrides."""
         self._app_repo.set_head_thresholds(thresholds)
 
     def get_compare_state(self) -> dict[str, Any]:

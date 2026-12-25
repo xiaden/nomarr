@@ -60,7 +60,8 @@ export const CALIBRATION_HOW: ReactNode = (
     Each classification head outputs a raw score per label. Raw scores are not confidences, and every head spreads them
     differently, so a 0.6 from one head can't be compared with a 0.6 from another. Nomarr ships a 5th and a 95th
     percentile for every label, measured once on a broad collection of songs, and maps scores onto a common scale: the
-    5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Mood tiers are then decided on that comparable scale.
+    5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Each label's tier is then decided on that comparable
+    scale.
   </>
 );
 
@@ -99,11 +100,14 @@ export const INSPECT_HOW: ReactNode = (
 
 export const THRESHOLDS_HOW: ReactNode = (
   <>
-    Each head decides its own tiers. A label becomes <b>loose</b>, <b>regular</b> or <b>strict</b> once its calibrated
-    score reaches that cut-off. How much the score varies across the song's sections caps the tier: a song that swings
-    more than a cap allows can't reach that tier. The defaults are deliberately strict, set from one collection; tune a
-    head when its moods look too sparse or too generous. Saving re-decides every song's moods from the stored analysis —
-    no rescan.
+    Each label has its own three cut-offs on the calibrated scale, and a label becomes <b>loose</b>, <b>regular</b> or{" "}
+    <b>strict</b> once its calibrated score is at or above that cut-off. Nothing else limits it: how much the score
+    varies along the song does not matter. The shipped cut-offs come from the songs whose calibrated score is 0.5 or
+    more: <b>strict</b> is the top of the scale, <b>regular</b> the middle of the scores between 0.5 and strict, and{" "}
+    <b>loose</b> the middle of those below regular. Each head decides by itself, so a song may carry two different
+    moods, such as Happy and Sad; only when both labels of one head reach a tier is the stronger one kept. Change a
+    label's cut-offs when its moods look too sparse or too generous. Saving re-decides every song's moods from the
+    stored analysis — no rescan.
   </>
 );
 

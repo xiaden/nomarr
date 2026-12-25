@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_CALIBRATION, apply_minmax_calibration_array
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
 from nomarr.components.ml.inference.ml_output_stream_store_comp import build_output_stream_lookup, fetch_output_streams
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
 from nomarr.components.ml.segmentation.ml_head_share_comp import (
@@ -41,7 +41,6 @@ from nomarr.components.ml.segmentation.ml_head_share_comp import (
 from nomarr.components.ml.segmentation.ml_section_index_comp import processed_songs
 from nomarr.components.ml.segmentation.ml_section_similarity_comp import SectionIndex, SongSections
 from nomarr.helpers.constants.head_shares import HEAD_SHARE_CLASSES
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.exceptions import OutdatedCacheError
 from nomarr.helpers.npz_mmap_helper import npz_member, read_npz_meta
@@ -56,7 +55,8 @@ if TYPE_CHECKING:
 BACKBONE = "musicnn"
 MOOD_DIMS: tuple[str, ...] = ("aggressive", "happy", "party", "relaxed", "sad", "vocals")
 PLAYLIST_MOODS: tuple[str, ...] = ("happy", "sad", "aggressive", "relaxed", "party")
-MOOD_INDEX_FORMAT = 2  # 2: arrays memory-mapped, song paths in the JSON meta (no pickle); older files are rebuilt
+# 2: arrays memory-mapped, no pickle. 3: each label's own cut-offs. A file of an older format is rebuilt.
+MOOD_INDEX_FORMAT = 3
 _HEAD_OF: dict[str, tuple[str, int]] = {slug: (head, index) for head, (index, slug) in HEAD_SHARE_CLASSES.items()}
 
 
@@ -171,8 +171,8 @@ def build_mood_index(
     """
     heads = discover_heads(models_dir, db)
     lookup = build_output_stream_lookup(db, heads)
-    thresholds = load_head_thresholds(db)
-    cutoffs = {d: thresholds.get(_HEAD_OF[d][0], DEFAULT_HEAD_THRESHOLDS).regular for d in MOOD_DIMS}
+    label_cutoffs = load_cutoffs(db)
+    cutoffs = {d: label_cutoffs[_HEAD_OF[d]].regular for d in MOOD_DIMS}
     wanted = {_HEAD_OF[d]: d for d in MOOD_DIMS}
 
     songs = processed_songs(db)
