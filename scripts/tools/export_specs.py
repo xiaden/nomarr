@@ -152,7 +152,7 @@ def _remote() -> str:
     ).stdout.strip()
 
 
-def ask(service: str, token: str, tool: str, arguments: dict[str, str]) -> object:
+def ask(service: str, token: str, tool: str, arguments: dict[str, object]) -> object:
     """The answer of one Large Luigi tool, or None when it refuses or knows no such record."""
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
     request = urllib.request.Request(
@@ -197,32 +197,38 @@ def main() -> int:
     SNAPSHOT.write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"{len(snapshot)} records -> {SNAPSHOT.relative_to(ROOT)}")
 
-    # The records no test names: those scoped to this repository, and those linked to a record already found.
+    # The records no test names. Large Luigi has no list of a repository's records, and a search gives 100 at
+    # most, so they come from three places: the last export, searches by area and for the newest, and the links
+    # of every record found.
     here = Counter(scope["repository_id"] for record in records.values() for scope in record["scopes"])
     ours = here.most_common(1)[0][0] if here else None
 
-    def add(stable_id: str) -> None:
+    def add(stable_id: str, *, scoped: bool = False) -> None:
+        """Take the record in unless it is another repository's; *scoped*: only when it names a file of ours."""
         record = None if stable_id in records else active(stable_id)
-        if record and all(scope["repository_id"] == ours for scope in record["scopes"]):
+        if not record or (scoped and not record["scopes"]):
+            return
+        if all(scope["repository_id"] == ours for scope in record["scopes"]):
             records[stable_id] = record
 
-    found = ask(service, token, "search_governance", {"query": ""})
-    for hit in found if isinstance(found, list) else []:
-        if hit["lifecycle"] == "ACTIVE" and hit["stable_id"] not in records:
-            record = active(hit["stable_id"])
-            if record and any(scope["repository_id"] == ours for scope in record["scopes"]):
-                records[hit["stable_id"]] = record
+    for file in SPECIFICATIONS.glob("*.md"):
+        for stable_id in re.findall(r'<a id="([^"]+)"></a>', file.read_text(encoding="utf-8")):
+            add(stable_id)
+    for query in ("", *(f"{title} {words.replace('|', ' ')}" for _, title, words in AREAS)):
+        found = ask(service, token, "search_governance", {"query": re.sub(r"[^\w ]", " ", query), "limit": 100})
+        for hit in found if isinstance(found, list) else []:
+            if hit["lifecycle"] == "ACTIVE" and not hit.get("pending"):
+                add(hit["stable_id"], scoped=True)
     serves: dict[str, list[str]] = {}
     while todo := [stable_id for stable_id in records if stable_id not in serves]:
         for stable_id in todo:
             answer = ask(service, token, "list_related_governance", {"stableId": stable_id})
             related = answer.get("related", []) if isinstance(answer, dict) else []
-            links = [other for other in related if other["relation"] == "SATISFIES" and other["lifecycle"] == "ACTIVE"]
+            links = [o for o in related if o["relation"] in {"SATISFIES", "REFINES"} and o["lifecycle"] == "ACTIVE"]
             for other in links:
                 add(other["stableId"])
-            serves[stable_id] = [
-                o["stableId"] for o in links if o["direction"] == "OUTGOING" and o["stableId"] in records
-            ]
+            outgoing = [o["stableId"] for o in links if o["direction"] == "OUTGOING" and o["stableId"] in records]
+            serves[stable_id] = list(dict.fromkeys(outgoing))
     write_markdown(SPECIFICATIONS, records, serves)
     print(f"{len(records)} records -> {SPECIFICATIONS.relative_to(ROOT)}/")
     if missing:
