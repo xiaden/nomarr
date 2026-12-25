@@ -148,8 +148,8 @@ def _fetch_all_tracks(client: spotipy.Spotify, playlist_id: str) -> list[Playlis
         if not items:
             break
 
-        for item in items:
-            track_input = _extract_track(item, len(tracks))
+        for index, item in enumerate(items, offset):
+            track_input = _extract_track(item, index)
             if track_input:
                 tracks.append(track_input)
 
@@ -157,7 +157,7 @@ def _fetch_all_tracks(client: spotipy.Spotify, playlist_id: str) -> list[Playlis
         if not results.get("next"):
             break
 
-        offset += limit
+        offset += len(items)
 
     return tracks
 
@@ -167,7 +167,7 @@ def _extract_track(item: dict[str, Any], position: int) -> PlaylistTrackInput | 
 
     Args:
         item: Track item from playlist_tracks response
-        position: Position in playlist (0-indexed)
+        position: Index of the item in the original playlist (0-indexed)
 
     Returns:
         PlaylistTrackInput or None if track is unavailable

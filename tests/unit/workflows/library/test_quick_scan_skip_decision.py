@@ -48,3 +48,25 @@ def test_a_changed_folder_cache_is_changed_whatever_the_files_say() -> None:
 
     assert _unchanged_folder_paths([folder], _cached("A", 2), {"A/a.flac": (1, 10)}) == set()
     assert _unchanged_folder_paths([folder], {}, {"A/a.flac": (1, 10)}) == set()
+
+
+@pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+@pytest.mark.proves("no known song's file differs on disk or is no longer there")
+def test_a_known_file_renamed_away_makes_the_folder_changed() -> None:
+    known = {"A/a.flac": (1, 10), "A/b.flac": (1, 10)}
+    renamed = _folder("A", {"a.flac": (1, 10), "c.flac": (1, 10)})
+
+    assert _unchanged_folder_paths([renamed], _cached("A", 2), known) == set()
+
+
+@pytest.mark.spec("20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed")
+@pytest.mark.proves("no known song's file differs on disk or is no longer there")
+def test_a_song_known_only_in_a_subfolder_does_not_count_for_its_parent() -> None:
+    known = {"A/a.flac": (1, 10), "A/B/deep.flac": (1, 10), "top.flac": (1, 10)}
+    parent = _folder("A", {"a.flac": (1, 10)})
+    child = _folder("A/B", {})
+    root = _folder("", {"top.flac": (1, 10)})
+    cached = {**_cached("A", 1), **_cached("A/B", 0), **_cached("", 1)}
+
+    assert _unchanged_folder_paths([parent, root], cached, known) == {"A", ""}
+    assert _unchanged_folder_paths([child], cached, known) == set()

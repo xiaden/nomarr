@@ -8,14 +8,16 @@ the cache keeps the most recently played files up to its size.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from nomarr.components.library import playback_audio_comp as pac
 from nomarr.components.library.playback_audio_comp import audio_codec, playable_file
+from nomarr.helpers.time_helper import now_s
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -102,3 +104,56 @@ def test_a_failed_conversion_is_an_error_and_leaves_no_partial_file(tmp_path: Pa
     with pytest.raises(OSError, match="Could not convert"):
         playable_file(song, tmp_path / "cache")
     assert list((tmp_path / "cache").iterdir()) == []
+
+
+def _file(path: Path, size: int, age_s: float = 0.0) -> Path:
+    path.write_bytes(b"x" * size)
+    stamp = now_s().value - age_s
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("Making room in the cache never removes a copy that is still being made")
+@pytest.mark.unit
+def test_pruning_keeps_another_requests_unfinished_copy_and_still_bounds_the_cache(tmp_path: Path) -> None:
+    old = _file(tmp_path / "a.m4a", 100, age_s=30)
+    keep = _file(tmp_path / "b.m4a", 100, age_s=10)
+    working = _file(tmp_path / f".{'0' * 32}.m4a", 1000, age_s=5)
+
+    pac._prune(tmp_path, keep, limit=150)
+
+    assert not old.exists() and keep.exists()
+    assert working.exists()  # in use, and its size does not push finished copies out
+    assert list(tmp_path.glob("[!.]*.m4a")) == [keep]
+
+
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("Making room in the cache never removes a copy that is still being made")
+@pytest.mark.unit
+def test_pruning_removes_an_unfinished_copy_left_by_a_crash(tmp_path: Path) -> None:
+    keep = _file(tmp_path / "b.m4a", 100)
+    abandoned = _file(tmp_path / f".{'1' * 32}.m4a", 100, age_s=pac._TIMEOUT_S * 3)
+
+    pac._prune(tmp_path, keep, limit=10**6)
+
+    assert keep.exists() and not abandoned.exists()
+
+
+@pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
+@pytest.mark.proves("kept per version of the source file in a cache of bounded size")
+@pytest.mark.unit
+def test_pruning_survives_a_file_removed_by_another_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = _file(tmp_path / "a.m4a", 100, age_s=30)
+    keep = _file(tmp_path / "b.m4a", 100)
+    real_stat = type(gone).stat
+
+    def stat_after_removal(self: Path, **kwargs: Any) -> os.stat_result:
+        if self == gone:
+            raise FileNotFoundError(self)
+        return real_stat(self, **kwargs)
+
+    monkeypatch.setattr(type(gone), "stat", stat_after_removal)
+    pac._prune(tmp_path, keep, limit=0)
+
+    assert keep.exists()

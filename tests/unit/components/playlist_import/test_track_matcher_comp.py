@@ -161,3 +161,22 @@ class TestRecordingIdMatch:
     def test_no_recording_id_changes_nothing(self) -> None:
         track = PlaylistTrackInput(title="Title Match", artist="A")
         assert match_track(track, self._tracks()).status == "exact_metadata"
+
+
+@pytest.mark.spec("20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r")
+@pytest.mark.proves("the song with the same note as the playlist's track is taken, whatever order the songs come in")
+@pytest.mark.parametrize("studio_first", [True, False])
+@pytest.mark.parametrize(
+    ("wanted_title", "expected_path"),
+    [("Example (Live)", "live.flac"), ("Example", "studio.flac"), ("Example (Live at Wembley)", "live.flac")],
+)
+def test_same_version_note_wins_in_any_library_order(studio_first: bool, wanted_title: str, expected_path: str) -> None:
+    studio = _library_track(normalized_path="studio.flac", title="Example", artist="Band")
+    live = _library_track(normalized_path="live.flac", title="Example (Live)", artist="Band")
+    library = [studio, live] if studio_first else [live, studio]
+
+    result = match_track(PlaylistTrackInput(title=wanted_title, artist="Band"), library)
+
+    assert result.status == "exact_metadata"
+    assert result.matched_file is not None
+    assert result.matched_file.path == f"/music/{expected_path}"

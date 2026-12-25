@@ -49,3 +49,22 @@ def test_error_body_on_later_page_raises_instead_of_truncating() -> None:
         pytest.raises(DeezerFetchError),
     ):
         fetch_deezer_playlist("1")
+
+
+@pytest.mark.spec("20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil")
+@pytest.mark.proves("The result keeps the source order")
+def test_positions_run_on_across_pages_of_uneven_length() -> None:
+    def track(title: str) -> dict[str, object]:
+        return {"title": title, "artist": {"name": "A"}}
+
+    first = MagicMock(is_redirect=False)
+    first.json.return_value = {
+        "tracks": {"data": [track("One"), track("Two")], "next": f"{_API}/playlist/1/tracks?index=2"},
+    }
+    second = MagicMock(is_redirect=False)
+    second.json.return_value = {"data": [track("Three")], "next": None}
+
+    with patch("nomarr.components.playlist_import.deezer_fetcher_comp.requests.get", side_effect=[first, second]):
+        _, tracks = fetch_deezer_playlist("1")
+
+    assert [(t.title, t.position) for t in tracks] == [("One", 0), ("Two", 1), ("Three", 2)]

@@ -12,10 +12,13 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import stat
 import subprocess
 import threading
 import uuid
 from typing import TYPE_CHECKING
+
+from nomarr.helpers.time_helper import now_s
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,6 +30,7 @@ TRANSCODE_CODECS = frozenset({"alac"})  # codecs common browsers cannot play
 TRANSCODED_MEDIA_TYPE = "audio/mp4"
 _CONTAINERS = frozenset({".m4a", ".mp4"})  # where ALAC is found
 _TIMEOUT_S = 300
+_WORKING_FILE_MAX_AGE_S = 2 * _TIMEOUT_S  # an unfinished copy older than this was left by a crash
 
 _codec_cache: dict[tuple[str, int, int], str] = {}
 _codec_lock = threading.Lock()
@@ -81,14 +85,33 @@ def _cached_name(path: Path) -> str:
 
 
 def _prune(cache_dir: Path, keep: Path, limit: int) -> None:
-    files = [p for p in cache_dir.glob("*.m4a") if p.is_file()]
-    total = sum(p.stat().st_size for p in files)
-    for old in sorted(files, key=lambda p: p.stat().st_mtime):
+    """Remove the least recently used copies until the cache fits *limit*.
+
+    Hidden ``.<uuid>.m4a`` files are conversions in progress: they are neither counted nor
+    removed, unless they are older than any conversion can run, which a crash left behind.
+    Files that vanish meanwhile (another request pruning too) are skipped.
+    """
+    now = now_s().value
+    copies: list[tuple[float, int, Path]] = []
+    for path in cache_dir.glob("*.m4a"):
+        try:
+            info = path.stat()
+        except OSError:  # removed by another request since the listing
+            continue
+        if not stat.S_ISREG(info.st_mode):
+            continue
+        if path.name.startswith("."):
+            if now - info.st_mtime > _WORKING_FILE_MAX_AGE_S:
+                path.unlink(missing_ok=True)
+            continue
+        copies.append((info.st_mtime, info.st_size, path))
+    total = sum(size for _, size, _ in copies)
+    for _, size, old in sorted(copies):
         if total <= limit:
             break
         if old == keep:
             continue
-        total -= old.stat().st_size
+        total -= size
         old.unlink(missing_ok=True)
 
 

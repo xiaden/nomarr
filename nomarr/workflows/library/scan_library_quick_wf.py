@@ -92,19 +92,25 @@ def _unchanged_folder_paths(
 ) -> set[str]:
     """Return the folders a quick scan may skip.
 
-    A folder is unchanged when its cached mtime and audio file count match AND no song
-    already known in it differs on disk in modified time or size: a file rewritten in
-    place leaves the folder's mtime and count alone. A file with no song row does not
-    make a folder changed (a new file changes the folder mtime, and an unreadable file
-    would otherwise rescan its folder forever).
+    A folder is unchanged when its cached mtime and audio file count match AND every song
+    already known directly in it is still listed with the same modified time and size: a
+    file rewritten in place, or renamed away, leaves the folder's mtime and count alone.
+    Songs in subfolders belong to those folders. A file with no song row does not make a
+    folder changed (a new file changes the folder mtime, and an unreadable file would
+    otherwise rescan its folder forever).
     """
+    known_by_folder: dict[str, dict[str, tuple[int, int]]] = {}
+    for path, facts in known_stats.items():
+        folder_path, _, name = path.rpartition("/")
+        known_by_folder.setdefault(folder_path, {})[name] = facts
+
     unchanged: set[str] = set()
     for folder in folders:
         cached = cached_folders.get(folder.rel_path)
         if not (cached and cached.mtime == folder.mtime and cached.file_count == folder.file_count):
             continue
-        prefix = f"{folder.rel_path}/" if folder.rel_path else ""
-        if all(known_stats.get(prefix + name, facts) == facts for name, facts in folder.files.items()):
+        known = known_by_folder.get(folder.rel_path, {})
+        if all(folder.files.get(name) == facts for name, facts in known.items()):
             unchanged.add(folder.rel_path)
     return unchanged
 
