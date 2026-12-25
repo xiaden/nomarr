@@ -46,6 +46,8 @@ class MelFrontend:
             sess_options=options,
             providers=[("CUDAExecutionProvider", {"use_tf32": 0}), "CPUExecutionProvider"],
         )
+        # A failing GPU must raise, so that the caller takes the CPU spectrogram and logs it.
+        self._session.disable_fallback()
         if require_gpu and "CUDAExecutionProvider" not in self._session.get_providers():
             raise RuntimeError("CUDA is not available for the log-mel graph")
         self._params = params

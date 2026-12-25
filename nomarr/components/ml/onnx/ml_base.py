@@ -158,6 +158,8 @@ class BaseONNXModel(ABC):
                 if is_gpu_resource_error(error):
                     self.spilled = True
                     raise VramFitError(f"GPU has no room for {self._path}: {error}") from error
+                if backend_onnx.is_provider_failure(error):
+                    raise VramFitError(f"{self._path} cannot run on the GPU: {error}") from error
                 raise
 
     def _raise_limit(self, requested_bytes: int, why: str) -> None:
@@ -247,8 +249,9 @@ class BaseONNXModel(ABC):
         starts from clean memory, and the block is tried again. Only if a new session runs out
         too does the block need more, and the limit is raised.
 
-        When the GPU itself is full, the model moves to the CPU. A :attr:`gpu_only` model is
-        unloaded instead, and the error propagates.
+        When the GPU itself is full or fails, the model moves to the CPU. A :attr:`gpu_only` model is
+        unloaded instead, and the error propagates. ONNX Runtime's own retry on the CPU is off, so
+        the model never changes device unnoticed; only a full GPU sets :attr:`spilled`.
 
         Any other error propagates at once, and so does every error on the CPU or without a
         worker context (tests).
@@ -273,13 +276,15 @@ class BaseONNXModel(ABC):
                     raise
                 requested = parse_oom_requested_bytes(error)
                 if requested is None:
-                    if not is_gpu_resource_error(error):
+                    no_room = is_gpu_resource_error(error)
+                    if not (no_room or backend_onnx.is_provider_failure(error)):
                         raise
-                    self.spilled = True
+                    if no_room:
+                        self.spilled = True
                     if self.gpu_only:
                         self.unload()
                         raise
-                    logger.warning("[gpu] No room for %s (%s): it moves to the CPU", self._path, error)
+                    logger.warning("[gpu] %s failed on the GPU (%s): it moves to the CPU", self._path, error)
             # Outside the except block: until it ends, the error's traceback can keep the old session in memory.
             self.unload()
             if requested is None:
