@@ -19,3 +19,8 @@ export function timeOfDay(unixSeconds: number): string {
 export function cutoffText(value: number): string {
   return String(Number(value.toFixed(3)));
 }
+
+/** A count with its noun: "1 file", "2 files". */
+export function plural(count: number, word: string): string {
+  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
+}

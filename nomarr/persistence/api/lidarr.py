@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrTurn
+from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrTurn
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
@@ -93,9 +93,19 @@ class LidarrDb:
 
     # The line -------------------------------------------------------------
 
-    def line_up_flagged(self, reason: str, search: str) -> int:
-        """Put every song flagged for *reason* and matching *search* in line, unless it was sent already."""
+    def line_up_flagged(self, reason: str, search: str) -> LidarrAccepted:
+        """Put every song flagged for *reason* matching *search* in line, with the other flagged songs of their albums.
+
+        A song sent with success, or already in line, is left as it is.
+        """
         return self._repo.line_up_flagged(reason, search, now=now_ms().value)
+
+    def line_up_albums(self, albums: Sequence[tuple[str, str]]) -> LidarrAccepted:
+        """Put the flagged songs in the folders of the given songs (``(library_uuid, normalized_path)``) first in line.
+
+        A song already grabbed, queued or being worked on keeps that outcome.
+        """
+        return self._repo.line_up_albums(albums, now=now_ms().value)
 
     def next_in_line(self) -> LidarrTurn | None:
         """The album folder whose turn it is."""

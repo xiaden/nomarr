@@ -91,7 +91,7 @@ LIB = "11111111-1111-4111-8111-111111111111"
 
 
 @pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
-@pytest.mark.proves("the list shows which songs were already sent and what came of it")
+@pytest.mark.proves("The list shows which albums were already sent and what came of them.")
 def test_a_request_is_replaced_by_its_latest_outcome_and_an_album_is_found_by_outcome(db) -> None:
     db.lidarr.save_requests([LidarrRequestRecord(LIB, "A/1.opus", None, "searching", None)])
     db.lidarr.save_requests([LidarrRequestRecord(LIB, "A/1.opus", 11, "grabbed", "A - X [FLAC]")])
@@ -120,7 +120,7 @@ def _outcomes(db) -> dict[str, str]:
 
 
 @pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
-@pytest.mark.proves("one song or a whole list at a time")
+@pytest.mark.proves("one album or a whole list at a time")
 def test_a_whole_reason_or_a_search_in_it_is_put_in_line_without_what_was_already_sent(db, seed_data) -> None:
     first, second, other = seed_data["song_identities"][:3]
     for song in (first, second):
@@ -129,20 +129,20 @@ def test_a_whole_reason_or_a_search_in_it_is_put_in_line_without_what_was_alread
     uuid = first.library.library_uuid
 
     stem = first.normalized_path.rpartition("/")[2]
-    assert db.lidarr.line_up_flagged("lowpass", stem) == 1
+    assert db.lidarr.line_up_flagged("lowpass", stem).songs == 1
     assert _outcomes(db) == {first.normalized_path: "in_line"}
 
     db.lidarr.save_requests([LidarrRequestRecord(uuid, first.normalized_path, 7, "no_lossless", "none")])
-    assert db.lidarr.line_up_flagged("lowpass", "") == 2  # a try that did not work is made again
+    assert db.lidarr.line_up_flagged("lowpass", "").songs == 2  # a try that did not work is made again
     db.lidarr.save_requests([LidarrRequestRecord(uuid, first.normalized_path, 7, "grabbed", "x")])
-    assert db.lidarr.line_up_flagged("lowpass", "") == 0
+    assert db.lidarr.line_up_flagged("lowpass", "").songs == 0
     assert _outcomes(db) == {first.normalized_path: "grabbed", second.normalized_path: "in_line"}
 
-    # The re-acquire list says the same: each song's own outcome, and how many of the reason can still be sent.
+    # The re-acquire list says the same: each song's own outcome, and how many songs of the reason can still be sent.
     rows = {r.song.normalized_path: r for r in db.library.list_reacquire(1000)}
     assert (rows[first.normalized_path].outcome, rows[first.normalized_path].detail) == ("grabbed", "x")
-    assert (rows[other.normalized_path].outcome, rows[other.normalized_path].sendable) == (None, 1)
-    assert rows[first.normalized_path].sendable == 0
+    assert (rows[other.normalized_path].outcome, rows[other.normalized_path].sendable_songs) == (None, 1)
+    assert rows[first.normalized_path].sendable_songs == 0
 
 
 @pytest.mark.spec("20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-")

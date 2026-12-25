@@ -13,17 +13,20 @@ export const LIDARR_INTRO: ReactNode = (
 export const LIDARR_HOW: ReactNode = (
   <>
     After a conversion, Nomarr asks Lidarr to rescan the folders it changed; if Lidarr is away, the folders wait and are
-    tried again, and the conversion never waits for it. Sending songs to Lidarr puts them in line; for each one Nomarr
-    searches its whole album, picks a lossless release and tells Lidarr to download it. Nomarr never changes
-    Lidarr&rsquo;s quality profiles. The song leaves the Re-acquire list when its replaced file is scanned, or when you
-    dismiss it. Songs are matched to Lidarr by file path: Nomarr looks for each file under Lidarr&rsquo;s root folders,
-    or through the path mapping if you set one.
+    tried again, and the conversion never waits for it. Sending an album to Lidarr puts it in line; Nomarr searches the
+    album, picks a lossless release and tells Lidarr to download it. An album is the folder its files lie in, and
+    sending it covers every flagged song in it. Nomarr never changes Lidarr&rsquo;s quality profiles. A song leaves the
+    Re-acquire list when its replaced file is scanned, or when you dismiss it or its album. Songs are matched to Lidarr
+    by file path: Nomarr looks for each file under Lidarr&rsquo;s root folders, or through the path mapping if you set
+    one.
   </>
 );
 
 export const LIDARR_KEY_HELP = "From Lidarr's Settings, General, API key. Stored on the server and never shown again.";
 
 export const SEND_LABEL = "Send to Lidarr";
+
+export const SEND_ALL_LABEL = "Send all to Lidarr";
 
 /** Outcome text per request state, as shown on the Re-acquire row. */
 export const OUTCOME_LABEL: Record<string, string> = {
@@ -32,14 +35,14 @@ export const OUTCOME_LABEL: Record<string, string> = {
   scanned: "In line",
   searching: "Searching Lidarr…",
   grabbed: "Lidarr is downloading",
-  queued: "Lidarr is already downloading it",
-  dropped: "Lidarr no longer has the download, and your file is unchanged",
+  queued: "Lidarr is already downloading the album",
+  dropped: "Lidarr no longer has the download, and your files are unchanged",
   no_lossless: "No lossless release to download",
   other_edition: "Only other editions of the album found, so nothing was downloaded",
   not_in_lidarr: "Not in your Lidarr library, so nothing was searched",
   artist_added: "Artist added to Lidarr",
   matched: "Matched in Lidarr",
-  changed: "The file has changed since the last scan, so nothing was sent. Scan the library first",
+  changed: "Files have changed since the last scan, so nothing was sent. Scan the library first",
   failed: "Could not send",
 };
 
@@ -60,4 +63,4 @@ export const OUTCOME_COUNTS: [outcome: string, label: string][] = [
 export const LINE_TITLE = "Sent to Lidarr";
 
 export const SEND_ALL_BODY =
-  "Nomarr sends them in the background, one album at a time, and waits whenever Lidarr has enough to download, so a long list can take days. Lidarr downloads whole albums. You can stop the line at any time.";
+  "Lidarr downloads whole albums, so songs of those albums flagged for another reason go with them. Nomarr sends the albums in the background, one at a time, and waits whenever Lidarr has enough to download, so a long list can take days. You can stop the line at any time.";

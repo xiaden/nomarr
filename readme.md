@@ -91,7 +91,7 @@ The web UI has five areas, plus Settings behind the gear at the right end of the
   - **Instant mix** — songs that sound like the one you are playing (through the Navidrome plugin)
   - **Smart playlist builder** — tag-based rules, downloaded as `.nsp` files that Navidrome keeps up to date
   - **Personal and mood-mix playlists** — built by the plugin from your listening history and from each song's moods
-- **Lidarr connection (optional, off by default)** — tells Lidarr about files a conversion renames so it does not see them missing, and sends songs from Curate's Re-acquire list to Lidarr for a lossless copy; see [Lidarr](docs/user/lidarr.md)
+- **Lidarr connection (optional, off by default)** — tells Lidarr about files a conversion renames so it does not see them missing, and sends albums from Curate's Re-acquire list (listed by album) to Lidarr for a lossless copy; see [Lidarr](docs/user/lidarr.md)
 - **Playlist import** — pull Spotify or Deezer playlists into local M3U files with fuzzy matching
 - **Tag curation** — fix genre and other tag values in bulk, and convert your library to a single format and bitrate
 - **MusicBrainz IDs & duplicates** — reads the MusicBrainz IDs your files already carry (shown on each song, used first when matching imported playlists), and lists songs held more than once by recording ID, audio fingerprint and sound; you choose which copy to keep, and nothing is removed automatically

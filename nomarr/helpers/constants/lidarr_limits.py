@@ -11,8 +11,8 @@ LIDARR_SEARCH_TIMEOUT_S = 180
 #: Seconds to wait between two album searches, so a batch does not hammer the indexers.
 LIDARR_SEARCH_PAUSE_S = 15
 
-#: Most songs one re-acquire request may name.
-LIDARR_REACQUIRE_MAX_SONGS = 500
+#: Most albums one re-acquire request may name.
+LIDARR_REACQUIRE_MAX_ALBUMS = 500
 
 #: Most records read from Lidarr's download queue in one call.
 LIDARR_QUEUE_PAGE = 1000
@@ -123,3 +123,6 @@ REQUESTS_SENDABLE = (
     REQUEST_NOT_IN_LIDARR,
     REQUEST_CHANGED,
 )
+
+#: Outcomes a song keeps when its album is sent again by hand: it is already downloading or being dealt with.
+REQUESTS_KEPT_WHEN_SENT = (REQUEST_GRABBED, REQUEST_QUEUED, REQUEST_SEARCHING, REQUEST_ARTIST_ADDED, REQUEST_MATCHED)

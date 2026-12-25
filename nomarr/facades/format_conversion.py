@@ -3,24 +3,28 @@
 The rules come from settings (``format_*`` keys). The dry run works from the
 database alone; the job runs in the library pipeline. Songs whose source was
 worse than the target carries are flagged for re-acquiring (a reason on the song
-row, never in the file); this facade lists them by reason and lets a flag be dismissed.
+row, never in the file); this facade lists them by reason and album and lets a flag be dismissed, alone or with its album.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.conversion.conversion_record_comp import clear_reacquire
+from nomarr.components.conversion.conversion_record_comp import clear_album_reacquire, clear_reacquire
 from nomarr.components.conversion.format_plan_comp import plan_conversion
 from nomarr.components.conversion.format_policy_comp import FormatPolicy, parse_reacquire_kbps
 from nomarr.helpers.config_schema import DynamicConfig
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.format_conversion_dto import ReacquireGroup, ReacquireSong
+from nomarr.helpers.dto.format_conversion_dto import ReacquireAlbum, ReacquireGroup, ReacquireSong
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from nomarr.helpers.dataclasses.library_dataclass import Library
-    from nomarr.helpers.dto.format_conversion_dto import FormatPlan
+    from nomarr.helpers.dto.format_conversion_dto import FlaggedSong, FormatPlan
     from nomarr.persistence.db import Database
     from nomarr.services.config_svc import ConfigService
     from nomarr.services.pipeline_svc import LibraryPipelineService
@@ -102,32 +106,49 @@ class FormatConversionFacade:
     def reacquire(
         self, limit: int = 500, *, offset: int = 0, reason: str | None = None, search: str = ""
     ) -> list[ReacquireGroup]:
-        """Songs flagged for re-acquiring, grouped by reason, largest group first.
+        """Songs flagged for re-acquiring, by album within each reason, the reason with most albums first.
 
-        Each group holds the *limit* songs after the first *offset* by path, so a
-        group of any size can be paged through; *reason* narrows to one group, *search*
-        to songs holding every word of it in their path, title, artist or album.
+        An album is the folder its files lie in. Each group holds the *limit* albums after the first
+        *offset* by folder, so a group of any size can be paged through; *reason* narrows to one
+        group, *search* to songs holding every word of it in their path, title, artist or album.
         """
-        by_reason: dict[str, ReacquireGroup] = {}
+        groups: dict[str, ReacquireGroup] = {}
+        folders: dict[tuple[str, str, str], list[FlaggedSong]] = {}
         for row in self._db.library.list_reacquire(limit, offset=offset, reason=reason, search=search):
-            group = by_reason.setdefault(
-                row.reason, ReacquireGroup(reason=row.reason, songs=[], total=row.total, sendable=row.sendable)
+            groups.setdefault(
+                row.reason,
+                ReacquireGroup(
+                    reason=row.reason,
+                    albums=[],
+                    total_albums=row.total_albums,
+                    total_songs=row.total_songs,
+                    sendable_albums=row.sendable_albums,
+                    sendable_songs=row.sendable_songs,
+                ),
             )
-            group.songs.append(
-                ReacquireSong(
-                    file_id=encode_song_locator(row.song),
-                    title=row.title,
-                    artist=row.artist,
-                    album=row.album,
-                    path=row.path,
-                    source=row.source,
-                    outcome=row.outcome,
-                    detail=row.detail,
+            folders.setdefault((row.reason, row.song.library.library_uuid, row.folder), []).append(row)
+        for (flag, _library, folder), rows in folders.items():
+            groups[flag].albums.append(
+                ReacquireAlbum(
+                    album_id=encode_song_locator(rows[0].song),
+                    name=_most_common(r.album for r in rows) or PurePosixPath(folder).name,
+                    artist=_most_common(r.artist for r in rows),
+                    songs=[
+                        ReacquireSong(
+                            file_id=encode_song_locator(r.song),
+                            title=r.title,
+                            artist=r.artist,
+                            album=r.album,
+                            path=r.path,
+                            source=r.source,
+                            outcome=r.outcome,
+                            detail=r.detail,
+                        )
+                        for r in rows
+                    ],
                 )
             )
-        for group in by_reason.values():
-            group.songs.sort(key=lambda s: s.path)
-        return sorted(by_reason.values(), key=lambda g: -g.total)
+        return sorted(groups.values(), key=lambda g: (-g.total_albums, g.reason))
 
     def dismiss_reacquire(self, song_token: str) -> int:
         """Keep a flagged song as it is: take its flag off; returns the songs changed (1, or 0 when it had none).
@@ -136,13 +157,32 @@ class FormatConversionFacade:
             ValueError: The token is malformed or names an unknown library.
 
         """
+        return int(clear_reacquire(self._db, self._song_identity(song_token)))
+
+    def dismiss_reacquire_album(self, song_token: str) -> int:
+        """Keep a flagged album as it is: take the flag off every flagged song in the folder of the named song.
+
+        Returns the songs changed. The named song need not be flagged itself.
+
+        Raises:
+            ValueError: The token is malformed or names an unknown library.
+
+        """
+        return clear_album_reacquire(self._db, self._song_identity(song_token))
+
+    def _song_identity(self, song_token: str) -> SongIdentity:
         payload = decode_song_locator(song_token)
         library = self._db.library.get_library_by_uuid(payload.library_uuid)
         if library is None:
             msg = f"Unknown library for song locator: {payload.library_uuid}"
             raise ValueError(msg)
-        song = SongIdentity(
+        return SongIdentity(
             library=LibraryIdentity(library_uuid=payload.library_uuid, name=library.name, root_path=library.root_path),
             normalized_path=payload.path,
         )
-        return int(clear_reacquire(self._db, song))
+
+
+def _most_common(values: Iterable[str]) -> str:
+    """The value most songs share, the smallest on a tie; empty when none has one."""
+    counts = Counter(v for v in values if v)
+    return min(counts, key=lambda v: (-counts[v], v)) if counts else ""

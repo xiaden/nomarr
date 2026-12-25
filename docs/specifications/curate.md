@@ -75,9 +75,9 @@ Proven by:
 
 ## A converted file is decoded in full before it replaces the original
 
-Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 11
+Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 12
 
-An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.
+An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and its audio must decode without any ffmpeg error output. Only the audio is judged: a cover that ffmpeg cannot decode was already so in the source and does not stop the conversion, so ffmpeg is told not to look into the other streams while it opens the file. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.
 
 Serves:
 
@@ -86,6 +86,7 @@ Serves:
 Proven by:
 
 - `tests/unit/components/conversion/test_transcode_comp.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-"></a>
 
@@ -221,22 +222,6 @@ Proven by:
 - `tests/unit/components/tagging/test_standard_tags_comp.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 
-<a id="20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt"></a>
-
-## A finished tag write leaves its work folder as it found it, also when writes run in parallel
-
-Specification `20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt`, version 2
-
-Folders that held only the write's backup link are removed with it. Another write can remove a folder between its creation and the link, so linking is retried a fixed number of times while the original still exists.
-
-Serves:
-
-- [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
-
-Proven by:
-
-- `tests/unit/components/library/test_work_dir_backup_prune.py`
-
 <a id="20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album"></a>
 
 ## A fix that songs of an album share is offered once for the album
@@ -351,7 +336,7 @@ This is off by default. The artist is the one the song's top folder is named aft
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
@@ -471,32 +456,6 @@ Served by:
 
 - [Opposing moods come from the table of heads, not from a list of words](curate.md#20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table)
 
-<a id="20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with"></a>
-
-## A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles
-
-Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 1
-
-Each song on Curate's re-acquire list can be sent to Lidarr to fetch a better copy, one song or a whole list at a time, and the list shows which songs were already sent and what came of it. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or it is dismissed, not when it is sent. A request that fails holds up no other.
-
-Served by:
-
-- [Nomarr picks the lossless release of the same edition itself and grabs it past Lidarr's profile](curate.md#20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a)
-- [A song is found in Lidarr by its path, not by its tags](curate.md#20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li)
-- [A missing artist is added to Lidarr only on one exact name match, and unmonitored](curate.md#20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e)
-- [Songs wait for Lidarr in a stored line that stands still when Lidarr cannot answer properly](curate.md#20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-)
-- [Lidarr's own guess for an unmatched file is confirmed only when title and length agree](curate.md#20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t)
-- [Album searches are 15 seconds apart, also across jobs](curate.md#20261224-131930-album-searches-are-15-seconds-apart-also-across-jobs)
-- [Among fitting releases the one with the closest title is taken, then the smaller download](curate.md#20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-)
-- [An album that is already downloading or was grabbed before is not grabbed again](curate.md#20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_lidarr_pg.py`
-- `tests/unit/facades/test_lidarr.py`
-- `tests/unit/services/test_lidarr_svc.py`
-- `ui/src/areas/curate/Lidarr.test.tsx`
-
 <a id="20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li"></a>
 
 ## A song is found in Lidarr by its path, not by its tags
@@ -507,7 +466,7 @@ Lidarr knows files by path, and tags of a bad copy are often wrong too. The song
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 - [Lidarr hears about every file a conversion or a removal of duplicates changes, and an outage of Lidarr holds nothing up](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
 
 Proven by:
@@ -728,7 +687,7 @@ Serves:
 Served by:
 
 - [A tag write goes to a temporary copy that is probed before it replaces the original](curate.md#20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely)
-- [A finished tag write leaves its work folder as it found it, also when writes run in parallel](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
+- [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
 
 Proven by:
 
@@ -763,7 +722,7 @@ Lidarr asks every indexer on each search, and a batch must not hammer them.
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
@@ -779,7 +738,7 @@ The edition wanted is the one selected in Lidarr for the album. When MusicBrainz
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
@@ -795,11 +754,39 @@ A second grab would download the same album twice.
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with"></a>
+
+## An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles
+
+Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 2
+
+Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other.
+
+Served by:
+
+- [Nomarr picks the lossless release of the same edition itself and grabs it past Lidarr's profile](curate.md#20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a)
+- [A song is found in Lidarr by its path, not by its tags](curate.md#20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li)
+- [A missing artist is added to Lidarr only on one exact name match, and unmonitored](curate.md#20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e)
+- [Songs wait for Lidarr in a stored line that stands still when Lidarr cannot answer properly](curate.md#20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-)
+- [Lidarr's own guess for an unmatched file is confirmed only when title and length agree](curate.md#20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t)
+- [Album searches are 15 seconds apart, also across jobs](curate.md#20261224-131930-album-searches-are-15-seconds-apart-also-across-jobs)
+- [Among fitting releases the one with the closest title is taken, then the smaller download](curate.md#20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-)
+- [An album that is already downloading or was grabbed before is not grabbed again](curate.md#20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_lidarr_pg.py`
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `tests/unit/facades/test_lidarr.py`
+- `tests/unit/services/test_lidarr_svc.py`
+- `ui/src/areas/curate/Lidarr.test.tsx`
+- `ui/src/areas/curate/reacquireOutcome.test.ts`
 
 <a id="20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-"></a>
 
@@ -1030,7 +1017,7 @@ When Lidarr has no track file for the song, Nomarr asks Lidarr's manual import w
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
@@ -1110,7 +1097,7 @@ Lidarr's profiles see the bad copy as good enough and would never replace it. No
 
 Serves:
 
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
@@ -1316,13 +1303,29 @@ The line survives a restart and is worked off one album folder at a time, songs 
 Serves:
 
 - [Every background job can be stopped, and a stopped job ends as cancelled and starts no further work](requirements.md#20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work)
-- [A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
 
 Proven by:
 
 - `tests/characterization/pg_schema/test_lidarr_pg.py`
 - `tests/unit/services/test_lidarr_svc.py`
 - `ui/src/areas/curate/Lidarr.test.tsx`
+
+<a id="20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt"></a>
+
+## Tag writes make and remove no folders in the library, so programs that watch it are not disturbed
+
+Specification `20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt`, version 3
+
+Other programs watch the library's folders. One of them, Lidarr, stops watching the whole library when a folder disappears while it is being added to its watch, so a tag write makes and removes no folders. Backup links lie side by side in one folder that stays, under names made for that write. Next to each link lies a small note with the library path of its original, written before the link and removed after it, so that startup can tell whether the original still exists. A link without a note is kept.
+
+Serves:
+
+- [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
+
+Proven by:
+
+- `tests/unit/components/library/test_work_dir_backup_notes.py`
 
 <a id="20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe"></a>
 

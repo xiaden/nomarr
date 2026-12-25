@@ -18,6 +18,14 @@ class LidarrRequestRecord:
 
 
 @dataclass(frozen=True)
+class LidarrAccepted:
+    """What putting flagged songs in line took: the songs, and the albums (folders) they lie in."""
+
+    albums: int
+    songs: int
+
+
+@dataclass(frozen=True)
 class LidarrSettings:
     """The connection as set in Settings (the key is the plaintext one, held only in memory)."""
 

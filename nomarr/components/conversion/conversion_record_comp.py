@@ -30,3 +30,8 @@ def record_conversion(db: Database, song: SongIdentity, *, source: str, reacquir
 def clear_reacquire(db: Database, song: SongIdentity) -> bool:
     """Take the re-acquire flag off one song; ``False`` when it had none."""
     return db.library.clear_reacquire(song)
+
+
+def clear_album_reacquire(db: Database, song: SongIdentity) -> int:
+    """Take the re-acquire flag off every flagged song in the folder of *song*; returns how many."""
+    return db.library.clear_reacquire_album(song)

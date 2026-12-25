@@ -1,6 +1,6 @@
 """The optional Lidarr connection (Settings card, Curate's re-acquire button).
 
-Off by default. With it on, conversions tell Lidarr about the files they change and songs
+Off by default. With it on, conversions tell Lidarr about the files they change and albums
 on Curate's re-acquire list can be sent to Lidarr for a better copy. The key is a sealed
 setting: nothing here returns it, and errors never carry it.
 """
@@ -11,13 +11,19 @@ from typing import TYPE_CHECKING
 
 from nomarr.components.lidarr.lidarr_client_comp import LidarrError
 from nomarr.helpers.constants.lidarr_limits import (
-    LIDARR_REACQUIRE_MAX_SONGS,
+    LIDARR_REACQUIRE_MAX_ALBUMS,
     LIDARR_RECENT_REQUESTS,
     REQUEST_SEARCHING,
     REQUESTS_WAITING,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.lidarr_dto import LidarrLine, LidarrRequestRecord, LidarrSong, LidarrStatus, LidarrTestResult
+from nomarr.helpers.dto.lidarr_dto import (
+    LidarrAccepted,
+    LidarrLine,
+    LidarrRequestRecord,
+    LidarrStatus,
+    LidarrTestResult,
+)
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 
 if TYPE_CHECKING:
@@ -66,41 +72,32 @@ class LidarrFacade:
             msg = "The Lidarr connection is off or incomplete"
             raise ValueError(msg)
 
-    def reacquire(self, song_ids: list[str]) -> int:
-        """Send songs to Lidarr to be fetched again, before anything else in line; returns how many were accepted.
+    def reacquire(self, album_ids: list[str]) -> LidarrAccepted:
+        """Send albums to Lidarr to be fetched again, before anything else in line.
 
-        Songs that are not on the re-acquire list (unknown, or already dismissed) are left out.
+        An album is named by the token of one of its songs and covers every flagged song in its folder,
+        whatever each was flagged for. An album with no flagged song left (dismissed, replaced) adds nothing.
 
         Raises:
-            ValueError: The connection is off or incomplete, a token is malformed, or too many songs were named.
+            ValueError: The connection is off or incomplete, a token is malformed or names an unknown library,
+                or too many albums were named.
 
         """
         self._require_connection()
-        if len(song_ids) > LIDARR_REACQUIRE_MAX_SONGS:
-            msg = f"At most {LIDARR_REACQUIRE_MAX_SONGS} songs can be sent at once"
+        if len(album_ids) > LIDARR_REACQUIRE_MAX_ALBUMS:
+            msg = f"At most {LIDARR_REACQUIRE_MAX_ALBUMS} albums can be sent at once"
             raise ValueError(msg)
-        songs: list[LidarrSong] = []
-        for token in dict.fromkeys(song_ids):
+        albums: list[tuple[str, str]] = []
+        for token in dict.fromkeys(album_ids):
             payload = decode_song_locator(token)
-            library = self._db.library.get_library_by_uuid(payload.library_uuid)
-            if library is None:
+            if self._db.library.get_library_by_uuid(payload.library_uuid) is None:
                 msg = f"Unknown library for song locator: {payload.library_uuid}"
                 raise ValueError(msg)
-            identity = SongIdentity(
-                library=LibraryIdentity(
-                    library_uuid=payload.library_uuid, name=library.name, root_path=library.root_path
-                ),
-                normalized_path=payload.path,
-            )
-            record = self._db.library.get_conversion(identity)
-            song = self._db.library.get_song(identity)
-            if song is None or record is None or record[1] is None:
-                continue
-            songs.append(LidarrSong(payload.library_uuid, song.normalized_path, song.path))
-        return self._service.submit(songs)
+            albums.append((payload.library_uuid, payload.path))
+        return self._service.submit_albums(albums)
 
-    def reacquire_all(self, reason: str, search: str = "") -> int:
-        """Put every song flagged for *reason* and matching *search* in line; returns how many were added.
+    def reacquire_all(self, reason: str, search: str = "") -> LidarrAccepted:
+        """Put every song flagged for *reason* and matching *search* in line, with the rest of their albums.
 
         Songs already in line or sent with success are left out.
 

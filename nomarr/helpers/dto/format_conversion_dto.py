@@ -92,17 +92,20 @@ class TagCleanResult:
 
 @dataclass(frozen=True)
 class FlaggedSong:
-    """A song flagged for re-acquiring, with what the re-acquire list shows of it."""
+    """A song flagged for re-acquiring, with what the re-acquire list shows of it and of its reason."""
 
     song: SongIdentity
     path: str
     reason: str
     source: str | None
+    folder: str  # the album: the library-relative folder the file lies in
     title: str
     artist: str
     album: str
-    total: int  # songs flagged for the same reason (and matching the same search)
-    sendable: int  # those of them that can be sent to Lidarr
+    total_albums: int  # albums with songs flagged for the same reason (and matching the same search)
+    total_songs: int  # the songs flagged for that reason in those albums
+    sendable_albums: int  # albums of them that can be sent to Lidarr: none under way, and not already downloading
+    sendable_songs: int  # songs those albums would put in line
     outcome: str | None  # what became of sending it to Lidarr; None when never sent
     detail: str | None
 
@@ -120,8 +123,18 @@ class ReacquireSong:
 
 
 @dataclass(frozen=True)
+class ReacquireAlbum:
+    album_id: str  # nom1 SongLocator token of the album's first song; names the album when sending or dismissing it
+    name: str  # from the songs' album tags, else the folder's name
+    artist: str  # from the songs' artist tags, else empty
+    songs: list[ReacquireSong]  # the album's songs flagged for the group's reason, by path
+
+
+@dataclass(frozen=True)
 class ReacquireGroup:
     reason: str
-    songs: list[ReacquireSong]
-    total: int
-    sendable: int  # songs of this group that can be sent to Lidarr
+    albums: list[ReacquireAlbum]
+    total_albums: int
+    total_songs: int
+    sendable_albums: int  # albums of this group that can be sent to Lidarr
+    sendable_songs: int

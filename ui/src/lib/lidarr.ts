@@ -38,7 +38,7 @@ export function useLidarrLine(enabled: boolean) {
   });
 }
 
-/** Refreshes the line and the re-acquire list, whose rows carry each song's own outcome. */
+/** Refreshes the line and the re-acquire list, whose songs carry their own outcomes. */
 function useLineChanged() {
   const queryClient = useQueryClient();
   return () => {
@@ -47,17 +47,17 @@ function useLineChanged() {
   };
 }
 
-/** Sends one song, before everything else in line. */
+/** Sends one album (named by the id the list gives it), before everything else in line. */
 export function useSendToLidarr() {
   const onSuccess = useLineChanged();
   return useMutation({
-    mutationFn: async (songId: string) =>
-      unwrap(await api.POST("/api/web/lidarr/reacquire", { body: { song_ids: [songId] } })),
+    mutationFn: async (albumId: string) =>
+      unwrap(await api.POST("/api/web/lidarr/reacquire", { body: { album_ids: [albumId] } })),
     onSuccess,
   });
 }
 
-/** Puts a whole re-acquire group in line, or its songs matching the search. */
+/** Puts a whole re-acquire group in line, or its songs matching the search, with the rest of their albums. */
 export function useSendAllToLidarr() {
   const onSuccess = useLineChanged();
   return useMutation({

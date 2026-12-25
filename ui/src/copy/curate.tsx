@@ -113,8 +113,9 @@ export const FORMATS_WARNING: ReactNode = (
 
 export const REACQUIRE_INTRO: ReactNode = (
   <>
-    Songs whose source fell short of the quality you set when they were converted. Find better copies and replace them;
-    dismiss a song once you have, or if you&rsquo;re happy with it as it is.
+    Songs whose source fell short of the quality you set when they were converted, grouped by why and then by album.
+    Find better copies and replace them; dismiss an album, or a song of it, once you have, or if you&rsquo;re happy with
+    it as it is.
   </>
 );
 

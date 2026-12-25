@@ -65,10 +65,9 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_OTHER_EDITION,
     REQUEST_QUEUED,
     REQUEST_SCANNED,
-    REQUEST_SEARCHING,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrSettings, LidarrSong
+from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrSettings, LidarrSong
 from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
@@ -201,26 +200,24 @@ class LidarrService:
 
     # -- re-acquire --------------------------------------------------------
 
-    def submit(self, songs: list[LidarrSong]) -> int:
-        """Put songs sent by hand at the front of the line; returns how many were accepted.
+    def submit_albums(self, albums: list[tuple[str, str]]) -> LidarrAccepted:
+        """Put the albums sent by hand at the front of the line.
 
-        A song already grabbed, queued or being worked on keeps that outcome, so its album is not grabbed again.
+        Each album is named by one of its songs, ``(library_uuid, normalized_path)``, and covers every
+        flagged song in its folder, whatever each was flagged for. A song already grabbed, queued or
+        being worked on keeps that outcome, so its album is not grabbed again.
         """
-        if not songs:
-            return 0
-        self._db.lidarr.save_requests(
-            [LidarrRequestRecord(s.library_uuid, s.normalized_path, None, REQUEST_NEXT, None) for s in songs],
-            keep=(REQUEST_GRABBED, REQUEST_QUEUED, REQUEST_SEARCHING, REQUEST_ARTIST_ADDED, REQUEST_MATCHED),
-        )
-        self._line_changed()
-        return len(songs)
+        accepted = self._db.lidarr.line_up_albums(albums)
+        if accepted.songs:
+            self._line_changed()
+        return accepted
 
-    def submit_flagged(self, reason: str, search: str) -> int:
-        """Put every song flagged for *reason* and matching *search* in line; returns how many were added."""
-        added = self._db.lidarr.line_up_flagged(reason, search)
-        logger.info("[lidarr] %d song(s) put in line", added)
+    def submit_flagged(self, reason: str, search: str) -> LidarrAccepted:
+        """Put every song flagged for *reason* matching *search*, and the rest of their albums, in line."""
+        accepted = self._db.lidarr.line_up_flagged(reason, search)
+        logger.info("[lidarr] %d song(s) in %d album(s) put in line", accepted.songs, accepted.albums)
         self._line_changed()
-        return added
+        return accepted
 
     def _line_changed(self) -> None:
         self._stale = True  # someone may have changed Lidarr's library just before sending

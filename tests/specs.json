@@ -1446,10 +1446,10 @@
   "version": "1"
  },
  "20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with": {
-  "content": "Each song on Curate's re-acquire list can be sent to Lidarr to fetch a better copy, one song or a whole list at a time, and the list shows which songs were already sent and what came of it. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or it is dismissed, not when it is sent. A request that fails holds up no other.",
+  "content": "Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other.",
   "kind": "CSR",
-  "title": "A song flagged for re-acquiring can be sent to Lidarr in one action, without loosening Lidarr's profiles",
-  "version": "1"
+  "title": "An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles",
+  "version": "2"
  },
  "20261224-131634-a-song-is-marked-errored-only-for-its-own-fault-never-for-an-outage": {
   "content": "When a library folder is unavailable, or the database, the GPU or a model fails, the work waits or its run ends as failed, and the songs in hand are left as they were. Only a file that itself cannot be read or decoded counts against its song. A worker with too little free RAM for its models gives the song back and tries again later.",

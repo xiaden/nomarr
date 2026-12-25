@@ -33,10 +33,11 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_QUEUED,
     REQUEST_SCANNED,
     REQUEST_SEARCHING,
+    REQUESTS_KEPT_WHEN_SENT,
     REQUESTS_SENDABLE,
     REQUESTS_WAITING,
 )
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord, LidarrSong, LidarrTurn
+from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrSong, LidarrTurn
 from nomarr.services.lidarr_svc import LidarrService
 
 LIB = "11111111-1111-4111-8111-111111111111"
@@ -48,11 +49,16 @@ def _files_are_as_scanned(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda _path, _song: False)
 
 
+def _folder(path: str) -> str:
+    return path.rpartition("/")[0]
+
+
 class _Store:
     """The request table the way the database keeps it: one row per song, the latest outcome."""
 
     def __init__(self) -> None:
         self.rows: dict[tuple[str, str], LidarrRequestRecord] = {}
+        self.flagged: list[str] = []  # songs on the re-acquire list, besides those named
 
     def save_requests(self, records: list[LidarrRequestRecord], *, keep: tuple[str, ...] = ()) -> None:
         for r in records:
@@ -89,6 +95,15 @@ class _Store:
         ]
         self.save_requests(stuck)
         return len(stuck)
+
+    def line_up_albums(self, albums: list[tuple[str, str]]) -> LidarrAccepted:
+        """Every flagged song in the folder of each named song goes first in line (the named one always)."""
+        wanted = {(u, p) for u, named in albums for p in (named, *self.flagged) if _folder(p) == _folder(named)}
+        self.save_requests(
+            [LidarrRequestRecord(u, p, None, REQUEST_NEXT, None) for u, p in sorted(wanted)],
+            keep=REQUESTS_KEPT_WHEN_SENT,
+        )
+        return LidarrAccepted(albums=len(albums), songs=len(wanted))
 
     def line_up(self, *paths: str) -> None:
         """What a sent list leaves behind."""
@@ -252,7 +267,7 @@ def test_the_line_waits_while_lidarr_cannot_be_asked_and_says_why_without_the_ke
     _lidarr_with_two_albums(fake_lidarr)
     service, store, _ = _service(**{"url": fake_lidarr.url, **settings})
     store.line_up("Abba/Arrival/01.opus")
-    service.submit([_song("Abba/Voulez-Vous/01.opus")])
+    service.submit_albums([(LIB, "Abba/Voulez-Vous/01.opus")])
 
     assert service.run_next() == LIDARR_HOLD_S
 
@@ -271,8 +286,8 @@ def test_the_line_is_worked_off_one_album_folder_at_a_time_and_a_song_sent_by_ha
     _lidarr_with_two_albums(fake_lidarr)
     service, store, _ = _service(fake_lidarr.url)
     store.line_up("Abba/Arrival/01.opus", "Abba/Arrival/02.opus")
-    assert service.submit([_song("Abba/Voulez-Vous/01.opus")]) == 1
-    assert service.submit([]) == 0
+    assert service.submit_albums([(LIB, "Abba/Voulez-Vous/01.opus")]).songs == 1
+    assert service.submit_albums([]).songs == 0
 
     assert service.run_next() == 0
     assert store.outcomes() == {
@@ -301,7 +316,7 @@ def test_a_full_lidarr_holds_the_line_but_not_a_song_sent_by_hand_and_the_line_g
     assert f"already has {LIDARR_MAX_DOWNLOADS} albums" in str(service.held)
     assert store.outcomes() == {"Abba/Arrival/01.opus": REQUEST_IN_LINE}
 
-    service.submit([_song("Abba/Voulez-Vous/01.opus")])
+    service.submit_albums([(LIB, "Abba/Voulez-Vous/01.opus")])
     assert service.run_next() == 0
     assert store.rows[(LIB, "Abba/Voulez-Vous/01.opus")].outcome == REQUEST_GRABBED
 
@@ -440,7 +455,7 @@ def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) 
     service, store, _ = _service(fake_lidarr.url)
     store.save_requests([LidarrRequestRecord(LIB, "Abba/Arrival/01.opus", 11, REQUEST_DROPPED, None)])
 
-    service.submit([_song("Abba/Arrival/01.opus")])
+    service.submit_albums([(LIB, "Abba/Arrival/01.opus")])
     service.run_next()
 
     assert REQUEST_DROPPED in REQUESTS_SENDABLE
@@ -487,7 +502,7 @@ def test_the_background_thread_finishes_what_a_restart_interrupted_and_wakes_for
     service.start()
     try:
         assert grabbed("Abba/Arrival/01.opus")
-        service.submit([_song("Abba/Voulez-Vous/01.opus")])  # the thread has gone to sleep for minutes
+        service.submit_albums([(LIB, "Abba/Voulez-Vous/01.opus")])  # the thread has gone to sleep for minutes
         assert grabbed("Abba/Voulez-Vous/01.opus")
     finally:
         service.stop()
@@ -516,7 +531,8 @@ def test_sending_a_grabbed_song_again_does_not_grab_its_album_again(fake_lidarr:
     songs = [_song("Abba/Arrival/01.opus"), _song("Abba/Arrival/02.opus")]
     service.process(songs)
 
-    service.submit(songs)  # both songs again
+    store.flagged = ["Abba/Arrival/02.opus"]
+    service.submit_albums([(LIB, "Abba/Arrival/01.opus")])  # the album again, named by one song
     assert {r.outcome for r in store.rows.values()} == {REQUEST_GRABBED}
     service.process(songs)
 
@@ -721,7 +737,7 @@ def test_a_match_lidarr_did_not_keep_is_not_confirmed_again_until_the_song_is_se
     assert "did not keep it" in str(store.rows[(LIB, song.normalized_path)].detail)
     assert len(fake_lidarr.commands()) == 1
 
-    service.submit([song])
+    service.submit_albums([(LIB, song.normalized_path)])
     service.run_next()
     assert len(fake_lidarr.commands()) == 2
 

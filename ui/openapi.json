@@ -4421,30 +4421,35 @@
    },
    "LidarrReacquireRequest": {
     "properties": {
-     "song_ids": {
+     "album_ids": {
       "items": {
        "type": "string"
       },
       "maxItems": 500,
-      "title": "Song Ids",
+      "title": "Album Ids",
       "type": "array"
      }
     },
     "required": [
-     "song_ids"
+     "album_ids"
     ],
     "title": "LidarrReacquireRequest",
     "type": "object"
    },
    "LidarrReacquireResponse": {
     "properties": {
-     "accepted": {
-      "title": "Accepted",
+     "albums": {
+      "title": "Albums",
+      "type": "integer"
+     },
+     "songs": {
+      "title": "Songs",
       "type": "integer"
      }
     },
     "required": [
-     "accepted"
+     "albums",
+     "songs"
     ],
     "title": "LidarrReacquireResponse",
     "type": "object"
@@ -6482,6 +6487,50 @@
     "title": "QueueInfoResponse",
     "type": "object"
    },
+   "ReacquireAlbumResponse": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/ReacquireSongResponse"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "album_id",
+     "name",
+     "artist",
+     "songs"
+    ],
+    "title": "ReacquireAlbumResponse",
+    "type": "object"
+   },
+   "ReacquireDismissAlbumRequest": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "album_id"
+    ],
+    "title": "ReacquireDismissAlbumRequest",
+    "type": "object"
+   },
    "ReacquireDismissRequest": {
     "properties": {
      "song_id": {
@@ -6510,31 +6559,41 @@
    },
    "ReacquireGroupResponse": {
     "properties": {
+     "albums": {
+      "items": {
+       "$ref": "#/components/schemas/ReacquireAlbumResponse"
+      },
+      "title": "Albums",
+      "type": "array"
+     },
      "reason": {
       "title": "Reason",
       "type": "string"
      },
-     "sendable": {
-      "title": "Sendable",
+     "sendable_albums": {
+      "title": "Sendable Albums",
       "type": "integer"
      },
-     "songs": {
-      "items": {
-       "$ref": "#/components/schemas/ReacquireSongResponse"
-      },
-      "title": "Songs",
-      "type": "array"
+     "sendable_songs": {
+      "title": "Sendable Songs",
+      "type": "integer"
      },
-     "total": {
-      "title": "Total",
+     "total_albums": {
+      "title": "Total Albums",
+      "type": "integer"
+     },
+     "total_songs": {
+      "title": "Total Songs",
       "type": "integer"
      }
     },
     "required": [
      "reason",
-     "songs",
-     "total",
-     "sendable"
+     "albums",
+     "total_albums",
+     "total_songs",
+     "sendable_albums",
+     "sendable_songs"
     ],
     "title": "ReacquireGroupResponse",
     "type": "object"
@@ -12301,17 +12360,17 @@
   },
   "/api/web/format-conversion/reacquire": {
    "get": {
-    "description": "Songs flagged for re-acquiring, grouped by reason; page with offset to reach every song.",
+    "description": "Songs flagged for re-acquiring, by reason and album; page with offset to reach every album.",
     "operationId": "list_reacquire_api_web_format_conversion_reacquire_get",
     "parameters": [
      {
-      "description": "Songs listed per reason (one page)",
+      "description": "Albums listed per reason (one page)",
       "in": "query",
       "name": "limit",
       "required": false,
       "schema": {
        "default": 500,
-       "description": "Songs listed per reason (one page)",
+       "description": "Albums listed per reason (one page)",
        "maximum": 2000,
        "minimum": 1,
        "title": "Limit",
@@ -12319,13 +12378,13 @@
       }
      },
      {
-      "description": "Songs skipped per reason, by path",
+      "description": "Albums skipped per reason, by folder",
       "in": "query",
       "name": "offset",
       "required": false,
       "schema": {
        "default": 0,
-       "description": "Songs skipped per reason, by path",
+       "description": "Albums skipped per reason, by folder",
        "minimum": 0,
        "title": "Offset",
        "type": "integer"
@@ -12438,6 +12497,53 @@
      }
     ],
     "summary": "Dismiss Reacquire",
+    "tags": [
+     "Format Conversion"
+    ]
+   }
+  },
+  "/api/web/format-conversion/reacquire/dismiss-album": {
+   "post": {
+    "description": "Keep a flagged album as it is: the re-acquire flag comes off every flagged song in its folder.",
+    "operationId": "dismiss_reacquire_album_api_web_format_conversion_reacquire_dismiss_album_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReacquireDismissAlbumRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReacquireDismissResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Dismiss Reacquire Album",
     "tags": [
      "Format Conversion"
     ]
@@ -15216,7 +15322,7 @@
   },
   "/api/web/lidarr/reacquire": {
    "post": {
-    "description": "Send songs from the re-acquire list to Lidarr, before the rest of the line; each one's album is searched there.",
+    "description": "Send albums from the re-acquire list to Lidarr, before the rest of the line; every flagged song of each goes.",
     "operationId": "reacquire_api_web_lidarr_reacquire_post",
     "requestBody": {
      "content": {
@@ -15263,7 +15369,7 @@
   },
   "/api/web/lidarr/reacquire/all": {
    "post": {
-    "description": "Put a whole re-acquire group (or its songs matching a search) in line; it is worked off album by album.",
+    "description": "Put a whole re-acquire group (or its songs matching a search) in line with the rest of their albums.",
     "operationId": "reacquire_all_api_web_lidarr_reacquire_all_post",
     "requestBody": {
      "content": {

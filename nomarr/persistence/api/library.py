@@ -242,10 +242,13 @@ class LibraryDb:
     def clear_reacquire(self, identity: SongIdentity) -> bool:
         return self._songs.clear_reacquire(identity)
 
+    def clear_reacquire_album(self, identity: SongIdentity) -> int:
+        return self._songs.clear_reacquire_album(identity)
+
     def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+        self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""
     ) -> list[FlaggedSong]:
-        return self._songs.list_reacquire(limit_per_reason, offset=offset, reason=reason, search=search)
+        return self._songs.list_reacquire(limit_albums, offset=offset, reason=reason, search=search)
 
     def get_song_by_path(self, path: str, library: Library) -> Song | None:
         return self._songs.get_song_by_path(path, library)
