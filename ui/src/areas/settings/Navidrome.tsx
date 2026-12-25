@@ -17,8 +17,7 @@ import { Status } from "@/ui/Status";
 
 const FIELDS = [
   { key: "navidrome_api_url", label: "Navidrome address", placeholder: "e.g. http://navidrome:4533", secret: false },
-  { key: "navidrome_api_user", label: "User", placeholder: "e.g. admin", secret: false },
-  { key: "navidrome_api_password", label: "Password", placeholder: "Leave empty to keep the saved one", secret: true },
+  { key: "navidrome_api_key", label: "API key", placeholder: "Leave empty to keep the saved one", secret: true },
 ] as const;
 
 export function NavidromeConnection() {
@@ -42,11 +41,12 @@ export function NavidromeConnection() {
       <Card data-control="navidrome">
         <CardTitle>{NAVIDROME_COPY.connection.title}</CardTitle>
         <p className="mb-4 text-sm text-muted">{NAVIDROME_INTRO}</p>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           {FIELDS.map((field) => (
             <Label key={field.key} text={field.label}>
               <Input
                 type={field.secret ? "password" : "text"}
+                autoComplete="off"
                 placeholder={field.placeholder}
                 value={draft[field.key] ?? (field.secret ? "" : String(config.data?.[field.key] ?? ""))}
                 onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })}
@@ -54,6 +54,9 @@ export function NavidromeConnection() {
             </Label>
           ))}
         </div>
+        <Explain id="settings.navidrome-key" title="Where do I get an API key?">
+          {NAVIDROME_COPY.connection.key}
+        </Explain>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button tone="primary" disabled={Object.keys(draft).length === 0 || save.isPending} onClick={saveAll}>
             Save

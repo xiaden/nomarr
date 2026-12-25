@@ -35,6 +35,7 @@ import { IndexesSection } from "./settings/Indexes";
 import { LibrariesSection } from "./settings/Libraries";
 import { Licences } from "./settings/Licences";
 import { ApiKey, Maintenance } from "./settings/Maintenance";
+import { SigningIn } from "./settings/SigningIn";
 
 function AnalysisSection() {
   const libraries = useLibraries();
@@ -95,6 +96,7 @@ function AppSection() {
         </Control>
         <Explain id="settings.modes">{MODES_HOW}</Explain>
       </Card>
+      <SigningIn />
       <div data-control="licences">
         <Licences />
       </div>

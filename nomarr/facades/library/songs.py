@@ -8,6 +8,7 @@ This module handles:
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -23,10 +24,13 @@ from nomarr.helpers.constants.file_states import (
     STATE_NOT_PROCESSED,
     STATE_PROCESSED,
 )
+from nomarr.helpers.constants.user_errors import PLAYBACK_FAILED
 from nomarr.helpers.dto.library_dto import FileTagsResult, RetryErroredResult, TagCleanupResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
 from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
 from nomarr.workflows.library.reconcile_paths_wf import reconcile_library_paths_workflow
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from nomarr.components.library.reconcile_paths_comp import ReconcilePolicy, ReconcileResult
@@ -53,6 +57,11 @@ class LibrarySongsMixin:
     db: Database
     cfg: LibraryFacadeConfig
 
+    def song_seconds(self, song: SongIdentity) -> float:
+        """How long the song plays; 0 when it is unknown."""
+        known = self.db.library.get_song(song)
+        return (known.duration_seconds or 0.0) if known is not None else 0.0
+
     def audio_file(self, song: SongIdentity) -> tuple[Path, str]:
         """The song's file on disk and its media type, for playback.
 
@@ -77,7 +86,8 @@ class LibrarySongsMixin:
         try:
             served, converted = playable_file(path, cache)
         except OSError as error:
-            raise LookupError(str(error)) from error
+            logger.exception("Could not prepare %s for playback", song.normalized_path)
+            raise LookupError(PLAYBACK_FAILED) from error
         if converted:
             return served, TRANSCODED_MEDIA_TYPE
         suffix = path.suffix.lower()

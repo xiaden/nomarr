@@ -81,7 +81,7 @@ _ALLOWED_CONFIG_KEYS = ALL_CONFIG_KEYS
 # They are also stored encrypted (nomarr.helpers.secret_box); the cache holds plaintext.
 SENSITIVE_CONFIG_KEYS: frozenset[str] = frozenset(
     {
-        "navidrome_api_password",
+        "navidrome_api_key",
         "spotify_client_secret",
         "lidarr_api_key",
     }

@@ -7,12 +7,14 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from collections.abc import Callable  # FastAPI resolves dependency annotations at route registration
 from typing import cast
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from nomarr.facades.keys import KeyFacade
+from nomarr.helpers.constants.request_limits import PLAY_LINK_SPARE_SECONDS
 from nomarr.helpers.time_helper import now_s
 
 auth_scheme = HTTPBearer(auto_error=False)
@@ -63,6 +65,12 @@ async def verify_session(creds: HTTPAuthorizationCredentials = Depends(auth_sche
         raise HTTPException(status_code=401, detail="Invalid or expired session")
 
 
+def session_check(creds: HTTPAuthorizationCredentials = Depends(auth_scheme)) -> Callable[[], bool]:
+    """Dependency for a response that stays open: asks again whether the caller's session is still valid."""
+    token = creds.credentials.strip() if creds is not None else ""
+    return lambda: get_key_service().validate_session(token)
+
+
 def verify_password(password: str, password_hash: str) -> bool:
     """Verify a password against a hash. Pure utility function - stateless."""
     return KeyFacade.verify_password(password, password_hash)
@@ -78,6 +86,19 @@ def create_session() -> str:
     return get_key_service().create_session()
 
 
+def must_choose_password() -> bool:
+    """Whether the admin password is still the generated one."""
+    return get_key_service().must_choose_password()
+
+
+def change_admin_password(current: str, new: str) -> str | None:
+    """Change the admin password; the new session, or ``None`` when *current* is wrong."""
+    session = get_key_service().change_admin_password(current, new)
+    if session is not None:
+        end_play_links()
+    return session
+
+
 def validate_session(session_token: str) -> bool:
     """Validate a session token via KeyFacade."""
     return get_key_service().validate_session(session_token)
@@ -86,6 +107,7 @@ def validate_session(session_token: str) -> bool:
 def invalidate_session(session_token: str) -> None:
     """Invalidate a session using the singleton KeyFacade instance."""
     get_key_service().invalidate_session(session_token)
+    end_play_links()
 
 
 def load_sessions_from_db() -> int:
@@ -93,26 +115,29 @@ def load_sessions_from_db() -> int:
     return get_key_service().load_sessions_from_db()
 
 
-# Export session cache for backward compatibility with tests
-
-
 # ── Play links ─────────────────────────────────────────────────────────
 # The browser's <audio> element cannot send the session header, so the web UI
 # asks (with its session) for a short-lived signed link and plays that. The key
-# lives only in this process: links stop working on restart and the UI simply
-# asks for a new one.
-PLAY_LINK_SECONDS = 6 * 60 * 60
-_PLAY_LINK_KEY = secrets.token_bytes(32)
+# lives only in this process, and a new one is made when someone signs out or the
+# password changes: every older link then stops working, and a player that is still
+# signed in simply asks for a new one.
+_play_link_key = secrets.token_bytes(32)
+
+
+def end_play_links() -> None:
+    """Make every play link handed out so far worthless."""
+    global _play_link_key  # one key per process, replaced as a whole
+    _play_link_key = secrets.token_bytes(32)
 
 
 def _play_signature(file_id: str, expires: int) -> str:
     message = f"{file_id}:{expires}".encode()
-    return hmac.new(_PLAY_LINK_KEY, message, hashlib.sha384).hexdigest()
+    return hmac.new(_play_link_key, message, hashlib.sha384).hexdigest()
 
 
-def sign_play_link(file_id: str, *, now: float | None = None) -> tuple[int, str]:
-    """Expiry (unix seconds) and signature that let *file_id* be streamed until then."""
-    expires = int(now if now is not None else now_s().value) + PLAY_LINK_SECONDS
+def sign_play_link(file_id: str, song_seconds: float = 0, *, now: float | None = None) -> tuple[int, str]:
+    """Expiry (unix seconds) and signature that let *file_id* be streamed until then: once through, and a pause."""
+    expires = int((now if now is not None else now_s().value) + song_seconds) + PLAY_LINK_SPARE_SECONDS
     return expires, _play_signature(file_id, expires)
 
 

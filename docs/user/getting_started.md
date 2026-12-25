@@ -175,7 +175,9 @@ On first start Nomarr generates an admin password and prints it **once** in the 
 docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"
 ```
 
-If you missed it, set a new one with `docker exec -it nomarr nom manage-password reset`. (Setting `admin_password` in `config.yaml` only works before the first start; after that the stored password wins.)
+Sign in with it once: Nomarr then asks you to choose your own password (at least 8 characters, and not one of the 10,000 most used). The generated one opens nothing else. You can change your password later under **Settings → App → Signing in**; that signs out every other browser.
+
+If you missed it or forgot your password, set a new one with `docker exec -it nomarr nom manage-password reset`. (Setting `admin_password` in `config.yaml` only works before the first start; after that the stored password wins.)
 
 ### 2. Add Your Music Library
 

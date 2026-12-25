@@ -373,7 +373,8 @@ export const INDEXES_COPY = {
 export const NAVIDROME_COPY = {
   connection: {
     title: "Connect to Navidrome",
-    help: "Address, user and password.",
+    help: "Address and API key.",
+    key: "In Navidrome (0.65.0 or newer), signed in as an admin, open Players & API keys, add a player for Nomarr or pick one, choose Generate API key, copy the key and save. It lets Nomarr ask for a rescan. You can revoke it there at any time.",
     words: ["Save", "Test connection"],
   },
   plugin: {
@@ -393,8 +394,27 @@ export const APP_COPY = {
     title: "Simple or Expert",
     help: "Expert also shows the controls folded under Advanced. Everyday controls are in both.",
   },
+  password: {
+    title: "Password",
+    help: "At least 8 characters. Changing it signs out every other browser.",
+    words: ["Change password"],
+  },
+  signOut: { title: "Sign out", help: "Ends your session in this browser.", words: ["Log out"] },
   intros: { title: "Introductions", help: "Shows the one-time explanations again.", words: ["Replay introductions"] },
   licences: { title: "Licences", help: "Nomarr is free software under the AGPL. The models have their own licence." },
+} as const;
+
+export const PASSWORD_COPY = {
+  first: "This is the password Nomarr made for you. Choose your own to go on.",
+  current: "Current password",
+  next: "New password",
+  repeat: "New password again",
+  different: "The two new passwords are not the same.",
+  failed: "The password could not be changed.",
+  unchanged: "Your password is still the old one.",
+  save: "Save password",
+  start: "Save and sign in",
+  changed: "Password changed. Every other browser is signed out.",
 } as const;
 
 export const MAINTENANCE_COPY = {
@@ -495,6 +515,8 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   },
   { id: "mode", section: "app", ...APP_COPY.mode, words: ["Simple", "Expert"] },
   { id: "intros", section: "app", ...APP_COPY.intros },
+  { id: "password", section: "app", ...APP_COPY.password },
+  { id: "signOut", section: "app", ...APP_COPY.signOut },
   { id: "licences", section: "app", ...APP_COPY.licences, words: ["Licence", "AGPL"] },
   { id: "clean", section: "maintenance", ...MAINTENANCE_COPY.clean },
   { id: "restart", section: "maintenance", ...MAINTENANCE_COPY.restart, fold: DANGER_FOLD },

@@ -6,7 +6,6 @@ import getpass
 from typing import TYPE_CHECKING
 
 from nomarr.cli_bootstrap import get_keys_service
-from nomarr.helpers.constants.password_limits import MAX_PASSWORD_BYTES
 from nomarr.interfaces.cli.cli_ui import print_error, print_info, print_success
 
 if TYPE_CHECKING:
@@ -71,13 +70,8 @@ def _reset_password(service: KeyFacade) -> int:
     # Get new password
     while True:
         password1 = getpass.getpass("Enter new password: ")
-        if len(password1) < 8:
-            print_error("Password must be at least 8 characters")
-            continue
-        if len(password1.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            print_error(
-                f"Password must be at most {MAX_PASSWORD_BYTES} bytes (non-ASCII characters take 2-4 bytes each)"
-            )
+        if problem := service.password_problem(password1):
+            print_error(problem)
             continue
 
         password2 = getpass.getpass("Confirm new password: ")

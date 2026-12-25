@@ -18,6 +18,7 @@ from nomarr.components.library.library_root_comp import (
     normalize_library_root,
 )
 from nomarr.components.library.library_song_query_comp import clear_library_data as clear_library_song_data
+from nomarr.helpers.constants.user_errors import LIBRARY_CREATE_FAILED
 from nomarr.helpers.exceptions import DatabaseStateError, DuplicateEntityError
 
 logger = logging.getLogger(__name__)
@@ -59,7 +60,10 @@ def create_library(
         # ``libraries.name`` is the authority. Surface the concurrent-create race
         # as the same friendly error a pre-check collision produces.
         raise ValueError(f"Library name already exists: {resolved_name}") from e
-    except (ValueError, DatabaseStateError, OSError) as e:
+    except (DatabaseStateError, OSError) as e:
+        logger.exception("Could not create library %r", resolved_name)
+        raise ValueError(LIBRARY_CREATE_FAILED) from e
+    except ValueError as e:
         msg = f"Failed to create library: {e}"
         raise ValueError(msg) from e
 

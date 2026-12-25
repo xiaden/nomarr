@@ -57,7 +57,7 @@ def create_spotify_client(client_id: str, client_secret: str) -> spotipy.Spotify
         return spotipy.Spotify(auth_manager=auth_manager)
 
     except (ValueError, TypeError, spotipy.SpotifyException) as e:
-        raise SpotifyCredentialsError(f"Failed to authenticate with Spotify: {e}") from e
+        raise SpotifyCredentialsError(f"Spotify could not be asked to sign in ({type(e).__name__})") from e
 
 
 def fetch_spotify_playlist(
@@ -110,12 +110,12 @@ def fetch_spotify_playlist(
                 "Spotify 'Made For You' and personalized playlists (IDs starting with 37i9dQZF1) "
                 "cannot be fetched with app credentials. Only public playlists are supported."
             ) from e
-        raise SpotifyFetchError(f"Spotify API error: {e}") from e
+        raise SpotifyFetchError(f"Spotify answered with an error ({e.http_status})") from e
     except SpotifyOauthError as e:
         # The token is fetched lazily, so wrong credentials surface here
-        raise SpotifyCredentialsError(f"Spotify rejected the client credentials: {e}") from e
+        raise SpotifyCredentialsError("Spotify rejected the client ID and secret") from e
     except requests.RequestException as e:
-        raise SpotifyFetchError(f"Spotify request failed: {e}") from e
+        raise SpotifyFetchError(f"Spotify did not answer as expected ({type(e).__name__})") from e
 
 
 def _fetch_all_tracks(client: spotipy.Spotify, playlist_id: str) -> list[PlaylistTrackInput]:

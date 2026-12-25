@@ -328,13 +328,14 @@ async def get_play_link(
     file_id: str,
     library_service: Annotated[LibraryFacade, Depends(get_library_service)],
 ) -> PlayLinkResponse:
-    """A link that streams this song for the next few hours without the session header."""
+    """A link that streams this song without the session header, for its length and a quarter of an hour."""
     song = await resolve_song_locator(library_service, file_id)
     try:
         await asyncio.to_thread(library_service.audio_file, song)
+        seconds = await asyncio.to_thread(library_service.song_seconds, song)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
-    expires, signature = sign_play_link(file_id)
+    expires, signature = sign_play_link(file_id, seconds)
     return PlayLinkResponse(
         url=f"/api/web/library/file/{file_id}/audio?exp={expires}&sig={signature}", expires_at=expires
     )

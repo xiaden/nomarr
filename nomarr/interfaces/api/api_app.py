@@ -15,14 +15,18 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import nomarr
+from nomarr.helpers.constants.user_errors import UNEXPECTED_ERROR
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.telemetry import trace_app
 from nomarr.interfaces.api import web
+from nomarr.interfaces.api.request_guard import RequestGuard, api_reference
 from nomarr.interfaces.api.v1 import navidrome_v1_if, public_if
 
 logger = logging.getLogger(__name__)
@@ -46,7 +50,9 @@ async def lifespan(_app_instance: FastAPI):
         logger.info("[API] Shutdown complete")
 
 
-api_app = FastAPI(title="Nomarr", version=nomarr.__version__, lifespan=lifespan)
+api_app = FastAPI(title="Nomarr", version=nomarr.__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+api_app.add_middleware(RequestGuard)
+api_app.add_api_route("/docs", api_reference, include_in_schema=False)
 trace_app(api_app)
 
 
@@ -54,6 +60,31 @@ trace_app(api_app)
 async def exception_handler(_request, exc: Exception):
     logger.error(f"[API] Exception: {exc}", exc_info=exc)
     return JSONResponse(status_code=500, content={"error": "Internal server error"})
+
+
+def _raised_by_nomarr(error: BaseException) -> bool:
+    """Whether *error* was raised in Nomarr's own code, where its text is written for the user."""
+    trace = error.__traceback__
+    if trace is None:
+        return False
+    while trace.tb_next is not None:
+        trace = trace.tb_next
+    return Path(trace.tb_frame.f_code.co_filename).is_relative_to(Path(nomarr.__file__).parent)
+
+
+@api_app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException) -> Response:
+    """Answer an HTTP error, but never with the text of an exception a library raised.
+
+    Routes turn a ``ValueError`` or ``RuntimeError`` into an answer with its text, because Nomarr
+    raises those with a sentence for the user. NumPy, the standard library and others raise the same
+    types, with text about our insides.
+    """
+    cause = exc.__context__
+    if cause is not None and str(cause) and str(cause) in str(exc.detail) and not _raised_by_nomarr(cause):
+        logger.error("[API] Unexpected error answered with %d", exc.status_code, exc_info=cause)
+        exc = StarletteHTTPException(exc.status_code, UNEXPECTED_ERROR, exc.headers)
+    return await http_exception_handler(request, exc)
 
 
 # D-B10: fail-closed kind -> HTTP status. Unknown kinds fall through to 500.

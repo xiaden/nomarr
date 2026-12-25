@@ -319,14 +319,14 @@ class TestGetConfigForWeb:
         """get_config_for_web() redacts sensitive keys to None."""
         service = _make_service()
         service._cache = {
-            "navidrome_api_password": "secret123",
+            "navidrome_api_key": "secret123",
             "spotify_client_secret": "topsecret",
             "lidarr_enabled": False,
         }
 
         result = service.get_config_for_web()
 
-        assert result.config["navidrome_api_password"] is None
+        assert result.config["navidrome_api_key"] is None
         assert result.config["spotify_client_secret"] is None
         assert result.config["lidarr_enabled"] is False
 
@@ -367,15 +367,15 @@ class TestSecretsAtRest:
     def test_a_stored_secret_that_does_not_decrypt_is_dropped_not_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = _make_service()
         monkeypatch.setattr(service, "_build_bootstrap_config", MagicMock(return_value={}))
-        stored = [ConfigOption(key="config_navidrome_api_password", value="plaintext-from-before")]
+        stored = [ConfigOption(key="config_navidrome_api_key", value="plaintext-from-before")]
 
         with patch("nomarr.services.config_svc.Database") as mock_database:
             app = mock_database.return_value.app
             app.list_config_options = MagicMock(side_effect=[stored, stored])
             service._bootstrap_and_load()
 
-        assert service._cache["navidrome_api_password"] == ""
-        assert [call.args[0] for call in app.remove_config_option.call_args_list] == ["navidrome_api_password"]
+        assert service._cache["navidrome_api_key"] == ""
+        assert [call.args[0] for call in app.remove_config_option.call_args_list] == ["navidrome_api_key"]
 
 
 class TestSeededAndLoadedValuesAreTyped:
@@ -391,7 +391,7 @@ class TestSeededAndLoadedValuesAreTyped:
         service = _make_service()
         monkeypatch.setenv("NOMARR_LIDARR_ENABLED", "no")
         monkeypatch.setenv("NOMARR_TAGGER_WORKER_COUNT", "3")
-        monkeypatch.setenv("NOMARR_NAVIDROME_API_USER", "12345678")
+        monkeypatch.setenv("NOMARR_NAVIDROME_API_URL", "12345678")
         stored: dict[str, str] = {}
 
         with patch("nomarr.services.config_svc.Database") as mock_database:
@@ -405,7 +405,7 @@ class TestSeededAndLoadedValuesAreTyped:
 
         assert service._cache["lidarr_enabled"] is False
         assert service._cache["tagger_worker_count"] == 3
-        assert service._cache["navidrome_api_user"] == "12345678"
+        assert service._cache["navidrome_api_url"] == "12345678"
 
     @pytest.mark.spec("20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch")
     @pytest.mark.proves("Only known keys with parseable typed values are stored or cached.")

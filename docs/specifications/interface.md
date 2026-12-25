@@ -20,6 +20,19 @@ Proven by:
 - `ui/src/areas/explore/MapResults.test.tsx`
 - `ui/src/areas/explore/mapPick.test.ts`
 
+<a id="20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface"></a>
+
+## A person can change the password and sign out in the web interface
+
+Intent `20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface`, version 1
+
+Changing the password takes the current one and ends every session from before. Signing out ends the session on the server and forgets it in this browser, also when Nomarr cannot be reached at that moment.
+
+Proven by:
+
+- `tests/unit/services/infrastructure/test_keys_svc.py`
+- `ui/src/app/Login.test.tsx`
+
 <a id="20261222-034755-the-ui-shows-only-the-result-for-the-current-inputs"></a>
 
 ## A shown result belongs to the inputs on the page, or says what it was made from
@@ -117,3 +130,21 @@ Proven by:
 - `ui/src/areas/explore/TextSearch.test.tsx`
 - `ui/src/lib/downloadPlaylist.test.ts`
 - `ui/src/ui/DownloadPlaylist.test.tsx`
+
+<a id="20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one"></a>
+
+## The password Nomarr generates only serves to choose another one
+
+Specification `20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one`, version 1
+
+On first start Nomarr makes a random admin password and writes it to the log once. It signs no one in: with it a person can only choose their own password. A log, or a copy of it, then holds nothing that opens Nomarr.
+
+Serves:
+
+- [Sign-in secrets are stored only as verifiers](requirements.md#20261222-231257-sign-in-secrets-are-stored-only-as-verifiers)
+
+Proven by:
+
+- `tests/unit/interfaces/web/test_auth_if.py`
+- `tests/unit/services/infrastructure/test_keys_svc.py`
+- `ui/src/app/Login.test.tsx`

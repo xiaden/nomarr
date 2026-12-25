@@ -61,7 +61,8 @@ async def web_convert_playlist(
     except HTTPException:
         raise
     except PlaylistConversionError as e:
-        # User-facing error (bad URL, API failure, etc.)
+        # User-facing error (bad URL, API failure, etc.); its cause is only for the log.
+        logger.warning("[Web API] Playlist import refused", exc_info=e)
         raise HTTPException(status_code=400, detail=str(e)) from None
 
     except Exception as e:

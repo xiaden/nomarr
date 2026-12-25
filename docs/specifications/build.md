@@ -2,6 +2,22 @@
 
 [All specifications](README.md)
 
+<a id="20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-"></a>
+
+## A password a person chooses has at least 8 characters and is not one of the 10,000 most used
+
+Specification `20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-`, version 1
+
+The check is on the server, so it holds for the web interface, the command line and the config file alike, and a refusal says what is wrong. There are no rules about capitals, digits or symbols: they make a password harder to remember, not harder to guess.
+
+Serves:
+
+- [Sign-in secrets are stored only as verifiers](requirements.md#20261222-231257-sign-in-secrets-are-stored-only-as-verifiers)
+
+Proven by:
+
+- `tests/unit/services/infrastructure/test_keys_svc.py`
+
 <a id="20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record"></a>
 
 ## A test names its record and quotes the sentence it proves

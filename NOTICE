@@ -91,6 +91,14 @@ Changes: only titles and artists are kept, sorted by season, and radio staples w
 hand (scripts/tools/holiday_staples.txt). The list is under the same CC BY-SA 4.0 licence.
 
 ================================================================================
+Common password list
+================================================================================
+
+nomarr/components/platform/common_passwords.txt, the passwords Nomarr refuses, is the 10,000
+most used ones of at least 8 characters in the UK NCSC's list, taken from SecLists
+(https://github.com/danielmiessler/SecLists), Copyright (c) 2018 Daniel Miessler, MIT License.
+
+================================================================================
 Other components in the Nomarr image
 ================================================================================
 

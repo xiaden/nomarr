@@ -5784,6 +5784,24 @@
     "title": "NavidromeStatusResponse",
     "type": "object"
    },
+   "PasswordChangeRequest": {
+    "properties": {
+     "current_password": {
+      "title": "Current Password",
+      "type": "string"
+     },
+     "new_password": {
+      "title": "New Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current_password",
+     "new_password"
+    ],
+    "title": "PasswordChangeRequest",
+    "type": "object"
+   },
    "PendingCountResponse": {
     "properties": {
      "changed_on_disk": {
@@ -11516,7 +11534,7 @@
   },
   "/api/web/authentication/login": {
    "post": {
-    "description": "Authenticate with admin password and receive a session token.",
+    "description": "Authenticate with the admin password and receive a session token.\n\n409: the password is right but still the one Nomarr generated; choose another with ``/password`` first.",
     "operationId": "login_api_web_authentication_login_post",
     "requestBody": {
      "content": {
@@ -11578,6 +11596,48 @@
      }
     ],
     "summary": "Logout",
+    "tags": [
+     "Authentication"
+    ]
+   }
+  },
+  "/api/web/authentication/password": {
+   "post": {
+    "description": "Change the admin password, given the current one, and sign in with a new session.\n\nThe current password is the credential, so this works without a session (the first sign-in needs that)\nand counts wrong ones together with ``/login``. Every earlier session ends.",
+    "operationId": "change_password_api_web_authentication_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordChangeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoginResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Password",
     "tags": [
      "Authentication"
     ]
@@ -12125,7 +12185,7 @@
   },
   "/api/web/events": {
    "get": {
-    "description": "Stream ``status`` events: the full status snapshot, sent whenever it changes.",
+    "description": "Stream ``status`` events: the full status snapshot, sent whenever it changes.\n\nThe stream outlives the request that opened it, so it asks every few seconds whether the\nsession still counts, and ends when the user signed out or the session expired.",
     "operationId": "status_events_api_web_events_get",
     "responses": {
      "200": {
@@ -14338,7 +14398,7 @@
   },
   "/api/web/library/file/{file_id}/play-link": {
    "get": {
-    "description": "A link that streams this song for the next few hours without the session header.",
+    "description": "A link that streams this song without the session header, for its length and a quarter of an hour.",
     "operationId": "get_play_link_api_web_library_file__file_id__play_link_get",
     "parameters": [
      {

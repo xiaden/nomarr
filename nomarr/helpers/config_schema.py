@@ -57,8 +57,7 @@ class DynamicConfig:
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
     navidrome_api_url: str | None = None
-    navidrome_api_user: str | None = None
-    navidrome_api_password: str | None = None
+    navidrome_api_key: str | None = None
     lidarr_enabled: bool = False
     lidarr_url: str | None = None
     lidarr_api_key: str | None = None
@@ -126,14 +125,9 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "description": "Navidrome server URL (e.g. http://navidrome:4533)",
         "ui_type": "text",
     },
-    "navidrome_api_user": {
-        "label": "Navidrome Username",
-        "description": "Navidrome admin username for API access",
-        "ui_type": "text",
-    },
-    "navidrome_api_password": {
-        "label": "Navidrome Password",
-        "description": "Navidrome admin password for API access",
+    "navidrome_api_key": {
+        "label": "Navidrome API key",
+        "description": "Made in Navidrome under Players, by an admin; needs Navidrome 0.65.0 or newer",
         "ui_type": "password",
     },
     "lidarr_enabled": {

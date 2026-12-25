@@ -27,6 +27,9 @@ interface PlayerApi extends PlayerState {
 
 const PlayerContext = createContext<PlayerApi | null>(null);
 
+/** After a fresh link failed too, wait this long before trying another: the file itself may be the problem. */
+const RETRY_AFTER_MS = 30_000;
+
 async function playLink(fileId: string): Promise<string> {
   const link = unwrap(
     await api.GET("/api/web/library/file/{file_id}/play-link", { params: { path: { file_id: fileId } } }),
@@ -37,7 +40,7 @@ async function playLink(fileId: string): Promise<string> {
 /** One audio element for the whole app, so playback continues across pages. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
-  const retried = useRef(false);
+  const lastRetry = useRef(-Infinity);
   // Which start() is current: a slow link or an interrupted play() of an earlier song must not touch the later one.
   const latest = useRef(0);
   const [state, setState] = useState<PlayerState>({
@@ -49,7 +52,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     error: null,
   });
 
-  const start = useCallback(async (song: PlayableSong, at = 0) => {
+  const start = useCallback(async (song: PlayableSong, at = 0, play = true) => {
     const element = audio.current;
     if (!element) return;
     const mine = ++latest.current;
@@ -59,7 +62,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (mine !== latest.current) return;
       element.src = link;
       element.currentTime = at;
-      await element.play();
+      if (play) await element.play();
+      else setState((current) => ({ ...current, loading: false }));
       if ("mediaSession" in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: song.title,
@@ -86,7 +90,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         else element.pause();
         return;
       }
-      retried.current = false;
+      lastRetry.current = -Infinity;
       void start(song);
     },
     [start, state.song, state.error],
@@ -136,11 +140,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         onEnded={() => setState((s) => ({ ...s, playing: false, position: s.duration }))}
         onError={() => {
-          // An expired link (after a few hours, or after a server restart) gets one fresh try.
+          // A link ends some time after its song, after a sign-out elsewhere and after a server restart:
+          // go on from the same place with a new one, playing or paused as it was.
           const song = state.song;
-          if (song && !retried.current) {
-            retried.current = true;
-            void start(song, audio.current?.currentTime ?? 0);
+          const now = performance.now();
+          if (song && now - lastRetry.current > RETRY_AFTER_MS) {
+            lastRetry.current = now;
+            void start(song, audio.current?.currentTime ?? 0, state.playing || state.loading);
             return;
           }
           setState((s) => ({
