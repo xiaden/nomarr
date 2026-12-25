@@ -157,7 +157,7 @@ export function Home() {
     return (
       <div className={wrap}>
         <StatusLine pipeline={pipeline} />
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex flex-col gap-5">
             <Card>
               <Setup />
@@ -185,7 +185,7 @@ export function Home() {
       {attention.length > 0 && <NeedsYou steps={attention} libraries={libraries.data} />}
       {/* Finished songs work everywhere, so these stay while the rest is still being worked on. */}
       {pipeline.songReady && <QuickLinks />}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <PipelineCard steps={steps} libraries={libraries.data ?? []} />
         <LiveMap />
       </div>
