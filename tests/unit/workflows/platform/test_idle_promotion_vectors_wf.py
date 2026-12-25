@@ -14,7 +14,7 @@ class TestIdlePromotionVectorsWorkflow:
     """Tests for idle_promotion_vectors_workflow."""
 
     @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
-    @pytest.mark.proves("Idle workers do it under a lock per backbone")
+    @pytest.mark.proves("It runs under a lock per backbone")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     def test_promotes_when_lock_acquired(
@@ -89,7 +89,7 @@ class TestIdlePromotionVectorsWorkflow:
         mock_release.assert_not_called()
 
     @pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
-    @pytest.mark.proves("Idle workers do it under a lock per backbone")
+    @pytest.mark.proves("It runs under a lock per backbone")
     @patch(f"{MODULE_UNDER_TEST}.promote_and_rebuild_workflow", new_callable=MagicMock)
     @patch(f"{MODULE_UNDER_TEST}.list_hot_vector_targets")
     def test_releases_lock_on_workflow_failure(

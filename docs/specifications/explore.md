@@ -240,14 +240,15 @@ Proven by:
 
 ## New vectors move to the indexed part in bounded chunks, by one worker per model
 
-Specification `20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks`, version 3
+Specification `20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks`, version 4
 
-Each chunk is committed by itself, so no lock is held longer than the load limits allow. Idle workers do it under a lock per backbone; a backbone another worker is moving is skipped. The vibe vectors move the same way.
+Each chunk is committed by itself, so no lock is held longer than the load limits allow. While songs are analysed this happens every few minutes, and once more when the workers run out of songs: a first analysis runs for hours, and similar songs, the map and search read the indexed part only. It runs under a lock per backbone; a backbone another worker is moving is skipped. The vibe vectors move the same way.
 
 Serves:
 
 - [PostgreSQL with pgvector is the only database Nomarr persists to](requirements.md#20261221-101950-postgresql-with-pgvector-is-the-only-database-nomarr-persists-to)
 - [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+- [A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI](requirements.md#20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu)
 
 Proven by:
 
@@ -255,6 +256,7 @@ Proven by:
 - `tests/characterization/pg_schema/test_vibe_vectors_pg.py`
 - `tests/unit/components/ml/onnx/test_vibe_model_suite_hash.py`
 - `tests/unit/persistence/database/test_vector_repo.py`
+- `tests/unit/services/infrastructure/test_worker_system_analysis_active.py`
 - `tests/unit/services/test_text_search_svc.py`
 - `tests/unit/workflows/platform/test_idle_promotion_vectors_wf.py`
 

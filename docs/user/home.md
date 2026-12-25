@@ -12,17 +12,17 @@ At the top is one status line, for example "Everything is up to date" or "Workin
 
 1. **Read files** - scan the music folder: what is there, what changed, existing tags, and an audio fingerprint so moved files are recognised
 2. **Analyse** - run the ML models on every song that still needs tags
-3. **Calibrate** - place each model's scores on one common scale across your whole library. It starts by itself once a library has at least 100 tagged files; a smaller library stops after Analyse until you add more music and rescan
-4. **Write tags** - write the results into the audio files as `nom:` tags, if the library allows it
-5. **Prepare search** - make the vectors that let you search by description in [Explore](explore.md)
+3. **Prepare search** - make songs findable by how they sound: similar songs, the map, and search by description in [Explore](explore.md). Songs join every few minutes while the analysis goes on
+4. **Calibrate** - place each model's scores on one common scale across your whole library. It starts by itself once a library has at least 100 tagged files; a smaller library stops after Analyse until you add more music and rescan
+5. **Write tags** - write the results into the audio files as `nom:` tags, if the library allows it
 
-Press a step to open it. An open step explains what it does, shows live progress and holds its controls. A link such as `/?step=search` opens a step straight away. The first three steps work on Nomarr's database; only Write tags changes files on disk.
+Press a step to open it. An open step explains what it does, shows live progress and holds its controls. A link such as `/?step=search` opens a step straight away. The first four steps work on Nomarr's database; only Write tags changes files on disk.
 
 With several libraries, each step lists them one by one.
 
 ### Your library
 
-Beside the steps, your library turns slowly in 3D. Every dot is a song, songs that sound alike sit together, and the colour is the song's strongest mood. Drag to turn it yourself, tap a mood under it to single that mood out, or stop it with the button in its corner. If your system asks for less motion, it stands still until you start it. **Explore the map** opens the flat map in [Explore](explore.md), where you can pick songs and draw playlists.
+Beside the steps, your library turns slowly in 3D. Every dot is a song, songs that sound alike sit together, and the colour is the song's strongest mood. During a first analysis the map appears after a few minutes and grows; the colours come with Calibrate. Drag to turn it yourself, tap a mood under it to single that mood out, or stop it with the button in its corner. If your system asks for less motion, it stands still until you start it. **Explore the map** opens the flat map in [Explore](explore.md), where you can pick songs and draw playlists.
 
 ### First run
 

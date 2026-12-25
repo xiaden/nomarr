@@ -26,6 +26,10 @@ RESOURCE_EXHAUSTED_BACKOFF_S = 30.0
 POOL_CHECK_INTERVAL_S = 30.0
 POOL_STEADY_CHECKS = 3
 
+#: While songs are analysed, their new vectors join the index at least this far apart. An insert costs
+#: about 4 ms per vector, so 800 songs (three minutes on an RTX 2080 Ti) take the database about 10 s.
+PROMOTION_INTERVAL_S = 180.0
+
 #: A worker's memory need is the highest of its last readings, one per pool check (10 minutes).
 WORKER_USE_READINGS = 20
 

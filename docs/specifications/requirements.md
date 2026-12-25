@@ -16,6 +16,7 @@ Serves:
 
 Served by:
 
+- [New vectors move to the indexed part in bounded chunks, by one worker per model](explore.md#20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks)
 - [An index knows it is outdated from the count and newest write time of its data](explore.md#20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba)
 - [A search index is built without the statement timeout, one build at a time, and leftovers are dropped](explore.md#20261223-030401-rebuilding-a-backbone-s-hnsw-index-runs-without-the-statement-timeout-an)
 - [New songs are placed on the map without moving the others](explore.md#20261223-055500-the-library-map-builds-itself-places-new-songs-by-projection-and-rebuild)

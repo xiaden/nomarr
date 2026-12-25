@@ -125,12 +125,12 @@ afterEach(cleanup);
 
 describe("Home", () => {
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: The steps are Read files, Analyse, Calibrate, Write tags and Prepare search.
+  // Proves: The steps are Read files, Analyse, Prepare search, Calibrate and Write tags.
   it("says everything is up to date and lists the five steps", async () => {
     mount(snapshot());
     await screen.findByRole("heading", { name: "Everything is up to date" });
     expect(screen.getByText("Nomarr is watching your library for new music.")).toBeTruthy();
-    for (const name of ["Read files", "Analyse", "Calibrate", "Write tags", "Prepare search"]) {
+    for (const name of ["Read files", "Analyse", "Prepare search", "Calibrate", "Write tags"]) {
       expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "Make a mix" })).toBeTruthy();

@@ -1,8 +1,7 @@
 """Promote and rebuild vectors workflow.
 
-Orchestrates hot → cold vector promotion with index rebuild. Prevents OOM
-during active ML processing by deferring expensive HNSW maintenance to
-scheduled maintenance windows.
+Orchestrates hot → cold vector promotion. Rows join the existing HNSW index in
+bounded chunks, also while songs are analysed; the index is built only when it is missing.
 
 Never runs during bootstrap (maintenance workflow only).
 """

@@ -10,11 +10,11 @@ import type { StepKey } from "@/lib/pipelineSteps";
 export const PIPELINE_OVERVIEW: ReactNode = (
   <>
     <p>
-      Nomarr turns audio files into tags in five steps, and each one runs on its own once the last finishes. It{" "}
-      <b>reads your files</b> (what's there, what changed, existing tags, an audio fingerprint so moves are recognised),{" "}
-      <b>listens</b> to each song with machine-learning models, <b>calibrates</b> what the models say against your whole
-      collection, <b>writes</b> the results into your files as <code>nom:</code> tags that any player can read, and{" "}
-      <b>prepares search</b> so you can find songs by describing them.
+      Nomarr turns audio files into tags in five steps, and they run on their own. It <b>reads your files</b> (what's
+      there, what changed, existing tags, an audio fingerprint so moves are recognised), <b>listens</b> to each song
+      with machine-learning models, <b>prepares search</b> as it goes, so you can find songs by how they sound and see
+      them on the map, <b>calibrates</b> what the models say against your whole collection, and <b>writes</b> the
+      results into your files as <code>nom:</code> tags that any player can read.
     </p>
     <p className="mt-2">
       Nothing leaves your machine, and your files are only changed in the last step — and only if you allowed it.
@@ -310,11 +310,12 @@ export const WRITE_FAILED = {
 /** The Prepare search step, by the state of the song vectors. */
 export const searchStep = {
   notInstalled: "Search by description needs a model this install does not include.",
-  waiting: "Starts when analysis has finished.",
+  waiting: "Starts with the first songs analysed.",
   waitingForAnalysis: (done: number, total: number) =>
     `Waits for analysis to finish. ${formatCount(done)} of ${formatCount(total)} songs are ready.`,
   running: (done: number, total: number) => `${formatCount(done)} of ${formatCount(total)} songs prepared.`,
-  ready: "All songs can be found by description.",
+  filling: (done: number, total: number) =>
+    `${formatCount(done)} of ${formatCount(total)} songs ready. More join every few minutes.`,
   readyCount: (n: number) => `All ${formatCount(n)} songs can be found by description.`,
   byItself: (missing: number) =>
     `${formatCount(missing)} ${missing === 1 ? "song is" : "songs are"} still to prepare. Nomarr does it by itself.`,

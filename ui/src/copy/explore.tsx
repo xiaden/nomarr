@@ -120,7 +120,7 @@ export const mapListCap = (max: number): string => `A playlist file holds at mos
 
 /** On Home before the map exists: what the dots will be, and how many songs it takes. */
 export const LIVE_MAP_EMPTY = (needed: number): string =>
-  `Each song becomes a dot when Nomarr has listened to it. Songs that sound alike land close together. The map appears once at least ${needed} songs are analysed.`;
+  `Each song becomes a dot when Nomarr has listened to it. Songs that sound alike land close together. The map appears a few minutes after the first ${needed} songs are analysed, and grows from there.`;
 
 /** Under Home's map: how many songs, what is new, and what is going on. */
 export const liveMapCaption = (songs: number, fresh: number, running: string): string => {

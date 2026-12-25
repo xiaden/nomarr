@@ -72,30 +72,36 @@ describe("pipeline steps", () => {
   // Proves: Each says its state in words with real counts, added up over all libraries;
   it("says every step is done, with when the files were last checked", () => {
     const all = steps({});
-    expect(all.map((step) => step.key)).toEqual(["scan", "analyse", "calibrate", "write", "search"]);
+    expect(all.map((step) => step.key)).toEqual(["scan", "analyse", "search", "calibrate", "write"]);
     expect(all.every((step) => step.state === "done")).toBe(true);
     expect(all[0].text).toBe("4,000 songs in 1 library. Checked 12 min ago.");
     expect(all[1].text).toBe("All 4,000 songs listened to.");
-    expect(all[4].text).toBe("All 4,000 songs can be found by description.");
+    expect(all[2].text).toBe("All 4,000 songs can be found by description.");
     expect(needsYou(all)).toEqual([]);
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: while a step runs the ones after it wait.
+  // Proves: while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed.
   it("shows analysis progress and leaves the later steps waiting", () => {
-    const all = steps({ ml_state: "ML_processing", calibration_state: "none", untagged_count: 2760 });
+    const all = steps(
+      { ml_state: "ML_processing", calibration_state: "none", untagged_count: 2760 },
+      { search: { ...ready, with_vector: 1200 } },
+    );
     expect(all[1]).toMatchObject({ state: "active", text: "1,240 of 4,000 songs listened to." });
     expect(all[1].progress).toEqual({ done: 1240, total: 4000 });
-    expect(all[2].state).toBe("waiting");
+    expect(all[3].state).toBe("waiting");
+    // Prepare search fills up while songs are analysed, and does not claim songs it does not have.
+    expect(all[2]).toMatchObject({ state: "active", progress: { done: 1200, total: 4000 } });
+    expect(all[2].text).toBe("1,200 of 4,000 songs ready. More join every few minutes.");
     // Nothing is queued for writing yet, which is not the same as everything being written.
-    expect(all[3]).toMatchObject({ state: "waiting", text: "Waits for Calibrate." });
+    expect(all[4]).toMatchObject({ state: "waiting", text: "Waits for Calibrate." });
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
   // Proves: What needs a person is listed with the button that solves it.
   it("marks Write tags as needing the person when a write left files behind", () => {
     const all = steps({ write_outcome: "partial", pending_write_count: 37, tag_write_state: "pending" });
-    expect(all[3].state).toBe("warn");
+    expect(all[4].state).toBe("warn");
     expect(needsYou(all).map((step) => step.key)).toEqual(["write"]);
   });
 
@@ -108,15 +114,15 @@ describe("pipeline steps", () => {
       search: ready,
       now: NOW,
     });
-    expect(all[3].state).toBe("off");
+    expect(all[4].state).toBe("off");
   });
 
   // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-
   // Proves: What still waits to be written can always be seen.
   it("says Curate edits are waiting without calling the step late", () => {
     const all = steps({}, { curateWaiting: 12 });
-    expect(all[3]).toMatchObject({ state: "done", action: "write" });
-    expect(all[3].text).toBe("Analysis results are written. 12 edits from Curate are not in your files yet.");
+    expect(all[4]).toMatchObject({ state: "done", action: "write" });
+    expect(all[4].text).toBe("Analysis results are written. 12 edits from Curate are not in your files yet.");
   });
 
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
@@ -129,7 +135,7 @@ describe("pipeline steps", () => {
       build: { ...ready.build, mode: "stopped" },
     };
     const all = steps({}, { search: stopped });
-    expect(all[4]).toMatchObject({
+    expect(all[2]).toMatchObject({
       state: "warn",
       text: "Stopped at 2,480 of 4,000 songs.",
       action: "search-continue",

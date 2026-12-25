@@ -70,6 +70,10 @@ class PoolSizeOpsMixin:
         """Stub: implemented by the main class."""
         raise NotImplementedError
 
+    def promote_new_songs(self) -> None:
+        """Stub: implemented by the main class."""
+        raise NotImplementedError
+
     def set_worker_limit(self, limit: int | None) -> None:
         """Use a new limit (None: automatic) now: surplus workers stop, and workers that fit are added."""
         with self._pool_lock:
@@ -217,5 +221,6 @@ class PoolSizeOpsMixin:
                     self.check_pool_size()
                 except Exception:
                     logger.warning("[WorkerSystemService] Pool size check failed", exc_info=True)
+                self.promote_new_songs()
 
         threading.Thread(target=loop, daemon=True, name="WorkerPoolSize").start()
