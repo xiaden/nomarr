@@ -1232,6 +1232,7 @@ dependencies = [
     { name = "setproctitle" },
     { name = "spotipy" },
     { name = "sqlalchemy" },
+    { name = "starlette" },
     { name = "uvicorn" },
     { name = "watchdog" },
 ]
@@ -1289,6 +1290,7 @@ requires-dist = [
     { name = "setproctitle", specifier = ">=1.3.8" },
     { name = "spotipy", specifier = ">=2.26.0" },
     { name = "sqlalchemy", specifier = ">=2.1.10" },
+    { name = "starlette", specifier = ">=1.11.2" },
     { name = "uvicorn", specifier = ">=0.58.0" },
     { name = "watchdog", specifier = ">=7.1.1" },
 ]
