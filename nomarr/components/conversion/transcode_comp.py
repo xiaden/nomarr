@@ -1,4 +1,4 @@
-"""Transcode one audio file into a temp file, check it, and carry its tags and cover art across.
+"""Transcode one audio file into a temp file, carry its tags and cover art across, then check it.
 
 Encoding goes straight from the source: ffmpeg decodes to float and hands that
 to the encoder, so there is never a lossless intermediate and no 16-bit
@@ -6,6 +6,9 @@ clipping of lossy decoder overshoots. Only the first audio stream is encoded;
 standard tags come across with ``-map_metadata`` and cover art is copied with
 mutagen, because ffmpeg cannot write pictures into every container.
 
+The caller can hand in a function that finishes the file (writes the song's own tags). The one
+full check (codec, length, decode end to end) runs last, on the finished file, so a tag or
+cover write that breaks the container is caught too; then the file is synced to disk.
 The temp file is left for the caller to move into place. ``nom:`` tags copied
 from the source are scrubbed from it: the database holds the song's current
 ones, and the converter writes those into the temp file next. So are the old container's own
@@ -21,6 +24,7 @@ import base64
 import contextlib
 import logging
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -35,7 +39,7 @@ from nomarr.components.conversion.audio_probe_comp import ProbeError, probe_audi
 from nomarr.components.conversion.container_tags_comp import is_container_tag, rename_foreign_names
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from nomarr.components.conversion.format_policy_comp import FormatPolicy, SourceAudio
@@ -47,6 +51,7 @@ _DURATION_TOLERANCE_S = 1.0
 # decoded audio: a source with a broken tail of one-sample packets (seen in an iTunes-style AAC)
 # carries them into the new file, which still decodes in full and at the original's length.
 _TIMESTAMP_ONLY = "non monotonically increasing dts"
+_DECODED_US = re.compile(r"^out_time_us=(\d+)$", re.MULTILINE)  # ffmpeg's progress report
 _NOM_PREFIXES = ("nom:", "nom_")
 # Opus gains are relative to -23 LUFS (RFC 7845); ReplayGain 2 to -18 LUFS.
 _R128_OFFSET_DB = -5.0
@@ -64,16 +69,34 @@ class _Picture:
     desc: str
 
 
-def transcode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, *, soxr: bool) -> SourceAudio:
-    """Encode *source* into *dest* per *policy*, verify it and copy its art; return the new file's audio.
+def transcode(
+    source: Path,
+    dest: Path,
+    audio: SourceAudio,
+    policy: FormatPolicy,
+    *,
+    soxr: bool,
+    finish: Callable[[Path], None] | None = None,
+) -> SourceAudio:
+    """Encode *source* into *dest* per *policy*, copy its art, finish and verify it; return the new file's audio.
 
-    *dest* is overwritten. On any failure it is removed and ``TranscodeError`` raised.
+    Steps: encode, copy tags and art from the source, call *finish* with *dest* (the caller's
+    own tag write), then check the finished file with one full decode and sync it to disk.
+    *dest* is overwritten. On any failure it is removed and ``TranscodeError`` raised
+    (an error raised by *finish* passes through after the removal).
     """
     target = policy.target_format
     try:
         _encode(source, dest, audio, policy, soxr=soxr)
+        try:
+            _retag(dest, source, target.codec)
+        except TranscodeError:
+            raise
+        except Exception as exc:  # mutagen raises many types on a file the encoder left unreadable
+            raise TranscodeError(f"converted file is unreadable: {exc}") from exc
+        if finish is not None:
+            finish(dest)
         converted = _verify(dest, target.codec, audio.duration_seconds)
-        _retag(dest, source, target.codec)
         with open(dest, "rb") as handle:
             os.fsync(handle.fileno())
     except Exception:
@@ -115,21 +138,28 @@ def decode_problems(stderr: str) -> str:
     return "\n".join(line for line in stderr.strip().splitlines() if _TIMESTAMP_ONLY not in line).strip()
 
 
+def _check_length(what: str, seconds: float, source_duration: float | None) -> None:
+    if source_duration and abs(seconds - source_duration) > max(_DURATION_TOLERANCE_S, source_duration * 0.001):
+        raise TranscodeError(f"converted file {what} {seconds:.1f}s, the original {source_duration:.1f}s")
+
+
 def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudio:
-    """Check the encoded file decodes end to end, is the right codec and as long as the source."""
+    """Check the finished file is the right codec, decodes end to end and is as long as the source.
+
+    The length is checked twice: as the file states it, and as decoded, because a file cut
+    short can still state its full length. ``-nofind_stream_info`` keeps ffmpeg from decoding
+    the cover while it opens the file: a cover it cannot read would fail a good song.
+    """
     try:
         converted = probe_audio(dest)
     except ProbeError as exc:
         raise TranscodeError(f"converted file is unreadable: {exc}") from exc
     if converted.codec != codec:
         raise TranscodeError(f"converted file is {converted.codec or 'not audio'}, expected {codec}")
-    if source_duration and converted.duration_seconds is not None:
-        tolerance = max(_DURATION_TOLERANCE_S, source_duration * 0.001)
-        if abs(converted.duration_seconds - source_duration) > tolerance:
-            raise TranscodeError(
-                f"converted file is {converted.duration_seconds:.1f}s long, the original {source_duration:.1f}s"
-            )
-    decode = ["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-xerror", "-i", str(dest), "-f", "null", "-"]
+    if converted.duration_seconds is not None:
+        _check_length("lasts", converted.duration_seconds, source_duration)
+    decode = ["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-xerror", "-nofind_stream_info", "-i", str(dest)]
+    decode += ["-map", "0:a:0", "-progress", "pipe:1", "-nostats", "-f", "null", "-"]
     try:
         completed = subprocess.run(decode, capture_output=True, text=True, timeout=600, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -137,6 +167,8 @@ def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudi
     problems = decode_problems(completed.stderr)
     if completed.returncode != 0 or problems:
         raise TranscodeError(f"converted file does not decode cleanly: {problems[:300]}")
+    decoded_us = _DECODED_US.findall(completed.stdout)
+    _check_length("decodes to", int(decoded_us[-1]) / 1_000_000 if decoded_us else 0.0, source_duration)
     return converted
 
 

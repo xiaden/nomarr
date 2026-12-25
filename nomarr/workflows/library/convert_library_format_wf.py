@@ -5,13 +5,16 @@ Per song, in this order, so a failure at any step leaves the original in place:
 1. Claim the song, so ML workers leave the file alone while it changes.
 2. Probe the file, decide (convert or skip), and assess the source: its format
    and, the first time only, whether it is worth re-acquiring.
-3. Encode into a temp file in the library's work folder (``work_dir_comp``), check it decodes, has
-   the target codec and the original's length, copy the cover art, and write
-   the song's ``nom:`` tags and curated fields into it, as the tag-write job
-   would, in the new format's own style.
-4. Rename the temp file into place (same folder, new extension), move the
-   song's database record to the new path (tags, analysis and vectors stay on
-   it), and only then delete the original.
+3. Encode into a temp file in the library's work folder (``work_dir_comp``), copy the cover art,
+   write the song's ``nom:`` tags and curated fields into it, as the tag-write job
+   would, in the new format's own style, and only then check the finished file: it decodes
+   end to end, has the target codec and the original's length.
+4. Put the file in place (same folder, new extension) and move the song's database record
+   to the new path (tags, analysis and vectors stay on it). With a new name: rename the
+   temp file in, move the record, then delete the original. With the original's own name
+   (ALAC to AAC, both ``.m4a``): move the record first, with the temp file's size and
+   modified time, and only then replace the original; if that replace fails the record
+   is put back to the original's size, time and duration.
 5. Record the source and re-acquire reason on the song row, and mark the song
    written: the new file already holds its tags, so it needs no second write
    (unless its tags changed while it was converting).
@@ -255,9 +258,12 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
     except OSError as exc:
         return _Work("fail", reason=f"cannot prepare a temp file: {exc}")
     try:
-        converted = transcode(source_path, temp, audio, policy, soxr=soxr)
         standard = standard_changes(item.assignments, item.library_path)
-        TagWriter(overwrite=True).write_unplaced(temp, item.tags, ext=dest.suffix.lstrip("."), standard=standard)
+
+        def write_tags(path: Path) -> None:
+            TagWriter(overwrite=True).write_unplaced(path, item.tags, ext=dest.suffix.lstrip("."), standard=standard)
+
+        converted = transcode(source_path, temp, audio, policy, soxr=soxr, finish=write_tags)
     except TranscodeError as exc:
         return _Work("fail", reason=str(exc))
     except Exception as exc:  # an unexpected error loses one song, not the job
@@ -334,28 +340,44 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
         result.skipped += 1
         result.skip_reasons[reason] = result.skip_reasons.get(reason, 0) + 1
         return item.identity
-    os.replace(work.temp, work.dest)
-    try:
+    duration = work.converted.duration_seconds or song.duration_seconds
+    if same_path:
+        # The new file takes the original's name, so replacing it destroys the original. The record is
+        # moved first, with the size and modified time the temp file has (a rename keeps both); the
+        # original is replaced only once the database has taken that.
+        try:
+            staged = work.temp.stat()
+        except OSError as exc:
+            _fail(result, song.normalized_path, f"cannot read the converted file: {exc}; original kept")
+            return item.identity
+        if not _relocate(db, item.identity, work, staged.st_size, int(staged.st_mtime * 1000), duration):
+            _fail(result, song.normalized_path, "database update failed; original kept")
+            return item.identity
+        try:
+            os.replace(work.temp, work.dest)
+        except OSError as exc:
+            logger.exception("[convert] Could not replace %s", song.normalized_path)
+            back = _relocate(db, item.identity, work, song.file_size, song.modified_time, song.duration_seconds)
+            reason = f"could not put the converted file in place: {exc}; original kept"
+            if not back:
+                # The record still holds the new file's size and time; the next scan sees the file differs and reads it again.
+                reason += "; the database could not be put back, scan the library"
+            _fail(result, song.normalized_path, reason)
+            return item.identity
         stat = work.dest.stat()
-        moved = relocate_song(
-            db,
-            item.identity,
-            new_path=work.new_path,
-            normalized_path=work.new_normalized,
-            file_size=stat.st_size,
-            modified_time=int(stat.st_mtime * 1000),
-            duration_seconds=work.converted.duration_seconds or song.duration_seconds,
-        )
-    except Exception:
-        logger.exception("[convert] Database move failed for %s", song.normalized_path)
-        moved = False
-    if not moved:
-        if same_path:
-            _fail(result, song.normalized_path, "converted, but the database was not updated; rescan the library")
-        else:
+        if (stat.st_size, int(stat.st_mtime * 1000)) != (staged.st_size, int(staged.st_mtime * 1000)) and not _relocate(
+            db, item.identity, work, stat.st_size, int(stat.st_mtime * 1000), duration
+        ):
+            # A filesystem that rounds times: the record holds a time the file does not have.
+            _fail(result, song.normalized_path, "converted, but the database was not updated; scan the library")
+            return item.identity
+    else:
+        os.replace(work.temp, work.dest)
+        stat = work.dest.stat()
+        if not _relocate(db, item.identity, work, stat.st_size, int(stat.st_mtime * 1000), duration):
             work.dest.unlink(missing_ok=True)
             _fail(result, song.normalized_path, "database update failed; original kept")
-        return item.identity
+            return item.identity
 
     new_identity = song_identity_for(library, work.new_normalized)
     if not same_path:
@@ -372,6 +394,25 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     _record(db, new_identity, work, result)
     _mark_written(db, new_identity, item)
     return new_identity
+
+
+def _relocate(
+    db: Database, identity: SongIdentity, work: _Work, size: int, mtime_ms: int, duration: float | None
+) -> bool:
+    """Point the song's record at ``work.new_path`` with this file state; False when it did not commit."""
+    try:
+        return relocate_song(
+            db,
+            identity,
+            new_path=work.new_path,
+            normalized_path=work.new_normalized,
+            file_size=size,
+            modified_time=mtime_ms,
+            duration_seconds=duration,
+        )
+    except Exception:
+        logger.exception("[convert] Database move failed for %s", work.new_normalized)
+        return False
 
 
 def _record(db: Database, identity: SongIdentity, work: _Work, result: ConversionResult) -> None:
