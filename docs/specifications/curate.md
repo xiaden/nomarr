@@ -671,6 +671,7 @@ Proven by:
 - `tests/unit/components/tagging/test_safe_write_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original"></a>
 
@@ -765,9 +766,9 @@ Proven by:
 
 ## An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles
 
-Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 2
+Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 3
 
-Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other.
+Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own.
 
 Served by:
 
@@ -784,6 +785,7 @@ Proven by:
 
 - `tests/characterization/pg_schema/test_lidarr_pg.py`
 - `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `tests/unit/facades/test_format_conversion_facade.py`
 - `tests/unit/facades/test_lidarr.py`
 - `tests/unit/services/test_lidarr_svc.py`
 - `ui/src/areas/curate/Lidarr.test.tsx`
@@ -879,9 +881,9 @@ Proven by:
 
 ## Converting or relocating audio keeps each file and its database record consistent
 
-Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 3
+Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 4
 
-A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and standard tags are kept. A song whose cover art cannot be read is not converted.
+A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.
 
 Served by:
 
@@ -893,6 +895,7 @@ Proven by:
 
 - `tests/characterization/test_song_move_atomic_intent.py`
 - `tests/unit/components/conversion/test_format_policy_comp.py`
+- `tests/unit/components/conversion/test_tag_carry.py`
 - `tests/unit/components/conversion/test_transcode_comp.py`
 - `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
@@ -1079,8 +1082,8 @@ Served by:
 - [The mood mix's weights are derived from the shipped heads at image build](research.md#20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads)
 - [A head output without calibration gets no score tag and no mood](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
 - [A song's embeddings are stored as float16, with the loudness of each patch beside them](analysis.md#20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn)
-- [The mood heads stay on musicnn unless a pre-registered held-out test says otherwise](analysis.md#20261224-131849-the-mood-heads-stay-on-musicnn-unless-a-pre-registered-held-out-test-say)
 - [Songs get whole-song mood tiers, and mood shares stay out until one makes better playlists](research.md#20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes)
+- [The mood heads stay on musicnn unless a pre-registered held-out test says otherwise](analysis.md#20261224-131849-the-mood-heads-stay-on-musicnn-unless-a-pre-registered-held-out-test-say)
 - [A song carries at most one side of each opposing mood pair](curate.md#20261222-034755-a-song-carries-at-most-one-side-of-each-opposing-mood-pair)
 
 Proven by:

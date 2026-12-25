@@ -88,7 +88,7 @@ def test_a_320k_mp3_keeps_its_top_end_above_the_bar(audio: Path) -> None:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.proves("Cover art and standard tags are kept.")
+@pytest.mark.proves("Cover art and every text tag of the source are kept, with all their values")
 def test_flac_converts_to_opus_160_with_tags_art_and_r128_gain(audio: Path, tmp_path: Path) -> None:
     source = tmp_path / "song.flac"
     shutil.copy(audio / "real.flac", source)
@@ -201,7 +201,7 @@ def test_timestamp_only_muxer_notes_do_not_fail_the_decode_check() -> None:
 
 
 @pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
-@pytest.mark.proves("Cover art and standard tags are kept.")
+@pytest.mark.proves("Cover art and every text tag of the source are kept, with all their values")
 def test_several_pictures_without_a_description_all_reach_an_mp3(audio: Path, tmp_path: Path) -> None:
     """ID3 keys a picture by its description: front and back covers with none must both survive."""
     source = tmp_path / "song.flac"

@@ -2,20 +2,20 @@
 
 Encoding goes straight from the source: ffmpeg decodes to float and hands that
 to the encoder, so there is never a lossless intermediate and no 16-bit
-clipping of lossy decoder overshoots. Only the first audio stream is encoded;
-standard tags come across with ``-map_metadata`` and cover art is copied with
-mutagen, because ffmpeg cannot write pictures into every container.
+clipping of lossy decoder overshoots. Only the first audio stream is encoded.
+ffmpeg copies no tags (its muxers drop the fields a container has no native atom for, and
+join or cut multiple values); the text tags are read with mutagen and written by
+``tag_carry_comp``, and cover art is copied with mutagen too, because ffmpeg cannot write
+pictures into every container.
 
-The caller can hand in a function that finishes the file (writes the song's own tags). The one
-full check (codec, length, decode end to end) runs last, on the finished file, so a tag or
-cover write that breaks the container is caught too; then the file is synced to disk.
-The temp file is left for the caller to move into place. ``nom:`` tags copied
-from the source are scrubbed from it: the database holds the song's current
-ones, and the converter writes those into the temp file next. So are the old container's own
-fields that ``-map_metadata`` copies as if they were tags (``major_brand``,
-``iTunSMPB``…): they describe the source file's container and encoding, and
-are wrong for the new one. In Opus and FLAC files, MusicBrainz tags get the names
-Vorbis comments use, because other programs do not look for the MP4 or ID3 ones.
+The caller can hand in a function that finishes the file (writes the song's own tags). The tags
+are read back from the finished file and every one of the source's must be there, then the one
+full check (codec, length, decode end to end) runs, so a tag or cover write that breaks the
+container is caught too; then the file is synced to disk.
+The temp file is left for the caller to move into place. ``nom:`` tags of the source are not
+carried: the database holds the song's current ones, and the converter writes those into the
+temp file next. Nor are the old container's own fields (``major_brand``, ``iTunSMPB``…): they
+describe the source file's container and encoding, and are wrong for the new one.
 """
 
 from __future__ import annotations
@@ -36,7 +36,16 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 
 from nomarr.components.conversion.audio_probe_comp import ProbeError, probe_audio
-from nomarr.components.conversion.container_tags_comp import is_container_tag, rename_foreign_names
+from nomarr.components.conversion.tag_carry_comp import (
+    CURATED_FIELDS,
+    Tags,
+    missing_tags,
+    put_id3,
+    put_mp4,
+    put_vorbis,
+    read_tags,
+    tags_for_codec,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -52,13 +61,11 @@ _DURATION_TOLERANCE_S = 1.0
 # carries them into the new file, which still decodes in full and at the original's length.
 _TIMESTAMP_ONLY = "non monotonically increasing dts"
 _DECODED_US = re.compile(r"^out_time_us=(\d+)$", re.MULTILINE)  # ffmpeg's progress report
-_NOM_PREFIXES = ("nom:", "nom_")
-# Opus gains are relative to -23 LUFS (RFC 7845); ReplayGain 2 to -18 LUFS.
-_R128_OFFSET_DB = -5.0
-
 
 _UNREADABLE = "the converted file could not be read back"
 _COVER_ART = "the original's cover art could not be read"
+_TAGS_UNREADABLE = "the original's tags could not be read"
+_TAGS_LOST = "the converted file lost some of the original's tags"
 
 
 class TranscodeError(RuntimeError):
@@ -92,22 +99,31 @@ def transcode(
 ) -> SourceAudio:
     """Encode *source* into *dest* per *policy*, copy its art, finish and verify it; return the new file's audio.
 
-    Steps: encode, copy tags and art from the source, call *finish* with *dest* (the caller's
-    own tag write), then check the finished file with one full decode and sync it to disk.
+    Steps: encode, copy tags and art from the source and check they arrived, call *finish* with
+    *dest* (the caller's own tag write) and check the tags again, then check the finished file with
+    one full decode and sync it to disk.
     *dest* is overwritten. On any failure it is removed and ``TranscodeError`` raised
     (an error raised by *finish* passes through after the removal).
     """
     target = policy.target_format
     try:
+        pictures = read_pictures(source)
+        try:
+            source_tags, skipped = read_tags(source)
+        except Exception as exc:  # mutagen raises many types
+            raise TranscodeError(f"could not read the original's tags: {exc}", _TAGS_UNREADABLE) from exc
+        if skipped:
+            logger.debug("[conversion] Binary fields not carried: %s", ", ".join(skipped))
+        tags = tags_for_codec(source_tags, target.codec)
         _encode(source, dest, audio, policy, soxr=soxr)
         try:
-            _retag(dest, source, target.codec)
-        except TranscodeError:
-            raise
+            _retag(dest, pictures, tags, target.codec)
         except Exception as exc:  # mutagen raises many types on a file the encoder left unreadable
             raise TranscodeError(f"converted file is unreadable: {exc}", _UNREADABLE) from exc
+        _check_tags(dest, tags, skip=())
         if finish is not None:
             finish(dest)
+            _check_tags(dest, tags, skip=CURATED_FIELDS)
         converted = _verify(dest, target.codec, audio.duration_seconds)
         with open(dest, "rb") as handle:
             os.fsync(handle.fileno())
@@ -121,8 +137,8 @@ def transcode(
 def _encode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, *, soxr: bool) -> None:
     target = policy.target_format
     cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-map", "0:a:0"]
-    # Ogg keeps its comments on the stream, every other container globally.
-    cmd += ["-map_metadata", "0:s:a:0" if audio.family in ("vorbis", "opus") else "0"]
+    # No tags from ffmpeg: global and stream metadata are written by tag_carry_comp.
+    cmd += ["-map_metadata", "-1", "-map_metadata:s:a:0", "-1"]
     if policy.downmix_stereo and audio.channels and audio.channels > 2:
         cmd += ["-ac", "2"]
     rate = audio.sample_rate
@@ -199,23 +215,33 @@ def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudi
 # ── tags and art ────────────────────────────────────────────────────────────
 
 
-def _retag(dest: Path, source: Path, codec: str) -> None:
-    pictures = read_pictures(source)
+def _check_tags(dest: Path, expected: Tags, *, skip: Iterable[str]) -> None:
+    """Fail unless every tag in *expected* (but the *skip* names) is in the file, by meaning."""
+    try:
+        found, _ = read_tags(dest)
+    except Exception as exc:  # mutagen raises many types
+        raise TranscodeError(f"converted file is unreadable: {exc}", _UNREADABLE) from exc
+    missing = missing_tags(expected, found, skip=skip)
+    if missing:
+        raise TranscodeError(f"tags missing from the converted file: {', '.join(missing)[:300]}", _TAGS_LOST)
+
+
+def _retag(dest: Path, pictures: list[_Picture], tags: Tags, codec: str) -> None:
+    """Write *tags* and *pictures* into the encoded file in one save."""
     if codec == "opus":
         opus = OggOpus(str(dest))
         if opus.tags is None:
             opus.add_tags()
-        tags: Any = opus.tags
-        _scrub_vorbis(tags)
-        _replaygain_to_r128(tags)
+        vorbis: Any = opus.tags
+        put_vorbis(vorbis, tags)
         if pictures:
-            tags["METADATA_BLOCK_PICTURE"] = [_vorbis_picture(p) for p in pictures]
+            vorbis["METADATA_BLOCK_PICTURE"] = [_vorbis_picture(p) for p in pictures]
         opus.save()
     elif codec == "flac":
         flac = FLAC(str(dest))
         if flac.tags is None:
             flac.add_tags()
-        _scrub_vorbis(flac.tags)
+        put_vorbis(flac.tags, tags)
         flac.clear_pictures()
         for picture in pictures:
             flac.add_picture(_flac_picture(picture))
@@ -225,10 +251,7 @@ def _retag(dest: Path, source: Path, codec: str) -> None:
             id3 = ID3(str(dest))
         except ID3NoHeaderError:
             id3 = ID3()
-        for key in [
-            k for k, frame in id3.items() if k.startswith("TXXX:") and _is_dropped(str(frame.desc), frame.text)
-        ]:
-            del id3[key]
+        put_id3(id3, tags)
         id3.delall("APIC")
         used: set[str] = set()
         for picture in pictures:
@@ -245,48 +268,13 @@ def _retag(dest: Path, source: Path, codec: str) -> None:
         mp4 = MP4(str(dest))
         if mp4.tags is None:
             mp4.add_tags()
-        mp4_tags: Any = mp4.tags
-        for key in [k for k in list(mp4_tags.keys()) if k.startswith("----:") and _is_dropped(k.split(":", 2)[-1])]:
-            del mp4_tags[key]
+        put_mp4(mp4.tags, tags)
         if pictures:
-            mp4_tags["covr"] = [
+            mp4["covr"] = [
                 MP4Cover(p.data, imageformat=MP4Cover.FORMAT_PNG if p.mime == "image/png" else MP4Cover.FORMAT_JPEG)
                 for p in pictures
             ]
         mp4.save()
-
-
-def _is_dropped(key: str, values: Iterable[object] = ()) -> bool:
-    """Whether a copied tag is a ``nom:`` tag or a field of the source's container."""
-    return key.lower().startswith(_NOM_PREFIXES) or is_container_tag(key, values)
-
-
-def _scrub_vorbis(tags: Any) -> None:
-    for key in [k for k in list(tags.keys()) if _is_dropped(k, tags[k])]:
-        del tags[key]
-    rename_foreign_names(tags)
-
-
-def _replaygain_to_r128(tags: Any) -> None:
-    """Rewrite ReplayGain as Opus R128 gains; Opus players ignore REPLAYGAIN_* (RFC 7845 §5.2.1)."""
-    for scope in ("TRACK", "ALBUM"):
-        raw = tags.get(f"REPLAYGAIN_{scope}_GAIN")
-        gain = _parse_gain(raw[0] if raw else None)
-        if gain is not None:
-            q78 = max(-32768, min(32767, round((gain + _R128_OFFSET_DB) * 256)))
-            tags[f"R128_{scope}_GAIN"] = [str(q78)]
-    for key in [k for k in list(tags.keys()) if k.upper().startswith("REPLAYGAIN_")]:
-        del tags[key]
-
-
-def _parse_gain(value: object) -> float | None:
-    if value is None:
-        return None
-    text = str(value).strip().lower().removesuffix("db").strip()
-    try:
-        return float(text)
-    except ValueError:
-        return None
 
 
 def read_pictures(path: Path) -> list[_Picture]:

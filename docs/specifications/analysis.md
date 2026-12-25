@@ -369,9 +369,9 @@ Serves:
 
 ## Model execution stays within the GPU memory measured or allowed for it
 
-Intent `20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it`, version 3
+Intent `20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it`, version 4
 
-A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises. A model that does not fit runs on CPU, and when the memory of the GPU cannot be read, no model is loaded on it. A promise is given back whole when its model unloads or fails to load and when its worker ends, and one that a crashed run left behind is released at startup.
+A GPU model load fits within the memory the fleet measured or conservatively allowed, after outstanding promises. A model that does not fit runs on CPU, and when the memory of the GPU cannot be read, no model is loaded on it. A promise is given back whole when its model unloads or fails to load and when its worker ends, and one that a crashed run left behind is released at startup. A model changes between GPU and CPU only when Nomarr moves it: ONNX Runtime's own silent retry on the CPU is switched off. When the GPU fails during a run, the model moves to the CPU, or is unloaded when it may run on the GPU only.
 
 Served by:
 
@@ -386,6 +386,7 @@ Proven by:
 
 - `tests/integration/test_vram_concurrent_release.py`
 - `tests/unit/components/ml/onnx/test_ml_base.py`
+- `tests/unit/components/ml/onnx/test_ml_session_comp.py`
 - `tests/unit/components/ml/resources/test_ml_vram_coordinator_comp.py`
 - `tests/unit/services/test_text_search_supervisor.py`
 
