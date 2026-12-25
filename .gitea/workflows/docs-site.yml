@@ -1,0 +1,28 @@
+# Publishes docs/ as a website at https://out-workshop-general.tea.nyxcore.me/nomarr/
+# The build lives in out-workshop-general/docs-site.
+name: docs-site
+
+on:
+  push:
+    branches: ['develop']
+    paths: ['docs/**', '.gitea/workflows/docs-site.yml']
+  workflow_dispatch:
+
+# git-pages checks with Gitea that this token may push to the repository.
+permissions:
+  contents: write
+
+concurrency:
+  group: docs-site
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    # Default branch of the repository itself only (never a fork, never a pull request).
+    if: github.ref_name == github.event.repository.default_branch && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: self:out-workshop-general/docs-site@main
