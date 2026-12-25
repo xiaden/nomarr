@@ -71,13 +71,10 @@ def test_a_failed_folder_waits_longer_each_time_and_a_reported_one_leaves(db) ->
 @pytest.mark.proves("a folder changed again while its report is being sent stays queued")
 def test_a_folder_changed_again_during_a_send_stays_queued(db) -> None:
     db.lidarr.queue_folders(["/music/A", "/music/B"], max_queued=10)
-    read_at = now_ms().value + 1
-    db.lidarr._repo._session.execute(
-        text("UPDATE lidarr_notices SET queued_at = :t WHERE folder = '/music/A'"),
-        {"t": read_at + 1},
-    )  # A converted again after the send read the queue
+    db.lidarr._repo._session.execute(text("UPDATE lidarr_notices SET queued_at = queued_at - 1000"))
     db.lidarr._repo._session.commit()
-    assert db.lidarr.queue_folders(["/music/A"], max_queued=10) == 0  # already queued: not new
+    read_at = now_ms().value  # the send reads the queue a second after both were queued
+    assert db.lidarr.queue_folders(["/music/A"], max_queued=10) == 0  # changed again; already queued: not new
     db.lidarr.folders_reported(["/music/A", "/music/B"], read_at=read_at)
     assert db.lidarr.due_folders(10) == ["/music/A"]
 
