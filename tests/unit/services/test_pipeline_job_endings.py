@@ -326,3 +326,18 @@ def test_a_stalled_scan_is_stopped_and_its_record_closed_as_error() -> None:
     pipeline.bts.cancel_task.assert_called_once()
     transition.assert_called_once_with(pipeline.db, LIBRARY, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
     progress.assert_called_once()
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves("the visible text never contains file paths")
+@pytest.mark.unit
+def test_a_failed_format_job_shows_no_exception_text() -> None:
+    from nomarr.services.pipeline_svc import _JobProgress
+
+    pipeline = _pipeline()
+    job = pipeline._conversions[LIBRARY.library_uuid or ""] = _JobProgress()
+    job.error = OSError("[Errno 5] /music/Band/secret.flac")
+
+    shown = pipeline.get_format_conversion_status(LIBRARY)["error"]
+
+    assert shown == "an unexpected error stopped it; the log says why"

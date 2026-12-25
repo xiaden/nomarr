@@ -96,9 +96,9 @@ Proven by:
 
 ## A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance
 
-Intent `20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ`, version 2
+Intent `20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ`, version 3
 
-For one library, incompatible lifecycle work takes turns: a conflicting request is answered with a conflict and the current detail, background work waits and resumes, and a finished or failed operation frees its place. Tag writes wait for hydration and scans wait for admitted tag writes. This holds when two requests arrive at once.
+For one library, incompatible lifecycle work takes turns: a conflicting request is answered with a conflict and the current detail, background work waits and resumes, and a finished or failed operation frees its place, and so does one that was let in but could not be started. Tag writes wait for hydration and scans wait for admitted tag writes. This holds when two requests arrive at once.
 
 Served by:
 
@@ -194,9 +194,9 @@ Proven by:
 
 ## A quick scan skips a folder only when nothing in it can have changed
 
-Intent `20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed`, version 1
+Intent `20261224-131634-a-quick-scan-skips-a-folder-only-when-nothing-in-it-can-have-changed`, version 2
 
-A quick scan may skip a folder whose modified time and audio file count are unchanged and in which no known song's file differs on disk. A folder is remembered as checked only after the records of its missing songs are removed, and changing the root folder of a library makes its next quick scan check every folder again. A full scan revisits every folder. A quick scan leaves the songs of folders it has no record of to the full scan.
+A quick scan may skip a folder whose modified time and audio file count are unchanged and in which no known song's file differs on disk or is no longer there. A folder is remembered as checked only after the records of its missing songs are removed, and changing the root folder of a library makes its next quick scan check every folder again. A full scan revisits every folder. A quick scan leaves the songs of folders it has no record of to the full scan.
 
 Served by:
 
@@ -384,9 +384,9 @@ Proven by:
 
 ## ALAC is played from a cached AAC copy
 
-Specification `20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio`, version 4
+Specification `20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio`, version 5
 
-Chrome and Firefox cannot play Apple Lossless. The copy is made on the first play, kept per version of the source file in a cache of bounded size, and can be sought like the original. Other codecs are served as they are, and a failed conversion is reported.
+Chrome and Firefox cannot play Apple Lossless. The copy is made on the first play, kept per version of the source file in a cache of bounded size, and can be sought like the original. Other codecs are served as they are, and a failed conversion is reported. Making room in the cache never removes a copy that is still being made.
 
 Serves:
 

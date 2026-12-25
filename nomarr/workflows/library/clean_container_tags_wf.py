@@ -32,6 +32,7 @@ from nomarr.components.library.move_detection_comp import relocate_song, song_id
 from nomarr.components.tagging.safe_write_comp import safe_write_tags
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.constants.concurrency_limits import CLEAN_CONCURRENCY
+from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT, UNREADABLE_FILE_TEXT
 from nomarr.helpers.dto.format_conversion_dto import ConversionFailure, TagCleanResult
 
 if TYPE_CHECKING:
@@ -49,7 +50,7 @@ _MAX_LISTED_FAILURES = 200
 
 @dataclass(frozen=True)
 class _Outcome:
-    kind: Literal["clean", "cleaned", "skipped", "busy", "failed"]
+    kind: Literal["clean", "cleaned", "skipped", "busy", "failed", "not_started"]
     reason: str = ""
     removed: tuple[str, ...] = field(default_factory=tuple)
     renamed: bool = False
@@ -86,16 +87,18 @@ def clean_container_tags_workflow(
                 song = next(pending, None)
                 if song is None:
                     break
-                in_flight[pool.submit(_clean_one, db, library, library_root, song, worker_id)] = song
+                in_flight[pool.submit(_clean_one, db, library, library_root, song, worker_id, stop_event)] = song
             if not in_flight:
                 break
             finished, _ = wait(in_flight, return_when=FIRST_COMPLETED)
             for future in finished:
                 song = in_flight.pop(future)
                 _count(result, song, future)
+                if future.exception() is None and future.result().kind == "not_started":
+                    continue
                 done += 1
                 progress(done=done, current=song.normalized_path, cleaned=result.cleaned, failed=result.failed)
-    result.cancelled = stop_event.is_set() and done < len(songs)
+    result.cancelled = stop_event.is_set()
     logger.info(
         "[clean-tags] %s: cleaned %d of %d files, failed %d, busy %d%s",
         library.name,
@@ -114,7 +117,7 @@ def _count(result: TagCleanResult, song: Song, future: Future[_Outcome]) -> None
         outcome = future.result()
     except Exception as exc:  # one file's error does not stop the job
         logger.error("[clean-tags] Unexpected error on %s: %s", song.normalized_path, exc)
-        outcome = _Outcome("failed", reason=f"unexpected error: {exc}")
+        outcome = _Outcome("failed", reason=UNEXPECTED_FAILURE_TEXT)
     if outcome.kind == "cleaned":
         result.cleaned += 1
         result.renamed += outcome.renamed
@@ -132,8 +135,16 @@ def _count(result: TagCleanResult, song: Song, future: Future[_Outcome]) -> None
             result.failures.append(ConversionFailure(path=song.normalized_path, reason=outcome.reason))
 
 
-def _clean_one(db: Database, library: Library, library_root: Path, song: Song, worker_id: str) -> _Outcome:
-    """Check one file and clean it if it needs it (pool thread)."""
+def _clean_one(
+    db: Database, library: Library, library_root: Path, song: Song, worker_id: str, stop_event: threading.Event
+) -> _Outcome:
+    """Check one file and clean it if it needs it (pool thread).
+
+    A file still queued when the job is stopped is left untouched: the stop can come after it was submitted.
+    """
+    if stop_event.is_set():
+        db.release_thread_session()
+        return _Outcome("not_started")
     try:
         return _clean(db, library, library_root, song, worker_id)
     finally:
@@ -147,7 +158,8 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
     try:
         found = clean_file(path, dry_run=True)
     except Exception as exc:
-        return _Outcome("failed", reason=f"unreadable: {exc}")
+        logger.warning("[clean-tags] Could not read %s: %s", song.normalized_path, exc)
+        return _Outcome("failed", reason=UNREADABLE_FILE_TEXT)
     if not found.dirty:
         return _Outcome("clean")
 
@@ -164,7 +176,10 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
 
         written = safe_write_tags(library_path, library_root, write_fn, song.modified_time)
         if not written.success:
-            return _Outcome("failed", reason=f"could not write: {written.error or 'unknown error'}")
+            logger.warning(
+                "[clean-tags] Could not write %s: %s", song.normalized_path, written.error or "unknown error"
+            )
+            return _Outcome("failed", reason="the file could not be written; it was left as it was")
         stat = path.stat()
         relocate_song(
             db,

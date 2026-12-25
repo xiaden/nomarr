@@ -20,6 +20,7 @@ import logging
 import shutil
 import subprocess
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -29,6 +30,7 @@ import pytest
 
 from nomarr.components.conversion.audio_probe_comp import probe_audio
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
+from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT
 from nomarr.helpers.constants.file_states import STATE_NOT_WRITTEN, STATE_WRITTEN
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_dataclass import Song
@@ -101,7 +103,7 @@ def _db(songs: list[Song], *, move_ok: bool = True, busy: set[str] | None = None
     db.library.list_songs.return_value = songs
     db.library.list_tags_for_song.return_value = ()
     db.library.get_conversion.return_value = None
-    db.library.list_assessed_paths.return_value = set()
+    db.library.list_assessed_sources.return_value = {}
     db.app.get_calibration_version.return_value = "cal-1"
     db.library.move_library_song.side_effect = lambda command: command.song_identity if move_ok else None
     db.app.add_claim.side_effect = lambda claim: claim.identity.song.normalized_path not in (busy or set())
@@ -247,7 +249,7 @@ def test_a_song_that_cannot_be_prepared_fails_alone(library_root: Path) -> None:
     result = _run(db, library_root)
 
     assert (result.converted, result.failed) == (1, 1)
-    assert result.failures[0].reason == "unexpected error: claim table unavailable"
+    assert result.failures[0].reason == UNEXPECTED_FAILURE_TEXT
     assert (library_root / "Band/a.flac").exists()
     assert (library_root / "Band/b.opus").exists()
     assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
@@ -348,7 +350,7 @@ def test_a_restart_leaves_out_songs_an_earlier_run_converted(
     # total counts only the songs still to look at.
     songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/c.opus")]
     db = _db(songs)
-    db.library.list_assessed_paths.return_value = {"Band/c.opus"}
+    db.library.list_assessed_sources.return_value = {"Band/c.opus": "opus 96k 48kHz"}
     probed: list[str] = []
     real_probe = wf.probe_audio
     monkeypatch.setattr(wf, "probe_audio", lambda path: probed.append(path.name) or real_probe(path))
@@ -557,3 +559,130 @@ def test_a_tag_write_that_breaks_the_finished_file_fails_the_conversion(
     assert not (library_root / "Band/a.opus").exists()
     assert _no_temp_files(library_root)
     db.library.move_library_song.assert_not_called()
+
+
+_SPEC_STOPPED = "20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work"
+
+
+@pytest.mark.spec(_SPEC_STOPPED)
+@pytest.mark.proves("No further item is started")
+def test_a_stop_while_a_song_runs_finishes_it_and_never_starts_the_queued_one(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: the song being worked on when the stop comes is finished; the one only queued behind it
+    # never starts, is not counted, and its claim is given back. One worker, so the second song is
+    # queued while the first runs; the stop is requested once the second is submitted.
+    stop = threading.Event()
+    gate = threading.Event()
+    probed: list[str] = []
+    prepared: list[str] = []
+    real_probe, real_prepare = wf.probe_audio, wf._prepare
+
+    def probe(path: Path) -> Any:
+        gate.wait(timeout=30)
+        probed.append(path.name)
+        return real_probe(path)
+
+    def prepare(*args: Any) -> Any:
+        item = real_prepare(*args)
+        prepared.append(args[2].normalized_path)
+        if len(prepared) == 2:
+            stop.set()
+            gate.set()
+        return item
+
+    monkeypatch.setattr(wf, "probe_audio", probe)
+    monkeypatch.setattr(wf, "_prepare", prepare)
+    songs = [_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3"), _song(library_root, "Band/c.opus")]
+    db = _db(songs)
+    library = Library(name="Music", root_path=str(library_root), library_uuid="lib-1")
+
+    result = convert_library_format_workflow(
+        db,
+        library,
+        FormatPolicy(),
+        folder=None,
+        stop_event=stop,
+        progress=lambda **_: None,
+        workers=1,
+        worker_id="format-convert:lib-1",
+    )
+
+    assert result.cancelled
+    assert probed == ["a.flac"]
+    assert (result.converted, result.skipped, result.failed, result.busy) == (1, 0, 0, 0)
+    assert (library_root / "Band/b.mp3").exists()
+    assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 2
+    assert not [p for p in (library_root / "Band").iterdir() if p.name.startswith(".")]
+
+
+@pytest.mark.spec(_SPEC_STOPPED)
+@pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
+def test_a_stop_after_the_last_song_started_still_ends_as_cancelled(library_root: Path) -> None:
+    stop = threading.Event()
+    library = Library(name="Music", root_path=str(library_root), library_uuid="lib-1")
+    db = _db([_song(library_root, "Band/c.opus")])
+
+    result = convert_library_format_workflow(
+        db,
+        library,
+        FormatPolicy(),
+        folder=None,
+        stop_event=stop,
+        progress=lambda **kw: stop.set() if kw.get("done") == 1 else None,
+        workers=1,
+        worker_id="format-convert:lib-1",
+    )
+
+    assert result.skipped == 1
+    assert result.cancelled
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves("the visible text never contains file paths")
+def test_a_file_failure_shows_a_fixed_sentence_and_logs_the_detail(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    secret = str(library_root / "Band" / "a.flac")
+
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise wf.TranscodeError(f"ffmpeg failed: {secret}: Invalid data", "the converter could not encode the file")
+
+    monkeypatch.setattr(wf, "transcode", fail)
+    with caplog.at_level(logging.WARNING):
+        result = _run(_db([_song(library_root, "Band/a.flac")]), library_root)
+
+    assert [f.reason for f in result.failures] == ["the converter could not encode the file"]
+    assert f"ffmpeg failed: {secret}: Invalid data" in caplog.text
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves("the visible text never contains file paths")
+def test_an_unreadable_file_shows_a_fixed_sentence(library_root: Path) -> None:
+    (library_root / "Band/b.mp3").write_bytes(b"not audio")
+    song = _song(library_root, "Band/b.mp3")
+
+    result = _run(_db([song]), library_root)
+
+    assert [f.reason for f in result.failures] == ["the file could not be read; it may be damaged"]
+
+
+@pytest.mark.spec("20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted")
+@pytest.mark.proves("When the target is AAC, a song recorded as ALAC is looked at again as well")
+def test_an_alac_song_is_looked_at_again_when_the_target_is_aac(library_root: Path) -> None:
+    from nomarr.components.conversion.format_plan_comp import split_done
+
+    quiet_alac = _song(library_root, "Band/c.opus")
+    quiet_alac = replace(quiet_alac, normalized_path="Band/q.m4a", file_size=10_000, duration_seconds=100.0)
+    done_aac = replace(quiet_alac, normalized_path="Band/z.m4a")
+    db = _db([])
+    db.library.list_assessed_sources.return_value = {
+        "Band/q.m4a": "alac 16-bit 44.1kHz",
+        "Band/z.m4a": "mp3 128k 44.1kHz",
+    }
+    library = Library(name="Music", root_path=str(library_root), library_uuid="lib-1")
+
+    todo, done = split_done(db, library, [quiet_alac, done_aac], FormatPolicy(target="aac"))
+
+    assert [s.normalized_path for s in todo] == ["Band/q.m4a"]
+    assert done == 1

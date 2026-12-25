@@ -701,13 +701,13 @@ class SongRepository:
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
 
-    def list_assessed_paths(self, library_id: int) -> set[str]:
-        """Normalized paths of a library's songs with a conversion record (``conversion_source`` set)."""
+    def list_assessed_sources(self, library_id: int) -> dict[str, str]:
+        """``normalized_path -> conversion_source`` of a library's songs with a conversion record."""
         with map_persistence_exceptions(self._session):
-            stmt = select(_T.c.normalized_path).where(
+            stmt = select(_T.c.normalized_path, _T.c.conversion_source).where(
                 _T.c.library_id == library_id, _T.c.conversion_source.is_not(None)
             )
-            return {row[0] for row in self._session.execute(stmt)}
+            return {row[0]: row[1] for row in self._session.execute(stmt)}
 
     def list_song_stat_facts(self, library_id: int) -> dict[str, tuple[int, int]]:
         """``normalized_path -> (modified_time, file_size)`` for every song in a library, columns only."""

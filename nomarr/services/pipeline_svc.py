@@ -694,7 +694,7 @@ class LibraryPipelineService:
             "running": running,
             "progress": job.snapshot(),
             "result": job.result,
-            "error": str(job.error) if job.error else None,
+            "error": job.reason,
         }
 
     # ------------------------------------------------------------------

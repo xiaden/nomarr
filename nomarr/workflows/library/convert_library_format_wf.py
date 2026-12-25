@@ -54,6 +54,7 @@ from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
+from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT, UNREADABLE_FILE_TEXT
 from nomarr.helpers.constants.file_states import (
     STATE_NOT_WRITTEN,
     STATE_TAGS_CURRENT,
@@ -61,6 +62,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_WRITTEN,
 )
 from nomarr.helpers.dto.format_conversion_dto import ConversionFailure, ConversionResult
+from nomarr.helpers.file_failure_helper import file_failure_text
 
 if TYPE_CHECKING:
     import threading
@@ -94,7 +96,7 @@ class _Item:
 
 @dataclass(frozen=True)
 class _Work:
-    kind: Literal["ready", "skip", "fail"]
+    kind: Literal["ready", "skip", "fail", "not_started"]
     reason: str = ""
     source: str | None = None  # source to record (first assessment only)
     reacquire: str | None = None
@@ -151,22 +153,24 @@ def convert_library_format_workflow(
                     break
                 try:
                     item = _prepare(db, library, song, worker_id, write_mode, file_names)
-                except Exception as exc:  # one song's claim or read failing loses that song, not the job
+                except Exception:  # one song's claim or read failing loses that song, not the job
                     logger.exception("[convert] Could not prepare %s", song.normalized_path)
-                    _fail(result, song.normalized_path, f"unexpected error: {exc}")
+                    _fail(result, song.normalized_path, UNEXPECTED_FAILURE_TEXT)
                     done += 1
                     continue
                 if item is None:
                     result.busy += 1
                     done += 1
                     continue
-                in_flight[pool.submit(_work, item, policy, soxr, Path(library.root_path))] = item
+                in_flight[pool.submit(_work, item, policy, soxr, Path(library.root_path), stop_event)] = item
             if not in_flight:
                 break
             finished, _ = wait(in_flight, return_when=FIRST_COMPLETED)
             for future in finished:
                 item = in_flight.pop(future)
                 _finish(db, library, item, future, worker_id, result)
+                if _was_not_started(future):
+                    continue
                 done += 1
                 progress(
                     done=done,
@@ -176,7 +180,7 @@ def convert_library_format_workflow(
                     failed=result.failed,
                     flagged=result.flagged,
                 )
-    result.cancelled = stop_event.is_set() and done < len(songs)
+    result.cancelled = stop_event.is_set()
     logger.info(
         "[convert] %s: converted %d, skipped %d, failed %d, busy %d, flagged %d%s",
         library.name,
@@ -222,8 +226,18 @@ def _prepare(
     )
 
 
-def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> _Work:
-    """File work for one song (worker thread): probe, assess, decide, encode into a temp file."""
+def _was_not_started(future: Future[_Work]) -> bool:
+    return future.exception() is None and future.result().kind == "not_started"
+
+
+def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, stop_event: threading.Event) -> _Work:
+    """File work for one song (worker thread): probe, assess, decide, encode into a temp file.
+
+    A song still queued when the job is stopped is handed back untouched: the stop can come
+    after it was submitted.
+    """
+    if stop_event.is_set():
+        return _Work("not_started")
     song = item.song
     source_path = Path(song.path)
     if item.library_path is None:
@@ -237,7 +251,8 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
     try:
         audio = probe_audio(source_path)
     except ProbeError as exc:
-        return _Work("fail", reason=f"unreadable: {exc}")
+        logger.warning("[convert] Could not read %s: %s", song.normalized_path, exc)
+        return _Work("fail", reason=UNREADABLE_FILE_TEXT)
 
     source = reacquire = None
     if not item.assessed:
@@ -256,7 +271,8 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
     try:
         temp = temp_path_for(library_root, dest, _TEMP_SUFFIX)
     except OSError as exc:
-        return _Work("fail", reason=f"cannot prepare a temp file: {exc}")
+        logger.warning("[convert] Cannot prepare a temp file for %s: %s", song.normalized_path, exc)
+        return _Work("fail", reason=file_failure_text(exc, "a temporary file could not be made"))
     try:
         standard = standard_changes(item.assignments, item.library_path)
 
@@ -265,12 +281,13 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path) -> 
 
         converted = transcode(source_path, temp, audio, policy, soxr=soxr, finish=write_tags)
     except TranscodeError as exc:
-        return _Work("fail", reason=str(exc))
-    except Exception as exc:  # an unexpected error loses one song, not the job
+        logger.warning("[convert] Could not convert %s: %s", song.normalized_path, exc)
+        return _Work("fail", reason=exc.reason)
+    except Exception:  # an unexpected error loses one song, not the job
         logger.exception("[convert] Unexpected error converting %s", song.normalized_path)
         with contextlib.suppress(OSError):
             temp.unlink()
-        return _Work("fail", reason=f"unexpected error: {exc}")
+        return _Work("fail", reason=UNEXPECTED_FAILURE_TEXT)
     return _Work(
         "ready",
         source=source,
@@ -290,7 +307,8 @@ def _changed_on_disk(path: Path, song: Song) -> str | None:
     except FileNotFoundError:
         return "missing"
     except OSError as exc:
-        return f"cannot read: {exc}"
+        logger.warning("[convert] Cannot read %s: %s", song.normalized_path, exc)
+        return file_failure_text(exc, UNREADABLE_FILE_TEXT)
     if stat.st_size != song.file_size or int(stat.st_mtime * 1000) != song.modified_time:
         return "changed on disk since the last scan"
     return None
@@ -304,6 +322,8 @@ def _finish(
     work: _Work | None = None
     try:
         work = future.result()
+        if work.kind == "not_started":
+            return
         if work.kind == "fail":
             _fail(result, item.song.normalized_path, work.reason)
             return
@@ -313,9 +333,9 @@ def _finish(
             _record(db, identity, work, result)
             return
         identity = _install(db, library, item, work, result)
-    except Exception as exc:
+    except Exception:
         logger.exception("[convert] Failed to finish %s", item.song.normalized_path)
-        _fail(result, item.song.normalized_path, f"unexpected error: {exc}")
+        _fail(result, item.song.normalized_path, UNEXPECTED_FAILURE_TEXT)
     finally:
         if work is not None and work.temp is not None:
             with contextlib.suppress(OSError):
@@ -348,7 +368,8 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
         try:
             staged = work.temp.stat()
         except OSError as exc:
-            _fail(result, song.normalized_path, f"cannot read the converted file: {exc}; original kept")
+            logger.warning("[convert] Cannot read the converted file for %s: %s", song.normalized_path, exc)
+            _fail(result, song.normalized_path, "the converted file could not be read; original kept")
             return item.identity
         if not _relocate(db, item.identity, work, staged.st_size, int(staged.st_mtime * 1000), duration):
             _fail(result, song.normalized_path, "database update failed; original kept")
@@ -358,7 +379,8 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
         except OSError as exc:
             logger.exception("[convert] Could not replace %s", song.normalized_path)
             back = _relocate(db, item.identity, work, song.file_size, song.modified_time, song.duration_seconds)
-            reason = f"could not put the converted file in place: {exc}; original kept"
+            put_in_place = file_failure_text(exc, "the converted file could not be put in place")
+            reason = f"{put_in_place}; original kept"
             if not back:
                 # The record still holds the new file's size and time; the next scan sees the file differs and reads it again.
                 reason += "; the database could not be put back, scan the library"
@@ -384,7 +406,9 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
         try:
             source_path.unlink()
         except OSError as exc:
-            _fail(result, song.normalized_path, f"converted, but the original could not be deleted: {exc}")
+            logger.warning("[convert] Could not delete the original %s: %s", song.normalized_path, exc)
+            reason = file_failure_text(exc, "see the Nomarr log")
+            _fail(result, song.normalized_path, f"converted, but the original could not be deleted ({reason})")
     _fsync_dir(work.dest.parent)
     result.converted += 1
     note_converted_file(db, work.new_path)  # Lidarr rescans the folder it manages; a no-op when it is off

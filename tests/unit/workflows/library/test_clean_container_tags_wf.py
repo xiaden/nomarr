@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -209,3 +210,59 @@ def test_m4a_files_are_not_opened(library_root: Path, monkeypatch: pytest.Monkey
     assert result.files == 1
     assert ".m4a" not in opened
     assert result.failed == 0
+
+
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("No further item is started")
+def test_a_file_queued_when_the_stop_comes_is_never_started(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: one worker, two files submitted; the stop arrives once both are submitted, while the first
+    # is being read. The first is finished, the second never starts, and the job ends as cancelled.
+    monkeypatch.setattr(clean_container_tags_wf, "CLEAN_CONCURRENCY", 1)
+    stop = threading.Event()
+    gate = threading.Event()
+    submitted: list[int] = []
+
+    class StoppingPool(ThreadPoolExecutor):
+        def submit(self, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+            future = super().submit(fn, *args, **kwargs)
+            submitted.append(1)
+            if len(submitted) == 2:
+                stop.set()
+                gate.set()
+            return future
+
+    monkeypatch.setattr(clean_container_tags_wf, "ThreadPoolExecutor", StoppingPool)
+    read: list[str] = []
+    real = clean_container_tags_wf.clean_file
+
+    def spy(path: Path, **kwargs: Any) -> Any:
+        gate.wait(timeout=30)
+        read.append(path.name)
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(clean_container_tags_wf, "clean_file", spy)
+    db = _db([_song(library_root, "Band/clean.opus"), _song(library_root, "Band/dirty.opus")])
+
+    result = _run(db, library_root, stop)
+
+    assert result.cancelled
+    assert read == ["clean.opus"]
+    assert (result.cleaned, result.skipped, result.busy, result.failed) == (0, 0, 0, 0)
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves("the visible text never contains file paths")
+def test_an_unreadable_file_shows_a_fixed_sentence_and_logs_the_detail(
+    library_root: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(path: Path, **_kwargs: Any) -> Any:
+        raise OSError(f"cannot open {path}")
+
+    monkeypatch.setattr(clean_container_tags_wf, "clean_file", broken)
+    with caplog.at_level("WARNING"):
+        result = _run(_db([_song(library_root, "Band/dirty.opus")]), library_root)
+
+    assert [f.reason for f in result.failures] == ["the file could not be read; it may be damaged"]
+    assert str(library_root / "Band/dirty.opus") in caplog.text
