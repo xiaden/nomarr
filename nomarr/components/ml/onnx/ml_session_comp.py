@@ -72,6 +72,15 @@ class CudaUnavailableError(RuntimeError):
     """A GPU session was asked for and ONNX Runtime cannot run it on CUDA."""
 
 
+def is_provider_failure(error: BaseException) -> bool:
+    """Whether *error* is ONNX Runtime's report that an execution provider failed to run the graph."""
+    if _ort is None:
+        return False
+    from onnxruntime.capi.onnxruntime_pybind11_state import EPFail
+
+    return isinstance(error, EPFail)
+
+
 def create_session(
     model_path: str,
     device: str = "cpu",
@@ -83,6 +92,9 @@ def create_session(
 
     Selects CUDAExecutionProvider when device=="gpu".  Always appends
     CPUExecutionProvider, for the operators CUDA does not run.
+
+    The session's fallback is switched off once it exists: when the provider fails in a run,
+    ``run()`` raises instead of moving the session to the CPU on its own.
 
     When creating a GPU session with *vram_limit_bytes* provided, the CUDA
     provider is given an explicit ``gpu_mem_limit`` equal to that value.
@@ -146,6 +158,7 @@ def create_session(
         sess_options=sess_options,
         providers=providers,
     )
+    session.disable_fallback()
 
     active_providers = session.get_providers()
     logger.info(

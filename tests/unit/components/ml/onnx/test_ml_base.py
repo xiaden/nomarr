@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+from onnxruntime.capi.onnxruntime_pybind11_state import EPFail
 
 from nomarr.components.ml.onnx.ml_base import BaseONNXModel, VramFitError
 from nomarr.components.ml.onnx.ml_session_comp import CudaUnavailableError
@@ -23,6 +24,7 @@ _START_MB = 100
 _FULL = np.zeros(32, dtype=np.float32)
 _SHORT = np.zeros(3, dtype=np.float32)
 _ARENA_FULL = RuntimeError(f"bfc_arena.cc:358 Available memory of 768 is smaller than requested bytes of {_MB}")
+_EP_FAIL = EPFail("Non-zero status code returned while running FusedConv node: the CUDA execution provider failed")
 _GPU_FULL = RuntimeError("CUDNN failure 4000: CUDNN_STATUS_INTERNAL_ERROR ; expr=cudnnCreate(&cudnn_handle_);")
 
 
@@ -204,3 +206,43 @@ def test_a_full_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: Si
     assert (model.spilled, model.gpu_limit_bytes) == (True, _START_MB * _MB)
     gpu.release.assert_called_once_with("db", "worker:1", _PATH)
     gpu.create.assert_called_with(_PATH, "cpu", None)
+
+
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("When the GPU fails during a run, the model moves to the CPU")
+@pytest.mark.unit
+def test_a_failing_gpu_during_a_song_moves_the_model_to_the_cpu_and_answers(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.load("gpu")
+    model.fail = [_EP_FAIL]
+    assert model.run(_SHORT)[0] == "cpu"
+    assert (model.device, model.spilled) == ("cpu", False)  # not for lack of room: it is not tried again for room
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    gpu.create.assert_called_with(_PATH, "cpu", None)
+
+
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("or is unloaded when it may run on the GPU only")
+@pytest.mark.unit
+def test_a_failing_gpu_unloads_a_model_that_may_run_on_the_gpu_only(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.gpu_only = True
+    model.load("gpu")
+    model.fail = [_EP_FAIL]
+    with pytest.raises(EPFail):
+        model.run(_SHORT)
+    assert (model.device, model._session, model.spilled) == (None, None, False)
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert all(call.args[1] == "gpu" for call in gpu.create.call_args_list)
+
+
+@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.proves("When the GPU fails during a run, the model moves to the CPU")
+@pytest.mark.unit
+def test_a_failing_gpu_at_the_first_block_gives_the_promise_back(gpu: SimpleNamespace) -> None:
+    model = _Model()
+    model.fail = [_EP_FAIL]
+    with pytest.raises(VramFitError, match="cannot run on the GPU"):
+        model.device = "gpu"
+    gpu.release.assert_called_once_with("db", "worker:1", _PATH)
+    assert (model.device, model.spilled) == ("cpu", False)
