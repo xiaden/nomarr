@@ -133,15 +133,3 @@ The connection guard used by every database-backed test fixture refuses a databa
 Proven by:
 
 - `tests/characterization/test_db_guard.py`
-
-<a id="20261225-231107-the-application-build-uses-the-base-image-built-from-the-same-source-com"></a>
-
-## The application build uses the base image built from the same source commit
-
-Specification `20261225-231107-the-application-build-uses-the-base-image-built-from-the-same-source-com`, version 1
-
-The application build consumes the immutable base image produced from the same source commit.
-
-Serves:
-
-- [The production image holds only what runs and is built from pinned sources](requirements.md#20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc)
