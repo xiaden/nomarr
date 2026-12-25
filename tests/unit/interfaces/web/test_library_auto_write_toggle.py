@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -11,6 +12,7 @@ from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_library_service, get_pipeline_service
 from nomarr.interfaces.api.web.library_if import router as library_router
+from nomarr.interfaces.api.web.library_scan_if import router as library_scan_router
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -48,6 +50,7 @@ def app(
     """Build a minimal FastAPI app for the library update endpoint."""
     test_app = FastAPI()
     test_app.include_router(library_router, prefix="/api/web")
+    test_app.include_router(library_scan_router, prefix="/api/web")
 
     async def allow_session() -> None:
         return None
@@ -127,6 +130,73 @@ class TestLibraryAutoWriteToggle:
         mock_pipeline_service.get_pipeline_status.assert_called_once_with(new_library)
         mock_pipeline_service.handle_auto_write_disabled.assert_called_once_with(new_library)
         mock_pipeline_service.handle_auto_write_enabled.assert_not_called()
+
+
+_WRITE_SPEC = "20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-"
+_WRITE_SENTENCE = "With automatic writing on, a confirmed change starts writing what waits at once."
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestWriteModeChangeStartsDueWrite:
+    """A changed write mode starts what is due for the library, by either route."""
+
+    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.proves(_WRITE_SENTENCE)
+    def test_the_write_mode_route_starts_the_due_write(
+        self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
+    ) -> None:
+        library = make_library(auto_write=True)
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.update_write_mode = MagicMock(return_value=3)
+
+        response = client.patch("/api/web/library/Test%20Library/write-mode", params={"file_write_mode": "minimal"})
+
+        assert response.status_code == 200
+        assert response.json()["changed_songs"] == 3
+        mock_pipeline_service.start_due_write.assert_called_once_with(library)
+
+    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.proves(_WRITE_SENTENCE)
+    def test_the_library_update_route_starts_the_due_write_when_the_mode_changes(
+        self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
+    ) -> None:
+        old_library = replace(make_library(auto_write=True), file_write_mode="none")
+        new_library = make_library(auto_write=True)
+        mock_library_service.get_library_by_name.return_value = old_library
+        mock_library_service.update_library = MagicMock(return_value=new_library)
+
+        response = client.patch("/api/web/library/Test%20Library", json={"file_write_mode": "full"})
+
+        assert response.status_code == 200
+        mock_pipeline_service.start_due_write.assert_called_once_with(new_library)
+
+    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.proves(_WRITE_SENTENCE)
+    def test_an_unchanged_mode_starts_nothing(
+        self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
+    ) -> None:
+        library = make_library(auto_write=True)
+        mock_library_service.get_library_by_name.return_value = library
+        mock_library_service.update_library = MagicMock(return_value=library)
+
+        response = client.patch("/api/web/library/Test%20Library", json={"file_write_mode": "full"})
+
+        assert response.status_code == 200
+        mock_pipeline_service.start_due_write.assert_not_called()
+
+    @pytest.mark.spec(_WRITE_SPEC)
+    @pytest.mark.proves(_WRITE_SENTENCE)
+    def test_a_failure_to_start_does_not_make_the_mode_change_fail(
+        self, client: TestClient, mock_library_service: MagicMock, mock_pipeline_service: MagicMock
+    ) -> None:
+        mock_library_service.get_library_by_name.return_value = make_library(auto_write=True)
+        mock_library_service.update_write_mode = MagicMock(return_value=0)
+        mock_pipeline_service.start_due_write.side_effect = RuntimeError("database gone")
+
+        response = client.patch("/api/web/library/Test%20Library/write-mode", params={"file_write_mode": "full"})
+
+        assert response.status_code == 200
 
 
 @pytest.mark.unit

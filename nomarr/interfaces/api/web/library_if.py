@@ -24,7 +24,7 @@ from nomarr.interfaces.api.web.dependencies import (
     get_pipeline_service,
     get_vector_maintenance_service,
 )
-from nomarr.interfaces.api.web.library_scan_if import _library_conflict_response
+from nomarr.interfaces.api.web.library_scan_if import _library_conflict_response, start_due_write_quietly
 from nomarr.services.pipeline_svc import LibraryPipelineService
 
 logger = logging.getLogger(__name__)
@@ -216,6 +216,9 @@ async def update_library(
                     and pipeline_status.tag_write_state == "writing"
                 ):
                     await asyncio.to_thread(pipeline_service.handle_auto_write_disabled, library)
+
+        if request.file_write_mode is not None and request.file_write_mode != current_library.file_write_mode:
+            await start_due_write_quietly(pipeline_service, library)
 
         return LibraryResponse.from_dto(library)
     except LibraryOperationConflict as e:

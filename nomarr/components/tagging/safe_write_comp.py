@@ -327,14 +327,14 @@ def _safe_write_hardlink(
         # have changed the song since the check above. Its copy is then newer than ours.
         if _identity(original_path) != seen:
             with contextlib.suppress(OSError):
-                discard_backup(library_root, backup_path)
+                discard_backup(backup_path)
             return SafeWriteResult(success=False, outcome="modified_externally")
 
         try:
             os.replace(temp_path, original_path)
         except OSError as exc:
             with contextlib.suppress(OSError):
-                discard_backup(library_root, backup_path)
+                discard_backup(backup_path)
             return SafeWriteResult(
                 success=False,
                 fs_fact=fact_from_error(exc, path=str(original_path)),
@@ -343,7 +343,7 @@ def _safe_write_hardlink(
 
         advisory_fact: FsFact | None = None
         try:
-            discard_backup(library_root, backup_path)
+            discard_backup(backup_path)
         except OSError as exc:
             # The write already succeeded; the backup cleanup failure is advisory only.
             advisory_fact = fact_from_error(exc, path=str(backup_path))

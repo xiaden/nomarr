@@ -73,6 +73,15 @@ def _is_retryable(fact: FsFact | None, outcome: WriteOutcome | None) -> bool:
     return not non_retryable
 
 
+def _failure_reason(outcome: WriteOutcome | None, fact: FsFact | None) -> str:
+    """The reason a write failed: its outcome, else the filesystem fact's kind and errno."""
+    if outcome is not None:
+        return outcome
+    if fact is not None:
+        return f"{fact.kind}, errno {fact.errno}"
+    return "unknown"
+
+
 # Returned by a write that was handed back because the run was stopped before it began.
 _NOT_STARTED = object()
 
@@ -249,7 +258,11 @@ def reconcile_tags_batch(
                 _record_failure(file_key, result)
             else:
                 failed += 1
-                logger.warning("[reconcile] Failed to write tags (%s) for locator: %s", result.outcome, file_key)
+                logger.warning(
+                    "[reconcile] Failed to write tags (%s) for locator: %s",
+                    _failure_reason(result.outcome, result.fs_fact),
+                    file_key,
+                )
                 _record_failure(file_key, result)
     if conflict is not None:
         raise conflict

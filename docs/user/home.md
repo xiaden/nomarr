@@ -50,7 +50,7 @@ Each library has two settings that control file writeback, in the Write tags ste
 
 With auto-write on, Nomarr starts file writeback by itself when the library has tags waiting. With it off, Nomarr stops at "Analysed - tags ready to write" and waits for **Write tags**.
 
-Turn auto-write on when you trust the current moods for that library and want a hands-off flow. Leave it off when you want to review tags in Nomarr before they reach your files, or use Nomarr mainly for curation and reporting. If you turn it on while tags are waiting (the write step is `not_written`), Nomarr starts writing at once. If you turn it off while a write runs, Nomarr asks the write to stop gracefully; unwritten files stay pending and resumable.
+Turn auto-write on when you trust the current moods for that library and want a hands-off flow. Leave it off when you want to review tags in Nomarr before they reach your files, or use Nomarr mainly for curation and reporting. If you turn it on while tags are waiting (the write step is `not_written`), Nomarr starts writing at once; changing the write mode of a library that has auto-write on does the same when tags are waiting. If you turn it off while a write runs, Nomarr asks the write to stop gracefully; unwritten files stay pending and resumable.
 
 ## The two-phase tag model
 
