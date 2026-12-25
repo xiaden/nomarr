@@ -6,5 +6,5 @@ service read it.
 tagged from git tags; see docs/dev/versioning.md.
 """
 
-__version__ = "1.0.0rc3"
+__version__ = "1.0.0rc4"
 __version_info__ = (1, 0, 0)

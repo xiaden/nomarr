@@ -46,8 +46,7 @@ spotify_client_secret: # Spotify Developer App client secret
 # ----------------------------------------------------------------------
 # Navidrome API Integration (Optional)
 # ----------------------------------------------------------------------
-# Connect to Navidrome for Instant Mix via ML-powered audio similarity.
-# Requires Navidrome v0.60.0+ with the nomarr.ndp plugin installed.
+# Lets Nomarr ask Navidrome for a rescan after it wrote tags into files.
+# Requires Navidrome 0.65.0 or newer.
 navidrome_api_url:            # Navidrome server URL (e.g. http://navidrome:4533)
-navidrome_api_user:           # Navidrome admin username
-navidrome_api_password:       # Navidrome admin password
+navidrome_api_key:            # API key of a player, made in Navidrome by an admin
