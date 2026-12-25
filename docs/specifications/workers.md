@@ -281,9 +281,9 @@ Proven by:
 
 ## Thresholds do not change while moods are being updated
 
-Specification `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 4
+Specification `20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time`, version 5
 
-Changing a head's thresholds is refused while songs are being brought up to date. Why: that run reads the thresholds once at its start.
+Changing a head's thresholds is refused while songs are being brought up to date. Why: that run reads the thresholds once at its start. Changes are taken one at a time, from reading the stored thresholds to starting the mood update, so that of two made together neither is lost: the second is refused while the first one's update runs.
 
 Serves:
 

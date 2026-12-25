@@ -333,9 +333,9 @@ class LibrarySongsDb:
         rows = self._song_repo.list_songs(library_id, limit=limit, with_chromaprint=with_chromaprint)
         return [song_row_to_domain(row) for row in rows]
 
-    def list_assessed_paths(self, library: LibraryIdentity) -> set[str]:
-        """Normalized paths of a library's songs that already have a conversion record."""
-        return self._song_repo.list_assessed_paths(self._resolve_library_identity(library))
+    def list_assessed_sources(self, library: LibraryIdentity) -> dict[str, str]:
+        """``normalized_path -> recorded source`` of a library's songs that already have a conversion record."""
+        return self._song_repo.list_assessed_sources(self._resolve_library_identity(library))
 
     def list_song_sizes(self, library: LibraryIdentity) -> list[tuple[str, int, float | None]]:
         """``(normalized_path, file_size, duration_seconds)`` for every song in a library, unordered."""

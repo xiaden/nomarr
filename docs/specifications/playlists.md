@@ -209,9 +209,9 @@ Proven by:
 
 ## A playlist file is saved only into a library root that exists and holds something
 
-Specification `20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or`, version 3
+Specification `20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or`, version 4
 
-An unmounted share looks like a missing or empty folder, and creating it would hide the mount. The output folder resolves inside that root, and the file is replaced atomically.
+An unmounted share looks like a missing or empty folder, and creating it would hide the mount. The output folder resolves inside that root, and the file is replaced atomically. Each save writes its own working file, so two saves of the same playlist at once leave one complete playlist, and a save that fails changes nothing.
 
 Serves:
 
@@ -500,9 +500,9 @@ Proven by:
 
 ## Playlist import tries the most certain match first
 
-Specification `20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r`, version 2
+Specification `20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r`, version 3
 
-A track is matched by its MusicBrainz recording ID, then ISRC, then exact title and artist, then a scored fuzzy match. A track without an ID, or whose ID no song carries, falls through to the next rule.
+A track is matched by its MusicBrainz recording ID, then ISRC, then exact title and artist, then a scored fuzzy match. A track without an ID, or whose ID no song carries, falls through to the next rule. When several songs share the exact title and artist once notes such as (Live) are left out, the song with the same note as the playlist's track is taken, whatever order the songs come in.
 
 Serves:
 

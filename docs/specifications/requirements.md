@@ -274,7 +274,15 @@ Proven by:
 - `tests/unit/interfaces/web/test_library_clear_data_if.py`
 - `tests/unit/persistence/api/test_song_recovery_concurrency.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
+- `tests/unit/services/infrastructure/test_background_task_svc.py`
+- `tests/unit/services/test_pipeline_job_endings.py`
+- `tests/unit/services/test_sound_neighbour_svc_outdated_cache.py`
+- `tests/unit/services/test_text_search_svc.py`
+- `tests/unit/services/test_vibe_backfill_worker.py`
+- `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 - `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`
+- `tests/unit/workflows/library/test_scan_wf_preflight_failure.py`
 - `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work"></a>
@@ -302,6 +310,7 @@ Proven by:
 - `tests/unit/services/test_stopping_jobs.py`
 - `tests/unit/workflows/calibration/test_apply_calibration_wf.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 - `tests/unit/workflows/library/test_scan_cancellation_terminal.py`
 - `tests/unit/workflows/processing/test_reconcile_library_tags_wf.py`
 

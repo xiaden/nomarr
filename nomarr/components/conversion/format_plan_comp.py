@@ -51,16 +51,21 @@ def split_done(db: Database, library: Library, songs: list[Song], policy: Format
     Done means the file is already in the target format (its extension, and the codec
     the extension implies) and the song has a conversion record, which every song a
     job converts gets. A target-format file never assessed is still looked at once.
+    When the target is AAC, a song recorded as ALAC is looked at again: both lie in
+    ``.m4a`` files and the record names the source, so it cannot tell an ALAC file that
+    was left as it was from one that became AAC.
     """
     target = policy.target_format
-    assessed = db.library.list_assessed_paths(_identity(library))
+    assessed = db.library.list_assessed_sources(_identity(library))
     todo: list[Song] = []
     for song in songs:
         in_target = (
             PurePosixPath(song.normalized_path).suffix.lower() == target.extension
             and estimate_source(song.normalized_path, song.file_size, song.duration_seconds).codec == target.codec
         )
-        if not (in_target and song.normalized_path in assessed):
+        recorded = assessed.get(song.normalized_path)
+        maybe_alac = target.codec == "aac" and recorded is not None and recorded.startswith("alac")
+        if not (in_target and recorded is not None and not maybe_alac):
             todo.append(song)
     return todo, len(songs) - len(todo)
 

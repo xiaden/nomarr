@@ -346,9 +346,9 @@ Proven by:
 
 ## A removal is checked again against the group as it is at that moment
 
-Specification `20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t`, version 5
+Specification `20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t`, version 6
 
-The list on the screen can be old. The kept song and the removed ones must still be in one duplicate group, and each removed song must match the kept one itself and not only through a third copy, or the removal is refused. It is also refused while the library scans or writes tags, and in a library that is set not to change files. The file goes first and then its record, so a file that cannot be deleted keeps its record.
+The list on the screen can be old. The kept song and the removed ones must still be in one duplicate group, and each removed song must match the kept one itself and not only through a third copy, or the removal is refused. It is also refused while the library scans or writes tags, and in a library that is set not to change files. The file goes first and then its record, so a file that cannot be deleted keeps its record. The evidence describes the files as they were scanned, so a file that changed since then proves nothing: a changed copy is not deleted, and when the kept file changed nothing is. Both are checked again right before each deletion.
 
 Serves:
 
@@ -359,6 +359,7 @@ Proven by:
 
 - `tests/characterization/test_duplicates_pg.py`
 - `tests/unit/facades/test_duplicates_facade.py`
+- `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`
 
 <a id="20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin"></a>
 
@@ -380,9 +381,9 @@ Proven by:
 
 ## A restarted conversion leaves out the songs an earlier run finished
 
-Specification `20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted`, version 4
+Specification `20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted`, version 5
 
-They are recognised from their record, before any file is opened. A file that is in the target format but was never assessed is still looked at once.
+They are recognised from their record, before any file is opened. A file that is in the target format but was never assessed is still looked at once. When the target is AAC, a song recorded as ALAC is looked at again as well: both lie in .m4a files, and the record names the source, so it cannot tell an ALAC file that was left as it was from one that became AAC.
 
 Serves:
 
@@ -657,9 +658,9 @@ Proven by:
 
 ## A tag write goes to a temporary copy that is probed before it replaces the original
 
-Specification `20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely`, version 5
+Specification `20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely`, version 6
 
-The tag library can report success on a broken file. The copy is probed for duration within one second, sample rate and channel count, and swapped in with an atomic rename. The write stops when the original changed since the caller read it. A backup or temporary file that already exists is never overwritten; the write fails instead.
+The tag library can report success on a broken file. The copy is probed for duration within one second, sample rate and channel count, and swapped in with an atomic rename. The write stops when the original changed since the caller read it. A backup or temporary file that already exists is never overwritten; the write fails instead. Changed means the same as for a scan: another modified time or another size, also on the second try after the audio was recognised as the same.
 
 Serves:
 
@@ -878,9 +879,9 @@ Proven by:
 
 ## Converting or relocating audio keeps each file and its database record consistent
 
-Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 2
+Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 3
 
-A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. Cover art and standard tags are kept. A song whose cover art cannot be read is not converted.
+A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and standard tags are kept. A song whose cover art cannot be read is not converted.
 
 Served by:
 
@@ -959,9 +960,9 @@ Served by:
 
 ## Keeping both copies is remembered per pair, so a third copy brings the group back
 
-Specification `20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro`, version 2
+Specification `20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro`, version 3
 
-Every pair of the group is stored as reviewed. A song added to the group has unreviewed pairs, so the group is listed again.
+Every pair of the group is stored as reviewed. A song added to the group has unreviewed pairs, so the group is listed again. A very large group shows only its first songs; keeping it then covers the songs that are not shown too, because nobody could mark those.
 
 Serves:
 
@@ -971,6 +972,7 @@ Proven by:
 
 - `tests/characterization/test_duplicates_pg.py`
 - `tests/unit/components/library/test_duplicate_groups_comp.py`
+- `tests/unit/facades/test_duplicates_facade.py`
 
 <a id="20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch"></a>
 

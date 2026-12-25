@@ -271,8 +271,8 @@ class LibraryDb:
     ) -> list[Song]:
         return self._songs.list_songs(library, limit=limit, with_chromaprint=with_chromaprint)
 
-    def list_assessed_paths(self, library: LibraryIdentity) -> set[str]:
-        return self._songs.list_assessed_paths(library)
+    def list_assessed_sources(self, library: LibraryIdentity) -> dict[str, str]:
+        return self._songs.list_assessed_sources(library)
 
     def list_song_sizes(self, library: LibraryIdentity) -> list[tuple[str, int, float | None]]:
         return self._songs.list_song_sizes(library)

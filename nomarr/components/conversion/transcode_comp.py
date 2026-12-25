@@ -57,8 +57,20 @@ _NOM_PREFIXES = ("nom:", "nom_")
 _R128_OFFSET_DB = -5.0
 
 
+_UNREADABLE = "the converted file could not be read back"
+_COVER_ART = "the original's cover art could not be read"
+
+
 class TranscodeError(RuntimeError):
-    """The file could not be converted; the original is untouched."""
+    """The file could not be converted; the original is untouched.
+
+    ``str(error)`` is the detail for the log and may hold paths or ffmpeg's output;
+    ``reason`` is the fixed sentence a client may read.
+    """
+
+    def __init__(self, detail: str, reason: str = "the file could not be converted; see the Nomarr log") -> None:
+        super().__init__(detail)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -93,7 +105,7 @@ def transcode(
         except TranscodeError:
             raise
         except Exception as exc:  # mutagen raises many types on a file the encoder left unreadable
-            raise TranscodeError(f"converted file is unreadable: {exc}") from exc
+            raise TranscodeError(f"converted file is unreadable: {exc}", _UNREADABLE) from exc
         if finish is not None:
             finish(dest)
         converted = _verify(dest, target.codec, audio.duration_seconds)
@@ -126,11 +138,13 @@ def _encode(source: Path, dest: Path, audio: SourceAudio, policy: FormatPolicy, 
     try:
         completed = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
-        raise TranscodeError("encoding timed out") from exc
+        raise TranscodeError("encoding timed out", "the conversion took too long") from exc
     except OSError as exc:
-        raise TranscodeError(f"could not run ffmpeg: {exc}") from exc
+        raise TranscodeError(f"could not run ffmpeg: {exc}", "the converter could not be started") from exc
     if completed.returncode != 0:
-        raise TranscodeError(f"ffmpeg failed: {completed.stderr.strip()[:300]}")
+        raise TranscodeError(
+            f"ffmpeg failed: {completed.stderr.strip()[:300]}", "the converter could not encode the file"
+        )
 
 
 def decode_problems(stderr: str) -> str:
@@ -140,7 +154,10 @@ def decode_problems(stderr: str) -> str:
 
 def _check_length(what: str, seconds: float, source_duration: float | None) -> None:
     if source_duration and abs(seconds - source_duration) > max(_DURATION_TOLERANCE_S, source_duration * 0.001):
-        raise TranscodeError(f"converted file {what} {seconds:.1f}s, the original {source_duration:.1f}s")
+        raise TranscodeError(
+            f"converted file {what} {seconds:.1f}s, the original {source_duration:.1f}s",
+            "the converted file has the wrong length",
+        )
 
 
 def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudio:
@@ -153,9 +170,12 @@ def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudi
     try:
         converted = probe_audio(dest)
     except ProbeError as exc:
-        raise TranscodeError(f"converted file is unreadable: {exc}") from exc
+        raise TranscodeError(f"converted file is unreadable: {exc}", _UNREADABLE) from exc
     if converted.codec != codec:
-        raise TranscodeError(f"converted file is {converted.codec or 'not audio'}, expected {codec}")
+        raise TranscodeError(
+            f"converted file is {converted.codec or 'not audio'}, expected {codec}",
+            "the converted file has the wrong format",
+        )
     if converted.duration_seconds is not None:
         _check_length("lasts", converted.duration_seconds, source_duration)
     decode = ["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-xerror", "-nofind_stream_info", "-i", str(dest)]
@@ -163,10 +183,14 @@ def _verify(dest: Path, codec: str, source_duration: float | None) -> SourceAudi
     try:
         completed = subprocess.run(decode, capture_output=True, text=True, timeout=600, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise TranscodeError(f"could not check the converted file: {exc}") from exc
+        raise TranscodeError(
+            f"could not check the converted file: {exc}", "the converted file could not be checked"
+        ) from exc
     problems = decode_problems(completed.stderr)
     if completed.returncode != 0 or problems:
-        raise TranscodeError(f"converted file does not decode cleanly: {problems[:300]}")
+        raise TranscodeError(
+            f"converted file does not decode cleanly: {problems[:300]}", "the converted file is damaged"
+        )
     decoded_us = _DECODED_US.findall(completed.stdout)
     _check_length("decodes to", int(decoded_us[-1]) / 1_000_000 if decoded_us else 0.0, source_duration)
     return converted
@@ -276,9 +300,9 @@ def read_pictures(path: Path) -> list[_Picture]:
         audio = mutagen.File(str(path))
     except Exception as exc:  # mutagen raises many types
         logger.warning("[conversion] Could not read cover art from %s", path)
-        raise TranscodeError("the original's cover art could not be read") from exc
+        raise TranscodeError(_COVER_ART, _COVER_ART) from exc
     if audio is None:
-        raise TranscodeError("the original's cover art could not be read")
+        raise TranscodeError(_COVER_ART, _COVER_ART)
     pictures: list[_Picture] = []
     if isinstance(audio, FLAC):
         pictures = [_Picture(p.data, p.mime, p.type, p.desc) for p in audio.pictures]
@@ -294,7 +318,7 @@ def read_pictures(path: Path) -> list[_Picture]:
             try:
                 picture = Picture(base64.b64decode(encoded))
             except Exception as exc:
-                raise TranscodeError("a cover picture of the original could not be read") from exc
+                raise TranscodeError("a cover picture of the original could not be read", _COVER_ART) from exc
             pictures.append(_Picture(picture.data, picture.mime, picture.type, picture.desc))
     return pictures
 

@@ -26,7 +26,10 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz", "mp3 under 224k")
     # Spec: the songs with a record are listed in one read, so a restarted conversion can leave
     # out what an earlier run already did.
-    assert db.library.list_assessed_paths(first.library) == {first.normalized_path, second.normalized_path}
+    assert db.library.list_assessed_sources(first.library) == {
+        first.normalized_path: "mp3 128k 44.1kHz",
+        second.normalized_path: "flac 16-bit 44.1kHz",
+    }
     listed = db.library.list_reacquire(limit_albums=10)
     assert [(row.song.normalized_path, row.reason, row.source, row.total_songs) for row in listed] == [
         (first.normalized_path, "mp3 under 224k", "mp3 128k 44.1kHz", 1)
