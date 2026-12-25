@@ -34,6 +34,7 @@ import mutagen
 from mutagen import MutagenError
 from mutagen.oggopus import OggOpusInfo
 
+from nomarr.components.library.file_changed_comp import file_identity
 from nomarr.components.library.work_dir_comp import (
     discard_backup,
     ensure_work_dir,
@@ -87,12 +88,6 @@ class SafeWriteResult:
         if self.fs_fact is not None:
             return self.fs_fact.kind
         return None
-
-
-def _identity(path: Path) -> tuple[int, int, int]:
-    """What changes when another program edits or replaces the file: mtime, size and inode."""
-    stat = os.stat(path)
-    return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
 @dataclass
@@ -211,6 +206,7 @@ def safe_write_tags(
     library_root: Path,
     write_fn: Callable[[Path], None],
     expected_mtime_ms: int,
+    expected_size: int,
 ) -> SafeWriteResult:
     """Safely write tags to an audio file using copy-modify-verify-replace.
 
@@ -219,8 +215,10 @@ def safe_write_tags(
         library_root: Root path of the library (for temp folder location)
         write_fn: Function that writes tags to a Path (called on temp copy)
         expected_mtime_ms: Modification time of the original file in milliseconds
-            when the caller last read it.  If the actual mtime has changed the
-            write is aborted to avoid overwriting external modifications.
+            when the caller last read it.
+        expected_size: Size of the original file in bytes at that time.  If either
+            differs now (the scan's test for a changed file) the write is aborted
+            to avoid overwriting external modifications.
 
     Returns:
         SafeWriteResult with success status
@@ -254,7 +252,7 @@ def safe_write_tags(
             success=False,
             fs_fact=fact_from_error(exc, path=str(original_path)),
         )
-    if actual_mtime_ms != expected_mtime_ms:
+    if actual_mtime_ms != expected_mtime_ms or before.st_size != expected_size:
         return SafeWriteResult(success=False, new_mtime_ms=None, outcome="modified_externally")
 
     # Probe original before any writes
@@ -325,7 +323,7 @@ def _safe_write_hardlink(
 
         # Copying, writing and probing take a while on a network mount: another program may
         # have changed the song since the check above. Its copy is then newer than ours.
-        if _identity(original_path) != seen:
+        if file_identity(original_path) != seen:
             with contextlib.suppress(OSError):
                 discard_backup(backup_path)
             return SafeWriteResult(success=False, outcome="modified_externally")
@@ -407,7 +405,7 @@ def _safe_write_fallback(
         logger.debug("[tagging] Audio properties verified")
 
         # Another program may have changed the song while we copied and wrote.
-        if _identity(original_path) != seen:
+        if file_identity(original_path) != seen:
             return SafeWriteResult(success=False, outcome="modified_externally")
 
         # Step 4: Atomic same-directory replace (no unlink-before-rename window)

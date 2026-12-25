@@ -294,6 +294,7 @@ def write_file_tags_workflow(
         # Require known mtime to prevent writing to externally-modified files.
         # ``Song.modified_time`` is a non-optional int, so it is always present.
         expected_mtime_ms = song.modified_time
+        expected_size = song.file_size
 
         # Get tags from the locator-addressed facade and project only semantic
         # name/value pairs into the file-writer DTO.
@@ -316,7 +317,9 @@ def write_file_tags_workflow(
         tag_writer = TagWriter(overwrite=True, namespace=namespace)
 
         # Write tags using atomic safe write
-        result = tag_writer.write_safe(library_path, tags_to_write, library_root, expected_mtime_ms, standard)
+        result = tag_writer.write_safe(
+            library_path, tags_to_write, library_root, expected_mtime_ms, expected_size, standard
+        )
         evidence_class: RecoveryEvidence | None = None
         terminal_outcome: RecoveryTerminalOutcome | None = None
         if not result.success and result.outcome == "modified_externally":
@@ -352,11 +355,16 @@ def write_file_tags_workflow(
                 pass
             elif evidence_class == "fingerprint_same" and requested_mode == "files":
                 try:
-                    # The guard time is the one the fingerprint was judged against: a file
+                    # The guard state is the one the fingerprint was judged against: a file
                     # replaced during the decode must not be accepted by a fresh stat.
                     if file_state is None:
                         raise OSError("file state unreadable")
-                    result = tag_writer.write_safe(library_path, tags_to_write, library_root, file_state[0], standard)
+                    # The file may differ from the one ``standard`` was read from: read it again,
+                    # after the state was taken, so the guard covers what is read.
+                    standard = standard_changes(assignments, library_path)
+                    result = tag_writer.write_safe(
+                        library_path, tags_to_write, library_root, file_state[0], file_state[1], standard
+                    )
                     terminal_outcome = cast("RecoveryTerminalOutcome", "rebaselined" if result.success else "raced")
                 except OSError, ValueError:
                     terminal_outcome = cast("RecoveryTerminalOutcome", "raced")

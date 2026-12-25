@@ -512,6 +512,54 @@ class TestWriteFileTagsWorkflow:
         retry = workflow.writer_cls.return_value.write_safe.call_args_list[-1]
         assert retry.args[3] == 2000
 
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.proves(
+        "Changed means the same as for a scan: another modified time or another size, "
+        "also on the second try after the audio was recognised as the same."
+    )
+    def test_both_writes_guard_the_size_and_the_retry_reads_standard_tags_after_taking_it(
+        self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The first write is guarded by the recorded size next to the time; the retry by the size the
+        # fingerprint was judged against, with the standard tags read from the file after that state
+        # was taken (the file may differ from the one the first read saw).
+        workflow.db.library.get_song.return_value = _song(chromaprint="fingerprint")
+        workflow.writer_cls.return_value.write_safe.side_effect = [
+            SafeWriteResult(success=False, outcome="modified_externally"),
+            SafeWriteResult(success=True, new_mtime_ms=4242, new_size=7),
+        ]
+        file = SimpleNamespace(st_mtime=2.0, st_mtime_ns=2_000_000_000, st_size=555)
+        events: list[str] = []
+
+        def stat(_path, **_kwargs):
+            events.append("state")
+            return file
+
+        reads = iter([{"title": ["first read"]}, {"title": ["second read"]}])
+
+        def read_standard(_assignments, _path):
+            events.append("standard")
+            return next(reads)
+
+        monkeypatch.setattr("os.stat", stat)
+        monkeypatch.setattr(f"{_MODULE}.standard_changes", read_standard)
+        monkeypatch.setattr(
+            "nomarr.components.library.metadata_extraction_comp.compute_chromaprint_for_file",
+            lambda _path: "fingerprint",
+            raising=False,
+        )
+        write_file_tags_workflow(
+            workflow.db,
+            workflow.identity,
+            worker_id="reconcile:uuid-lib1",
+            target_mode="full",
+            requested_mode="files",
+        )
+        first, retry = workflow.writer_cls.return_value.write_safe.call_args_list
+        assert first.args[3:6] == (1000, 100, {"title": ["first read"]})
+        assert retry.args[3:6] == (2000, 555, {"title": ["second read"]})
+        assert events == ["standard", "state", "standard"]
+
     @pytest.mark.spec("20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import")
     @pytest.mark.proves("The song is replaced by a new record built from the file")
     def test_different_fingerprint_requires_successful_replacement(

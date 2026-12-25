@@ -362,6 +362,7 @@ class TagWriter:
         tags: Tags | None,
         library_root: Path,
         expected_mtime_ms: int,
+        expected_size: int,
         standard: Mapping[str, Sequence[str]] | None = None,
     ) -> SafeWriteResult:
         """Write tags using atomic copy-modify-verify-replace to prevent corruption.
@@ -392,4 +393,4 @@ class TagWriter:
         def write_fn(temp_path: Path) -> None:
             self._write_to_path(str(temp_path), tags_dict, source_ext=source_ext, standard=standard)
 
-        return safe_write_tags(path, library_root, write_fn, expected_mtime_ms)
+        return safe_write_tags(path, library_root, write_fn, expected_mtime_ms, expected_size)

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import shutil
 import subprocess
 import threading
@@ -686,3 +687,159 @@ def test_an_alac_song_is_looked_at_again_when_the_target_is_aac(library_root: Pa
 
     assert [s.normalized_path for s in todo] == ["Band/q.m4a"]
     assert done == 1
+
+
+_TAKES_THE_PLACE = "A file that takes the place of the original while the database is updated is kept as well"
+_REPLACEMENT_BYTES = b"another program's file"
+
+
+def _swap_in(path: Path, *, look_alike: bool) -> int:
+    """Put another file at *path* the way an editor does (write beside it, rename over it). Returns its inode.
+
+    ``look_alike``: same bytes, size and modified time as the file it replaces, only a new inode.
+    """
+    swap = path.with_name("swap.tmp")
+    if look_alike:
+        shutil.copy2(path, swap)
+    else:
+        swap.write_bytes(_REPLACEMENT_BYTES)
+    os.replace(swap, path)
+    return path.stat().st_ino
+
+
+def _replace_during_the_first_move(
+    db: MagicMock, path: Path, *, look_alike: bool, put_back_ok: bool = True
+) -> tuple[list[Any], list[int]]:
+    """Make the database's first move replace *path* (another program, mid-update).
+
+    Returns the moves seen and, once the move ran, the replacement's inode.
+    """
+    moves: list[Any] = []
+    inodes: list[int] = []
+
+    def move(command: Any) -> Any:
+        moves.append(command)
+        if len(moves) == 1:
+            inodes.append(_swap_in(path, look_alike=look_alike))
+        return command.song_identity if len(moves) == 1 or put_back_ok else None
+
+    db.library.move_library_song.side_effect = move
+    return moves, inodes
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_TAKES_THE_PLACE)
+@pytest.mark.parametrize("look_alike", [False, True], ids=["different-file", "same-size-and-time"])
+def test_a_file_put_over_a_same_name_original_during_the_database_update_is_kept(
+    alac_root: Path, look_alike: bool
+) -> None:
+    # Spec: ALAC to AAC keeps the name. The file that took the original's place while the record moved
+    # is not replaced; the record goes back to the original's state and the song fails, once.
+    path = alac_root / "Band/d.m4a"
+    before = _sha(path)
+    song = _song(alac_root, "Band/d.m4a")
+    db = _db([song])
+    moves, inodes = _replace_during_the_first_move(db, path, look_alike=look_alike)
+
+    result = _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert (result.converted, result.skipped, result.failed) == (0, 0, 1)
+    assert result.failures[0].reason == "changed on disk during conversion; the file on disk was kept"
+    assert path.stat().st_ino == inodes[0]
+    assert (path.read_bytes() == _REPLACEMENT_BYTES) is (not look_alike)
+    if look_alike:
+        assert _sha(path) == before
+    assert len(moves) == 2
+    assert (moves[1].new_path, moves[1].scan.file_size, moves[1].scan.modified_time) == (
+        song.path,
+        song.file_size,
+        song.modified_time,
+    )
+    assert moves[1].scan.duration_seconds == song.duration_seconds
+    assert (result.bytes_before, result.bytes_after) == (0, 0)
+    db.library.set_conversion.assert_not_called()
+    assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 1
+    assert _no_temp_files(alac_root)
+    assert not (alac_root / "Band/swap.tmp").exists()
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_TAKES_THE_PLACE)
+@pytest.mark.parametrize("look_alike", [False, True], ids=["different-file", "same-size-and-time"])
+def test_a_file_put_over_the_original_during_the_database_update_is_not_deleted(
+    library_root: Path, look_alike: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: FLAC to Opus moves the record onto the new file, then deletes the original. A file that took
+    # the original's place meanwhile stays, the record points at it again and the converted file goes.
+    path = library_root / "Band/a.flac"
+    song = _song(library_root, "Band/a.flac")
+    db = _db([song])
+    moves, inodes = _replace_during_the_first_move(db, path, look_alike=look_alike)
+    states: list[tuple[str, str]] = []
+    monkeypatch.setattr(wf, "transition_song_state", lambda _db, _songs, old, new: states.append((old, new)))
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert result.failures[0].reason == "changed on disk during conversion; the file on disk was kept"
+    assert path.stat().st_ino == inodes[0]
+    assert not (library_root / "Band/a.opus").exists()
+    assert len(moves) == 2
+    assert moves[0].new_path == str(library_root / "Band/a.opus")
+    assert moves[1].song_identity.normalized_path == "Band/a.opus"
+    assert (moves[1].new_path, moves[1].scan.normalized_path) == (song.path, song.normalized_path)
+    assert (moves[1].scan.file_size, moves[1].scan.modified_time) == (song.file_size, song.modified_time)
+    assert moves[1].scan.duration_seconds == song.duration_seconds
+    assert states == []
+    assert (result.bytes_before, result.bytes_after) == (0, 0)
+    db.library.set_conversion.assert_not_called()
+    assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 1
+    assert _no_temp_files(library_root)
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_TAKES_THE_PLACE)
+def test_a_file_put_over_the_original_that_is_then_gone_is_not_deleted(library_root: Path) -> None:
+    # Spec: a source that vanished during the database update has nothing to delete; the record goes back.
+    path = library_root / "Band/a.flac"
+    db = _db([_song(library_root, "Band/a.flac")])
+    moves: list[Any] = []
+
+    def move(command: Any) -> Any:
+        moves.append(command)
+        if len(moves) == 1:
+            path.unlink()
+        return command.song_identity
+
+    db.library.move_library_song.side_effect = move
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert not (library_root / "Band/a.opus").exists()
+    assert len(moves) == 2
+    assert moves[1].new_path == str(path)
+
+
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(_TAKES_THE_PLACE)
+@pytest.mark.parametrize("rel", ["Band/d.m4a", "Band/a.flac"], ids=["same-name", "other-name"])
+def test_when_the_record_cannot_be_put_back_the_replacement_is_still_kept_and_the_reader_is_told(
+    alac_root: Path, rel: str
+) -> None:
+    # Spec: the replacement is never destroyed. With the record stuck on the converted file, that file is
+    # kept too (a different name) and the failure tells the reader to scan.
+    path = alac_root / rel
+    db = _db([_song(alac_root, rel)])
+    _moves, inodes = _replace_during_the_first_move(db, path, look_alike=False, put_back_ok=False)
+    policy = {"target": "aac", "target_kbps": 128} if rel.endswith(".m4a") else {}
+
+    result = _run(db, alac_root, **policy)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert "the file on disk was kept" in result.failures[0].reason
+    assert "scan the library" in result.failures[0].reason
+    assert path.stat().st_ino == inodes[0]
+    assert path.read_bytes() == _REPLACEMENT_BYTES
+    assert (alac_root / "Band/a.opus").exists() is (rel == "Band/a.flac")
+    assert _no_temp_files(alac_root)

@@ -336,9 +336,10 @@ class LibraryPipelineService:
                     daemon=True,
                 )
             )
-        except ValueError:
-            raise
         except Exception:
+            # Admission refuses while a write is active, so the earlier run had already published
+            # its end when a ValueError (its thread still finishing the callback) comes back here:
+            # the admission just taken is the only one outstanding.
             transition_pipeline_axis(self.db, library, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
             raise
 
