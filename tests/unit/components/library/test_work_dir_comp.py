@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from nomarr.components.library.work_dir_comp import backup_path_for, clear_work_dir, temp_path_for, work_dir
+from nomarr.components.library.work_dir_comp import (
+    backup_path_for,
+    clear_work_dir,
+    link_backup,
+    temp_path_for,
+    work_dir,
+)
 from nomarr.components.tagging.safe_write_comp import safe_write_tags
 from nomarr.helpers.dto.path_dto import LibraryPath
 
@@ -28,11 +34,11 @@ def test_temp_files_and_backups_are_made_in_the_work_folder(tmp_path: Path) -> N
     song.write_bytes(b"x")
 
     temp = temp_path_for(tmp_path, song, ".nomarr-tmp")
-    backup = backup_path_for(tmp_path, song)
+    backup = backup_path_for(tmp_path)
 
     assert temp.parent == work_dir(tmp_path) == tmp_path / ".ignore" / "nomarr"
-    assert backup.parent == work_dir(tmp_path) / "bak" / "Artist" / "Album"
-    assert backup.name.startswith("1 - Song.m4a.") and backup.name.endswith(".nomarr-bak")
+    assert backup.parent == work_dir(tmp_path) / "bak"
+    assert backup.name.endswith(".nomarr-bak")
 
 
 @pytest.mark.spec("20261222-073438-every-temp-file-nomarr-makes-in-a-library-goes-in-root-ignore-nomarr-whi")
@@ -42,10 +48,12 @@ def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) 
     kept_song.parent.mkdir()
     kept_song.write_bytes(b"x")
     gone_song = tmp_path / "A" / "gone.m4a"
-    stale_backup = backup_path_for(tmp_path, kept_song)
-    stale_backup.write_bytes(b"old")
-    only_copy = work_dir(tmp_path) / "bak" / "A" / "gone.m4a.cafe.nomarr-bak"
-    only_copy.write_bytes(b"the song")
+    gone_song.write_bytes(b"the song")
+    stale_backup = link_backup(tmp_path, kept_song)
+    only_copy = link_backup(tmp_path, gone_song)
+    for link, original in ((stale_backup, b"A/kept.m4a"), (only_copy, b"A/gone.m4a")):
+        link.with_suffix(".nomarr-bak-note").write_bytes(original)  # as left by a write that never finished
+    gone_song.unlink()
     (work_dir(tmp_path) / "abc_Song.opus").write_bytes(b"temp copy")
     (work_dir(tmp_path) / ".hardlink_test_1").write_bytes(b"")
     other_program = tmp_path / ".ignore" / "someone-else" / "notes.txt"
@@ -54,9 +62,10 @@ def test_startup_empties_the_work_folder_but_keeps_an_only_copy(tmp_path: Path) 
 
     result = clear_work_dir(tmp_path)
 
-    assert result.removed == 3
     assert result.kept_backups == [str(only_copy)]
-    assert sorted(p for p in work_dir(tmp_path).rglob("*") if p.is_file()) == [only_copy]
+    left = sorted(p for p in work_dir(tmp_path).rglob("*") if p.is_file())
+    assert left == sorted([only_copy, only_copy.with_suffix(".nomarr-bak-note")])
+    assert not stale_backup.exists()
     assert not gone_song.exists() and only_copy.read_bytes() == b"the song"
     assert other_program.read_text() == "not ours"
     assert kept_song.read_bytes() == b"x"

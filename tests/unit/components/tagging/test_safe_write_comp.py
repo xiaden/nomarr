@@ -547,8 +547,10 @@ class TestSafeWriteHardlinkAtomicity:
         assert backup.exists()
         assert backup.read_bytes() == _OLD_BYTES
         assert not original.exists()
-        # Only the backup is left, and it sits in the work folder, never beside the song.
-        assert [p for p in work_dir(tmp_path).rglob("*") if p.is_file()] == [backup]
+        # Only the backup and the note naming its original are left, in the work folder, never beside the song.
+        note = backup.with_name(f"{backup.name}-note")
+        assert {p for p in work_dir(tmp_path).rglob("*") if p.is_file()} == {backup, note}
+        assert note.read_text() == original.relative_to(tmp_path).as_posix()
         assert backup.is_relative_to(work_dir(tmp_path))
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
@@ -596,7 +598,7 @@ class TestSafeWriteStaleBackupProvenance:
         original = tmp_path / "song.mp3"
         original.write_bytes(_OLD_BYTES)
         monkeypatch.setattr(safe_write_comp.uuid, "uuid4", lambda: SimpleNamespace(hex="deadbeef"))
-        exact_backup = work_dir(tmp_path) / "bak" / "song.mp3.deadbeef.nomarr-bak"
+        exact_backup = work_dir(tmp_path) / "bak" / "deadbeef.nomarr-bak"
         exact_backup.parent.mkdir(parents=True)
         exact_backup.write_bytes(b"pre-existing backup")
         library_path = _make_library_path(original)

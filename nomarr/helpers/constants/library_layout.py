@@ -8,9 +8,10 @@ SHARED_IGNORE_DIR_NAME = ".ignore"
 #: and it is emptied at startup.
 NOMARR_WORK_DIR_NAME = "nomarr"
 
-#: Inside the work folder: backup links of songs being replaced, kept under each
-#: song's library-relative path so startup can tell whether the original survived.
+#: Inside the work folder: one flat folder of backup links of songs being replaced. It is
+#: made once and never removed, so a tag write creates and removes no folder. Each link
+#: ``<token>.nomarr-bak`` has a note ``<token>.nomarr-bak-note`` beside it holding the
+#: original's library-relative path, so startup can tell whether the original survived.
 WORK_BACKUP_DIR_NAME = "bak"
 WORK_BACKUP_SUFFIX = ".nomarr-bak"
-# Tries at linking a backup when a parallel write removes its fresh folder in between.
-BACKUP_LINK_ATTEMPTS = 3
+WORK_BACKUP_NOTE_SUFFIX = ".nomarr-bak-note"

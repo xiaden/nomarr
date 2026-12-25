@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from nomarr.facades.library import LibraryFacade
     from nomarr.facades.tagging import TaggingFacade
+    from nomarr.helpers.dataclasses.library_dataclass import Library
 
 router = APIRouter(prefix="/library", tags=["Library"])
 
@@ -41,6 +42,14 @@ async def _resolve_library(library_service: LibraryFacade, raw_name: str):
     """
     name = decode_library_name(raw_name)
     return await asyncio.to_thread(library_service.get_library_by_name, name)
+
+
+async def start_due_write_quietly(pipeline_service: LibraryPipelineService, library: Library) -> None:
+    """Start what is due for the library after its write mode changed; a failure to start is only logged."""
+    try:
+        await asyncio.to_thread(pipeline_service.start_due_write, library)
+    except Exception:
+        logger.exception(f"[Web API] Could not start the automatic write of library {library.name}")
 
 
 def _library_conflict_response(error: LibraryOperationConflict) -> HTTPException:
@@ -272,6 +281,7 @@ async def update_write_mode(
     library_name: str,
     file_write_mode: Annotated[str, Query(description="New write mode: 'none', 'minimal', or 'full'")],
     library_service: Annotated[LibraryFacade, Depends(get_library_service)],
+    pipeline_service: Annotated[LibraryPipelineService, Depends(get_pipeline_service)],
 ) -> UpdateWriteModeResponse:
     """Update the file write mode for a library; reports the songs it marked for a tag rewrite."""
     library = await _resolve_library(library_service, library_name)
@@ -284,6 +294,7 @@ async def update_write_mode(
         # persistence intent: on failure neither half is committed, so the
         # request cannot leave a new policy with stale reconciliation state.
         changed_songs = await asyncio.to_thread(library_service.update_write_mode, library, file_write_mode)
+        await start_due_write_quietly(pipeline_service, library)
         return UpdateWriteModeResponse(file_write_mode=file_write_mode, changed_songs=changed_songs)
     except LibraryOperationConflict as error:
         raise _library_conflict_response(error) from error

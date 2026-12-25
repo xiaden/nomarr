@@ -210,6 +210,42 @@ def test_a_tag_write_starts_by_itself_only_where_it_may_and_has_something_to_do(
     assert dispatch.called is starts
 
 
+@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.proves("With automatic writing on, a confirmed change starts writing what waits at once.")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("auto_write", "mode", "ml_state", "write_state", "pending", "starts"),
+    [
+        (True, "full", ML_COMPLETE, WRITE_NOT_WRITTEN, 5, True),
+        (True, "minimal", ML_COMPLETE, WRITE_COMPLETE, 5, True),
+        (True, "full", ML_COMPLETE, WRITE_COMPLETE, 0, False),
+        (True, "full", ML_COMPLETE, WRITE_IN_PROGRESS, 5, False),
+        (True, "none", ML_COMPLETE, WRITE_NOT_WRITTEN, 5, False),
+        (False, "full", ML_COMPLETE, WRITE_NOT_WRITTEN, 5, False),
+        (True, "full", "in_progress", WRITE_NOT_WRITTEN, 5, False),
+    ],
+)
+def test_a_changed_write_mode_starts_the_due_write_of_that_library(
+    auto_write: bool, mode: str, ml_state: str, write_state: str, pending: int, starts: bool
+) -> None:
+    """The mode is read afresh from the database, not taken from the caller's copy."""
+    stale = replace(LIBRARY, library_auto_write=True, file_write_mode="none")
+    fresh = replace(LIBRARY, library_auto_write=auto_write, file_write_mode=mode)  # type: ignore[arg-type]
+    pipeline = _pipeline(_running())
+    state = MagicMock(tag_write_state=write_state, ml_state=ml_state)
+    with (
+        patch(f"{_MODULE}.get_library_record", return_value=fresh),
+        patch(f"{_MODULE}.get_pipeline_state", return_value=state),
+        patch(f"{_MODULE}.count_files_needing_reconciliation", return_value=pending),
+        patch.object(pipeline, "_dispatch_write") as dispatch,
+    ):
+        pipeline.start_due_write(stale)
+
+    assert dispatch.called is starts
+    if starts:
+        dispatch.assert_called_once_with(fresh)
+
+
 @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
 @pytest.mark.proves("songs analysed meanwhile are included")
 @pytest.mark.unit

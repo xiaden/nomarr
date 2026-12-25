@@ -728,14 +728,30 @@ class LibraryPipelineService:
     def _start_due_writes(self) -> None:
         """Start the tag write of every analysed library that writes automatically and has something to write."""
         for library in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE):
-            if not library.library_auto_write or library.file_write_mode == "none":
-                continue
-            write_state = getattr(get_pipeline_state(self.db, library), WRITE_STATE_FIELD)
-            if write_state == WRITE_IN_PROGRESS:
-                continue
-            if write_state == WRITE_COMPLETE and not count_files_needing_reconciliation(self.db, library=library):
-                continue
-            self._dispatch_write(library)
+            self._start_write_if_due(library)
+
+    def start_due_write(self, library: Library) -> None:
+        """Start the library's automatic tag write if one is due, after a setting changed.
+
+        Reads the library afresh, since the caller's copy may predate the change. Does nothing
+        unless the library is analysed and the write is due (see ``_start_write_if_due``).
+        """
+        current = get_library_record(self.db, library)
+        if current is None:
+            return
+        if getattr(get_pipeline_state(self.db, current), ML_STATE_FIELD) == ML_COMPLETE:
+            self._start_write_if_due(current)
+
+    def _start_write_if_due(self, library: Library) -> None:
+        """Start an analysed library's write when it writes automatically, may write, is idle and has work."""
+        if not library.library_auto_write or library.file_write_mode == "none":
+            return
+        write_state = getattr(get_pipeline_state(self.db, library), WRITE_STATE_FIELD)
+        if write_state == WRITE_IN_PROGRESS:
+            return
+        if write_state == WRITE_COMPLETE and not count_files_needing_reconciliation(self.db, library=library):
+            return
+        self._dispatch_write(library)
 
     def start_calibration_apply(self) -> bool:
         """Start giving the waiting songs their moods. Returns False if that already runs."""
