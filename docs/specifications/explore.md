@@ -156,6 +156,25 @@ Proven by:
 
 - `tests/unit/components/ml/text_search/test_ml_vibe_audio_comp.py`
 
+<a id="20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-"></a>
+
+## A track counts as talk when its sound is closer to descriptions of talk than to descriptions of music
+
+Specification `20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-`, version 1
+
+The text search model scores each track against five descriptions of talk and five of music. A track is talk when its best talk score is more than 0.03 above its best music score. A track without a vector made by the installed model is never talk. The set is worked out again when the vectors change. Talk is left out inside the vector search, because filtering afterwards would return short lists. Whether a search asks for talk is read from its words, not from its score: a joke can score as close to talk as a request for it does.
+
+Serves:
+
+- [Talk is left out of every playlist, mix and search result Nomarr makes](playlists.md#20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_talk_pg.py`
+- `tests/characterization/test_song_mix_requests_pg.py`
+- `tests/unit/facades/test_text_search.py`
+- `tests/unit/services/test_text_search_talk.py`
+
 <a id="20261224-131634-a-typed-description-finds-songs-by-how-they-sound-not-by-their-tags"></a>
 
 ## A typed description finds songs by how they sound, not by their tags

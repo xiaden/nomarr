@@ -25,7 +25,7 @@ from nomarr.persistence.mappers.model_mapper import (
 from nomarr.persistence.mappers.output_mapper import model_output_from_record
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     import numpy as np
     from sqlalchemy.orm import Session, scoped_session
@@ -173,10 +173,12 @@ class MlDb:
         min_score: float = 0.0,
         include_vector: bool = False,
         seasonal: SeasonalFilter | None = None,
+        leave_out: Collection[SongIdentity] = (),
     ) -> tuple[VectorMatch, ...]:
         """Return nearest-neighbour matches as domain :class:`VectorMatch` values.
 
-        ``seasonal`` narrows the songs by their season mark (:class:`SeasonalFilter`).
+        ``seasonal`` narrows the songs by their season mark (:class:`SeasonalFilter`); ``leave_out`` names
+        songs that are never returned (left out inside the query, so the limit still counts only the others).
 
         Thin delegation to :meth:`VectorRepo.search_similar_vectors`. Keeps the
         exact keyword-only signature/defaults (``limit`` required, ``min_score``
@@ -192,17 +194,39 @@ class MlDb:
             min_score=min_score,
             include_vector=include_vector,
             seasonal=seasonal,
+            leave_out=leave_out,
         )
 
     def search_neighbours_batch(
-        self, backbone: str, queries: np.ndarray, *, limit: int, seasonal: SeasonalFilter | None = None
+        self,
+        backbone: str,
+        queries: np.ndarray,
+        *,
+        limit: int,
+        seasonal: SeasonalFilter | None = None,
+        leave_out: Collection[SongIdentity] = (),
     ) -> NeighbourBatch:
         """The *limit* nearest cold songs of each query vector (rows of *queries*), their vectors, in one read.
 
-        ``seasonal`` narrows the songs by their season mark before the limit applies (:class:`SeasonalFilter`).
+        ``seasonal`` narrows the songs by their season mark before the limit applies (:class:`SeasonalFilter`),
+        and so does ``leave_out``, the songs never returned.
         """
         assert self._vector_repo is not None, "VectorRepo not wired"
-        return self._vector_repo.search_neighbours_batch(backbone, queries, limit=limit, seasonal=seasonal)
+        return self._vector_repo.search_neighbours_batch(
+            backbone, queries, limit=limit, seasonal=seasonal, leave_out=leave_out
+        )
+
+    def talk_songs(
+        self,
+        backbone: str,
+        model_tag: str,
+        talk_vectors: Sequence[Sequence[float]],
+        music_vectors: Sequence[Sequence[float]],
+        margin: float,
+    ) -> frozenset[SongIdentity]:
+        """Cold songs made by *model_tag* whose best talk similarity beats their best music one by *margin*."""
+        assert self._vector_repo is not None, "VectorRepo not wired"
+        return self._vector_repo.talk_songs(backbone, model_tag, talk_vectors, music_vectors, margin)
 
     def cold_vector_signature(self, backbone: str) -> ColdVectorSignature:
         """Count and newest change time of *backbone*'s cold vectors; a cache key for indexes built from them."""

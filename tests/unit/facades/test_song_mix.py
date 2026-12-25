@@ -40,3 +40,22 @@ def test_a_descriptor_that_resolves_to_no_song_is_refused() -> None:
         pytest.raises(ValueError, match="could not be resolved"),
     ):
         facade.path_for_descriptors({"title": "a", "artist": "b"}, {"title": "c", "artist": "d"})
+
+
+@pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+@pytest.mark.proves(
+    "Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste."
+)
+@pytest.mark.unit
+def test_song_path_and_alchemy_are_given_the_talk_songs() -> None:
+    talk = frozenset({MagicMock()})
+    facade, _ = _facade(names=["effnet", "musicnn"], indexed={"musicnn"})
+    facade._talk_songs = lambda: talk  # type: ignore[assignment]
+    with (
+        patch("nomarr.facades.song_mix.find_song_path", return_value=[]) as path,
+        patch("nomarr.facades.song_mix.find_song_alchemy", return_value=[]) as alchemy,
+    ):
+        facade.path(MagicMock(), MagicMock(), 10)
+        facade.alchemy([(MagicMock(), 1.0)], [], 10)
+    assert path.call_args.args[-1] is talk
+    assert alchemy.call_args.args[-1] is talk

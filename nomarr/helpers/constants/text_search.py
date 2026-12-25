@@ -127,3 +127,49 @@ VIBE_VECTOR_VERSION = 1
 #: nice 19: 1 thread took 6.7 s and 4.4 CPU-seconds a song, 2 threads 6.6 s and 5.6 CPU-seconds.
 #: The analysis workers' session of the same model keeps the default (``ONNX_INTRA_OP_THREADS``).
 VIBE_BACKFILL_ONNX_THREADS = 1
+
+#: Descriptions a track is scored against to tell talk (skits, voicemails, interviews) from music.
+TALK_PROMPTS = (
+    "people talking, no music",
+    "a comedy skit with voices and sound effects",
+    "spoken word, a man speaking without music",
+    "a phone call or voicemail recording",
+    "dialogue between two people",
+)
+MUSIC_PROMPTS = (
+    "a song with singing and instruments",
+    "a full band playing a song",
+    "rap vocals over a beat",
+    "an instrumental piece of music",
+    "a catchy song with a melody and a beat",
+)
+
+#: A track is talk when its best talk similarity is more than this above its best music similarity (measured on a
+#: library of 46,668 songs: 399 tracks).
+TALK_MARGIN = 0.03
+
+#: Words that make a text search ask for talk (matched case-insensitively, on word boundaries; each pattern is a
+#: regular expression fragment). The typed words decide, not a score: a joke scores as close to talk as a request for it.
+TALK_QUERY_WORDS = (
+    r"skits?",
+    r"spoken",
+    r"stand-?up",
+    r"stand up comed(?:y|ian)",
+    r"comedian",
+    r"monologues?",
+    r"dialog(?:ue)?",
+    r"talking",
+    r"conversations?",
+    r"narrations?",
+    r"narrators?",
+    r"speech(?:es)?",
+    r"interviews?",
+    r"podcasts?",
+    r"audiobooks?",
+    r"poems?",
+    r"poetry",
+    r"voicemails?",
+    r"phone calls?",
+    r"talk show",
+    r"radio host",
+)

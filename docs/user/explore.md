@@ -93,6 +93,8 @@ Describe the music you want in your own words, such as "rainy late-night jazz", 
 
 Two menus set how many songs (25 to 500) and an optional mood, so only songs that carry that mood are kept. Changing the words or filters keeps the old results on screen until you press **Search** again, and says so.
 
+**Spoken recordings.** Songs that are mostly spoken, such as skits, voicemails and interviews, are left out of the results, and a skit with music in it can still get through. Words that ask for them, such as skit, spoken word, stand-up, voicemail or interview, bring them back. The words you type decide this, not how close a song is.
+
 **How it works.** One model reads your words, and the same model listened to each song once and kept a short list of numbers for how it sounds ("song vectors"). A song matches when its numbers lie close to those of your words. The match is made on sound alone, not on titles or tags, and it can be wrong: it knows moods and styles better than names, instruments or languages.
 
 **Song vectors.** A vector is made once per song, and a song Nomarr analyses gets its vector during the analysis. Songs analysed before text search existed have none, and the search cannot find a song until it has one.

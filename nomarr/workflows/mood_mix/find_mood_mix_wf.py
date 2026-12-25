@@ -55,10 +55,12 @@ def find_mood_mix(
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[SimilarTrackResult]:
     """Up to *count* songs carrying *mood* whose medoid for it is closest to the seed's, best first.
 
-    Songs confirmed for a season in *kept_out* are left out (they belong in their season's mix).
+    Songs confirmed for a season in *kept_out* are left out (they belong in their season's mix). So are songs in
+    *talk* (recordings of people talking), unless the seed is one.
 
     Raises:
         ValueError: *mood* is not one of the five moods.
@@ -70,7 +72,15 @@ def find_mood_mix(
     if seed not in index.position:
         msg = "The seed has no mood subspace entry yet (analysed after the last index build)."
         raise MoodMixSeedError(msg)
-    return _rank_mix(seed, mood, count, index, db, _carriers(db, mood, kept_out), artist_repeat_share)
+    return _rank_mix(
+        seed,
+        mood,
+        count,
+        index,
+        db,
+        _carriers(db, mood, kept_out, frozenset() if seed in talk else talk),
+        artist_repeat_share,
+    )
 
 
 def find_strongest_mood_songs(
@@ -80,11 +90,12 @@ def find_strongest_mood_songs(
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
     rng: random.Random | None = None,
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[TrackDescriptor]:
     """Up to *count* songs that have the most of *mood*: a random draw from its strict tier, then from the regular one.
 
     The tiers are all that is stored about how much of a mood a song has, so songs of one tier are equals here.
-    *kept_out* as in :func:`find_mood_mix`. *rng* is for tests.
+    *kept_out* as in :func:`find_mood_mix`; songs in *talk* are always left out (there is no seed). *rng* is for tests.
 
     Raises:
         ValueError: *mood* is not one of the five moods.
@@ -92,7 +103,7 @@ def find_strongest_mood_songs(
 
     """
     _check_mood(mood)
-    carriers = _carriers(db, mood, kept_out)
+    carriers = _carriers(db, mood, kept_out, talk)
     strongest = carriers & (songs_with_mood(db, mood, strongest=True) or set())
     rng = rng or random.Random()  # a shuffle of songs, nothing secret
     ordered: list[SongIdentity] = []
@@ -132,15 +143,18 @@ def _check_mood(mood: str) -> None:
         raise ValueError(msg)
 
 
-def _carriers(db: Database, mood: str, kept_out: tuple[str, ...]) -> set[SongIdentity]:
-    """Songs carrying *mood*, less those confirmed for a season in *kept_out* (the one place mood mixes decide it)."""
+def _carriers(db: Database, mood: str, kept_out: tuple[str, ...], talk: frozenset[SongIdentity]) -> set[SongIdentity]:
+    """Songs carrying *mood*, less those confirmed for a season in *kept_out* and those in *talk*.
+
+    The one place mood mixes decide it; a history mix takes its seeds from these songs too.
+    """
     carriers = songs_with_mood(db, mood)
     if carriers is None:
         msg = f"No registered tag label for the {mood} head; cannot tell which songs carry the mood."
         raise MoodMixUnavailableError(msg)
     if kept_out:
         carriers = carriers - _seasonal_songs(db, kept_out)
-    return carriers
+    return carriers - talk
 
 
 def _seasonal_songs(db: Database, seasons: tuple[str, ...]) -> set[SongIdentity]:
@@ -219,6 +233,7 @@ def find_mood_mix_from_history(
     half_life_days: float = DEFAULT_SEED_HALF_LIFE_DAYS,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> MoodMixFromHistory:
     """A mood mix seeded by the weighted medoid of the user's recent plays that carry *mood* (``mood_seed_comp``).
 
@@ -233,7 +248,7 @@ def find_mood_mix_from_history(
 
     """
     _check_mood(mood)
-    carriers = _carriers(db, mood, kept_out)
+    carriers = _carriers(db, mood, kept_out, talk)
     by_key = _indexed_carriers_by_key(db, carriers, index)
 
     plays: dict[SongIdentity, tuple[list[float], int]] = {}

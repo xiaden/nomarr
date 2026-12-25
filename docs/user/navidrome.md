@@ -93,6 +93,8 @@ Click **Back to the builder** to return to the rule builder (this discards the h
 
 No song (or library copy of one) repeats, and each artist's next song is pushed down the list like in every Nomarr mix.
 
+**Spoken recordings.** Songs that are mostly spoken, such as skits, voicemails and interviews, are left out of every personal playlist, Instant Mix, mood mix, song path and blend, and plays of them do not shape your taste profile. If the start song of an Instant Mix, mood mix or path (or any song you add to a blend) is itself one, they may appear. A skit with music in it can still get through.
+
 **Seasonal songs.** Songs you confirmed for a holiday that is kept out of everyday mixes (Curate, Seasonal tab) are left out by default. Songs of the other holidays count as ordinary songs. The exception: if the start or end song of a path, or any song you add to a mix, is itself such a song, the result may contain seasonal songs anyway. A song you subtract does not count. Choose to include them to allow them every time.
 
 #### Asking for the same lists from a client

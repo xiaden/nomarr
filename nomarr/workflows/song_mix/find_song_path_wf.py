@@ -38,11 +38,13 @@ def find_song_path(
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[SongMixResult]:
     """*length* songs from *start* to *end*, in order; each song's score is its cosine to the one before.
 
     Songs confirmed for a season in *kept_out* stay out of the path, unless *start* or *end* is
-    one (then the path may pass through seasonal songs).
+    one (then the path may pass through seasonal songs). Songs in *talk* (recordings of people talking) stay out
+    of the path the same way.
 
     Raises:
         ValueError: the length is out of bounds, or start and end are the same song.
@@ -82,8 +84,12 @@ def find_song_path(
         else None
     )
 
+    leave_out = frozenset() if {start, end} & talk else talk
+
     def search_many(queries: Sequence[np.ndarray], k: int) -> list[list[PathSong]]:
-        batch = db.ml.search_neighbours_batch(backbone_id, np.stack(queries), limit=k, seasonal=seasonal)
+        batch = db.ml.search_neighbours_batch(
+            backbone_id, np.stack(queries), limit=k, seasonal=seasonal, leave_out=leave_out
+        )
         known.update(song_keys(db, [song for song in batch.songs if song not in known]))
         norms = np.linalg.norm(batch.vectors, axis=1, keepdims=True)
         vectors = batch.vectors / np.where(norms > 0, norms, 1.0)

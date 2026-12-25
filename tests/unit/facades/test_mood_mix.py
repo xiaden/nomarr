@@ -28,3 +28,26 @@ def test_an_unbuilt_index_is_unavailable() -> None:
 
     with pytest.raises(MoodMixUnavailableError, match="not built"):
         MoodMixFacade(MagicMock(), sections).mix_for_locator(SONG, "happy", 5)
+
+
+@pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+@pytest.mark.proves(
+    "Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste."
+)
+@pytest.mark.unit
+def test_every_mood_mix_is_given_the_talk_songs() -> None:
+    from unittest.mock import patch
+
+    talk = frozenset({SONG})
+    facade = MoodMixFacade(MagicMock(), MagicMock(), talk_songs=lambda: talk)
+    with (
+        patch("nomarr.facades.mood_mix.find_mood_mix", return_value=[]) as seeded,
+        patch("nomarr.facades.mood_mix.find_mood_mix_from_history", return_value={}) as history,
+        patch("nomarr.facades.mood_mix.find_strongest_mood_songs", return_value=[]) as strongest,
+    ):
+        facade.mix_for_locator(SONG, "happy", 5)
+        facade.mix_for_history([], "happy", 5, now=0.0)
+        facade.strongest_songs("happy", 5)
+    assert seeded.call_args.kwargs["talk"] is talk
+    assert history.call_args.kwargs["talk"] is talk
+    assert strongest.call_args.kwargs["talk"] is talk

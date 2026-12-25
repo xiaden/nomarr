@@ -101,7 +101,7 @@ def comp_shims(monkeypatch: pytest.MonkeyPatch) -> None:
     def _resolve(db, seed_descriptor):  # type: ignore[no-untyped-def]
         return db._seed_token, db._seed_resolution_status
 
-    def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None):  # type: ignore[no-untyped-def]
+    def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None, leave_out=()):  # type: ignore[no-untyped-def]
         _captured_state["search"] = {"result_limit": result_limit}
         return _captured_state["ann_matches"]
 
@@ -255,7 +255,7 @@ class TestFindSimilarTracksSeasonalSongs:
     def _run(monkeypatch: pytest.MonkeyPatch, *, confirmed: set[SongIdentity], **kwargs: object) -> object:
         seen: dict[str, object] = {}
 
-        def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None):  # type: ignore[no-untyped-def]
+        def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None, leave_out=()):  # type: ignore[no-untyped-def]
             seen["seasonal"] = seasonal
             return ()
 
@@ -288,3 +288,41 @@ class TestFindSimilarTracksSeasonalSongs:
     def test_seasonal_seed_and_include_flag_lift_the_exclusion(self, monkeypatch: pytest.MonkeyPatch) -> None:
         assert self._run(monkeypatch, confirmed={_SEED_SONG}, kept_out=("christmas",)) is None
         assert self._run(monkeypatch, confirmed=set(), kept_out=()) is None
+
+
+class TestFindSimilarTracksTalk:
+    """Talk stays out of an instant mix unless the seed is talk."""
+
+    @staticmethod
+    def _left_out(monkeypatch: pytest.MonkeyPatch, talk: frozenset[SongIdentity]) -> object:
+        seen: dict[str, object] = {}
+
+        def _search(db, *, backbone_id, seed_vector, result_limit, seasonal=None, leave_out=()):  # type: ignore[no-untyped-def]
+            seen["leave_out"] = leave_out
+            return ()
+
+        monkeypatch.setattr(
+            "nomarr.workflows.navidrome.find_similar_tracks_wf.search_similar_cold_track_vectors", _search
+        )
+        db = _make_db(seed_song_vector=_seed_vector())
+        db.seasonal.list_confirmed.return_value = set()
+        find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db, talk=talk)
+        return seen["leave_out"]
+
+    @pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+    @pytest.mark.proves(
+        "Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste."
+    )
+    @pytest.mark.unit
+    def test_similar_tracks_leave_talk_out_inside_the_search(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        other = SongIdentity(library=_SEED_SONG.library, normalized_path="skit.flac")
+        assert self._left_out(monkeypatch, frozenset({other})) == frozenset({other})
+
+    @pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+    @pytest.mark.proves(
+        "A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words."
+    )
+    @pytest.mark.unit
+    def test_a_talk_seed_lifts_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        other = SongIdentity(library=_SEED_SONG.library, normalized_path="skit.flac")
+        assert not self._left_out(monkeypatch, frozenset({_SEED_SONG, other}))

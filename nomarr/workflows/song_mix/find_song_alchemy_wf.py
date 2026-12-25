@@ -64,11 +64,12 @@ def find_song_alchemy(
     db: Database,
     artist_repeat_share: float = DEFAULT_ARTIST_REPEAT_STEP,
     kept_out: tuple[str, ...] = (),
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[SongMixResult]:
     """Up to *count* songs nearest the target of *added* minus *subtracted* ``(song, weight)``; score is cosine to it.
 
     Songs confirmed for a season in *kept_out* stay out of the mix, unless an added song is one
-    (subtracted songs do not count).
+    (subtracted songs do not count). Songs in *talk* (recordings of people talking) stay out of the mix the same way.
 
     Raises:
         ValueError: nothing is added, too many songs, a weight or *count* out of range.
@@ -97,6 +98,7 @@ def find_song_alchemy(
         limit=SONG_ALCHEMY_POOL_FACTOR * count + len(inputs),
         min_score=-1.0,
         seasonal=seasonal,
+        leave_out=frozenset() if {song for song, _ in added} & talk else talk,
     )
     input_keys = song_keys(db, inputs)
     excluded = set(inputs)

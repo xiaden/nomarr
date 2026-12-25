@@ -29,6 +29,7 @@ from nomarr.helpers.dto.navidrome_dto import (
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
 if TYPE_CHECKING:
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ def generate_playlists(
     genre_families: str = DEFAULT_GENRE_FAMILIES,
     kept_out: tuple[str, ...] = (),
     season: str | None = None,
+    talk: frozenset[SongIdentity] = frozenset(),
 ) -> list[NavidromePersonalPlaylistEntry]:
     """Generate personal playlists for *user_id* from caller-provided play history.
 
@@ -88,6 +90,8 @@ def generate_playlists(
         kept_out: Seasons whose confirmed songs stay out of the everyday mixes (and out of the plays their taste
             is read from). The ``seasonal`` type ignores it.
         season: The season of a ``seasonal`` mix.
+        talk: Songs that are recordings of people talking; no mix of any type (the seasonal one too) holds them, and
+            plays of them do not shape the taste profile.
 
     Returns:
         List of generated playlists, each containing ``playlist_type``,
@@ -96,9 +100,11 @@ def generate_playlists(
     """
     # Plays of seasonal songs do not shape everyday mixes (a December of carols is not the user's taste);
     # a season's own mix reads every play.
+    left_out_tokens = {encode_song_locator(song) for song in talk}
     if kept_out and enabled_types != ["seasonal"]:
-        seasonal_tokens = {encode_song_locator(song) for song in db.seasonal.list_confirmed(kept_out)}
-        top_plays = [p for p in top_plays if p["file_id"] not in seasonal_tokens]
+        left_out_tokens |= {encode_song_locator(song) for song in db.seasonal.list_confirmed(kept_out)}
+    if left_out_tokens:
+        top_plays = [p for p in top_plays if p["file_id"] not in left_out_tokens]
 
     # Step 1: Compute taste profile from caller-provided play data
     profile = compute_taste_profile(
@@ -138,6 +144,7 @@ def generate_playlists(
         genre_families=genre_families,
         kept_out=kept_out,
         season=season,
+        leave_out=talk,
     )
 
     # Step 4: Dispatch enabled types to component builders

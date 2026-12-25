@@ -10,6 +10,8 @@ from nomarr.helpers.dataclasses.season_dataclass import SeasonalFilter
 from nomarr.helpers.season_windows_helper import kept_out_seasons
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dataclasses.vector_dataclass import SongVector, VectorMatch
     from nomarr.persistence.db import Database
@@ -33,16 +35,23 @@ class VectorSearchFacade:
     are write-only and never searched.
     """
 
-    def __init__(self, db: Database, config_svc: ConfigService) -> None:
+    def __init__(
+        self,
+        db: Database,
+        config_svc: ConfigService,
+        talk_songs: Callable[[], frozenset[SongIdentity]] = lambda: frozenset(),
+    ) -> None:
         """Initialize vector search service.
 
         Args:
             db: Database instance
             config_svc: Configuration service for dynamic settings
+            talk_songs: The songs that are recordings of people talking (left out unless the source is one)
 
         """
         self.db = db
         self._config_svc = config_svc
+        self._talk_songs = talk_songs
 
     def search_similar_tracks(
         self,
@@ -97,6 +106,9 @@ class VectorSearchFacade:
         kept_out = kept_out_seasons(self._config_svc.get("seasonal_kept_out"))
         seasonal = None if song in self.db.seasonal.list_confirmed(kept_out) else SeasonalFilter.leaving_out(kept_out)
 
+        # Talk stays out too, unless the source is talk itself.
+        talk = self._talk_songs()
+
         # Single ANN search on the per-backbone cold tier, requesting the
         # stored vector for each match so the API can echo it.
         matches = self.db.ml.search_similar_vectors(
@@ -106,6 +118,7 @@ class VectorSearchFacade:
             min_score=min_score,
             include_vector=True,
             seasonal=seasonal,
+            leave_out=() if song in talk else talk,
         )
 
         # Matches arrive distance-ordered (highest score first). Preserve the

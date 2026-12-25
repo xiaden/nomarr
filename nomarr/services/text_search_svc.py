@@ -42,7 +42,10 @@ from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_work
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeTextEncoder, find_vibe_model
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.text_search import (
+    MUSIC_PROMPTS,
     STORED_BACKFILL_MODES,
+    TALK_MARGIN,
+    TALK_PROMPTS,
     TEXT_ENCODER_IDLE_SECONDS,
     VIBE_BACKBONE,
     VIBE_BACKFILL_EXIT_SECONDS,
@@ -70,7 +73,8 @@ if TYPE_CHECKING:
     import numpy as np
 
     from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
-    from nomarr.helpers.dataclasses.vector_dataclass import MissingVectors
+    from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature, MissingVectors
     from nomarr.persistence.db import Database
     from nomarr.services.background_tasks_svc import BackgroundTaskService
 
@@ -210,6 +214,10 @@ class TextSearchService:
         self._encoder_tag: str | None = None
         self._encoder_lock = threading.Lock()
         self._idle_timer: threading.Timer | None = None
+        self._talk_lock = threading.Lock()  # one computation of the talk set at a time
+        self._prompt_vectors: dict[str, tuple[list[list[float]], list[list[float]]]] = {}  # model tag -> vectors
+        self._talk_key: tuple[str, ColdVectorSignature] | None = None
+        self._talk: frozenset[SongIdentity] = frozenset()
 
     # ── the model ─────────────────────────────────────────────
 
@@ -240,6 +248,44 @@ class TextSearchService:
             return encoder.embed_query(query)
         finally:
             self._restart_idle_timer()
+
+    def talk_songs(self) -> frozenset[SongIdentity]:
+        """Songs that are recordings of people talking: closer to descriptions of talk than to descriptions of music.
+
+        A song is talk when its best similarity to ``TALK_PROMPTS`` is more than ``TALK_MARGIN`` above its best
+        similarity to ``MUSIC_PROMPTS``, in the vibe space (``VectorRepo.talk_songs``). Only songs whose vector was
+        made by the installed model count. The prompt vectors are made once per model version and kept for the
+        life of the process; the set is kept until the model or the vibe vectors change, and one computation runs
+        at a time.
+
+        The set is empty, without loading the text encoder, when the model is not installed or no song has a
+        vector. A failure of the model is logged and also gives the empty set, so a playlist is never refused for
+        it; database errors propagate.
+        """
+        files = self.files()
+        if files is None:
+            return frozenset()
+        with self._talk_lock:
+            signature = self._db.ml.cold_vector_signature(VIBE_BACKBONE)
+            if signature.count <= 0:
+                return frozenset()
+            key = (files.tag, signature)
+            if key == self._talk_key:
+                return self._talk
+            vectors = self._prompt_vectors.get(files.tag)
+            if vectors is None:
+                try:
+                    vectors = (
+                        [self.embed_query(prompt).tolist() for prompt in TALK_PROMPTS],
+                        [self.embed_query(prompt).tolist() for prompt in MUSIC_PROMPTS],
+                    )
+                except Exception:
+                    logger.exception("[text-search] Could not embed the talk descriptions; no song is left out as talk")
+                    return frozenset()
+                self._prompt_vectors = {files.tag: vectors}
+            talk = self._db.ml.talk_songs(VIBE_BACKBONE, files.tag, vectors[0], vectors[1], TALK_MARGIN)
+            self._talk_key, self._talk = key, talk
+            return talk
 
     def _restart_idle_timer(self) -> None:
         """(Re)start the countdown after which an idle encoder gives its memory back."""

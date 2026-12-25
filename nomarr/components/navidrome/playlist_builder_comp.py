@@ -33,7 +33,7 @@ from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_son
 from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from nomarr.helpers.dataclasses.vector_dataclass import VectorMatch
     from nomarr.persistence.db import Database
@@ -183,6 +183,7 @@ def _ann_search_cold(
     max_songs: int,
     fetch_multiplier: int,
     seasonal: SeasonalFilter | None = None,
+    leave_out: Collection[SongIdentity] = (),
 ) -> tuple[VectorMatch, ...] | None:
     """Run ANN search on cold vectors; returns matches or ``None`` if empty."""
     counts = db.ml.embedding_counts(backbone_id)
@@ -195,6 +196,7 @@ def _ann_search_cold(
         centroid,
         limit=fetch_limit,
         seasonal=seasonal,
+        leave_out=leave_out,
     )
 
 
@@ -207,7 +209,7 @@ def _search_all_clusters(
     """Run ANN search across every taste cluster and merge the results into one deduplicated pool, best score first.
 
     The songs searched follow the request's seasonal setting (``_seasonal_filter``) unless *seasonal* names
-    another narrowing (a season's own mix).
+    another narrowing (a season's own mix). Talk (``ctx["leave_out"]``) is left out of every search.
     """
     seasonal = seasonal or _seasonal_filter(ctx)
     best: dict[SongIdentity, VectorMatch] = {}
@@ -220,6 +222,7 @@ def _search_all_clusters(
             ctx["max_songs"],
             fetch_multiplier=fetch_multiplier,
             seasonal=seasonal,
+            leave_out=ctx["leave_out"],
         )
         if raw is None:
             continue
@@ -472,6 +475,7 @@ def build_genre_playlists(
             genre_centroid,
             limit=fetch_limit,
             seasonal=_seasonal_filter(ctx),
+            leave_out=ctx["leave_out"],
         )
 
         if len(raw_results) < GENRE_MIN_SONGS:

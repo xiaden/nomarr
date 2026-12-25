@@ -15,6 +15,8 @@ from nomarr.workflows.mood_mix import MoodMixUnavailableError as _NoTagLabelErro
 from nomarr.workflows.mood_mix import find_mood_mix, find_mood_mix_from_history, find_strongest_mood_songs
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nomarr.components.ml.segmentation.ml_mood_subspace_comp import MoodSubspaceIndex
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
     from nomarr.persistence.db import Database
@@ -34,11 +36,16 @@ class MoodMixFacade:
     moods = MOODS
 
     def __init__(
-        self, db: Database, sections: SectionIndexService, config_service: ConfigService | None = None
+        self,
+        db: Database,
+        sections: SectionIndexService,
+        config_service: ConfigService | None = None,
+        talk_songs: Callable[[], frozenset[SongIdentity]] = lambda: frozenset(),
     ) -> None:
         self._db = db
         self._sections = sections
         self._config_service = config_service
+        self._talk_songs = talk_songs
 
     def _setting(self, key: str, default: float) -> float:
         if self._config_service is None:
@@ -79,6 +86,7 @@ class MoodMixFacade:
                 half_life_days=self._setting("mood_mix_half_life_days", DEFAULT_SEED_HALF_LIFE_DAYS),
                 artist_repeat_share=self._artist_repeat_share(),
                 kept_out=self._kept_out(seasonal_songs),
+                talk=self._talk_songs(),
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
@@ -127,7 +135,14 @@ class MoodMixFacade:
         index = self._index()
         try:
             return find_mood_mix(
-                seed, mood, count, index, self._db, self._artist_repeat_share(), kept_out=self._kept_out(seasonal_songs)
+                seed,
+                mood,
+                count,
+                index,
+                self._db,
+                self._artist_repeat_share(),
+                kept_out=self._kept_out(seasonal_songs),
+                talk=self._talk_songs(),
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error
@@ -144,7 +159,12 @@ class MoodMixFacade:
         """
         try:
             return find_strongest_mood_songs(
-                mood, count, self._db, self._artist_repeat_share(), self._kept_out(seasonal_songs)
+                mood,
+                count,
+                self._db,
+                self._artist_repeat_share(),
+                self._kept_out(seasonal_songs),
+                talk=self._talk_songs(),
             )
         except _NoTagLabelError as error:
             raise MoodMixUnavailableError(str(error)) from error

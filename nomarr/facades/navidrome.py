@@ -65,7 +65,7 @@ class DescriptorResolution:
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from nomarr.components.navidrome.descriptor_match_comp import TrackDescriptor
     from nomarr.helpers.dto.navidrome_dto import PlaylistPreviewResult
@@ -97,18 +97,26 @@ class NavidromeFacade:
           not exposed from this service.
     """
 
-    def __init__(self, db: Database, cfg: NavidromeConfig, config_service: ConfigService) -> None:
+    def __init__(
+        self,
+        db: Database,
+        cfg: NavidromeConfig,
+        config_service: ConfigService,
+        talk_songs: Callable[[], frozenset[SongIdentity]] = lambda: frozenset(),
+    ) -> None:
         """Initialize Navidrome service.
 
         Args:
             db: Database instance
             cfg: Navidrome configuration (static settings)
             config_service: Live configuration provider (for API credentials)
+            talk_songs: The songs that are recordings of people talking (left out of every list made here)
 
         """
         self._db = db
         self.cfg = cfg
         self._config_service = config_service
+        self._talk_songs = talk_songs
         self._client: SubsonicClient | None = None
         # Track credentials used for the cached client so we can invalidate
         # when the user changes them via the web UI.
@@ -395,6 +403,7 @@ class NavidromeFacade:
             db=self._db,
             artist_repeat_share=self._config_service.get("pp_artist_repeat_step", DEFAULT_ARTIST_REPEAT_STEP),
             kept_out=kept_out_seasons(self._config_service.get("seasonal_kept_out"), seasonal_songs),
+            talk=self._talk_songs(),
         )
 
     # ------------------------------------------------------------------
@@ -466,6 +475,7 @@ class NavidromeFacade:
             genre_families=self._config_service.get("pp_genre_families", DEFAULT_GENRE_FAMILIES),
             kept_out=kept_out_seasons(self._config_service.get("seasonal_kept_out"), seasonal_songs),
             season=season,
+            talk=self._talk_songs(),
         )
 
         if playlists:

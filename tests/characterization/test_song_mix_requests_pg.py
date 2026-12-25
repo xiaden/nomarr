@@ -186,6 +186,25 @@ def test_the_neighbour_query_uses_the_hnsw_index_with_the_seasonal_condition(lib
     assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
 
 
+@pytest.mark.spec("20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-")
+@pytest.mark.proves("Talk is left out inside the vector search, because filtering afterwards would return short lists.")
+def test_both_searches_keep_the_hnsw_index_with_the_left_out_songs_inside(library, db) -> None:
+    """The left-out condition is in the query itself, and the planner (seq scans forced off) still picks the index."""
+    left_out = frozenset(library.songs[:40])
+    with _Statements(db._pg_engine) as statements:
+        db.ml.search_neighbours_batch(_BACKBONE, library.vectors[:3], limit=40, leave_out=left_out)
+        db.ml.search_similar_vectors(_BACKBONE, library.vectors[0].tolist(), limit=40, leave_out=left_out)
+    ordered = [s for s in statements.data_statements() if "ORDER BY" in s[0] and "embeddings" in s[0]]
+    assert len(ordered) == 2
+    for statement, parameters in ordered:
+        assert "<> ALL" in statement or "!= ALL" in statement, statement
+        with db._pg_engine.connect() as conn, conn.begin():
+            conn.execute(text("SET LOCAL enable_seqscan = off"))
+            conn.execute(text("SET LOCAL enable_sort = off"))
+            plan = "\n".join(row[0] for row in conn.exec_driver_sql("EXPLAIN " + statement, parameters).all())  # type: ignore[arg-type]
+        assert f"ix_embeddings_cold_hnsw_{_BACKBONE}" in plan, plan
+
+
 @pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."

@@ -270,13 +270,28 @@ class Application:
         analytics_cfg = AnalyticsConfig(namespace=self.namespace)
         analytics_service = AnalyticsFacade(db=self.db, cfg=analytics_cfg)
         self.register_service("analytics", analytics_service)
+        from nomarr.services.text_search_svc import TextSearchService
+
+        text_search_service = TextSearchService(
+            db=self.db,
+            bts=background_tasks,
+            models_dir=lambda: str(self.models_dir),
+            # The worker system is made further down: until then (and when workers are off) nothing is analysing.
+            is_analysis_active=lambda: self.worker_system is not None and self.worker_system.is_analysis_active(),
+        )
+        self.register_service("text_search_service", text_search_service)
         logger.debug("[Application] Initializing NavidromeFacade...")
         from nomarr.facades.navidrome import NavidromeConfig
 
         navidrome_cfg = NavidromeConfig(
             namespace=self.namespace,
         )
-        navidrome_service = NavidromeFacade(db=self.db, cfg=navidrome_cfg, config_service=self._config_service)
+        navidrome_service = NavidromeFacade(
+            db=self.db,
+            cfg=navidrome_cfg,
+            config_service=self._config_service,
+            talk_songs=text_search_service.talk_songs,
+        )
         self.register_service("navidrome", navidrome_service)
         from nomarr.services.pipeline_svc import PipelineConfig
 
@@ -362,7 +377,9 @@ class Application:
         from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
         from nomarr.facades.vector_search import VectorSearchFacade
 
-        vector_search_service = VectorSearchFacade(db=self.db, config_svc=self._config_service)
+        vector_search_service = VectorSearchFacade(
+            db=self.db, config_svc=self._config_service, talk_songs=text_search_service.talk_songs
+        )
         self.register_service("vector_search", vector_search_service)
 
         # Research: blind playlist comparison over a cached section index
@@ -413,16 +430,7 @@ class Application:
 
         self.register_service("seasonal", SeasonalFacade(db=self.db, config_service=self._config_service))
         from nomarr.facades.text_search import TextSearchFacade
-        from nomarr.services.text_search_svc import TextSearchService
 
-        text_search_service = TextSearchService(
-            db=self.db,
-            bts=background_tasks,
-            models_dir=lambda: str(self.models_dir),
-            # The worker system is made further down: until then (and when workers are off) nothing is analysing.
-            is_analysis_active=lambda: self.worker_system is not None and self.worker_system.is_analysis_active(),
-        )
-        self.register_service("text_search_service", text_search_service)
         self.register_service("text_search", TextSearchFacade(db=self.db, service=text_search_service))
         text_search_service.start_maintenance()
         from nomarr.facades.format_conversion import FormatConversionFacade
@@ -447,12 +455,21 @@ class Application:
         from nomarr.facades.mood_mix import MoodMixFacade
 
         self.register_service(
-            "mood_mix", MoodMixFacade(db=self.db, sections=section_index_service, config_service=self._config_service)
+            "mood_mix",
+            MoodMixFacade(
+                db=self.db,
+                sections=section_index_service,
+                config_service=self._config_service,
+                talk_songs=text_search_service.talk_songs,
+            ),
         )
 
         from nomarr.facades.song_mix import SongMixFacade
 
-        self.register_service("song_mix", SongMixFacade(db=self.db, config_service=self._config_service))
+        self.register_service(
+            "song_mix",
+            SongMixFacade(db=self.db, config_service=self._config_service, talk_songs=text_search_service.talk_songs),
+        )
 
         vector_maintenance_service = VectorMaintenanceFacade(
             db=self.db,

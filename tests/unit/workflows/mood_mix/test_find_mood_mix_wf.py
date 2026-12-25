@@ -281,3 +281,41 @@ def test_without_a_seed_copies_appear_once_and_seasonal_songs_only_when_asked_fo
 def test_without_a_seed_an_unknown_mood_is_refused(library: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="Unknown mood"):
         find_strongest_mood_songs("gloomy", 5, db=None)  # type: ignore[arg-type]
+
+
+_TALK_LEAVES = "Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste."
+_TALK_SEED = "A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words."
+
+
+@pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+@pytest.mark.proves(_TALK_LEAVES)
+@pytest.mark.unit
+def test_talk_leaves_every_kind_of_mood_mix_and_history_never_seeds_from_it(library: dict[str, object]) -> None:
+    index = _index({"seed": 0.0, "a": 0.1, "skit": 0.15, "b": 0.3, "c": 0.4})
+    library["carriers"] = library["strongest"] = {_song(n) for n in ("a", "skit", "b", "c")}
+    talk = frozenset({_song("skit")})
+
+    seeded = find_mood_mix(_song("seed"), "happy", 10, index, db=None, talk=talk)  # type: ignore[arg-type]
+    assert _names(seeded) == ["a", "b", "c"]
+    drawn = find_strongest_mood_songs("happy", 10, db=None, talk=talk)  # type: ignore[arg-type]
+    assert sorted(_names(drawn)) == ["a", "b", "c"]
+    # A talk song played most would be the seed if it were a candidate; it is not one.
+    history = [_played("skit", 0, 1, 2), _played("a", 3)]
+    mix = find_mood_mix_from_history(history, "happy", 10, index, _tag_db(library), now=NOW, talk=talk)  # type: ignore[arg-type]
+    assert mix["seed"] is not None
+    assert mix["seed"]["nomarr_file_key"] == "a"
+    assert "skit" not in _names(mix["songs"])
+
+
+@pytest.mark.spec("20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes")
+@pytest.mark.proves(_TALK_SEED)
+@pytest.mark.unit
+def test_a_mood_mix_started_from_a_talk_song_may_hold_talk(library: dict[str, object]) -> None:
+    index = _index({"skit": 0.0, "other_skit": 0.1, "a": 0.2})
+    library["carriers"] = {_song("other_skit"), _song("a")}
+
+    mix = find_mood_mix(
+        _song("skit"), "happy", 10, index, db=None, talk=frozenset({_song("skit"), _song("other_skit")})
+    )  # type: ignore[arg-type]
+
+    assert _names(mix) == ["other_skit", "a"]
