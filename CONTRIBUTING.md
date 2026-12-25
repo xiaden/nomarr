@@ -21,7 +21,7 @@ Thank you for your interest in contributing to Nomarr! This document provides gu
 
 ### Suggesting Features
 
-1. Check [existing discussions](https://github.com/xiaden/nomarr/discussions) and issues
+1. Check the [existing issues](https://github.com/xiaden/nomarr/issues)
 2. Use the feature request template
 3. Describe the use case and why it fits Nomarr's goals (music library auto-tagging for self-hosted systems)
 
@@ -149,6 +149,9 @@ All development targets the `develop` branch. Clone the repository and switch to
    # tests that need it call pytest.importorskip("essentia") and skip themselves.
    ```
 
+   `pip install .`, `uv pip install .` and `uv pip install -r pyproject.toml` are not supported: they skip uv's
+   default dependency group, so the result has no ONNX runtime.
+
 3. **Web UI setup:**
 
    ```bash
@@ -228,6 +231,8 @@ cd ..
 
 # End-to-end tests need a running Nomarr image; see e2e/README.md (CI runs them manually only)
 ```
+
+**The docs website** ([xiaden.github.io/nomarr](https://xiaden.github.io/nomarr/)) is built from `docs/` and `mkdocs.yml` on each release tag (`.github/workflows/docs-site.yml`). Look at it with `uv run --only-group docs mkdocs serve`; a new page needs a line under `nav`, and a dead link fails the build.
 
 **E2E, docs, and security are independent workflows.** E2E (`.github/workflows/e2e.yml`) is manual-only (`workflow_dispatch`) and by default runs against the immutable image tagged `sha-<full-commit-sha>` for the commit under test. Docs consistency (`.github/workflows/docs-check.yml`) runs on pull requests. CodeQL (`.github/workflows/codeql.yml`) is the security gate, run weekly and on pushes and PRs to `main`.
 
@@ -347,7 +352,7 @@ By contributing, you agree that your contributions will be licensed under the [G
 
 ## Questions?
 
-- Open a [Discussion](https://github.com/xiaden/nomarr/discussions)
+- Open an [issue](https://github.com/xiaden/nomarr/issues)
 - Ask in an existing issue thread
 - Check the [documentation](docs/)
 

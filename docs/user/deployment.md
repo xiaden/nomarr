@@ -257,8 +257,7 @@ server {
 }
 ```
 
-!!! tip
-    If you use a reverse proxy manager like Nginx Proxy Manager or Traefik, configure it to proxy to `nomarr:8356` on the `front_network` Docker network.
+> **Tip:** If you use a reverse proxy manager like Nginx Proxy Manager or Traefik, configure it to proxy to `nomarr:8356` on the `front_network` Docker network.
 
 ### 3. Enable Site and Get SSL Certificate
 
@@ -516,8 +515,17 @@ docker compose up -d
 docker compose logs -f nomarr
 ```
 
-!!! warning
-    Database migrations are forward-only. Always back up before updating. Rollback requires restoring from backup.
+> **Warning:** Database migrations are forward-only. Always back up before updating. Rollback requires restoring from backup.
+
+### Image Tags
+
+If you pull published images from GHCR instead of building locally, use these tags:
+
+- `ghcr.io/xiaden/nomarr:latest` — newest stable release (tagged `vX.Y.Z`); until 1.0.0 is out, its newest release candidate
+- `ghcr.io/xiaden/nomarr:X.Y.Z` — pinned stable release (also `:X.Y` and `:vX.Y.Z`)
+- `ghcr.io/xiaden/nomarr:X.Y.Z-<suffix>` — pre-release build (from a `vX.Y.Z-<suffix>` tag)
+- `ghcr.io/xiaden/nomarr:sha-<commit>` — commit-specific image for an exact build
+- `ghcr.io/xiaden/nomarr:preview` and `:develop` — moving tags, set only by a manual publish
 
 ### Rollback Procedure
 

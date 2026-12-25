@@ -41,8 +41,7 @@ Connecting lets Nomarr trigger a Navidrome rescan after tags are written.
 3. Click **Save**. Nomarr tests the connection right away.
 4. Click **Test connection** at any time. It checks the key and that its account is an admin, because only an admin may start a rescan. A green "Connected" means Nomarr can reach Navidrome; otherwise the error is shown next to the button.
 
-!!! tip
-    If Navidrome and Nomarr both run in Docker, use the Navidrome container name and internal port (e.g., `http://navidrome:4533`). They must share a Docker network.
+> **Tip:** If Navidrome and Nomarr both run in Docker, use the Navidrome container name and internal port (e.g., `http://navidrome:4533`). They must share a Docker network.
 
 They are stored as the settings `navidrome_api_url` and `navidrome_api_key`; the key is encrypted.
 

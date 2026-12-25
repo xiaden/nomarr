@@ -38,7 +38,7 @@ Nomarr uses ONNX Runtime for audio analysis. CPU-only inference works but is muc
 - Older NVIDIA cards (Pascal, such as the GTX 10xx, and earlier): Nomarr runs on the CPU there
 - AMD GPUs (no ONNX Runtime ROCm support in Nomarr currently)
 
-> **Performance example:** one 40,000-song library took about 4.5 hours on an RTX 2080 Ti. See the [readme](../../readme.md#how-fast) for the CPU figure.
+> **Performance example:** one 40,000-song library took about 4.5 hours on an RTX 2080 Ti. See [How Nomarr works](how_it_works.md#how-fast-it-is) for the CPU figure.
 
 ---
 
@@ -113,8 +113,7 @@ The `docker/` directory holds everything Compose needs:
 - `nomarr.env` — gives the app its database connection (`PG_DATABASE_URL`); the example already points at the `nomarr-postgres` service
 - `nomarr-postgres.env` — the database's `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`; the user, password and database name in `PG_DATABASE_URL` must match them
 
-!!! warning
-    The database is a separate container and is **required**. Nomarr will not start without `PG_DATABASE_URL`. PostgreSQL is not published on the host: only the `nomarr` container reaches it, over the compose network.
+> **Warning:** The database is a separate container and is **required**. Nomarr will not start without `PG_DATABASE_URL`. PostgreSQL is not published on the host: only the `nomarr` container reaches it, over the compose network.
 
 ### 4. Point Compose at Your Music
 
@@ -189,8 +188,7 @@ On a fresh install the **Home** area shows a three-step setup; later, use **Sett
 
 Click **Start**: the library is created and a full scan begins.
 
-!!! note
-    The folder must exist inside the container. If the picker shows nothing, check the music volume in `compose.yaml`.
+> **Note:** The folder must exist inside the container. If the picker shows nothing, check the music volume in `compose.yaml`.
 
 ### 3. Scan, Analysis and Tag Writing
 
@@ -264,8 +262,7 @@ docker exec -it nomarr nom cleanup
 docker exec -it nomarr nom manage-password reset
 ```
 
-!!! note
-    Library management, scanning, and worker control are handled through the Web UI, not the CLI.
+> **Note:** Library management, scanning, and worker control are handled through the Web UI, not the CLI.
 
 ---
 
@@ -386,8 +383,7 @@ The container runs as `1000:1000`. Make `./config` and your music folder writabl
 
 **Community support:**
 
-- GitHub Issues: Report bugs and feature requests
-- GitHub Discussions: Ask questions and share experiences
+- [GitHub Issues](https://github.com/xiaden/nomarr/issues): bugs, feature requests and questions
 
 **When reporting issues, include:**
 

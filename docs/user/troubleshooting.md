@@ -135,8 +135,7 @@
     docker compose up -d
     ```
 
-    !!! warning
-        `down -v` deletes the `pg_data` volume, which holds the whole database (all libraries' analysis, edits and settings). Your music files are not touched. Restore from backup if you have data to keep.
+    > **Warning:** `down -v` deletes the `pg_data` volume, which holds the whole database (all libraries' analysis, edits and settings). Your music files are not touched. Restore from backup if you have data to keep.
 
 ---
 
@@ -293,8 +292,7 @@ A watcher that could not start (the music share was not mounted yet when Nomarr 
 2. Verify the Navidrome plugin is configured (Nomarr URL and an enrolment code; see the [plugin README](https://github.com/xiaden/nomarr-navidrome-plugin)) and is granted library access and the users it writes for
 3. Review the Navidrome plugin logs: every plugin line starts with `nomarr:`, and the plugin README's troubleshooting table lists each message and its cause
 
-!!! note
-    Descriptor resolution and playlist writes happen in the Navidrome plugin; the Nomarr backend performs no song-map sync.
+> **Note:** Descriptor resolution and playlist writes happen in the Navidrome plugin; the Nomarr backend performs no song-map sync.
 
 ---
 
@@ -382,4 +380,3 @@ If the solutions above don't resolve your issue:
    - Relevant logs (last 50 lines)
    - GPU hardware and driver version (if GPU-related)
    - Steps to reproduce
-3. Join [GitHub Discussions](https://github.com/xiaden/nomarr/discussions) for questions and community help

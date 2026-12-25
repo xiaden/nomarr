@@ -195,3 +195,6 @@ build_resources/models/musicnn/heads/softmax/mood_head_weights.json
 build_resources/models/*/pipeline/
 # Text search's model: fetched at image build by scripts/tools/fetch_vibe_model.py
 build_resources/models/vibe/
+
+# Docs website build output
+/site/

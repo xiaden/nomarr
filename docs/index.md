@@ -2,9 +2,8 @@
 
 **Intelligent audio auto-tagging for your music library using state-of-the-art machine learning.**
 
-!!! warning "Beta software"
-    Nomarr is in daily use but new to the public, so expect rough edges.
-    Database migrations run on startup and only go forward. Back up before updating.
+> **Beta software.** Nomarr is in daily use but new to the public, so expect rough edges.
+> Database migrations run on startup and only go forward. Back up before updating.
 
 ---
 
@@ -28,7 +27,8 @@ Perfect for organizing large libraries, discovering moods and genres, and enrich
 Get started with installation, configuration, and day-to-day usage:
 
 - **[Getting Started](user/getting_started.md)** — Installation, configuration, and first-time setup
-- **[Deployment Guide](user/deployment.md)** — Docker deployment, GPU setup, production configuration
+- **[Deployment Guide](user/deployment.md)** — Docker deployment, GPU setup, production configuration, image tags
+- **[How Nomarr works](user/how_it_works.md)** — The models, everything it does, how fast it is, what ends up in your files
 - **[Home](user/home.md)** — The pipeline: how files move through reading, analysis, search preparation and tag writing
 - **[Explore](user/explore.md)** — Search your songs, see why they got their moods, find similar sounds
 - **[Playlists](user/playlists.md)** — Smart playlists, mood mixes, and the Navidrome tab
@@ -36,12 +36,13 @@ Get started with installation, configuration, and day-to-day usage:
 - **[Research](user/research.md)** — Score charts, thresholds, blind experiments, embeddings, models
 - **[Settings](user/settings.md)** — Configuration, API key, maintenance, licences
 - **[Navidrome Integration](user/navidrome.md)** — Smart playlists and web UI integration
+- **[Lidarr Connection](user/lidarr.md)** — Keep Lidarr informed, and ask it for better copies
 - **[Playlist Import](user/playlist_import.md)** — Convert Spotify/Deezer playlists to M3U
 - **[Troubleshooting](user/troubleshooting.md)** — Common problems and fixes
+- **[The shared dataset plan](user/shared_dataset.md)** — What sharing could look like after 1.0
 
-!!! tip "API Documentation"
-    Nomarr exposes interactive API docs via FastAPI's built-in Swagger UI.
-    Once the server is running, visit **`/docs`** for the full endpoint reference.
+> **API Documentation.** Nomarr exposes interactive API docs via FastAPI's built-in Swagger UI.
+> Once the server is running, visit **`/docs`** for the full endpoint reference.
 
 ---
 
