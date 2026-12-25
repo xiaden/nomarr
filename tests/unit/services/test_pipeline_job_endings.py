@@ -21,6 +21,7 @@ from nomarr.helpers.constants.pipeline_states import (
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
+from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.task_ids import CALIBRATION_APPLY_TASK_ID
 from nomarr.services.background_tasks_svc import BackgroundTaskService
 from nomarr.services.pipeline_svc import LibraryPipelineService, PipelineConfig
@@ -62,6 +63,52 @@ def test_a_tag_write_that_raises_gives_the_library_back() -> None:
 
     transition.assert_called_once_with(pipeline.db, LIBRARY, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
     assert pipeline.bts.get_task_status(task_id)["status"] == "error"  # type: ignore[index]
+
+
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("so does one that was let in but could not be started")
+@pytest.mark.unit
+def test_a_tag_write_refused_by_the_runner_gives_its_admission_back() -> None:
+    """The earlier write published its end but its thread is still in the completion callback."""
+    pipeline = _pipeline()
+    axis = {"tag_write": WRITE_NOT_WRITTEN}
+    in_callback, leave_callback = threading.Event(), threading.Event()
+
+    def admit(_library: Library) -> None:
+        if axis["tag_write"] == WRITE_IN_PROGRESS:
+            raise LibraryOperationConflict("tag_write", scan_state="not_scanned", tag_write_state=WRITE_IN_PROGRESS)
+        axis["tag_write"] = WRITE_IN_PROGRESS
+
+    def transition(_db: object, _library: Library, _field: str, state: str) -> None:
+        axis["tag_write"] = state
+
+    def complete(library: Library, **_kwargs: object) -> None:
+        transition(pipeline.db, library, WRITE_STATE_FIELD, WRITE_COMPLETE)  # published; the rescan hook follows
+        in_callback.set()
+        assert leave_callback.wait(5)
+
+    pipeline.db.library.regions.admit_tag_write.side_effect = admit
+    with (
+        patch(f"{_MODULE}.reconcile_library_tags_workflow", return_value=MagicMock()),
+        patch(f"{_MODULE}.transition_pipeline_axis", transition),
+        patch.object(pipeline, "on_write_complete", complete),
+    ):
+        first = pipeline.start_write(LIBRARY)
+        assert in_callback.wait(5)
+        assert axis["tag_write"] == WRITE_COMPLETE
+
+        with pytest.raises(ValueError, match="already running"):
+            pipeline.start_write(LIBRARY)
+        assert axis["tag_write"] == WRITE_NOT_WRITTEN  # the admission just taken was given back
+
+        leave_callback.set()
+        pipeline.bts._tasks[first][0].join(5)
+        assert axis["tag_write"] == WRITE_NOT_WRITTEN  # the earlier job's end does not touch a later state
+
+        second = pipeline.start_write(LIBRARY)
+        pipeline.bts._tasks[second][0].join(5)
+
+    assert axis["tag_write"] == WRITE_COMPLETE
 
 
 @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")

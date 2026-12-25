@@ -111,7 +111,9 @@ class TestSafeWriteVerification:
             mock_probe.side_effect = [_GOOD_PROPS, truncated_props]
 
             mtime_ms = int(test_file.stat().st_mtime * 1000)
-            result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, mock_write_fn, mtime_ms, library_path.absolute.stat().st_size
+            )
 
             assert result.success is False
             assert result.outcome == "audio_sanity_failed"
@@ -140,7 +142,9 @@ class TestSafeWriteVerification:
             mock_probe.side_effect = [_GOOD_PROPS, wrong_sr_props]
 
             mtime_ms = int(test_file.stat().st_mtime * 1000)
-            result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, mock_write_fn, mtime_ms, library_path.absolute.stat().st_size
+            )
 
             assert result.success is False
             assert result.outcome == "audio_sanity_failed"
@@ -169,7 +173,9 @@ class TestSafeWriteVerification:
             mock_probe.side_effect = [_GOOD_PROPS, wrong_channels_props]
 
             mtime_ms = int(test_file.stat().st_mtime * 1000)
-            result = safe_write_tags(library_path, tmp_path, mock_write_fn, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, mock_write_fn, mtime_ms, library_path.absolute.stat().st_size
+            )
 
             assert result.success is False
             assert result.outcome == "audio_sanity_failed"
@@ -195,7 +201,9 @@ class TestSafeWriteVerification:
             side_effect=RuntimeError("mutagen could not read audio file"),
         ):
             mtime_ms = int(test_file.stat().st_mtime * 1000)
-            result = safe_write_tags(library_path, tmp_path, lambda _: None, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, lambda _: None, mtime_ms, library_path.absolute.stat().st_size
+            )
 
             assert result.success is False
             assert result.outcome == "probe_unsupported"
@@ -226,7 +234,7 @@ class TestSafeWriteVerification:
         monkeypatch.setattr(safe_write_comp, "_probe_audio_properties", boom_probe)
 
         mtime_ms = int(target.stat().st_mtime * 1000)
-        result = safe_write_tags(library_path, tmp_path, lambda _: None, mtime_ms)
+        result = safe_write_tags(library_path, tmp_path, lambda _: None, mtime_ms, library_path.absolute.stat().st_size)
 
         assert probes == [target]
         assert result.success is False
@@ -256,7 +264,7 @@ class TestSafeWritePreflightClassification:
 
         with monkeypatch.context() as scoped:
             scoped.setattr(safe_write_comp.os, "stat", fake_stat)
-            result = safe_write_tags(library_path, tmp_path, _write_new_bytes, 0)
+            result = safe_write_tags(library_path, tmp_path, _write_new_bytes, 0, 0)
 
         assert result.success is False
         assert result.fs_fact is not None
@@ -284,7 +292,9 @@ class TestSafeWritePreflightClassification:
 
         with monkeypatch.context() as scoped:
             scoped.setattr(Path, "mkdir", boom_mkdir)
-            result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+            )
 
         assert result.success is False
         assert result.fs_fact is not None
@@ -335,7 +345,7 @@ class TestSafeWriteFallbackAtomicity:
 
             monkeypatch.setattr(safe_write_comp.os, "replace", boom_replace)
 
-        result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms)
+        result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size)
 
         assert result.success is False
         assert original.exists()
@@ -357,7 +367,9 @@ class TestSafeWriteFallbackAtomicity:
         _force_fallback(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         assert original.exists()
@@ -380,7 +392,9 @@ class TestSafeWriteFallbackAtomicity:
 
         with monkeypatch.context() as scoped:
             _install_post_replace_stat_failure(scoped, original)
-            result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+            )
 
         assert result.success is True
         assert result.new_mtime_ms is None
@@ -456,9 +470,11 @@ class TestSafeWriteHardlinkAtomicity:
         elif boundary == "post_replace_stat":
             with monkeypatch.context() as scoped:
                 _install_post_replace_stat_failure(scoped, original)
-                result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms)
+                result = safe_write_tags(
+                    library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size
+                )
         if boundary != "post_replace_stat":
-            result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms)
+            result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size)
 
         assert original.exists(), f"original must never be absent at boundary {boundary}"
         assert original.read_bytes() in {_OLD_BYTES, _NEW_BYTES}
@@ -499,7 +515,9 @@ class TestSafeWriteHardlinkAtomicity:
         _force_hardlink(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         assert original.exists()
@@ -537,7 +555,9 @@ class TestSafeWriteHardlinkAtomicity:
 
         with monkeypatch.context() as scoped:
             scoped.setattr(safe_write_comp.os, "link", link_then_remove_original)
-            result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+            result = safe_write_tags(
+                library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+            )
 
         assert result.success is False
         assert result.outcome == "write_failed"
@@ -578,7 +598,9 @@ class TestSafeWriteStaleBackupProvenance:
         _force_hardlink(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         assert user_bak.exists()
@@ -607,7 +629,9 @@ class TestSafeWriteStaleBackupProvenance:
         _force_hardlink(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is False
         assert result.fs_fact is not None
@@ -633,7 +657,9 @@ class TestSafeWriteStaleBackupProvenance:
         _force_hardlink(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         assert original.exists()
@@ -667,7 +693,9 @@ class TestSafeWriteBackupNameNonAudio:
         _stub_probe(monkeypatch)
         monkeypatch.setattr(safe_write_comp.os, "link", spy_link)
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         backup_names = [p.name for p in link_targets if p.name.endswith(".nomarr-bak")]
@@ -696,7 +724,9 @@ class TestSafeWriteBackupNameNonAudio:
         _force_fallback(monkeypatch)
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, recording_write_fn, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, recording_write_fn, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is True
         assert len(recorded) == 1
@@ -730,7 +760,9 @@ class TestSafeWriteFallbackSanityFailure:
         probes = iter([_GOOD_PROPS, truncated_props])
         monkeypatch.setattr(safe_write_comp, "_probe_audio_properties", lambda _p: next(probes))
 
-        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is False
         assert result.outcome == "audio_sanity_failed"
@@ -771,7 +803,7 @@ class TestSafeWriteNonOSErrorContainment:
         def boom_write(_temp: Path) -> None:
             raise RuntimeError("boom")
 
-        result = safe_write_tags(library_path, tmp_path, boom_write, mtime_ms)
+        result = safe_write_tags(library_path, tmp_path, boom_write, mtime_ms, library_path.absolute.stat().st_size)
 
         assert result.success is False
         assert result.outcome == "write_failed"
@@ -805,7 +837,9 @@ class TestSafeWriteMtimeGuard:
         # Good props prove the guard is what aborts: were the guard removed, the write would succeed.
         _stub_probe(monkeypatch)
 
-        result = safe_write_tags(library_path, tmp_path, recording_write_fn, stale_mtime_ms)
+        result = safe_write_tags(
+            library_path, tmp_path, recording_write_fn, stale_mtime_ms, library_path.absolute.stat().st_size
+        )
 
         assert result.success is False
         assert result.outcome == "modified_externally"
@@ -815,6 +849,42 @@ class TestSafeWriteMtimeGuard:
         assert result.fs_fact is None
         assert original.exists()
         assert original.read_bytes() == _OLD_BYTES
+        assert calls == []
+        assert _leftover_names(tmp_path, ".nomarr-tmp") == []
+        assert _leftover_names(tmp_path, ".nomarr-bak") == []
+
+    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.proves(
+        "Changed means the same as for a scan: another modified time or another size, "
+        "also on the second try after the audio was recognised as the same."
+    )
+    @pytest.mark.parametrize("force", [_force_fallback, _force_hardlink])
+    def test_another_size_with_the_same_modified_time_aborts_write(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force
+    ) -> None:
+        """An editor that keeps the modified time but changes the size is not overwritten."""
+        original = tmp_path / "song.mp3"
+        original.write_bytes(_OLD_BYTES)
+        known = original.stat()
+        edited = b"edited by an editor that keeps the time"
+        original.write_bytes(edited)
+        os.utime(original, ns=(known.st_atime_ns, known.st_mtime_ns))
+        assert int(original.stat().st_mtime * 1000) == int(known.st_mtime * 1000)
+        calls: list[Path] = []
+        force(monkeypatch)
+        _stub_probe(monkeypatch)
+
+        result = safe_write_tags(
+            _make_library_path(original),
+            tmp_path,
+            lambda temp_path: calls.append(Path(temp_path)),
+            int(known.st_mtime * 1000),
+            known.st_size,
+        )
+
+        assert result.success is False
+        assert result.outcome == "modified_externally"
+        assert original.read_bytes() == edited
         assert calls == []
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
         assert _leftover_names(tmp_path, ".nomarr-bak") == []
@@ -843,7 +913,7 @@ class TestSafeWriteInvalidPath:
         def recording_write_fn(temp_path: Path) -> None:
             calls.append(Path(temp_path))
 
-        result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0)
+        result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0, 0)
 
         assert result.success is False
         assert result.outcome is None
@@ -872,7 +942,7 @@ class TestSafeWriteInvalidPath:
         def recording_write_fn(temp_path: Path) -> None:
             calls.append(Path(temp_path))
 
-        result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0)
+        result = safe_write_tags(library_path, tmp_path, recording_write_fn, 0, 0)
 
         assert result.success is False
         assert result.outcome == "library_unresolved"
@@ -900,7 +970,9 @@ class TestSafeWriteChangeDuringWrite:
             Path(temp_path).write_bytes(_NEW_BYTES)
             original.write_bytes(b"edited by another app!")
 
-        result = safe_write_tags(_make_library_path(original), tmp_path, write_while_another_app_edits, mtime_ms)
+        result = safe_write_tags(
+            _make_library_path(original), tmp_path, write_while_another_app_edits, mtime_ms, original.stat().st_size
+        )
 
         assert result.success is False
         assert result.outcome == "modified_externally"

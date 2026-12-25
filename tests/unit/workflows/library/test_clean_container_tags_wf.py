@@ -174,12 +174,12 @@ def test_a_stop_request_ends_the_job_before_the_next_file(library_root: Path) ->
 @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
 @pytest.mark.proves("A tag write goes to a temporary copy that is probed before it replaces the original")
 def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[int] = []
+    calls: list[tuple[int, int]] = []
     real = clean_container_tags_wf.safe_write_tags
 
-    def spy(library_path: LibraryPath, root: Path, write_fn: Any, expected_mtime_ms: int) -> Any:
-        calls.append(expected_mtime_ms)
-        return real(library_path, root, write_fn, expected_mtime_ms)
+    def spy(library_path: LibraryPath, root: Path, write_fn: Any, expected_mtime_ms: int, expected_size: int) -> Any:
+        calls.append((expected_mtime_ms, expected_size))
+        return real(library_path, root, write_fn, expected_mtime_ms, expected_size)
 
     monkeypatch.setattr(clean_container_tags_wf, "safe_write_tags", spy)
     dirty = _song(library_root, "Band/dirty.opus")
@@ -187,7 +187,7 @@ def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch
     result = _run(_db([dirty]), library_root)
 
     assert result.cleaned == 1
-    assert calls == [dirty.modified_time]
+    assert calls == [(dirty.modified_time, dirty.file_size)]
     assert not list((library_root / "Band").glob(".*"))  # no temp file left beside it
 
 

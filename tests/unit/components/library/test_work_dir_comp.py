@@ -89,7 +89,9 @@ def test_a_tag_write_leaves_nothing_in_the_song_folder(
         monkeypatch.setattr(safe_write_comp, "_supports_hardlinks", lambda *_a, **_k: False)
     library_path = LibraryPath(relative="Artist/Album/1.mp3", absolute=song, library_id="lib", status="valid")
 
-    result = safe_write_tags(library_path, tmp_path, lambda p: p.write_bytes(b"new"), int(song.stat().st_mtime * 1000))
+    result = safe_write_tags(
+        library_path, tmp_path, lambda p: p.write_bytes(b"new"), int(song.stat().st_mtime * 1000), song.stat().st_size
+    )
 
     assert result.success is True
     assert song.read_bytes() == b"new"

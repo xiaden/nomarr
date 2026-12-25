@@ -71,7 +71,9 @@ def _recording_writer(*, attempts: list[str]) -> type:
             self.overwrite = overwrite
             self.namespace = namespace
 
-        def write_safe(self, path, tags, library_root, expected_mtime_ms, standard=None) -> SimpleNamespace:  # type: ignore[no-untyped-def]
+        def write_safe(
+            self, path, tags, library_root, expected_mtime_ms, expected_size, standard=None
+        ) -> SimpleNamespace:  # type: ignore[no-untyped-def]
             attempts.append(path.relative)
             if path.relative == _FAILING_RELATIVE:
                 return SimpleNamespace(

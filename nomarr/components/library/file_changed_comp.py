@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -17,3 +18,9 @@ def changed_on_disk(path: Path, song: Song) -> bool:
     except OSError:
         return True
     return stat.st_size != song.file_size or int(stat.st_mtime * 1000) != song.modified_time
+
+
+def file_identity(path: Path) -> tuple[int, int, int]:
+    """What changes when another program edits or replaces the file: mtime (ns), size and inode."""
+    stat = os.stat(path)
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino

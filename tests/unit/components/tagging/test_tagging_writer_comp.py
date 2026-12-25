@@ -93,7 +93,9 @@ class TestTagWriterWriteSafe:
             status="invalid_config",
             reason="missing on disk",
         )
-        result = writer.write_safe(lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000)
+        result = writer.write_safe(
+            lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000, expected_size=0
+        )
         assert result.success is False
         assert result.outcome is None
         assert result.fs_fact is not None
@@ -113,7 +115,9 @@ class TestTagWriterWriteSafe:
             status="invalid_config",
             reason="missing on disk",
         )
-        result = writer.write_safe(lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000)
+        result = writer.write_safe(
+            lib_path, _make_tags(), library_root=Path("/music"), expected_mtime_ms=1000, expected_size=0
+        )
         assert result.success is False
         assert result.outcome == "library_unresolved"
         assert result.fs_fact is None
@@ -146,7 +150,13 @@ class TestWriteSafeRealCallerPath:
         mtime_ms = int(original.stat().st_mtime * 1000)
         writer = TagWriter()
 
-        result = writer.write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = writer.write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is True
         id3 = ID3(str(original))
@@ -175,7 +185,13 @@ class TestWriteSafeRealCallerPath:
         mtime_ms = int(original.stat().st_mtime * 1000)
         writer = TagWriter()
 
-        result = writer.write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = writer.write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is False
         assert result.fs_fact is not None
@@ -217,7 +233,13 @@ class TestWriteSafeRealCallerPath:
         mtime_ms = int(original.stat().st_mtime * 1000)
         writer = TagWriter()
 
-        result = writer.write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = writer.write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is True
         # The second probe target is the fallback's same-directory temp: non-audio, yet written.
@@ -252,7 +274,13 @@ class TestWriteSafeRealCallerPath:
         mtime_ms = int(original.stat().st_mtime * 1000)
         writer = TagWriter()
 
-        result = writer.write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = writer.write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is False
         assert result.outcome == "probe_unsupported"
@@ -290,7 +318,13 @@ class TestWriteSafeRealCallerPath:
         )
         mtime_ms = int(original.stat().st_mtime * 1000)
 
-        result = TagWriter().write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = TagWriter().write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is True
         after_file = mutagen.File(str(original))
@@ -323,7 +357,13 @@ class TestWriteSafeRealCallerPath:
         )
         mtime_ms = int(original.stat().st_mtime * 1000)
 
-        result = TagWriter().write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = TagWriter().write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is True
         tags = OggOpus(str(original)).tags
@@ -356,7 +396,13 @@ class TestWriteSafeRealCallerPath:
         )
         mtime_ms = int(original.stat().st_mtime * 1000)
 
-        result = TagWriter().write_safe(lib_path, _make_tags(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = TagWriter().write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is False
         assert result.outcome == "write_failed"
@@ -581,7 +627,13 @@ class TestFileTagNamesRealWrite:
 
         def write_again() -> dict[str, list[str]]:
             mtime_ms = int(original.stat().st_mtime * 1000)
-            result = TagWriter().write_safe(lib_path, self._plan(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+            result = TagWriter().write_safe(
+                lib_path,
+                self._plan(),
+                library_root=tmp_path,
+                expected_mtime_ms=mtime_ms,
+                expected_size=original.stat().st_size,
+            )
             assert result.success is True
             tags = constructor(str(original)).tags
             assert tags is not None
@@ -619,7 +671,13 @@ class TestFileTagNamesRealWrite:
         TagWriter().write(lib_path, Tags(items=(Tag(name=self._LONG, values=("0.5",)),)))
         mtime_ms = int(original.stat().st_mtime * 1000)
 
-        result = TagWriter().write_safe(lib_path, self._plan(), library_root=tmp_path, expected_mtime_ms=mtime_ms)
+        result = TagWriter().write_safe(
+            lib_path,
+            self._plan(),
+            library_root=tmp_path,
+            expected_mtime_ms=mtime_ms,
+            expected_size=original.stat().st_size,
+        )
 
         assert result.success is True
         written = {str(f.desc): list(f.text) for f in ID3(str(original)).values() if hasattr(f, "desc")}
@@ -637,7 +695,7 @@ class TestWriteSafeUnwritableFormat:
         wav = tmp_path / "song.wav"
         wav.write_bytes(b"RIFF")
         with patch("nomarr.components.tagging.tagging_writer_comp.safe_write_tags") as safe_write:
-            result = TagWriter().write_safe(_valid_library_path(str(wav)), _make_tags(), tmp_path, 0)
+            result = TagWriter().write_safe(_valid_library_path(str(wav)), _make_tags(), tmp_path, 0, 0)
 
         assert result.success is False
         assert result.outcome == "probe_unsupported"

@@ -174,7 +174,7 @@ def _clean(db: Database, library: Library, library_root: Path, song: Song, worke
         def write_fn(temp: Path) -> None:
             clean_file(temp)
 
-        written = safe_write_tags(library_path, library_root, write_fn, song.modified_time)
+        written = safe_write_tags(library_path, library_root, write_fn, song.modified_time, song.file_size)
         if not written.success:
             logger.warning(
                 "[clean-tags] Could not write %s: %s", song.normalized_path, written.error or "unknown error"

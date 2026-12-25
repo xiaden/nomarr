@@ -47,7 +47,9 @@ def _note_of(link: Path) -> Path:
 
 def _write(root: Path, song: Path, relative: str) -> SafeWriteResult:
     library_path = LibraryPath(relative=relative, absolute=song, library_id="lib", status="valid")
-    return safe_write_tags(library_path, root, lambda p: p.write_bytes(b"new"), int(song.stat().st_mtime * 1000))
+    return safe_write_tags(
+        library_path, root, lambda p: p.write_bytes(b"new"), int(song.stat().st_mtime * 1000), song.stat().st_size
+    )
 
 
 @pytest.fixture
