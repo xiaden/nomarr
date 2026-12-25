@@ -51,6 +51,7 @@ from nomarr.components.ml.segmentation.ml_section_index_comp import (
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.retry_policy import CACHE_STALE_CHECK_SECONDS
 from nomarr.helpers.constants.section_thresholds import SECTION_THRESHOLDS
+from nomarr.helpers.constants.user_errors import INDEX_BUILD_FAILED
 from nomarr.helpers.exceptions import DAMAGED_CACHE_ERRORS, OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 from nomarr.helpers.time_helper import internal_s
@@ -447,7 +448,7 @@ class SectionIndexService:
             self._subspace_retry.reset()
         except InterruptedError:
             logger.info("[sections] Index build stopped")
-        except Exception as error:
+        except Exception:
             with self._build.lock:
                 in_subspace = subspace_only or (self._build.backbone or "").endswith("mood mixes")
             if in_subspace:
@@ -459,7 +460,7 @@ class SectionIndexService:
             else:
                 logger.exception("[sections] Index build failed; it will be retried")
             with self._build.lock:
-                self._build.error = str(error)
+                self._build.error = INDEX_BUILD_FAILED
         finally:
             with self._build.lock:
                 self._build.running = False

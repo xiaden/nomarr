@@ -16,7 +16,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongUpsertInput,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
-from nomarr.helpers.time_helper import now_ms
 from nomarr.workflows.library.remove_duplicate_songs_wf import remove_duplicate_songs_workflow
 
 if TYPE_CHECKING:
@@ -43,7 +42,10 @@ def library(db, tmp_path: Path):
                 library=identity,
                 path=str(tmp_path / name),
                 scan=SongScanUpdate(
-                    normalized_path=name, file_size=100, modified_time=now_ms().value, duration_seconds=200.0
+                    normalized_path=name,
+                    file_size=100,
+                    modified_time=int((tmp_path / name).stat().st_mtime * 1000),
+                    duration_seconds=200.0,
                 ),
             )
             for name in names
@@ -92,6 +94,18 @@ def test_reviewed_pairs_are_stored_forgotten_and_go_with_a_removed_song(db, libr
     assert duplicates.dismissed_pairs([a, b]) == {frozenset({a, b})}
     assert duplicates.forget_dismissals([a]) == 1
     assert duplicates.dismissed_pairs([a, b]) == set()
+
+
+@pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
+@pytest.mark.proves("Every pair of the group is stored as reviewed.")
+def test_reviewed_pairs_of_a_large_group_are_stored_in_several_statements(db, library, monkeypatch) -> None:
+    _, _, songs = library
+    everyone = list(songs.values())
+    monkeypatch.setattr("nomarr.persistence.database.duplicate_repo.DISMISSAL_INSERT_BATCH", 3)
+    pairs = [(a, b) for i, a in enumerate(everyone) for b in everyone[i + 1 :]]
+
+    assert db.library.duplicates.dismiss_pairs(pairs) == 10
+    assert len(db.library.duplicates.dismissed_pairs(everyone)) == 10
 
 
 @pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")

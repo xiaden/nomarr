@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from nomarr.helpers import ManagedTask
+from nomarr.helpers.constants.user_errors import TASK_COMPLETION_FAILED, TASK_FAILED
 from nomarr.helpers.exceptions import TaskCancelledError
 from nomarr.services.background_tasks_svc import BackgroundTaskService
 
@@ -179,7 +180,7 @@ class TestBackgroundTaskService:
         assert status is not None
         assert status["status"] == "error"
         assert status["result"] == "done"
-        assert status["error"] == "on_complete failed: cb_boom"
+        assert status["error"] == TASK_COMPLETION_FAILED
         assert status["requested_mode"] is None
 
     @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
@@ -242,6 +243,10 @@ class TestBackgroundTaskService:
     @pytest.mark.proves(
         "A job reads complete only when the work that follows from it is done, and failed when that work fails."
     )
+    @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+    @pytest.mark.proves(
+        "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+    )
     @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
     def test_on_complete_does_not_fire_when_task_errors(
         self,
@@ -252,7 +257,7 @@ class TestBackgroundTaskService:
         task_id = "callback-error"
 
         def failing_task() -> None:
-            raise RuntimeError("boom")
+            raise RuntimeError("could not read /music/Artist/song.flac: [Errno 5]")
 
         managed_task = ManagedTask(
             task_id=task_id,
@@ -266,4 +271,76 @@ class TestBackgroundTaskService:
 
         assert callback_calls == []
         status = background_task_service.get_task_status(task_id)
-        assert status == {"status": "error", "result": None, "error": "boom", "requested_mode": None}
+        assert status == {"status": "error", "result": None, "error": TASK_FAILED, "requested_mode": None}
+
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.proves("only one run of it goes on at a time")
+    def test_a_second_start_while_the_first_thread_is_starting_is_refused(
+        self,
+        background_task_service: BackgroundTaskService,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The job is registered and started as one step, so no second start sees it registered but not alive."""
+        in_start = threading.Event()
+        release = threading.Event()
+        finish = threading.Event()
+        runs: list[str] = []
+        real_thread = threading.Thread
+
+        class SlowStart(real_thread):  # type: ignore[misc, valid-type]
+            def start(self) -> None:
+                in_start.set()
+                release.wait(timeout=5.0)
+                super().start()
+
+        monkeypatch.setattr("nomarr.services.background_tasks_svc.threading.Thread", SlowStart)
+        refused: list[ValueError] = []
+
+        def start(label: str) -> None:
+            try:
+                background_task_service.start_task(
+                    ManagedTask(task_id="same-job", fn=lambda: (runs.append(label), finish.wait(timeout=5.0)))
+                )
+            except ValueError as error:
+                refused.append(error)
+
+        first = real_thread(target=start, args=("first",))
+        first.start()
+        assert in_start.wait(timeout=5.0)
+        second = real_thread(target=start, args=("second",))
+        second.start()
+        second.join(timeout=0.3)  # blocked behind the first start while the lock is held
+        release.set()
+        first.join(timeout=5.0)
+        second.join(timeout=5.0)  # the first job is still running here, so the second start is refused
+        finish.set()
+        for thread, _task in list(background_task_service._tasks.values()):
+            thread.join(timeout=5.0)
+
+        assert runs == ["first"]
+        assert len(refused) == 1
+
+    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.proves("only one run of it goes on at a time")
+    def test_a_thread_that_cannot_start_leaves_the_job_startable(
+        self,
+        background_task_service: BackgroundTaskService,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A failed start is undone, so the job is neither stuck as running nor refused as already running."""
+        real_start = threading.Thread.start
+        monkeypatch.setattr(threading.Thread, "start", lambda _self: (_ for _ in ()).throw(RuntimeError("no thread")))
+
+        with pytest.raises(RuntimeError, match="no thread"):
+            background_task_service.start_task(ManagedTask(task_id="stuck-job", fn=lambda: "x"))
+
+        assert background_task_service.get_task_status("stuck-job") is None
+        monkeypatch.setattr(threading.Thread, "start", real_start)
+        task_id = background_task_service.start_task(ManagedTask(task_id="stuck-job", fn=lambda: "x"))
+        _join_thread(background_task_service._tasks[task_id][0])
+        assert background_task_service.get_task_status("stuck-job") == {
+            "status": "complete",
+            "result": "x",
+            "error": None,
+            "requested_mode": None,
+        }

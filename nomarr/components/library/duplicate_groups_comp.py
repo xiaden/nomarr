@@ -194,7 +194,15 @@ def build_groups(
                 )
             )
         kinds = tuple(k for k in EVIDENCE_ORDER if k in union.kinds.get(root, set()))
-        groups.append(DuplicateGroup(strength=kinds[0], evidence=kinds, members=tuple(members), truncated=truncated))
+        groups.append(
+            DuplicateGroup(
+                strength=kinds[0],
+                evidence=kinds,
+                members=tuple(members),
+                truncated=truncated,
+                hidden_songs=tuple(f.song for f in ordered[MAX_GROUP_SONGS:]),
+            )
+        )
     groups.sort(
         key=lambda g: (
             EVIDENCE_ORDER.index(g.strength),

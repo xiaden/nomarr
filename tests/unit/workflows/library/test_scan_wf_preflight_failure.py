@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
+from nomarr.helpers.constants.user_errors import SCAN_FAILED
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.exceptions import LibraryNotFoundError
 from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
@@ -91,7 +92,7 @@ class TestScanPreflightFailureRecovery:
             workflow(mock_db, library)
 
         mock_progress.assert_called_once()
-        assert mock_progress.call_args.kwargs["scan_error"] == "library gone"
+        assert mock_progress.call_args.kwargs["scan_error"] == SCAN_FAILED
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
 
     @pytest.mark.spec("20261222-023510-an-oserror-is-classified-by-errno-alone")
@@ -151,3 +152,31 @@ class TestScanPreflightFailureRecovery:
         mock_progress.assert_called_once()
         assert "unknown" in mock_progress.call_args.kwargs["scan_error"]
         mock_transition.assert_called_once_with(mock_db, library, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)
+
+    @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+    @pytest.mark.proves(
+        "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+    )
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    @pytest.mark.parametrize(("module_path", "workflow"), WORKFLOWS)
+    def test_the_scan_error_a_client_reads_names_no_path_or_exception_text(self, module_path: str, workflow) -> None:
+        library = _library()
+        crashes = [
+            RuntimeError("could not read /music/Artist/song.flac: row 4711"),
+            OSError(errno.EACCES, "denied"),
+        ]
+        shown: list[str] = []
+        for crash in crashes:
+            with (
+                patch(f"{module_path}.resolve_library_for_scan", return_value=library),
+                patch(f"{module_path}.validate_library_root", side_effect=crash),
+                patch(f"{module_path}.update_scan_progress") as mock_progress,
+                patch(f"{module_path}.transition_pipeline_axis"),
+                pytest.raises((RuntimeError, OSError)),
+            ):
+                workflow(MagicMock(), library)
+            shown.append(mock_progress.call_args.kwargs["scan_error"])
+
+        assert shown[0] == SCAN_FAILED
+        assert str(library.root_path) not in shown[1]

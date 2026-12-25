@@ -59,7 +59,8 @@ from nomarr.helpers.constants.file_states import (
     STATE_SCANNED,
 )
 from nomarr.helpers.constants.pipeline_states import SCAN_NOT_SCANNED, SCAN_STATE_FIELD
-from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
+from nomarr.helpers.constants.user_errors import SCAN_FAILED
+from nomarr.helpers.exceptions import LibraryOperationConflict, LibraryRootUnavailableError, TaskCancelledError
 from nomarr.helpers.fs_contract import classify_os_error
 from nomarr.helpers.time_helper import internal_s, now_ms
 from nomarr.workflows.library.cleanup_orphaned_tags_wf import cleanup_orphaned_tags_workflow
@@ -185,13 +186,11 @@ def scan_library_quick_workflow(
             # never a scan-aborting claim of permanent absence.
             kind = classify_os_error(exc)
             message = (
-                f"Library root does not exist: {library_root}"
+                "Library root does not exist"
                 if kind in {"resource_missing", "unconfirmed_missing"}
-                else f"Library root is not accessible ({kind}): {library_root}"
+                else f"Library root is not accessible ({kind})"
             )
-            if exc.errno is not None:
-                raise OSError(exc.errno, message) from exc
-            raise OSError(message) from exc
+            raise LibraryRootUnavailableError(message, exc.errno) from exc
 
         # Step 2 — Pre-scan DB lookups
         db_folder_paths = get_folder_rel_paths(db, library)
@@ -486,7 +485,11 @@ def scan_library_quick_workflow(
             raise
         logger.error("Quick scan crashed: %s", e, exc_info=True)
         try:
-            update_scan_progress(db, library, scan_error=str(e))
+            update_scan_progress(
+                db,
+                library,
+                scan_error=e.reason if isinstance(e, LibraryRootUnavailableError) else SCAN_FAILED,
+            )
         except Exception:
             logger.exception("Failed to record scan error after scan failure for library %s", library.name)
         try:

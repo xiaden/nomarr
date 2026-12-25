@@ -42,3 +42,7 @@ FINGERPRINT_PREFIX_CHARS = 120
 #: Songs per ``IN`` list when reading their tag assignments; stays under the 4,000-key list limit.
 #: Not timed on the production-size copy.
 TAG_READ_SONG_BATCH = 1000
+
+#: Reviewed pairs ("keep both") inserted per statement: three bound values each, so well under the
+#: driver's limit of bound values per statement even for a group of hundreds of songs.
+DISMISSAL_INSERT_BATCH = 5000

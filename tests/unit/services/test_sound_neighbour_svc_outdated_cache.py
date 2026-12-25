@@ -15,6 +15,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
     save_sound_neighbour_index,
     sound_neighbour_file,
 )
+from nomarr.helpers.constants.user_errors import INDEX_BUILD_FAILED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature
 from nomarr.services.sound_neighbour_svc import SoundNeighbourService
@@ -93,3 +94,16 @@ def test_empty_or_truncated_file_is_a_damaged_index_to_rebuild(
         assert _service(tmp_path).get() is None
 
     assert any(r.levelno == logging.WARNING and r.exc_info for r in caplog.records)
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves(
+    "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+)
+def test_a_failed_build_shows_a_fixed_sentence_in_the_status(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service._db.ml.list_cold_vectors.side_effect = RuntimeError("could not read /raid/music/a.flac for row 4711")
+
+    service._run_build()
+
+    assert service.status()["build"]["error"] == INDEX_BUILD_FAILED

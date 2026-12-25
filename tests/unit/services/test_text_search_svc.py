@@ -13,6 +13,7 @@ from vibe_backfill_fakes import Children, FakeChild, missing_counter, work_throu
 
 from nomarr.components.ml.text_search.ml_vibe_text_comp import VibeModelFiles
 from nomarr.helpers.constants.text_search import VIBE_BACKFILL_STOP_GRACE_SECONDS, BackfillMode
+from nomarr.helpers.constants.user_errors import VIBE_BACKFILL_FAILED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import SongToEmbed
 from nomarr.services.text_search_svc import BACKFILL_TASK_ID, TextSearchService
@@ -147,13 +148,17 @@ def test_a_process_that_ends_without_its_last_message_fails_the_run_in_words_a_p
 
 @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
 @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves(
+    "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+)
 @pytest.mark.unit
 def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None:
     """The supervisor's own database errors go through the retry policy, not out of the task."""
     service, db, _ = _service([_item(0)])
-    db.ml.count_songs_missing_vector.side_effect = RuntimeError("db down")
+    db.ml.count_songs_missing_vector.side_effect = RuntimeError("db down at postgresql://u:p@host/db")
     _run(service)
-    assert service._backfill.error == "db down"
+    assert service._backfill.error == VIBE_BACKFILL_FAILED
     assert (service._retry.failures, service._backfill.running) == (1, False)
 
 

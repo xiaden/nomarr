@@ -26,6 +26,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
     sound_neighbour_file,
 )
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
+from nomarr.helpers.constants.user_errors import INDEX_BUILD_FAILED
 from nomarr.helpers.exceptions import DAMAGED_CACHE_ERRORS, OutdatedCacheError
 from nomarr.helpers.managed_task import ManagedTask
 
@@ -196,14 +197,14 @@ class SoundNeighbourService:
             logger.info("[sound] Built sound neighbour index: %d songs -> %s", len(index.songs), path)
         except InterruptedError:
             logger.info("[sound] Sound neighbour index build stopped")
-        except Exception as error:
+        except Exception:
             self._retry.record_failure()
             if self._retry.exhausted:
                 logger.exception("[sound] Sound neighbour index build failed; giving up until someone presses Build")
             else:
                 logger.exception("[sound] Sound neighbour index build failed; it will be retried")
             with self._build.lock:
-                self._build.error = str(error)
+                self._build.error = INDEX_BUILD_FAILED
         finally:
             with self._build.lock:
                 self._build.running = False

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 from sqlalchemy import Table, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nomarr.helpers.constants.db_batches import FINGERPRINT_PREFIX_CHARS, SONG_RESOLVE_BATCH
+from nomarr.helpers.constants.db_batches import DISMISSAL_INSERT_BATCH, FINGERPRINT_PREFIX_CHARS, SONG_RESOLVE_BATCH
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_duplicate_dismissal import SongDuplicateDismissal
@@ -169,8 +169,10 @@ class DuplicateRepository:
             ]
             if not rows:
                 return 0
-            stmt = pg_insert(_D).values(rows).on_conflict_do_nothing().returning(_D.c.song_a_id)
-            added = len(self._session.execute(stmt).all())
+            added = 0
+            for batch in _chunks(rows, DISMISSAL_INSERT_BATCH):
+                stmt = pg_insert(_D).values(batch).on_conflict_do_nothing().returning(_D.c.song_a_id)
+                added += len(self._session.execute(stmt).all())
             self._session.commit()
         return added
 

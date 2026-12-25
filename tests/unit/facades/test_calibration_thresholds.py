@@ -137,3 +137,48 @@ def test_the_shipped_calibration_is_shown_under_the_labels_the_heads_have_now() 
         ("Not happy", 0.0453, 0.9989),
     ]
     assert all(sum(output["spread"]) == 46_668 for output in shown["outputs"])
+
+
+@pytest.mark.spec("20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time")
+@pytest.mark.proves("the second is refused while the first one's update runs")
+def test_two_changes_made_together_are_taken_one_at_a_time() -> None:
+    import threading
+
+    facade, pipeline = _facade()
+    updating = threading.Event()
+    pipeline.is_calibration_apply_running.side_effect = updating.is_set
+    pipeline.start_calibration_apply.side_effect = lambda: updating.set() or True
+    first_saving = threading.Event()
+    release = threading.Event()
+    saved: list[object] = []
+    outcomes: list[object] = []
+
+    def save(_db: object, key: object, _cutoffs: object) -> None:
+        saved.append(key)
+        if len(saved) == 1:
+            first_saving.set()
+            release.wait(timeout=5.0)
+
+    def change(index: int) -> None:
+        try:
+            outcomes.append(facade.set_cutoffs(_HAPPY, index, {"loose": 0.5, "regular": 0.6, "strict": 0.7}))
+        except RuntimeError as refused:
+            outcomes.append(refused)
+
+    with (
+        patch(f"{_F}.discover_heads", return_value=_HEADS),
+        patch(f"{_F}.save_cutoff_override", side_effect=save),
+        patch(f"{_F}.bulk_set_not_calibrated"),
+    ):
+        first = threading.Thread(target=change, args=(0,))
+        second = threading.Thread(target=change, args=(1,))
+        first.start()
+        assert first_saving.wait(timeout=5.0)
+        second.start()
+        second.join(timeout=0.3)  # waits for the first change to reach its mood update
+        release.set()
+        first.join(timeout=5.0)
+        second.join(timeout=5.0)
+
+    assert saved == [(_HAPPY, 0)]
+    assert [type(o) for o in outcomes] == [bool, RuntimeError]

@@ -188,3 +188,50 @@ def test_two_removals_never_run_at_the_same_time(monkeypatch: pytest.MonkeyPatch
         t.join(timeout=3)
 
     assert not overlapped.is_set()
+
+
+def _keep_both_facade(shown: tuple[str, ...], hidden: tuple[str, ...]):
+    f, db = facade(group=shown)
+    db.library.duplicates.dismiss_pairs.return_value = 0
+    f.scan = lambda **_kw: DuplicateScan(  # type: ignore[method-assign]
+        groups=(
+            DuplicateGroup(
+                "recording",
+                ("recording",),
+                tuple(member(n) for n in shown),
+                truncated=len(hidden),
+                hidden_songs=tuple(ident(n) for n in hidden),
+            ),
+        ),
+        sound_index_ready=True,
+        dismissed_groups=0,
+    )
+    return f, db
+
+
+def _dismissed(db: MagicMock) -> set[frozenset[SongIdentity]]:
+    (pairs,), _ = db.library.duplicates.dismiss_pairs.call_args
+    return {frozenset(pair) for pair in pairs}
+
+
+@pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
+@pytest.mark.proves(
+    "A very large group shows only its first songs; keeping it then covers the songs that are not shown too"
+)
+def test_keeping_the_shown_songs_of_a_cut_off_group_covers_the_hidden_ones() -> None:
+    f, db = _keep_both_facade(("a", "b", "c"), ("x", "y"))
+
+    f.keep_both([tok("a"), tok("b"), tok("c")])
+
+    everyone = [ident(n) for n in ("a", "b", "c", "x", "y")]
+    assert _dismissed(db) == {frozenset({p, q}) for i, p in enumerate(everyone) for q in everyone[i + 1 :]}
+
+
+@pytest.mark.spec("20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro")
+@pytest.mark.proves("Every pair of the group is stored as reviewed.")
+def test_keeping_part_of_a_group_marks_only_the_songs_sent() -> None:
+    f, db = _keep_both_facade(("a", "b", "c"), ("x",))
+
+    f.keep_both([tok("a"), tok("b")])
+
+    assert _dismissed(db) == {frozenset({ident("a"), ident("b")})}
