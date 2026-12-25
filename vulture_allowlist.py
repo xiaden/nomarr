@@ -56,6 +56,7 @@ _.expires_in  # login response (auth_if), UI api-schema
 _.index_exists  # vector stats response (library_if)
 _.seen_intros  # preferences document (facades/preferences, preferences_if)
 _.open_layers  # preferences document
+_.folder_key  # re-acquire list album (format_conversion_if), keys the rows in the UI
 _.year_distribution  # collection overview result (collection_overview_comp)
 _.genre_distribution  # collection overview result
 _.estimated_kbps  # conversion plan response (format_conversion_if)
