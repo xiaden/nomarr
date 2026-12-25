@@ -667,6 +667,23 @@ class TestSafeWriteStaleBackupProvenance:
         assert leftover.exists()
         assert leftover.read_bytes() == b"crash leftover"
 
+        # A copy an earlier write of the same song left in the work folder: the next write takes another name.
+        used: list[Path] = []
+
+        def write_and_note(temp_path: Path) -> None:
+            used.append(temp_path)
+            _write_new_bytes(temp_path)
+
+        for _write in range(2):
+            stat = original.stat()
+            assert safe_write_tags(
+                library_path, tmp_path, write_and_note, int(stat.st_mtime * 1000), stat.st_size
+            ).success
+            if len(used) == 1:
+                used[0].write_bytes(b"left by a crash")
+        assert used[1] != used[0]
+        assert used[0].read_bytes() == b"left by a crash"
+
 
 class TestSafeWriteBackupNameNonAudio:
     """Backup and temp names are non-audio so the scanner cannot upsert them as Songs."""
