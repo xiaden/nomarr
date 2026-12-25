@@ -19,6 +19,8 @@ CANONICAL_TAGS = {
     "discnumber",
     "date",
     "year",
+    "original_date",
+    "original_year",
     "genre",
     "composer",
     "lyricist",
@@ -47,9 +49,21 @@ MP4_FREEFORM_MAP: dict[str, str] = {
     "ARTISTS": "artists",
     "ISRC": "isrc",
     "LABEL": "label",
-    "originaldate": "date",
-    "originalyear": "year",
 }
+
+# The original year and date go by these names, in any case and with or without the space
+# (Lidarr writes "Original Year" and "Original Date"). Everywhere they map to their own
+# tags, apart from the release's "date" and "year".
+_ORIGINAL_NAMES: dict[str, str] = {
+    "originalyear": "original_year",
+    "originaldate": "original_date",
+}
+
+
+def _original_tag(name: str) -> str | None:
+    """The ``original_year`` or ``original_date`` tag a free-form tag name stands for, else None."""
+    return _ORIGINAL_NAMES.get(name.replace(" ", "").lower())
+
 
 # Explicitly DROP these MP4 freeform tags (for documentation/clarity)
 MP4_FREEFORM_BLOCKLIST = {
@@ -68,7 +82,8 @@ MP4_FREEFORM_BLOCKLIST = {
     "initialkey",
 }
 
-# ID3 frame types to canonical tag names
+# ID3 frame types to canonical tag names. mutagen turns v2.3 TORY and TYER into TDOR and TDRC
+# when it loads a file, so only the v2.4 frames arrive here.
 ID3_TAG_MAP: dict[str, str] = {
     "TIT2": "title",
     "TPE1": "artist",
@@ -76,7 +91,7 @@ ID3_TAG_MAP: dict[str, str] = {
     "TPE2": "album_artist",
     "TCON": "genre",
     "TDRC": "date",
-    "TYER": "year",
+    "TDOR": "original_date",
     "TRCK": "tracknumber",
     "TPOS": "discnumber",
     "TCOM": "composer",
@@ -92,7 +107,6 @@ ID3_TXXX_MAP: dict[str, str] = {
     "artists": "artists",
     "LABEL": "label",
     "label": "label",
-    "ORIGINALDATE": "date",
     "LYRICIST": "lyricist",
 }
 
@@ -139,7 +153,10 @@ def normalize_mp4_tags(tags: Mapping[str, object]) -> dict[str, str]:
             if tag_name.startswith(("ab:", "z_")):
                 continue
 
-            if tag_name in MP4_FREEFORM_MAP:
+            original = _original_tag(tag_name)
+            if original:
+                normalized[original] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
+            elif tag_name in MP4_FREEFORM_MAP:
                 norm_key = MP4_FREEFORM_MAP[tag_name]
                 normalized[norm_key] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
 
@@ -165,7 +182,10 @@ def normalize_id3_tags(tags: Mapping[str, object]) -> dict[str, str]:
                 continue
 
             tag_name_upper = tag_name.upper()
-            if tag_name_upper in ID3_TXXX_MAP:
+            original = _original_tag(tag_name)
+            if original:
+                normalized[original] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
+            elif tag_name_upper in ID3_TXXX_MAP:
                 norm_key = ID3_TXXX_MAP[tag_name_upper]
                 normalized[norm_key] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
 
@@ -199,6 +219,11 @@ def normalize_vorbis_tags(tags: Mapping[str, object]) -> dict[str, str]:
 
         if key.lower().startswith("nom:"):
             normalized[key] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
+            continue
+
+        original = _original_tag(key)
+        if original:
+            normalized[original] = json.dumps(_extract_tag_strings(value), ensure_ascii=False)
             continue
 
         if key_upper in VORBIS_TAG_MAP:

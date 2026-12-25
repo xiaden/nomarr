@@ -60,10 +60,10 @@
   "version": "7"
  },
  "20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv": {
-  "content": "An encoder can end without an error and leave a broken file. The result must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note (\"non monotonically increasing dts to muxer\"), which appears for files that decode in full.",
+  "content": "An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note (\"non monotonically increasing dts to muxer\"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.",
   "kind": "SPEC",
   "title": "A converted file is decoded in full before it replaces the original",
-  "version": "10"
+  "version": "11"
  },
  "20261221-061019-format-curation-offers-a-bounded-dry-run-plan-and-explicit-conversion-co": {
   "content": "No file is opened, so a whole library is planned in well under a second. It comes from what the database knows and is therefore a prediction: the check for a lossy origin runs only during the conversion.",
@@ -1665,6 +1665,12 @@
   "content": "Many tools and Nomarr itself put files in place by renaming, and a scan's own reads would start the next scan. Hidden and temporary files start nothing, and only audio, playlist and image files count.",
   "kind": "SPEC",
   "title": "The watcher counts a rename into place and ignores reads",
+  "version": "1"
+ },
+ "20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type": {
+  "content": "The year is read from the original year or original date in the file, under the names each container and tagger uses for them, and from the release date only when there is no original one. The date of a compilation or a remaster says when that release came out, not when the song did. A year before 1000 is no year: Lidarr writes 0001-01-01 when it does not know a date. The next source is used then, and a song without a real one has no year.",
+  "kind": "SPEC",
+  "title": "A song's year is the year it first came out, whatever the file type",
   "version": "1"
  }
 }

@@ -27,6 +27,7 @@ from nomarr.components.tagging.tag_normalization_comp import (
     normalize_mp4_tags,
     normalize_vorbis_tags,
 )
+from nomarr.helpers.constants.song_year import MIN_REAL_YEAR, YEAR_TAG_SOURCES
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -257,6 +258,25 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
     return metadata
 
 
+def resolve_year(all_tags: dict[str, str]) -> int | None:
+    """The year the song first came out, from the normalized tags; None when the file has none.
+
+    The original year or date wins; the release's is used only when there is no original.
+    A year below ``MIN_REAL_YEAR`` is a placeholder, so the next source is tried.
+    """
+    for name in YEAR_TAG_SOURCES:
+        text = _parse_single_value(all_tags.get(name))
+        if not text:
+            continue
+        try:
+            year = int(text[:4])
+        except ValueError:
+            continue
+        if year >= MIN_REAL_YEAR:
+            return year
+    return None
+
+
 def _apply_common_tag_fields(metadata: dict[str, Any]) -> None:
     """Populate artist, title, album, genre, label, year, track_number and isrc from all_tags.
 
@@ -276,12 +296,7 @@ def _apply_common_tag_fields(metadata: dict[str, Any]) -> None:
     metadata["album_artist"] = _parse_single_value(metadata["all_tags"].get("album_artist"))
     metadata["genre"] = _parse_multi_values(metadata["all_tags"].get("genre"))
     metadata["label"] = _parse_multi_values(metadata["all_tags"].get("label"))
-    year_str = _parse_single_value(metadata["all_tags"].get("year")) or _parse_single_value(
-        metadata["all_tags"].get("date"),
-    )
-    if year_str:
-        with contextlib.suppress(ValueError, IndexError):
-            metadata["year"] = int(year_str[:4])
+    metadata["year"] = resolve_year(metadata["all_tags"])
     track_str = _parse_single_value(metadata["all_tags"].get("tracknumber"))
     if track_str:
         with contextlib.suppress(ValueError, IndexError):

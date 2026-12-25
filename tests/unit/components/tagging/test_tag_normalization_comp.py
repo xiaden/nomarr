@@ -50,3 +50,19 @@ def test_mp4_track_and_disc_pairs_read_as_number_and_total(pair: tuple[int, int]
 
     assert tags == normalize_vorbis_tags({"tracknumber": [text], "discnumber": [text]})
     assert json.loads(tags["tracknumber"]) == [text]
+
+
+@pytest.mark.unit
+@pytest.mark.spec("20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type")
+@pytest.mark.proves("from the release date only when there is no original one")
+def test_original_and_release_dates_stay_apart_in_every_format() -> None:
+    expected = {"original_date": '["1971-06-01"]', "date": '["2005-03-04"]'}
+
+    assert normalize_vorbis_tags({"ORIGINAL DATE": ["1971-06-01"], "DATE": ["2005-03-04"]}) == expected
+    assert normalize_id3_tags({"TDOR": ["1971-06-01"], "TDRC": ["2005-03-04"]}) == expected
+    assert (
+        normalize_mp4_tags(
+            {"----:com.apple.iTunes:Original Date": [b"1971-06-01"], "\xa9day": ["2005-03-04"]},
+        )
+        == expected
+    )

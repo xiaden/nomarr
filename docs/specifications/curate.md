@@ -75,9 +75,9 @@ Proven by:
 
 ## A converted file is decoded in full before it replaces the original
 
-Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 10
+Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 11
 
-An encoder can end without an error and leave a broken file. The result must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full.
+An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and decode without any ffmpeg error output. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.
 
 Serves:
 
@@ -625,6 +625,24 @@ Proven by:
 
 - `tests/unit/components/library/test_musicbrainz_ids_comp.py`
 
+<a id="20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type"></a>
+
+## A song's year is the year it first came out, whatever the file type
+
+Specification `20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type`, version 1
+
+The year is read from the original year or original date in the file, under the names each container and tagger uses for them, and from the release date only when there is no original one. The date of a compilation or a remaster says when that release came out, not when the song did. A year before 1000 is no year: Lidarr writes 0001-01-01 when it does not know a date. The next source is used then, and a song without a real one has no year.
+
+Serves:
+
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+
+Proven by:
+
+- `tests/unit/components/library/test_song_year_reads.py`
+- `tests/unit/components/tagging/test_tag_normalization_comp.py`
+
 <a id="20261224-131634-a-tag-edit-touches-only-the-songs-it-was-asked-for"></a>
 
 ## A tag edit touches only the songs it was asked for
@@ -881,6 +899,7 @@ Served by:
 
 - [A restarted conversion leaves out the songs an earlier run finished](curate.md#20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted)
 - [A converted file is decoded in full before it replaces the original](curate.md#20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv)
+- [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
 
 Proven by:
 
