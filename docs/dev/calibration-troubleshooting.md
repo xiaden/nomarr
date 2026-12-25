@@ -1,49 +1,31 @@
-# Calibration System Troubleshooting
+# Calibration and Mood Updates
 
 ## Overview
 
-This guide explains common questions and potential confusion points when working with the per-label calibration system.
+This page explains how raw model scores become mood tiers, and what to check when moods look wrong or an update does not finish.
 
-**How the pieces fit.** ML analysis stores each head's raw per-segment output stream (`ml_output_streams`); nothing re-runs the models after that. Calibration generation pools each song's stream (`pool_output_stream`, a 10% trimmed mean) and takes the library's p5/p95 per head output. Applying calibration re-decides every song's moods from the stored streams: rescale with p5/p95, then the head's tier thresholds. So a calibration change, or a threshold change, reaches every song without a rescan. Generation sends songs back to `not_calibrated` whenever the global calibration version changes.
+**How the pieces fit.** ML analysis stores each head's raw per-segment output stream (`ml_output_streams`); nothing re-runs the models after that. Nomarr ships a 5th and a 95th percentile (p5, p95) for every label of its own heads, in `nomarr/helpers/constants/calibration.py`, measured on 46,668 songs. They are fixed in the release. A song's stream is pooled (`pool_output_stream`, a 10% trimmed mean), rescaled so that p5 is 0 and p95 is 1 (scores outside are clamped), and the head's tier thresholds then decide the mood tiers. The analysis of a song does all of this and stores the moods and scores with it. A head Nomarr ships no percentiles for gets no moods and no scores.
 
-**Tier thresholds are per head.** Each classification head has its own cut-offs (loose / regular / strict on the calibrated score) and segment-variation caps, stored under the `head_thresholds` app setting and edited in Research → Cut-offs (Expert mode) (`/api/web/calibration/thresholds`). Heads without an entry use the defaults in `HeadThresholds` (0.6 / 0.75 / 0.8; caps 0.08 / 0.15 / 0.25), which were set deliberately strict from one collection and are meant to be tuned per head as head streams from more libraries are collected. Saving or resetting a head requeues every song and re-applies.
+**A mood update decides every song's moods again.** It reads the stored streams, so it needs no audio and no rescan. It starts by itself after startup when the calibration version changed, and after a change of a head's thresholds. It shows under Analyse on Home as **Updating moods**.
+
+**Calibration version.** The version is a hash of the shipped percentiles, the labels of the heads and the format of the mood tags. It is stored in the app settings (`calibration_version`) and, per song, with the moods the song was decided with. At every start, after the models are registered, Nomarr compares the stored version with the current one. When they differ, every analysed song goes back to `not_calibrated`, and the mood update decides it again. A new database has no moods yet and queues nothing.
+
+**Tier thresholds are per head.** Each classification head has its own cut-offs (loose / regular / strict on the rescaled score) and segment-variation caps, stored under the `head_thresholds` app setting and edited in Research → Cut-offs (Expert mode) (`/api/web/calibration/thresholds`). Heads without an entry use the defaults in `HeadThresholds` (0.6 / 0.75 / 0.8; caps 0.08 / 0.15 / 0.25), which were set deliberately strict from one collection and are meant to be tuned per head as head streams from more libraries are collected. Saving or resetting a head sends every song back to `not_calibrated` and starts a mood update. Saving is refused with `409` while an update runs.
 
 ---
 
-## Sample Count Interpretation
+## Reading the Shipped Values
 
-**Each label's calibration uses one sample per analysed song.** Both labels of a
-binary head are calibrated independently from the same songs, so for a library of
-N analysed songs every label has `n = N`, not `2 * N`.
+`GET /api/web/calibration` returns the release, the number of songs the values were measured on, and one entry per label: `head`, `label`, `p5`, `p95` and `spread` (the count of songs in equal steps of the raw score from 0 to 1). Research → Score charts draws the same data.
 
-- Each song has a pooled raw score for each label (`pool_output_stream`).
-- Each label gets its own p5/p95, because the two labels' score distributions differ
-  (a song at 0.85 for one label should be rescaled against that label's range).
-- Mixing both labels into one histogram would hide the label-specific shape.
+```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8356/api/web/authentication/login \
+  -H 'Content-Type: application/json' -d '{"password":"<admin_password>"}' | jq -r .session_token)
 
-### Verification Query
-
-```sql
--- Samples and p5/p95 per label for one head
-SELECT state_data->>'head_name' AS head,
-       state_data->>'label'     AS label,
-       state_data->>'n'         AS n,
-       state_data->>'p5'        AS p5,
-       state_data->>'p95'       AS p95
-FROM calibration_states
-WHERE state_data->>'head_name' LIKE 'gender%'
-ORDER BY label;
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration | jq '.release, .songs, (.outputs | length)'
 ```
 
-`n` should equal `SELECT COUNT(*) FROM songs` once every song is analysed.
-
----
-
-## Calibration Row Count
-
-There is one `calibration_states` row per label per head, so the total depends on
-the installed head models. A binary head contributes 2 rows and a regression head 1.
-The standard model set has 11 binary heads, which gives **22 rows**:
+The standard model set has 11 binary heads, which gives 22 outputs:
 
  | Head | Labels |
  | ---- | ------ |
@@ -59,87 +41,55 @@ The standard model set has 11 binary heads, which gives **22 rows**:
  | `timbre-discogs-effnet-1` | Bright timbre, Dark timbre |
  | `voice_instrumental-msd-musicnn-1` | Has vocals, Instrumental only |
 
-```sql
-SELECT state_data->>'head_name' AS head, COUNT(*) AS labels
-FROM calibration_states
-GROUP BY 1
-ORDER BY 1;
-```
-
 ---
 
 ## Common Issues
 
-### "Sample count seems too low"
-
-Correct behavior: `n` is the number of songs, not songs times labels. Compare with
-`SELECT COUNT(*) FROM songs;`.
-
 ### "The two labels of a head have different p5/p95"
 
-Expected. Each label is calibrated on its own distribution; no fix needed.
+Expected. Each label has its own distribution, so each has its own percentiles.
 
-### "Fewer calibration rows than expected"
+### "Fewer outputs than expected"
 
 1. A head model is not installed or not registered (check Research → Models).
-2. Generation was interrupted (check `docker logs nomarr` for the calibration job).
-3. No songs have been analysed for that head yet.
+2. A head you added yourself: Nomarr ships no percentiles for it, so it gets no moods and no scores.
 
----
+### "A song has no moods"
 
-## Schema Reference
+1. The song is not analysed yet (Home → Analyse).
+2. Its moods could not be stored: Home shows **Moods could not be updated** under Needs you, with the reason. Fix the cause and press **Update moods** under Analyse.
+3. No label reached a tier. In Explore, **Why these moods?** in the song's panel shows its scores against the cut-offs.
 
-Table `calibration_states` (`nomarr/persistence/models/calibration_state.py`):
+### "Moods did not change after I changed a cut-off"
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | integer | primary key |
-| `model_id` | text | foreign key to `ml_models.id` |
-| `state_data` | JSONB | one label's calibration, see below |
-| `updated_at` | bigint | epoch ms |
-
-`state_data` for one label:
-
-```json
-{
-  "head_name": "danceability-msd-musicnn-1",
-  "label": "Easy dancing",
-  "n": 46464,
-  "p5": 0.0238,
-  "p95": 0.9999,
-  "histogram": {"lo": 0.0, "hi": 1.0, "bins": 10000, "bin_width": 0.0001},
-  "histogram_bins": [{"val": 0.0, "count": 182}],
-  "underflow_count": 0,
-  "overflow_count": 0,
-  "calibration_def_hash": "..."
-}
-```
+Saving a head's cut-offs starts a mood update. Watch **Updating moods** on Home. Files are rewritten afterwards only if the library writes tags automatically; otherwise press **Write** under Write tags.
 
 ---
 
 ## Development Workflow
 
-### Regenerating calibration
+### Changing the shipped values
 
-Use the UI (Home → Calibrate), or the API with a session token:
+Change `SHIPPED_PERCENTILES` and `SHIPPED_SPREAD` in `nomarr/helpers/constants/calibration.py` and raise `CALIBRATION_RELEASE`. The version hash changes, and the next start queues every song for a mood update. Do not change the values without the maintainer's sign-off.
+
+### Running a mood update by hand
+
+Use the UI (Home → Analyse → Update moods), or the API with a session token:
 
 ```bash
-TOKEN=$(curl -s -X POST http://127.0.0.1:8356/api/web/authentication/login \
-  -H 'Content-Type: application/json' -d '{"password":"<admin_password>"}' | jq -r .session_token)
-
-curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration/histogram/start
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration/status
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration/apply/start
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration/apply/status
 ```
 
-Generation runs as a background job (`calibration_generate`) on
-`LibraryPipelineService`; apply (`/api/web/calibration/apply/start`) re-decides every song's moods.
-Calibration generation can take a while on large libraries, so use generous timeouts.
+The update runs as a background job (`calibration_apply`) on `LibraryPipelineService`. The status reports `total_files`, `completed_files`, the result, an error if there is one, and `mood_changes`: for each mood and tier, the count of songs before and after.
 
 ---
 
 ## Related Files
 
-- **Calibration state component:** [nomarr/components/ml/calibration/ml_calibration_state_comp.py](../../nomarr/components/ml/calibration/ml_calibration_state_comp.py)
-- **Workflow orchestration:** [nomarr/workflows/calibration/generate_calibration_wf.py](../../nomarr/workflows/calibration/generate_calibration_wf.py)
+- **Shipped values:** [nomarr/helpers/constants/calibration.py](../../nomarr/helpers/constants/calibration.py)
+- **Rescaling and version:** [nomarr/components/ml/calibration/ml_calibration_comp.py](../../nomarr/components/ml/calibration/ml_calibration_comp.py)
+- **Version refresh and thresholds:** [nomarr/components/ml/calibration/ml_calibration_state_comp.py](../../nomarr/components/ml/calibration/ml_calibration_state_comp.py)
+- **Mood update workflow:** [nomarr/workflows/calibration/apply_calibration_wf.py](../../nomarr/workflows/calibration/apply_calibration_wf.py)
 - **API endpoints:** [nomarr/interfaces/api/web/calibration_if.py](../../nomarr/interfaces/api/web/calibration_if.py)
 - **Web UI:** [ui/src/areas/research/Calibration.tsx](../../ui/src/areas/research/Calibration.tsx)

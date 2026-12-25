@@ -4,7 +4,6 @@ from nomarr.helpers.dataclasses.app_dataclasses import (
     LockEntry,
     VramPromise,
 )
-from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
 from nomarr.helpers.dataclasses.ml_model_dataclass import RegisteredModel
 from nomarr.helpers.dataclasses.ml_model_output_dataclass import ModelOutput
@@ -20,7 +19,6 @@ from nomarr.helpers.dataclasses.worker_claim_dataclass import (
 
 __all__ = [
     "AuthSession",
-    "CalibrationState",
     "ClaimRemovalRequest",
     "ConfigOption",
     "EmbeddingStream",

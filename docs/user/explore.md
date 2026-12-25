@@ -59,7 +59,7 @@ If nothing matches a search, the list says "Nothing matches that."
 
 ## What is happening underneath
 
-**Tiers.** A song's moods come in three tiers. A mood in strict is also in regular and loose, so the panel lists it once, at the strictest tier. See [Home](home.md) for how calibration decides tiers.
+**Tiers.** A song's moods come in three tiers. A mood in strict is also in regular and loose, so the panel lists it once, at the strictest tier. See [Research](research.md) for the scale the scores are placed on.
 
 **Why these moods?** opens a table with one row per head (a small model that scores one quality of the song). The columns:
 
@@ -67,11 +67,11 @@ If nothing matches a search, the list says "Nothing matches that."
 |---|---|
 | Quality | The label, and the backbone it came from |
 | Raw | The head's own score, on its own scale |
-| Calibrated | The score on the scale shared by all heads, built from your library |
+| Calibrated | The score on the scale shared by all heads, set from a broad collection of songs |
 | Cut-offs | The head's loose / regular / strict thresholds |
 | Tier | The tier the song got, or a dash |
 
-A row can pass a cut-off and still show no tier. It then says "held back by variation cap or opposite mood". If calibration has not moved any score yet, the panel says so, and raw and calibrated match.
+A row can pass a cut-off and still show no tier. It then says "held back by variation cap or opposite mood".
 
 **What makes songs similar?** Every song has an embedding, a list of numbers produced from the sound. Songs whose embeddings point in nearly the same direction are similar. The score is the cosine similarity: 1 for identical, 0 for unrelated. The chips are a hint only. Similarity comes from the sound, not from the tags.
 

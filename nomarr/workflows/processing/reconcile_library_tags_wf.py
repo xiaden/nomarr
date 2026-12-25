@@ -113,8 +113,6 @@ def reconcile_tags_batch(
     if current_library is None:
         raise LookupError(f"Library {library.name!r} no longer exists")
     target_mode = current_library.file_write_mode
-    calibration_hash = db.app.get_calibration_version()
-    has_calibration = bool(calibration_hash)
 
     # Reconciliation claims are owned by the persisted library UUID. A
     # pre-persistence UUID-less library cannot construct a valid worker
@@ -173,7 +171,6 @@ def reconcile_tags_batch(
                 file_key=file_key,
                 worker_id=worker_id,
                 target_mode=target_mode,
-                has_calibration=has_calibration,
                 namespace=namespace,
                 requested_mode=requested_mode,
                 replacement_stage=replacement_stage,

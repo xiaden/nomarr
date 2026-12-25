@@ -15,10 +15,7 @@ from sqlalchemy import func, insert, select, text
 from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
 from nomarr.helpers.exceptions import RetryableDatabaseError
 from nomarr.helpers.time_helper import internal_ms
-from nomarr.persistence.database import library_reset_repo
-from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
 from nomarr.persistence.database.library_reset_repo import LibraryResetRepo
-from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.health import Health
 from nomarr.persistence.models.library import Library
@@ -58,7 +55,6 @@ _CLEARED_TABLES = {
     "tags": Tag.__table__,
     "library_scans": LibraryScan.__table__,
     "ml_embedding_streams": MlEmbeddingStream.__table__,
-    "calibration_states": CalibrationState.__table__,
     "library_map_layouts": LibraryMapLayout.__table__,
     "library_map_points": LibraryMapPoint.__table__,
     "song_duplicate_dismissals": SongDuplicateDismissal.__table__,
@@ -234,7 +230,7 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
     _seed_state(session, lib_id, "ml_state")
     _seed_scan(session, lib_id)
 
-    # Preserved ML registry, calibration, health, and claims rows.
+    # Preserved ML registry, health, and claims rows.
     session.execute(
         insert(MlModel).values(
             id="model-suite-hash",
@@ -267,10 +263,7 @@ def _seed_full_world(session: Session) -> tuple[int, int]:
             fully_labeled=0,
         )
     )
-    session.execute(
-        insert(CalibrationState).values(model_id="model-suite-hash", state_data={"cal": 1}, updated_at=1000)
-    )
-    for key in (*CALIBRATION_META_KEYS, "config"):
+    for key in ("calibration_version", "config"):
         session.execute(insert(Meta).values(key=key, value={"value": "1"}))
     session.execute(insert(WorkerClaim).values(worker_id="w1", key="claim_1", value={"song": song_a}, claimed_at=1000))
     session.execute(insert(Health).values(worker_id="w1", status="healthy", last_seen=1000))
@@ -351,7 +344,7 @@ class TestLibraryResetRepoReset:
 
     @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
     @pytest.mark.proves(
-        "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards"
+        "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards"
     )
     def test_successful_reset_clears_targets_and_preserves_boundary(self, pg_session) -> None:
         """Full reset clears every target table and preserves every boundary table."""
@@ -367,8 +360,8 @@ class TestLibraryResetRepoReset:
             assert _count(pg_session, _PRESERVED_TABLES[name]) == count_before, (
                 f"preserved table '{name}' lost rows during reset"
             )
-        # The calibration bookkeeping goes with the calibration; other settings stay.
-        assert set(pg_session.execute(select(Meta.key)).scalars()) == {"config"}
+        # Settings stay, and so does the calibration version, which describes Nomarr and not the songs.
+        assert set(pg_session.execute(select(Meta.key)).scalars()) == {"calibration_version", "config"}
 
     @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
     @pytest.mark.proves("Removing or clearing library data leaves nothing built from the removed songs")
@@ -411,14 +404,19 @@ class TestLibraryResetRepoAtomicity:
     @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_a_failure_after_the_truncate_restores_every_table(self, pg_session, monkeypatch) -> None:
-        """The last step (calibration meta keys) fails after the tables were emptied: all of it comes back."""
+        """The connection fails once the tables were emptied: all of it comes back."""
         _seed_full_world(pg_session)
         repo = LibraryResetRepo(pg_session)
 
-        def _boom(*_args: object, **_kwargs: object) -> None:
-            raise RuntimeError("injected mid-reset failure")
+        execute = pg_session.execute
 
-        monkeypatch.setattr(library_reset_repo, "delete", _boom)
+        def _boom(statement: object, *args: object, **kwargs: object) -> object:
+            result = execute(statement, *args, **kwargs)
+            if str(statement).startswith("TRUNCATE"):
+                raise RuntimeError("injected mid-reset failure")
+            return result
+
+        monkeypatch.setattr(pg_session, "execute", _boom)
         with pytest.raises(RuntimeError, match="injected mid-reset failure"):
             repo.reset_library_data()
 

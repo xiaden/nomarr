@@ -96,7 +96,6 @@ def test_set_pipeline_axis_validates_and_returns_state() -> None:
         return_value={
             "scan_state": SCAN_AXIS[1],
             "ml_state": ML_AXIS[2],
-            "calibration_state": "calibrated",
             "tag_write_state": "written",
         }
     )

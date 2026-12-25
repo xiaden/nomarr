@@ -42,9 +42,6 @@ GPU_RETURN_CHECK_S = 300.0
 #: Seconds a worker shutting down waits for its pending write.
 WORKER_PENDING_WRITE_TIMEOUT_S = 30
 
-#: Files a library needs tagged before it is calibrated automatically.
-INTERNAL_CALIBRATION_MIN_FILES = 100
-
 #: The most tagger workers that may run: a configured number is clamped to this range, and the
 #: automatic choice stays inside it.
 TAGGER_WORKER_COUNT_MIN = 1

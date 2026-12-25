@@ -59,12 +59,6 @@ function MoodWhy({ song }: { song: Song }) {
       {explanation.isLoading && <Status kind="loading">Working it out…</Status>}
       {explanation.isError && <Status kind="error">{explanation.error.message}</Status>}
       {explanation.data && !explanation.data.available && <p>This song hasn't been analysed yet.</p>}
-      {explanation.data?.available && explanation.data.heads.every((row) => row.raw === row.calibrated) && (
-        <p className="mb-2 text-xs text-muted">
-          Calibration hasn't moved any of these scores yet, so raw and calibrated match: the shared scale is still the
-          heads' own.
-        </p>
-      )}
       {explanation.data?.available && (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">

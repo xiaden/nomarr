@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api, unwrap } from "./api";
-import { useCalibration } from "./calibration";
 import { useLibraries } from "./libraries";
 import { anySongReady, describePipeline, needsYou, STEP_KEYS, type PipelineStep } from "./pipelineSteps";
 import { describeLibrary } from "./stage";
@@ -17,20 +16,17 @@ export function useCurateWaiting() {
 }
 
 /**
- * Everything Home and the top bar say about the pipeline, from the live status, the text search status, the
- * calibration status and Curate's waiting edits. One place, so the activity line and Home never disagree.
+ * Everything Home and the top bar say about the pipeline, from the live status, the text search status and Curate's waiting edits. One place, so the activity line and Home never disagree.
  */
 export function usePipeline() {
   const libraries = useLibraries();
   const snapshot = useStatus();
   const search = useTextSearchStatus();
-  const calibration = useCalibration().status;
   const curate = useCurateWaiting();
   const steps: PipelineStep[] = describePipeline({
     libraries: libraries.data,
     snapshot,
     search: search.data,
-    calibratedAt: calibration.data?.last_run,
     curateWaiting: curate.data?.count ?? 0,
   });
   const attention = needsYou(steps);

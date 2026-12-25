@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from nomarr.helpers.constants.db_batches import SONG_INSERT_BATCH
 from nomarr.helpers.constants.file_states import (
@@ -175,27 +175,6 @@ def get_uncalibrated_tagged_song_paths(db: Database, library: Library) -> list[s
     if library_identity is None:
         return []
     return db.library.list_song_paths_in_all_states([STATE_PROCESSED, STATE_NOT_CALIBRATED], library=library_identity)
-
-
-def count_uncalibrated_tagged_songs(db: Database, library: Library) -> int:
-    """How many tagged songs in one library are not calibrated (one COUNT; never loads the songs)."""
-    library_identity = _library_identity(library)
-    if library_identity is None:
-        return 0
-    return db.library.count_songs_in_all_states([STATE_PROCESSED, STATE_NOT_CALIBRATED], library=library_identity)
-
-
-def get_calibration_status_by_library(db: Database) -> list[dict[str, Any]]:
-    """Return per-library calibrated and not-calibrated counts."""
-    counts = db.library.count_songs_in_states_by_library([STATE_CALIBRATED, STATE_NOT_CALIBRATED])
-    return [
-        {
-            "library_id": library.name,
-            "calibrated_count": counts.get((str(library.library_uuid), STATE_CALIBRATED), 0),
-            "not_calibrated_count": counts.get((str(library.library_uuid), STATE_NOT_CALIBRATED), 0),
-        }
-        for library in db.library.list_libraries()
-    ]
 
 
 def library_has_tagged_files(db: Database, library: Library) -> bool:

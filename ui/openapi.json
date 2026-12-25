@@ -249,7 +249,7 @@
     "type": "object"
    },
    "BackgroundStartResponse": {
-    "description": "Response when starting a background task (apply or histogram generation).",
+    "description": "Response when starting a background task.",
     "properties": {
      "message": {
       "title": "Message",
@@ -265,148 +265,6 @@
      "message"
     ],
     "title": "BackgroundStartResponse",
-    "type": "object"
-   },
-   "CalibrationHistogramItem": {
-    "description": "One flat calibration histogram record for the frontend histogram view.\n\nMirrors the frontend ``HeadHistogramResponse`` flat contract (the stable\nper-model ``model_key``, head/label identity, histogram bins, percentiles,\nsample count, and histogram spec) plus the optional fields already carried\nby the domain state.  ``model_key`` is the stable ``CalibrationState.model_id``\n(the 16-hex ``RegisteredModel.id`` surfaced to the frontend as the model id\nelsewhere); ``histogram_spec`` is the calibration ``histogram`` and ``n`` is\nthe ``sample_count``.  No storage envelope, row id, or nested\n``CalibrationState`` is exposed.",
-    "properties": {
-     "calibration_def_hash": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Calibration Def Hash"
-     },
-     "head_name": {
-      "title": "Head Name",
-      "type": "string"
-     },
-     "histogram_bins": {
-      "items": {
-       "additionalProperties": true,
-       "type": "object"
-      },
-      "title": "Histogram Bins",
-      "type": "array"
-     },
-     "histogram_spec": {
-      "additionalProperties": true,
-      "title": "Histogram Spec",
-      "type": "object"
-     },
-     "label": {
-      "title": "Label",
-      "type": "string"
-     },
-     "model_key": {
-      "title": "Model Key",
-      "type": "string"
-     },
-     "n": {
-      "title": "N",
-      "type": "integer"
-     },
-     "overflow_count": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Overflow Count"
-     },
-     "p5": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "P5"
-     },
-     "p95": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "P95"
-     },
-     "underflow_count": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Underflow Count"
-     }
-    },
-    "required": [
-     "model_key",
-     "head_name",
-     "label",
-     "histogram_bins",
-     "p5",
-     "p95",
-     "n",
-     "histogram_spec"
-    ],
-    "title": "CalibrationHistogramItem",
-    "type": "object"
-   },
-   "CalibrationStatusResponse": {
-    "description": "Global calibration status with per-library breakdown.",
-    "properties": {
-     "global_version": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Global Version"
-     },
-     "last_run": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Last Run"
-     },
-     "libraries": {
-      "items": {
-       "$ref": "#/components/schemas/LibraryCalibrationStatusResponse"
-      },
-      "title": "Libraries",
-      "type": "array"
-     }
-    },
-    "required": [
-     "global_version",
-     "last_run",
-     "libraries"
-    ],
-    "title": "CalibrationStatusResponse",
     "type": "object"
    },
    "CleanNomTagsPreviewResponse": {
@@ -450,25 +308,6 @@
      "removed_tags"
     ],
     "title": "CleanNomTagsResponse",
-    "type": "object"
-   },
-   "ClearCalibrationResponse": {
-    "description": "Response after clearing all calibration data.",
-    "properties": {
-     "bookkeeping_values_cleared": {
-      "title": "Bookkeeping Values Cleared",
-      "type": "integer"
-     },
-     "changed_songs": {
-      "title": "Changed Songs",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "changed_songs",
-     "bookkeeping_values_cleared"
-    ],
-    "title": "ClearCalibrationResponse",
     "type": "object"
    },
    "ClearLibraryDataResponse": {
@@ -3175,23 +3014,6 @@
     "title": "GenreWikiResponse",
     "type": "object"
    },
-   "GetAllCalibrationHistogramsResponse": {
-    "description": "Wrapper for all calibration histograms (one per label).",
-    "properties": {
-     "calibrations": {
-      "items": {
-       "$ref": "#/components/schemas/CalibrationHistogramItem"
-      },
-      "title": "Calibrations",
-      "type": "array"
-     }
-    },
-    "required": [
-     "calibrations"
-    ],
-    "title": "GetAllCalibrationHistogramsResponse",
-    "type": "object"
-   },
    "GetTemplateSummaryResponse": {
     "description": "Pydantic model for GetTemplateSummaryResult DTO.",
     "properties": {
@@ -3316,7 +3138,7 @@
     "type": "object"
    },
    "HeadThresholdsUpdateResponse": {
-    "description": "Whether re-applying calibration started after the change.",
+    "description": "Whether the mood update started after the change.",
     "properties": {
      "reapply_started": {
       "title": "Reapply Started",
@@ -3369,106 +3191,6 @@
      "queue"
     ],
     "title": "HealthStatusResponse",
-    "type": "object"
-   },
-   "HistogramGenerationStatusResponse": {
-    "description": "Combined background histogram-generation lifecycle and progress snapshot.",
-    "properties": {
-     "completed": {
-      "title": "Completed",
-      "type": "boolean"
-     },
-     "completed_heads": {
-      "title": "Completed Heads",
-      "type": "integer"
-     },
-     "current_head": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Current Head"
-     },
-     "current_head_index": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Current Head Index"
-     },
-     "error": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Error"
-     },
-     "is_running": {
-      "title": "Is Running",
-      "type": "boolean"
-     },
-     "last_updated": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Last Updated"
-     },
-     "remaining_heads": {
-      "title": "Remaining Heads",
-      "type": "integer"
-     },
-     "result": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Result"
-     },
-     "running": {
-      "title": "Running",
-      "type": "boolean"
-     },
-     "total_heads": {
-      "title": "Total Heads",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "running",
-     "completed",
-     "error",
-     "result",
-     "current_head",
-     "current_head_index",
-     "total_heads",
-     "completed_heads",
-     "remaining_heads",
-     "last_updated",
-     "is_running"
-    ],
-    "title": "HistogramGenerationStatusResponse",
     "type": "object"
    },
    "IndexBuildStarted": {
@@ -3578,45 +3300,6 @@
      "unchanged_tags"
     ],
     "title": "KeepResponse",
-    "type": "object"
-   },
-   "LibraryCalibrationStatusResponse": {
-    "description": "Calibration status for a single library.",
-    "properties": {
-     "current_count": {
-      "title": "Current Count",
-      "type": "integer"
-     },
-     "library_id": {
-      "title": "Library Id",
-      "type": "string"
-     },
-     "library_name": {
-      "title": "Library Name",
-      "type": "string"
-     },
-     "outdated_count": {
-      "title": "Outdated Count",
-      "type": "integer"
-     },
-     "percentage": {
-      "title": "Percentage",
-      "type": "number"
-     },
-     "total_files": {
-      "title": "Total Files",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "library_id",
-     "library_name",
-     "total_files",
-     "current_count",
-     "outdated_count",
-     "percentage"
-    ],
-    "title": "LibraryCalibrationStatusResponse",
     "type": "object"
    },
    "LibraryFileWithTagsResponse": {
@@ -5531,10 +5214,6 @@
       "title": "Available",
       "type": "boolean"
      },
-     "calibrated": {
-      "title": "Calibrated",
-      "type": "boolean"
-     },
      "heads": {
       "items": {
        "$ref": "#/components/schemas/MoodHeadExplanation"
@@ -5555,7 +5234,6 @@
     },
     "required": [
      "available",
-     "calibrated",
      "heads",
      "moods"
     ],
@@ -6185,10 +5863,6 @@
    "PipelineStatusResponse": {
     "description": "Response for the per-library pipeline status endpoint.\n\n``library_id`` is the natural library name (mechanism A).",
     "properties": {
-     "calibration_state": {
-      "title": "Calibration State",
-      "type": "string"
-     },
      "file_write_mode": {
       "title": "File Write Mode",
       "type": "string"
@@ -6224,17 +5898,6 @@
       "title": "Tag Write State",
       "type": "string"
      },
-     "uncalibrated_count": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Uncalibrated Count"
-     },
      "untagged_count": {
       "anyOf": [
        {
@@ -6262,10 +5925,8 @@
      "library_id",
      "scan_state",
      "ml_state",
-     "calibration_state",
      "tag_write_state",
      "untagged_count",
-     "uncalibrated_count",
      "pending_write_count",
      "library_auto_write",
      "file_write_mode"
@@ -7903,6 +7564,70 @@
      "artist"
     ],
     "title": "SeedTrackDescriptor",
+    "type": "object"
+   },
+   "ShippedCalibrationOutput": {
+    "description": "One label's shipped calibration; ``spread`` counts songs in equal steps of the raw score from 0 to 1.",
+    "properties": {
+     "head": {
+      "title": "Head",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "p5": {
+      "title": "P5",
+      "type": "number"
+     },
+     "p95": {
+      "title": "P95",
+      "type": "number"
+     },
+     "spread": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Spread",
+      "type": "array"
+     }
+    },
+    "required": [
+     "head",
+     "label",
+     "p5",
+     "p95",
+     "spread"
+    ],
+    "title": "ShippedCalibrationOutput",
+    "type": "object"
+   },
+   "ShippedCalibrationResponse": {
+    "description": "The calibration this version ships and how many songs it was measured on.",
+    "properties": {
+     "outputs": {
+      "items": {
+       "$ref": "#/components/schemas/ShippedCalibrationOutput"
+      },
+      "title": "Outputs",
+      "type": "array"
+     },
+     "release": {
+      "title": "Release",
+      "type": "integer"
+     },
+     "songs": {
+      "title": "Songs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "release",
+     "songs",
+     "outputs"
+    ],
+    "title": "ShippedCalibrationResponse",
     "type": "object"
    },
    "SimilarTracksRequest": {
@@ -10397,7 +10122,7 @@
       "type": "number"
      },
      "is_busy": {
-      "description": "System is doing work: scanning, ML processing, calibration, or tag writing is active (or files are pending)",
+      "description": "System is doing work: scanning, ML processing, or tag writing is active (or files are pending)",
       "title": "Is Busy",
       "type": "boolean"
      },
@@ -11812,15 +11537,15 @@
    }
   },
   "/api/web/calibration": {
-   "delete": {
-    "description": "Clear all calibration data and return files-updated / bookkeeping-values-cleared counts.",
-    "operationId": "clear_calibration_api_web_calibration_delete",
+   "get": {
+    "description": "The calibration this version ships: every label's 5th and 95th percentile and the spread they came from.",
+    "operationId": "get_shipped_calibration_api_web_calibration_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ClearCalibrationResponse"
+         "$ref": "#/components/schemas/ShippedCalibrationResponse"
         }
        }
       },
@@ -11832,7 +11557,7 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "Clear Calibration",
+    "summary": "Get Shipped Calibration",
     "tags": [
      "Calibration"
     ]
@@ -11840,7 +11565,7 @@
   },
   "/api/web/calibration/apply/start": {
    "post": {
-    "description": "Start calibration apply in a background thread (non-blocking).",
+    "description": "Give the songs that wait for new moods those moods, in the background.",
     "operationId": "start_apply_calibration_api_web_calibration_apply_start_post",
     "responses": {
      "200": {
@@ -11867,7 +11592,7 @@
   },
   "/api/web/calibration/apply/status": {
    "get": {
-    "description": "Get combined status and progress of background calibration apply.",
+    "description": "Status and progress of the mood update.",
     "operationId": "get_apply_calibration_status_api_web_calibration_apply_status_get",
     "responses": {
      "200": {
@@ -11887,114 +11612,6 @@
      }
     ],
     "summary": "Get Apply Calibration Status",
-    "tags": [
-     "Calibration"
-    ]
-   }
-  },
-  "/api/web/calibration/histogram": {
-   "get": {
-    "description": "Get all calibration states with histogram bins (22 items, one per label).",
-    "operationId": "get_all_calibration_histograms_api_web_calibration_histogram_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/GetAllCalibrationHistogramsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Get All Calibration Histograms",
-    "tags": [
-     "Calibration"
-    ]
-   }
-  },
-  "/api/web/calibration/histogram/start": {
-   "post": {
-    "description": "Start histogram-based calibration generation in a background thread (non-blocking).",
-    "operationId": "start_histogram_calibration_background_api_web_calibration_histogram_start_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/BackgroundStartResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Start Histogram Calibration Background",
-    "tags": [
-     "Calibration"
-    ]
-   }
-  },
-  "/api/web/calibration/histogram/status": {
-   "get": {
-    "description": "Get combined status and progress of histogram-based calibration generation.",
-    "operationId": "get_histogram_calibration_status_api_web_calibration_histogram_status_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HistogramGenerationStatusResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Get Histogram Calibration Status",
-    "tags": [
-     "Calibration"
-    ]
-   }
-  },
-  "/api/web/calibration/status": {
-   "get": {
-    "description": "Get current calibration status with per-library breakdown.",
-    "operationId": "get_calibration_status_api_web_calibration_status_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/CalibrationStatusResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Get Calibration Status",
     "tags": [
      "Calibration"
     ]
@@ -12029,7 +11646,7 @@
   },
   "/api/web/calibration/thresholds/{head_name}": {
    "delete": {
-    "description": "Return one head to the default thresholds, then re-apply.",
+    "description": "Return one head to the default thresholds, then decide every song's moods again.",
     "operationId": "reset_head_thresholds_api_web_calibration_thresholds__head_name__delete",
     "parameters": [
      {
@@ -12075,7 +11692,7 @@
     ]
    },
    "put": {
-    "description": "Give one head its own thresholds, then re-apply calibration from stored head streams.",
+    "description": "Give one head its own thresholds, then decide every song's moods again from its stored scores.",
     "operationId": "set_head_thresholds_api_web_calibration_thresholds__head_name__put",
     "parameters": [
      {
@@ -14046,7 +13663,7 @@
   },
   "/api/web/library/clear-data": {
    "post": {
-    "description": "Stop all library work, then clear every library's data (songs, tags, vectors, scans, calibration).\n\nThe libraries' configuration stays. Answers 409 when some work does not stop\nin time (nothing is cleared), 400 without a library root. Intended for a full\nre-import.",
+    "description": "Stop all library work, then clear every library's data (songs, tags, vectors, scans, pipeline states).\n\nThe libraries' configuration stays. Answers 409 when some work does not stop\nin time (nothing is cleared), 400 without a library root. Intended for a full\nre-import.",
     "operationId": "clear_library_data_api_web_library_clear_data_post",
     "responses": {
      "200": {

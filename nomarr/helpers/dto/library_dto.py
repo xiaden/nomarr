@@ -74,7 +74,6 @@ class LibraryDict:
     # Pipeline axis states (persisted in the pipeline_states table)
     scan_state: str = "not_scanned"
     ml_state: str = "not_ML_processed"
-    calibration_state: str = "not_calibrated"
     tag_write_state: str = "not_written"
     # Statistics (populated by service layer, not stored in DB)
     file_count: int = 0
@@ -233,10 +232,8 @@ class LibraryPipelineStatusDTO:
     library_id: str  # natural library name (mechanism A)
     scan_state: str
     ml_state: str
-    calibration_state: str
     tag_write_state: str
     untagged_count: int | None
-    uncalibrated_count: int | None
     pending_write_count: int | None
     library_auto_write: bool
     file_write_mode: str

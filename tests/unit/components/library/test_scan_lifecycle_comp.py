@@ -17,7 +17,6 @@ from nomarr.components.library.scan_lifecycle_comp import (
 )
 from nomarr.helpers.constants.db_batches import SONG_DELETE_BATCH
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_NOT_CALIBRATED,
     ML_IN_PROGRESS,
     ML_NOT_PROCESSED,
     ML_STATE_FIELD,
@@ -63,7 +62,6 @@ class TestScanStateHelpers:
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state=SCAN_IN_PROGRESS,
             ml_state=ML_NOT_PROCESSED,
-            calibration_state=CAL_NOT_CALIBRATED,
             tag_write_state=WRITE_NOT_WRITTEN,
         )
         mock_db.library.get_scan.return_value = LibraryScan(
@@ -89,7 +87,6 @@ class TestScanStateHelpers:
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state=SCAN_IN_PROGRESS,
             ml_state=ML_NOT_PROCESSED,
-            calibration_state=CAL_NOT_CALIBRATED,
             tag_write_state=WRITE_NOT_WRITTEN,
         )
         mock_db.library.get_scan.return_value = LibraryScan(
@@ -196,7 +193,6 @@ class TestOnScanCompletePipelineHook:
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state="scanned",
             ml_state=ML_NOT_PROCESSED,
-            calibration_state=CAL_NOT_CALIBRATED,
             tag_write_state=WRITE_NOT_WRITTEN,
         )
 
@@ -221,7 +217,6 @@ class TestOnScanCompletePipelineHook:
         mock_db.library.get_pipeline_state.return_value = LibraryPipelineState(
             scan_state="scanned",
             ml_state=ML_IN_PROGRESS,
-            calibration_state=CAL_NOT_CALIBRATED,
             tag_write_state=WRITE_NOT_WRITTEN,
         )
 

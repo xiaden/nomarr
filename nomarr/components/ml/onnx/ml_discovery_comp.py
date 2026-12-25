@@ -231,59 +231,6 @@ def _discover_heads_from_db(models_dir: str, db: Database) -> list[HeadInfo]:
     return heads
 
 
-def discover_heads_no_db(models_dir: str) -> list[HeadInfo]:
-    """Discover heads WITHOUT a database by walking ``*.onnx`` files.
-
-    **For model-suite hashing only.**  Returns
-    :class:`HeadInfo` objects with empty labels — label data requires a
-    live database.  Inference-path code must use :func:`discover_heads`
-    with a real :class:`Database` handle.
-
-    JSON sidecar files are **not** read; they do not exist for ONNX-only
-    deployments.
-    """
-    heads: list[HeadInfo] = []
-
-    for backbone_dir in sorted(glob.glob(os.path.join(models_dir, "*"))):
-        if not os.path.isdir(backbone_dir):
-            continue
-
-        backbone = os.path.basename(backbone_dir)
-
-        embedding_graph = _resolve_embedding_graph(models_dir, backbone)
-        if not embedding_graph:
-            continue
-
-        heads_dir = os.path.join(backbone_dir, "heads")
-        if not os.path.isdir(heads_dir):
-            continue
-
-        for head_type_dir in sorted(glob.glob(os.path.join(heads_dir, "*"))):
-            if not os.path.isdir(head_type_dir):
-                continue
-
-            head_type = os.path.basename(head_type_dir)
-
-            for onnx_path in sorted(glob.glob(os.path.join(head_type_dir, "*.onnx"))):
-                model_stem = os.path.splitext(os.path.basename(onnx_path))[0]
-                is_reg = "regression" in head_type.lower()
-                heads.append(
-                    HeadInfo(
-                        name=model_stem,
-                        labels=[],
-                        backbone=backbone,
-                        head_type=head_type,
-                        model_stem=model_stem,
-                        model_path=onnx_path,
-                        embedding_graph=embedding_graph,
-                        is_regression_head=is_reg,
-                    )
-                )
-
-    heads.sort(key=lambda h: h.name)
-    return heads
-
-
 def discover_heads(
     models_dir: str,
     db: Database,
@@ -293,9 +240,6 @@ def discover_heads(
     Queries ``ml_models`` (filtered to ``fully_configured`` truthy) and
     ``ml_model_outputs`` for labels and release dates, producing a list of
     :class:`HeadInfo` objects ready for inference.
-
-    Use :func:`discover_heads_no_db` for hashing paths
-    that do not have access to a database handle.
 
     Args:
         models_dir: Root directory containing model folders.

@@ -260,7 +260,7 @@ class WorkStatusResponse(BaseModel):
     # Overall activity indicator
     is_busy: bool = Field(
         ...,
-        description="System is doing work: scanning, ML processing, calibration, or tag writing is active (or files are pending)",
+        description="System is doing work: scanning, ML processing, or tag writing is active (or files are pending)",
     )
 
     @classmethod

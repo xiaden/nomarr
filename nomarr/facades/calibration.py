@@ -1,101 +1,61 @@
-"""CalibrationFacade - Thin orchestration wrapper for calibration generation workflow.
-
-This service delegates to workflows.calibration_generation for the actual calibration logic.
-It provides dependency injection (db, models_dir, namespace, thresholds) from the application
-context to the pure workflow function.
-"""
+"""Calibration for the interface: what Nomarr ships, and each head's own thresholds."""
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypedDict
-from typing import cast as type_cast
+from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
-from nomarr.components.ml.calibration.ml_calibration_state_comp import (
-    clear_all_calibration_data,
-    load_all_calibration_states,
-    load_head_thresholds,
-    save_head_thresholds,
-)
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds, save_head_thresholds
 from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads
+from nomarr.helpers.constants.calibration import (
+    CALIBRATION_RELEASE,
+    CALIBRATION_SONGS,
+    SHIPPED_PERCENTILES,
+    SHIPPED_SPREAD,
+)
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import DEFAULT_HEAD_THRESHOLDS, HeadThresholds
 
 if TYPE_CHECKING:
-    from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
+    from nomarr.components.ml.onnx.ml_discovery_comp import HeadInfo
     from nomarr.persistence.db import Database
     from nomarr.services.pipeline_svc import LibraryPipelineService
 
 
-logger = logging.getLogger(__name__)
-
-
-class HistogramGenerationCombinedStatusDict(TypedDict):
-    """Combined background histogram-generation lifecycle and progress snapshot."""
-
-    running: bool
-    completed: bool
-    error: str | None
-    result: dict[str, Any] | None
-    current_head: str | None
-    current_head_index: int | None
-    total_heads: int
-    completed_heads: int
-    remaining_heads: int
-    last_updated: int | None
-    is_running: bool
-
-
-@dataclass
-class CalibrationConfig:
-    """Configuration for CalibrationFacade."""
-
-    models_dir: str
-    namespace: str
-    thresholds: dict[str, float] = field(default_factory=dict)
-
-
 class CalibrationFacade:
-    """Calibration domain API: histograms, states, and the generation job (run by the pipeline)."""
+    """The shipped calibration and the thresholds moods are decided with."""
 
-    def __init__(self, db: Database, cfg: CalibrationConfig, pipeline: LibraryPipelineService) -> None:
+    def __init__(self, db: Database, models_dir: str, pipeline: LibraryPipelineService) -> None:
         self._db = db
-        self.cfg = cfg
+        self._models_dir = models_dir
         self._pipeline = pipeline
 
-    def start_histogram_calibration_background(self) -> bool:
-        """Start histogram calibration generation. Returns False if already running."""
-        return self._pipeline.start_calibration_generation()
+    def _heads(self) -> list[HeadInfo]:
+        return sorted(discover_heads(self._models_dir, self._db), key=lambda head: head.name)
 
-    def is_generation_running(self) -> bool:
-        return self._pipeline.is_calibration_generation_running()
-
-    def get_generation_combined_status(self) -> HistogramGenerationCombinedStatusDict:
-        """Lifecycle status and per-head progress of calibration generation."""
-        return type_cast("HistogramGenerationCombinedStatusDict", self._pipeline.get_calibration_generation_status())
-
-    # -------------------------------------------------------------------------
-    #  Histogram-Based Calibration (Primary System)
-    # -------------------------------------------------------------------------
-
-    # -- Threading infrastructure (NOT domain logic) --
-
-    def get_all_calibration_states(self) -> list[CalibrationState]:
-        """Get all calibration states with histogram bins.
-
-        Returns:
-            List of calibration state documents with histogram_bins
-
-        """
-        return load_all_calibration_states(self._db)
-
-    # -------------------------------------------------------------------------
+    def shipped_calibration(self) -> dict[str, Any]:
+        """The calibration of every head Nomarr ships one for, under the labels the heads have now."""
+        return {
+            "release": CALIBRATION_RELEASE,
+            "songs": CALIBRATION_SONGS,
+            "outputs": [
+                {
+                    "head": head.name,
+                    "label": label,
+                    "p5": percentiles.p5,
+                    "p95": percentiles.p95,
+                    "spread": [int(count) for count in spread.split()],
+                }
+                for head in self._heads()
+                if head.name in SHIPPED_PERCENTILES
+                for label, percentiles, spread in zip(
+                    head.labels, SHIPPED_PERCENTILES[head.name], SHIPPED_SPREAD[head.name], strict=True
+                )
+            ],
+        }
 
     def list_head_thresholds(self) -> list[dict[str, Any]]:
         """Every discovered head with its tier thresholds (its own, or the defaults)."""
         overrides = load_head_thresholds(self._db)
-        heads = sorted(discover_heads(self.cfg.models_dir, self._db), key=lambda head: head.name)
         return [
             {
                 "head": head.name,
@@ -104,54 +64,28 @@ class CalibrationFacade:
                 "thresholds": overrides.get(head.name, DEFAULT_HEAD_THRESHOLDS).to_dict(),
                 "is_default": head.name not in overrides,
             }
-            for head in heads
+            for head in self._heads()
         ]
 
     def set_head_thresholds(self, head_name: str, values: dict[str, Any] | None) -> bool:
-        """Store one head's thresholds (None resets it to the defaults) and re-apply.
+        """Store one head's thresholds (None resets it to the defaults) and decide every song's moods again.
 
-        Songs go back to not_calibrated and apply re-decides their tiers from the
-        stored head streams, so the change reaches every song without a rescan.
-        Returns whether apply started.
+        The moods come from the stored scores, so the change reaches every song without a rescan.
+        Returns whether that mood update started.
 
         Raises:
             LookupError: ``head_name`` is not a discovered head.
             ValueError: the values are out of range or out of order.
-            RuntimeError: calibration is being generated or applied right now.
+            RuntimeError: a mood update is running right now.
 
         """
-        if head_name not in {head.name for head in discover_heads(self.cfg.models_dir, self._db)}:
+        if head_name not in {head.name for head in self._heads()}:
             msg = f"Unknown head: {head_name}"
             raise LookupError(msg)
         thresholds = HeadThresholds.from_dict(values) if values is not None else None
-        if self.is_generation_running() or self._pipeline.is_calibration_apply_running():
-            msg = "Calibration is running; try again when it finishes"
+        if self._pipeline.is_calibration_apply_running():
+            msg = "Moods are being updated; try again when that finishes"
             raise RuntimeError(msg)
         save_head_thresholds(self._db, head_name, thresholds)
         bulk_set_not_calibrated(self._db)
-        return self._pipeline.reapply_calibration()
-
-    def clear_calibration(self) -> dict[str, int]:
-        """Clear all calibration data from the database.
-
-        Removes ``db.ml`` calibration state/history, the calibration
-        bookkeeping values (via ``db.app.clear_calibration_metadata()``),
-        and transitions all library files to the not-calibrated and
-        not-vectors-extracted states.
-
-        Returns:
-            Summary: {changed_songs, bookkeeping_values_cleared}
-
-        Raises:
-            RuntimeError: If calibration generation is currently running.
-
-        """
-        # Clearing under a running job would race its writes (#182).
-        if self.is_generation_running() or self._pipeline.is_calibration_apply_running():
-            msg = "Cannot clear calibration while calibration generation or apply is running."
-            raise RuntimeError(msg)
-
-        return clear_all_calibration_data(self._db)
-
-    # -------------------------------------------------------------------------
-    #  Reconciliation Info
+        return self._pipeline.start_calibration_apply()

@@ -1,13 +1,12 @@
 """Library pipeline: the single owner of library background jobs.
 
 Owns every background job that moves a library through its pipeline: scans,
-tag writes, format conversion, calibration generation and calibration apply. It starts and stops
+tag writes, format conversion and mood updates. It starts and stops
 them, keeps their in-memory progress, reports their status, and advances the
-four pipeline axes when they finish:
+three pipeline axes when they finish:
 
 - scan_state: not_scanned / scanning / scanned
 - ml_state: not_ML_processed / ML_processing / ML_processed
-- calibration_state: not_calibrated / calibrating / calibrated
 - tag_write_state: not_written / writing / written
 
 Facades call this service; it never calls facades. Anything it needs from a
@@ -19,7 +18,6 @@ from __future__ import annotations
 import functools
 import logging
 import threading
-import time
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -29,13 +27,11 @@ from nomarr.components.analytics.mood_analysis_comp import get_mood_value_counts
 from nomarr.components.library import bulk_set_not_hydrated, list_all_libraries
 from nomarr.components.library.library_records_comp import get_library_record
 from nomarr.components.library.library_scan_state_comp import (
-    bulk_transition_pipeline_axis,
     get_libraries_in_axis_state,
     get_pipeline_state,
     get_scan_state,
 )
 from nomarr.components.library.library_song_state_comp import (
-    count_uncalibrated_tagged_songs,
     count_untagged_files,
     get_uncalibrated_tagged_song_paths,
 )
@@ -47,19 +43,8 @@ from nomarr.components.library.scan_lifecycle_comp import (
     update_scan_progress,
 )
 from nomarr.components.library.work_dir_comp import clear_work_dir
-from nomarr.components.ml.calibration.ml_calibration_state_comp import (
-    compute_reconciliation_info,
-    count_recent_calibration_states,
-    get_latest_calibration_state_updated_at,
-)
-from nomarr.components.ml.onnx.ml_discovery_comp import discover_heads_no_db
 from nomarr.helpers import ManagedTask
-from nomarr.helpers.constants.concurrency_limits import CALIBRATION_RERUN_WAIT_S
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_COMPLETE,
-    CAL_IN_PROGRESS,
-    CAL_NOT_CALIBRATED,
-    CAL_STATE_FIELD,
     ML_COMPLETE,
     ML_IN_PROGRESS,
     ML_STATE_FIELD,
@@ -75,13 +60,11 @@ from nomarr.helpers.dto.library_dto import LibraryPipelineStatusDTO, StartScanRe
 from nomarr.helpers.exceptions import LibraryOperationConflict, TaskCancelledError
 from nomarr.helpers.task_ids import (
     CALIBRATION_APPLY_TASK_ID,
-    CALIBRATION_GENERATE_TASK_ID,
     library_task_id,
     write_tags_task_id,
 )
-from nomarr.helpers.time_helper import internal_ms, now_ms
+from nomarr.helpers.time_helper import now_ms
 from nomarr.workflows.calibration.apply_calibration_wf import apply_calibration_wf
-from nomarr.workflows.calibration.generate_calibration_wf import generate_histogram_calibration_wf
 from nomarr.workflows.library.clean_container_tags_wf import clean_container_tags_workflow
 from nomarr.workflows.library.convert_library_format_wf import convert_library_format_workflow
 from nomarr.workflows.library.scan_library_full_wf import scan_library_full_workflow
@@ -111,13 +94,6 @@ class PipelineConfig:
     """Static settings the pipeline jobs need."""
 
     models_dir: str
-    namespace: str
-    version_tag_key: str
-    tagger_version: str
-
-
-class _NothingToApplyError(RuntimeError):
-    """A calibration run ended without values that may be applied; the message is written for a person."""
 
 
 class _JobProgress:
@@ -148,8 +124,6 @@ class _JobProgress:
         """Why the job failed, in words a page may show; the text of an unexpected error stays in the log."""
         if self.error is None:
             return None
-        if isinstance(self.error, _NothingToApplyError):
-            return str(self.error)
         return "an unexpected error stopped it; the log says why"
 
 
@@ -177,7 +151,6 @@ class LibraryPipelineService:
         self.bts = bts
         self.cfg = cfg
         self._on_tags_written = on_tags_written
-        self._generation = _JobProgress()
         self._apply = _JobProgress()
         self._conversions: dict[str, _JobProgress] = {}  # by library_uuid
         # Makes "no scan job yet, axis scanning" mean an orphan, not a scan being started a moment ago.
@@ -296,7 +269,7 @@ class LibraryPipelineService:
             raise RuntimeError(msg)
 
     def stop_all_jobs(self, timeout: float) -> None:
-        """Stop every pipeline job (each library's scan, tag write and format job, and both calibration jobs).
+        """Stop every pipeline job (each library's scan, tag write and format job, and the mood update).
 
         Raises:
             RuntimeError: A job is still running after ``timeout`` seconds.
@@ -304,18 +277,13 @@ class LibraryPipelineService:
         """
         for library in list_all_libraries(self.db):
             self.quiesce_library(library, timeout)
-        for task_id, name in (
-            (CALIBRATION_GENERATE_TASK_ID, "calibration generation"),
-            (CALIBRATION_APPLY_TASK_ID, "calibration apply"),
-        ):
-            if not self.bts.cancel_and_join(task_id, timeout):
-                msg = f"{name} is still running"
-                raise RuntimeError(msg)
+        if not self.bts.cancel_and_join(CALIBRATION_APPLY_TASK_ID, timeout):
+            msg = "The mood update is still running"
+            raise RuntimeError(msg)
 
     def forget_job_results(self) -> None:
         """Drop remembered job progress and results, which describe data that no longer exists."""
         self._conversions.clear()
-        self._generation.reset()
         self._apply.reset()
 
     # ------------------------------------------------------------------
@@ -730,211 +698,51 @@ class LibraryPipelineService:
         }
 
     # ------------------------------------------------------------------
-    # Calibration generation
+    # Moods
     # ------------------------------------------------------------------
 
-    def trigger_calibration(self) -> None:
-        """Advance analysed, not-calibrated libraries and start the right calibration job.
+    def continue_pipeline(self) -> bool:
+        """Do what is due once songs are analysed: moods for the songs still waiting for them, then tag writes.
 
-        With calibration data already present, apply it; otherwise generate
-        histograms first (apply follows on success). While a calibration job runs
-        the libraries stay not calibrated: they are not part of that run, and
-        ``on_apply_complete`` starts the next one for them when it ends.
+        A song normally has its moods as soon as it is analysed. Songs wait when a new version calibrates
+        differently, when the thresholds change, or when storing their moods failed. Called when a library's
+        analysis finishes and at startup. Returns whether a mood update is running, which starts the writes
+        when it ends.
         """
-        if self.is_calibration_generation_running() or self.is_calibration_apply_running():
-            logger.info("Calibration is running; libraries awaiting calibration wait for the next run")
-            return
-        calibrating_count = self._claim_libraries_owing_calibration()
-        if calibrating_count == 0:
-            logger.info("No libraries awaiting calibration; skipping calibration trigger")
-            return
-        if len(self.db.ml.list_calibration_states()) > 0:
-            logger.info("Calibration data exists; applying it to %s libraries", calibrating_count)
-            self._start_calibration_apply()
-            return
-        logger.info("Generating calibration for %s libraries", calibrating_count)
-        self.start_calibration_generation()
+        if self.is_calibration_apply_running():
+            return True
+        if self._songs_waiting_for_moods() and self.start_calibration_apply():
+            return True
+        self._start_due_writes()
+        return False
 
-    def _claim_libraries_owing_calibration(self) -> int:
-        """Move libraries whose analysis is complete from not calibrated to calibrating.
-
-        A library still being analysed has songs that cannot be calibrated yet, so it is left alone.
-        """
-        analysed = {lib.library_uuid for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE)}
-        owed = [
-            lib
-            for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
-            if lib.library_uuid in analysed
+    def _songs_waiting_for_moods(self) -> list[str]:
+        """Paths of the analysed songs without current moods, over every enabled library."""
+        return [
+            path
+            for library in list_all_libraries(self.db)
+            if library.is_enabled
+            for path in get_uncalibrated_tagged_song_paths(self.db, library)
         ]
-        for library in owed:
-            transition_pipeline_axis(self.db, library, CAL_STATE_FIELD, CAL_IN_PROGRESS)
-        return len(owed)
 
-    def _release_calibrating_libraries(self) -> None:
-        """Give libraries a calibration job claimed back, so a later trigger or restart can resume them."""
-        bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-
-    def reapply_calibration(self) -> bool:
-        """After songs were sent back to not calibrated, owe every library an apply and start it.
-
-        The library axis has to follow the songs, or a restart or a refused start would leave
-        songs waiting with nothing to resume them. Returns whether apply started.
-        """
-        bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_COMPLETE, CAL_NOT_CALIBRATED)
-        self.trigger_calibration()
-        return self.is_calibration_apply_running()
-
-    def resume_owed_calibration(self) -> bool:
-        """At startup, start calibration for analysed libraries that are not calibrated.
-
-        Calibration is otherwise only triggered when a worker sees a library's analysis finish, so a
-        restart during Apply (recovered to not calibrated) would leave it stranded. Returns whether
-        calibration was triggered.
-        """
-        analysed = {lib.library_uuid for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE)}
-        owed = [
-            lib
-            for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
-            if lib.library_uuid in analysed
-        ]
-        if not owed:
-            return False
-        logger.info("Calibration owed for %s analysed libraries after startup", len(owed))
-        self.trigger_calibration()
-        return True
-
-    def start_calibration_generation(self) -> bool:
-        """Start histogram calibration generation. Returns False if it or apply is already running.
-
-        Apply reads the calibration once at its start, so the two never run together.
-        """
-        if self._is_task_running(CALIBRATION_GENERATE_TASK_ID) or self._is_task_running(CALIBRATION_APPLY_TASK_ID):
-            return False
-        self._generation.reset()
-        self._apply.reset()  # a new calibration replaces what the last one ended with
-        stop_event = threading.Event()
-        try:
-            self.bts.start_task(
-                ManagedTask(
-                    task_id=CALIBRATION_GENERATE_TASK_ID,
-                    fn=lambda: self._run_calibration_generation(stop_event),
-                    stop_event=stop_event,
-                    on_complete=lambda _r: self._on_calibration_generated(),
-                    daemon=False,
-                )
-            )
-        except ValueError:
-            return False
-        logger.info("Started histogram calibration generation")
-        return True
-
-    def _run_calibration_generation(self, stop_event: threading.Event) -> dict[str, Any]:
-        try:
-            result = generate_histogram_calibration_wf(
-                db=self.db,
-                models_dir=self.cfg.models_dir,
-                progress_callback=self._generation.update,
-                stop_event=stop_event,
-            )
-            if result.get("cancelled"):
-                # Stopped: libraries waiting on this run go back to not calibrated, and no apply starts.
-                self._generation.result = result
-                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-                raise TaskCancelledError("Calibration generation stopped", result=result)
-            info = compute_reconciliation_info(self.db, result.get("global_version"))
-            result["requires_reconciliation"] = info["requires_reconciliation"]
-            result["affected_libraries"] = info["affected_libraries"]
-            self._generation.result = result
-            logger.info(
-                "Calibration generation finished: %s ok, %s failed", result["heads_success"], result["heads_failed"]
-            )
-            return result
-        except TaskCancelledError:
-            raise
-        except Exception as e:
-            self._generation.error = e
-            self._release_calibrating_libraries()
-            raise
-
-    def _on_calibration_generated(self) -> None:
-        """Apply the new calibration; the libraries are marked calibrated when apply finishes.
-
-        A run that produced nothing, or lost heads, leaves the libraries not calibrated and is shown as failed.
-        """
-        result = self._generation.result
-        if result is None or result.get("heads_failed") != 0 or not result.get("heads_success"):
-            failed = result.get("heads_failed") if result else 0
-            self._generation.error = _NothingToApplyError(
-                f"{failed} of the models' scores could not be measured; the log says why"
-                if failed
-                else "no model scores were found to measure"
-            )
-            logger.warning("Calibration not applied: %s", self._generation.error)
-            self._release_calibrating_libraries()
-            return
-        if not self._start_calibration_apply():
-            self._release_calibrating_libraries()
-
-    def is_calibration_generation_running(self) -> bool:
-        return self._is_task_running(CALIBRATION_GENERATE_TASK_ID)
-
-    def get_calibration_generation_status(self) -> dict[str, Any]:
-        """Lifecycle status plus per-head progress of calibration generation."""
-        running = self.is_calibration_generation_running()
-        status = {
-            "running": running,
-            "completed": self._generation.result is not None and not self._generation.result.get("cancelled"),
-            "error": self._generation.reason,
-            "result": self._generation.result,
-        }
-        if running:
-            progress = self._generation.snapshot()
-            total_heads = progress.get("total_heads", 0)
-            # The index counts the head being measured, which is not finished yet.
-            completed_heads = max((progress.get("current_head_index") or 1) - 1, 0)
-            return {
-                **status,
-                "current_head": progress.get("current_head"),
-                "current_head_index": progress.get("current_head_index"),
-                "total_heads": total_heads,
-                "completed_heads": completed_heads,
-                "remaining_heads": max(total_heads - completed_heads, 0),
-                "last_updated": None,
-                "is_running": True,
-            }
-        total_heads = len(discover_heads_no_db(self.cfg.models_dir))
-        completed = count_recent_calibration_states(self.db, now_ms().value - 24 * 60 * 60 * 1000)
-        return {
-            **status,
-            "current_head": None,
-            "current_head_index": None,
-            "total_heads": total_heads,
-            "completed_heads": completed,
-            "remaining_heads": total_heads - completed,
-            "last_updated": get_latest_calibration_state_updated_at(self.db),
-            "is_running": False,
-        }
-
-    # ------------------------------------------------------------------
-    # Calibration apply
-    # ------------------------------------------------------------------
+    def _start_due_writes(self) -> None:
+        """Start the tag write of every analysed library that writes automatically and has something to write."""
+        for library in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE):
+            if not library.library_auto_write or library.file_write_mode == "none":
+                continue
+            write_state = getattr(get_pipeline_state(self.db, library), WRITE_STATE_FIELD)
+            if write_state == WRITE_IN_PROGRESS:
+                continue
+            if write_state == WRITE_COMPLETE and not count_files_needing_reconciliation(self.db, library=library):
+                continue
+            self._dispatch_write(library)
 
     def start_calibration_apply(self) -> bool:
-        """Start applying calibration to tagged songs. Returns False if apply or generation is running.
-
-        Generation changes the calibration apply reads once at its start, so the two never run together.
-        """
-        if self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
-            logger.warning("Calibration generation running; not starting apply")
-            return False
-        return self._start_calibration_apply()
-
-    def _start_calibration_apply(self) -> bool:
+        """Start giving the waiting songs their moods. Returns False if that already runs."""
         if self._is_task_running(CALIBRATION_APPLY_TASK_ID):
-            logger.warning("Calibration apply already running")
+            logger.warning("A mood update is already running")
             return False
         self._apply.reset()
-        self._generation.error = None  # an earlier failure is over once an apply starts
         stop_event = threading.Event()
         try:
             self.bts.start_task(
@@ -942,13 +750,13 @@ class LibraryPipelineService:
                     task_id=CALIBRATION_APPLY_TASK_ID,
                     fn=lambda: self._run_calibration_apply(stop_event),
                     stop_event=stop_event,
-                    on_complete=self.on_apply_complete,
+                    on_complete=lambda _result: self._start_due_writes(),
                     daemon=False,
                 )
             )
         except ValueError:
             return False
-        logger.info("Started calibration apply")
+        logger.info("Started a mood update")
         return True
 
     def _mood_counts(self) -> Counter[tuple[str, str]]:
@@ -961,26 +769,17 @@ class LibraryPipelineService:
     def _run_calibration_apply(self, stop_event: threading.Event) -> ApplyCalibrationResult:
         try:
             before = self._mood_counts()
-            libraries = [lib for lib in list_all_libraries(self.db) if lib.is_enabled]
-            paths: list[str] = []
-            for library in libraries:
-                paths.extend(get_uncalibrated_tagged_song_paths(self.db, library))
-            logger.info("Calibration apply: %d files need updating", len(paths))
-            result = apply_calibration_wf(
-                db=self.db,
-                paths=paths,
-                models_dir=self.cfg.models_dir,
-                namespace=self.cfg.namespace,
-                version_tag_key=self.cfg.version_tag_key,
-                on_progress=self._apply.update,
-                stop_event=stop_event,
-            )
+            result = self._update_moods(self._songs_waiting_for_moods(), stop_event)
+            # Songs left over although none failed were analysed meanwhile. A pass that failed on songs, or
+            # got nothing done while songs wait, would only repeat itself.
+            while not result.cancelled and result.processed and not result.failed:
+                late = self._songs_waiting_for_moods()
+                if not late:
+                    break
+                result = self._update_moods(late, stop_event)
             self._apply.result = result
             if result.cancelled:
-                # Stopped: the libraries are not fully calibrated, so the next trigger applies the rest.
-                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-                bulk_transition_pipeline_axis(self.db, CAL_STATE_FIELD, CAL_COMPLETE, CAL_NOT_CALIBRATED)
-                raise TaskCancelledError("Calibration apply stopped", result=result)
+                raise TaskCancelledError("Mood update stopped", result=result)
             after = self._mood_counts()
             self._apply.update(
                 mood_changes=[
@@ -995,14 +794,22 @@ class LibraryPipelineService:
             raise
         except Exception as e:
             self._apply.error = e
-            self._release_calibrating_libraries()
             raise
+
+    def _update_moods(self, paths: list[str], stop_event: threading.Event) -> ApplyCalibrationResult:
+        return apply_calibration_wf(
+            db=self.db,
+            paths=paths,
+            models_dir=self.cfg.models_dir,
+            on_progress=self._apply.update,
+            stop_event=stop_event,
+        )
 
     def is_calibration_apply_running(self) -> bool:
         return self._is_task_running(CALIBRATION_APPLY_TASK_ID)
 
     def get_calibration_apply_status(self) -> dict[str, Any]:
-        """Lifecycle status plus per-file progress of calibration apply."""
+        """Lifecycle status plus per-file progress of the mood update."""
         running = self.is_calibration_apply_running()
         result = self._apply.result
         if running:
@@ -1013,6 +820,9 @@ class LibraryPipelineService:
             status = "completed"
         else:
             status = "idle"
+        error = self._apply.reason
+        if error is None and result and result.failed:
+            error = f"{result.failed} songs could not be given their moods; the log says why"
         progress = self._apply.snapshot()
         return {
             "status": status,
@@ -1026,7 +836,7 @@ class LibraryPipelineService:
                 if result
                 else None
             ),
-            "error": self._apply.reason,
+            "error": error,
             "total_files": progress.get("total_files", 0),
             "completed_files": progress.get("completed_files", 0),
             "current_file": progress.get("current_file"),
@@ -1034,85 +844,8 @@ class LibraryPipelineService:
             "mood_changes": progress.get("mood_changes", []),
         }
 
-    def on_apply_complete(self, result: ApplyCalibrationResult | None = None) -> None:
-        """Complete calibration and start auto-write after calibration apply.
-
-        A library is calibrated only when none of its songs still waits: songs apply
-        failed on, or that were analysed while apply ran, send it back to not calibrated.
-        Libraries that became due during the run get their own run once this one has ended.
-        """
-        completed_count = 0
-        demoted_count = 0
-        for library in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS):
-            if count_uncalibrated_tagged_songs(self.db, library) == 0:
-                transition_pipeline_axis(self.db, library, CAL_STATE_FIELD, CAL_COMPLETE)
-                completed_count += 1
-            else:
-                transition_pipeline_axis(self.db, library, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
-                demoted_count += 1
-        if completed_count:
-            logger.info(
-                "Calibration apply completed; transitioned %s libraries to calibrated",
-                completed_count,
-            )
-        if demoted_count:
-            logger.warning("Calibration apply left songs uncalibrated in %s libraries", demoted_count)
-        # Songs left over although none failed were analysed during the run, so they get their own run. A run
-        # that failed on songs, or got nothing done while songs wait, would only repeat itself.
-        if (result is None or not result.failed) and (not demoted_count or (result is not None and result.processed)):
-            self._rerun_apply_for_new_libraries()
-
-        calibrated_libraries = get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_COMPLETE)
-        for library in calibrated_libraries:
-            if get_library_record(self.db, library) is None:
-                # Library deleted while calibration apply was running; skip it
-                # rather than re-dispatching a write task against removed state.
-                logger.info("Library %s deleted during calibration apply; skipping write dispatch", library.name)
-                continue
-            state = get_pipeline_state(self.db, library)
-            if getattr(state, WRITE_STATE_FIELD) == WRITE_IN_PROGRESS:
-                continue  # Already writing
-
-            library_auto_write = library.library_auto_write
-            file_write_mode = library.file_write_mode
-            if library_auto_write and file_write_mode != "none":
-                logger.info(
-                    "Library %s entering writing stage after calibration apply completion",
-                    library.name,
-                )
-                self._dispatch_write(library)
-            else:
-                logger.info(
-                    "Library %s calibrated; tag_write axis stays not_written (auto-write disabled)",
-                    library.name,
-                )
-
-    def _rerun_apply_for_new_libraries(self) -> None:
-        """Start the next calibration run for libraries that became due while this one ran.
-
-        This runs inside the finishing apply task, which still counts as running, so the
-        trigger waits for the task to end on its own thread.
-        """
-        analysed = {lib.library_uuid for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_COMPLETE)}
-        if not any(
-            lib.library_uuid in analysed
-            for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
-        ):
-            return
-
-        def trigger_when_finished() -> None:
-            deadline = internal_ms().value + CALIBRATION_RERUN_WAIT_S * 1000
-            while self.is_calibration_apply_running() and internal_ms().value < deadline:
-                time.sleep(0.05)
-            try:
-                self.trigger_calibration()
-            except Exception:
-                logger.exception("Failed to start the calibration run for libraries analysed during apply")
-
-        threading.Thread(target=trigger_when_finished, daemon=True, name="CalibRerun").start()
-
     def snapshot(self) -> dict[str, Any]:
-        """Everything the UI shows live: each library's pipeline and scan progress, and the calibration jobs.
+        """Everything the UI shows live: each library's pipeline and scan progress, and the mood update.
 
         Cheap enough to compute every second; the event stream sends it only
         when it changes.
@@ -1140,8 +873,7 @@ class LibraryPipelineService:
         return {
             "libraries": libraries,
             "calibration": {
-                "generating": self.is_calibration_generation_running(),
-                "error": self._generation.reason or self._apply.reason,
+                "error": apply["error"],
                 "applying": apply["is_running"],
                 "apply_progress": {"done": apply["completed_files"], "total": apply["total_files"]},
             },
@@ -1154,9 +886,8 @@ class LibraryPipelineService:
     def get_pipeline_status(self, library: Library) -> LibraryPipelineStatusDTO | None:
         """Return state-aware pipeline status details for a library.
 
-        Queries all four pipeline axes (scan, ML, calibration, tag-write) and
-        enriches with domain-specific counts (untagged files, uncalibrated tags,
-        pending writes).
+        Queries the three pipeline axes (scan, ML, tag-write) and enriches with
+        domain-specific counts (untagged files, pending writes).
 
         Args:
             library: Domain ``Library`` (natural identity).
@@ -1169,14 +900,11 @@ class LibraryPipelineService:
         state = get_pipeline_state(self.db, library)
 
         untagged_count: int | None = None
-        uncalibrated_count: int | None = None
         pending_write_count: int | None = None
         write_outcome: str | None = None
 
         if getattr(state, ML_STATE_FIELD) == ML_IN_PROGRESS:
             untagged_count = count_untagged_files(self.db, library)
-        elif getattr(state, CAL_STATE_FIELD) in {CAL_NOT_CALIBRATED, CAL_IN_PROGRESS}:
-            uncalibrated_count = count_uncalibrated_tagged_songs(self.db, library)
         elif getattr(state, WRITE_STATE_FIELD) in {WRITE_NOT_WRITTEN, WRITE_IN_PROGRESS}:
             reconcile_status = self.get_write_status(library)
             pending_write_count = int(reconcile_status["pending_count"])
@@ -1186,10 +914,8 @@ class LibraryPipelineService:
             library_id=library.name,
             scan_state=getattr(state, SCAN_STATE_FIELD, "not_scanned"),
             ml_state=getattr(state, ML_STATE_FIELD, "not_ML_processed"),
-            calibration_state=getattr(state, CAL_STATE_FIELD, "not_calibrated"),
             tag_write_state=getattr(state, WRITE_STATE_FIELD, "not_written"),
             untagged_count=untagged_count,
-            uncalibrated_count=uncalibrated_count,
             pending_write_count=pending_write_count,
             write_outcome=write_outcome,
             library_auto_write=library.library_auto_write,
@@ -1201,17 +927,14 @@ class LibraryPipelineService:
 
         Per-axis recovery:
         - scan: scanning with no task → not_scanned
-        - calibration: calibrating with no task → not_calibrated
         - tag_write: writing with no task → not_written
 
         Returns:
-            Dict with counts per axis: ``{"scanning": int, "calibrating": int,
-            "writing": int}``.
+            Dict with counts per axis: ``{"scanning": int, "writing": int}``.
 
         """
         recovery_counts: dict[str, int] = {
             "scanning": 0,
-            "calibrating": 0,
             "writing": 0,
         }
 
@@ -1237,18 +960,6 @@ class LibraryPipelineService:
         recovery_counts["scanning"] = len(stale_scanning)
         if stale_scanning:
             logger.info("Recovered %s stale scanning libraries to not_scanned", len(stale_scanning))
-
-        # Recover stale calibrating
-        if not self._is_task_running(CALIBRATION_GENERATE_TASK_ID):
-            count = bulk_transition_pipeline_axis(
-                self.db,
-                CAL_STATE_FIELD,
-                CAL_IN_PROGRESS,
-                CAL_NOT_CALIBRATED,
-            )
-            recovery_counts["calibrating"] = count
-            if count > 0:
-                logger.info("Recovered %s stale calibrating libraries to not_calibrated", count)
 
         # Recover stale writing
         writing_libraries = get_libraries_in_axis_state(self.db, WRITE_STATE_FIELD, WRITE_IN_PROGRESS)

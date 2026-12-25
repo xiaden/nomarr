@@ -13,22 +13,17 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
-from nomarr.components.ml.inference.ml_embed_comp import pool_scores
-from nomarr.components.ml.inference.ml_heads_comp import HeadSpec, run_head_decision
-from nomarr.components.tagging.mood_labels_comp import normalize_tag_label
 from nomarr.helpers.dto.ml_dto import ProcessHeadPredictionsResult, RawOutputStream, SingleHeadResult
 from nomarr.helpers.time_helper import internal_ms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    import numpy as np
+
     from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
-    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 
 logger = logging.getLogger(__name__)
 
@@ -46,16 +41,6 @@ def shutdown_head_pool() -> None:
 
     """
     _HEAD_POOL.shutdown(wait=True, cancel_futures=True)
-
-
-def _build_tag_key(label: str, *, head_model: ONNXHeadModel) -> tuple[str, str]:
-    """Build a versioned tag key for a label — module-level to avoid per-head closure creation."""
-    model_key, calibration_id = head_model.meta.build_versioned_tag_key(
-        normalize_tag_label(label),
-        calib_method="none",
-        calib_version=0,
-    )
-    return model_key, calibration_id
 
 
 def _make_predict(m: ONNXHeadModel, e: np.ndarray) -> Callable[[], np.ndarray]:
@@ -76,15 +61,12 @@ def _precomputed_predict(scores: np.ndarray) -> Callable[[], np.ndarray]:
     return lambda: scores
 
 
-def run_single_head(
-    head_model: ONNXHeadModel,
-    predict_fn: Callable[[], np.ndarray],
-    thresholds: HeadThresholds | None = None,
-) -> SingleHeadResult:
-    """Process a single head prediction — fully independent, no shared state mutation.
+def run_single_head(head_model: ONNXHeadModel, predict_fn: Callable[[], np.ndarray]) -> SingleHeadResult:
+    """Run a single head and keep its raw per-patch scores.
 
     Thread-safe: all inputs are read-only, all outputs returned via SingleHeadResult.
-    ONNX inference releases the GIL so multiple heads get real parallelism.
+    ONNX inference releases the GIL so multiple heads get real parallelism. What the
+    scores mean for the song is decided from them later (``decide_song_moods``).
 
     Args:
         head_model: ONNX head model wrapper (provides labels, sidecar, name, etc.).
@@ -92,87 +74,36 @@ def run_single_head(
             Hoisting resolution to the caller avoids per-thread cache lookup + lock contention.
 
     """
-    head_name = head_model.name
     t_head = internal_ms()
-    # Phase 1: ONNX inference (GPU/CPU, releases GIL)
     try:
         segment_scores = predict_fn()
-        pooled_vec = pool_scores(segment_scores, mode="trimmed_mean", trim_perc=0.1, nan_policy="omit")
-        seg_std: np.ndarray | None = None
-        if segment_scores.ndim == 2 and segment_scores.shape[0] > 1:
-            seg_std = np.std(segment_scores, axis=0).astype(np.float32, copy=False)
+        # A head without labels or with a single score per song has no streams to keep.
+        raw_output_streams: list[RawOutputStream] | None = None
+        if segment_scores.ndim == 2 and len(head_model.meta.labels) > 0:
+            raw_output_streams = [
+                RawOutputStream(output_index=i, values=[float(x) for x in segment_scores[:, i]])
+                for i in range(segment_scores.shape[1])
+            ]
     except (RuntimeError, ValueError) as e:
-        logger.error(f"[processor] Processing error for {head_name}: {e}", exc_info=True)
+        logger.error(f"[processor] Processing error for {head_model.name}: {e}", exc_info=True)
         return SingleHeadResult(
-            head_name=head_name,
+            head_name=head_model.name,
             status="error_processing",
             error=str(e),
             elapsed_ms=internal_ms().value - t_head.value,
         )
-    # Phase 2: Decision + tag generation (pure Python/numpy)
-    try:
-        spec = HeadSpec.build(head_model.name, head_model.head_type, head_model.labels, thresholds)
-        decision = run_head_decision(spec, pooled_vec, segment_std=seg_std)
-
-        key_builder = partial(_build_tag_key, head_model=head_model)
-
-        head_outputs = decision.to_head_outputs(
-            head_info=head_model.meta,  # type: ignore[arg-type]  # ml_head_dto.HeadInfo vs ml_discovery_comp.HeadInfo
-            key_builder=key_builder,
-        )
-        elapsed_ms = internal_ms().value - t_head.value
-        logger.debug(
-            f"[processor] Head {head_name} ({head_model.head_type}) complete: {len(segment_scores)} patches -> "
-            f"{len(head_outputs)} outputs in {elapsed_ms / 1000:.1f}s",
-        )
-        if not head_outputs:
-            logger.warning(f"[processor] Head {head_name} produced ZERO outputs")
-        # Regression data
-        regression_data: tuple[Any, list[float]] | None = None
-        if head_model.is_regression:
-            if segment_scores.ndim == 2:
-                raw_values = [float(x) for x in segment_scores[:, 0]]
-            else:
-                raw_values = [float(x) for x in segment_scores]
-            regression_data = (head_model.meta, raw_values)
-            logger.debug(
-                f"[processor] Captured {len(raw_values)} segment predictions for {head_name} (mean={np.mean(raw_values):.3f}, std={np.std(raw_values):.3f})",
-            )
-        # Defer segment stats computation to deferred DB write thread.
-        # Keep raw scores per output index as RawOutputStream objects.
-        raw_output_streams: list[RawOutputStream] | None = None
-        if segment_scores.ndim == 2 and len(head_model.meta.labels) > 0:
-            raw_output_streams = [
-                RawOutputStream(
-                    output_index=i,
-                    values=[float(x) for x in segment_scores[:, i]],
-                )
-                for i in range(segment_scores.shape[1])
-            ]
-        return SingleHeadResult(
-            head_name=head_name,
-            status="success",
-            model_path=head_model.meta.model_path,
-            head_outputs=head_outputs,
-            regression_data=regression_data,
-            raw_output_streams=raw_output_streams,
-            elapsed_ms=elapsed_ms,
-            decisions_count=len(decision.details),
-        )
-    except (RuntimeError, ValueError) as e:
-        logger.error(f"[processor] Aggregation error for {head_name}: {e}", exc_info=True)
-        return SingleHeadResult(
-            head_name=head_name,
-            status="error_aggregation",
-            error=str(e),
-            elapsed_ms=internal_ms().value - t_head.value,
-        )
+    return SingleHeadResult(
+        head_name=head_model.name,
+        status="success",
+        model_path=head_model.meta.model_path,
+        raw_output_streams=raw_output_streams,
+        elapsed_ms=internal_ms().value - t_head.value,
+    )
 
 
 def run_heads(
     backbone_heads: list[ONNXHeadModel],
     embeddings_2d: np.ndarray,
-    head_thresholds: Mapping[str, HeadThresholds] | None = None,
     precomputed: Mapping[str, np.ndarray] | None = None,
 ) -> ProcessHeadPredictionsResult:
     """Process all head predictions for a single backbone using cached embeddings.
@@ -206,48 +137,29 @@ def run_heads(
     head_results_list: list[SingleHeadResult] = []
     n_heads = len(backbone_heads)
     if n_heads > 1:
-        thresholds = head_thresholds or {}
-        futures = {
-            _HEAD_POOL.submit(run_single_head, hm, predict_fns[hm.name], thresholds.get(hm.name)): hm.name
-            for hm in backbone_heads
-        }
+        futures = {_HEAD_POOL.submit(run_single_head, hm, predict_fns[hm.name]): hm.name for hm in backbone_heads}
         head_results_list.extend(fut.result() for fut in as_completed(futures))
         logger.debug("[processor] Parallel heads complete (%d heads)", n_heads)
     else:
-        head_results_list.extend(
-            run_single_head(hm, predict_fns[hm.name], (head_thresholds or {}).get(hm.name)) for hm in backbone_heads
-        )
+        head_results_list.extend(run_single_head(hm, predict_fns[hm.name]) for hm in backbone_heads)
 
     # Merge results sequentially (safe dict mutations)
     heads_succeeded = 0
     head_results: dict[str, Any] = {}
-    regression_heads: list[tuple[Any, list[float]]] = []
-    all_head_outputs: list[Any] = []
     raw_output_streams_by_model_path: dict[str, list[RawOutputStream]] = {}
     per_head_timings: dict[str, float] = {}
     for r in head_results_list:
         per_head_timings[r.head_name] = r.elapsed_ms
         if r.status == "success":
             heads_succeeded += 1
-            if r.head_outputs:
-                all_head_outputs.extend(r.head_outputs)
-            if r.regression_data:
-                regression_heads.append(r.regression_data)
             if r.raw_output_streams is not None:
                 raw_output_streams_by_model_path[r.model_path or r.head_name] = r.raw_output_streams
-            head_results[r.head_name] = {
-                "status": "success",
-                "decisions": r.decisions_count,
-            }
-        elif r.status == "error_processing":
-            head_results[r.head_name] = {"status": "error", "error": r.error, "stage": "processing"}
+            head_results[r.head_name] = {"status": "success"}
         else:
-            head_results[r.head_name] = {"status": "error", "error": r.error, "stage": "aggregation"}
+            head_results[r.head_name] = {"status": "error", "error": r.error}
     return ProcessHeadPredictionsResult(
         heads_succeeded=heads_succeeded,
         head_results=head_results,
-        regression_heads=regression_heads,
-        all_head_outputs=all_head_outputs,
         raw_output_streams_by_model_path=raw_output_streams_by_model_path,
         per_head_timings=per_head_timings,
     )

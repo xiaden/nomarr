@@ -17,9 +17,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.library_dataclass import Library
 
-__all__ = ["CALIBRATION_APPLY_TASK_ID", "CALIBRATION_GENERATE_TASK_ID", "library_task_id", "write_tags_task_id"]
+__all__ = ["CALIBRATION_APPLY_TASK_ID", "library_task_id", "write_tags_task_id"]
 
-CALIBRATION_GENERATE_TASK_ID = "calibration_generate"
 CALIBRATION_APPLY_TASK_ID = "calibration_apply"
 
 _PREFIX = "library"

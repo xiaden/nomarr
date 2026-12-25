@@ -14,7 +14,6 @@ from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, sta
 from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.dataclasses.song_tag_dataclass import MOOD_TIER_NAMES
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
-from nomarr.helpers.tag_key_mapping import is_head_score
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -44,19 +43,16 @@ def nom_tags(assignments: Sequence[SongTagAssignment], names: FileTagNames) -> T
 
 
 def filter_tags_for_mode(
-    assignments: Sequence[SongTagAssignment], names: FileTagNames, target_mode: str, has_calibration: bool
+    assignments: Sequence[SongTagAssignment], names: FileTagNames, target_mode: str
 ) -> Tags | None:
     """The ``nom`` tags a file gets for *target_mode*, named as files carry them.
 
-    Filtering is by database name (a head score is recognised by its versioned key, which
-    the file name no longer shows), then ``nom_tags`` names what is left.
+    Filtering is by database name, then ``nom_tags`` names what is left.
 
     Args:
         assignments: The song's tag assignments from the database.
         names: The database-name to file-name mapping.
         target_mode: ``"none"``, ``"minimal"`` or ``"full"``.
-        has_calibration: Whether the library has a calibration. Mood tiers and head scores
-            come from calibration, so without one neither is written.
 
     Returns:
         The ``Tags`` to write, or ``None`` when nothing should be written. ``None`` is the
@@ -68,11 +64,7 @@ def filter_tags_for_mode(
 
     kept: list[SongTagAssignment] = []
     for assignment in assignments:
-        is_mood = assignment.name in MOOD_TIER_NAMES
-        is_score = is_head_score(assignment.name)
-        if (is_mood or is_score) and not has_calibration:
-            continue
-        if target_mode == "minimal" and not is_mood:
+        if target_mode == "minimal" and assignment.name not in MOOD_TIER_NAMES:
             continue
         kept.append(assignment)
     return nom_tags(kept, names)

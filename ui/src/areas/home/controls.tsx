@@ -317,23 +317,6 @@ export function WorkersControl() {
   );
 }
 
-export function CalibrateControl() {
-  const { generation, generate } = useCalibration();
-  const copy = CONTROLS.calibrate;
-  return (
-    <Control id="calibrate" title={copy.title} help={copy.help}>
-      <Button
-        className={TOUCH}
-        disabled={generation.data?.is_running || generate.isPending}
-        onClick={() => generate.mutate()}
-      >
-        Measure again
-      </Button>
-      <Failure error={generate.error} />
-    </Control>
-  );
-}
-
 export function ApplyControl() {
   const { apply, applyNow } = useCalibration();
   const copy = CONTROLS.apply;
@@ -344,7 +327,7 @@ export function ApplyControl() {
         disabled={apply.data?.is_running || applyNow.isPending}
         onClick={() => applyNow.mutate()}
       >
-        Apply
+        Update moods
       </Button>
       <Failure error={applyNow.error} />
     </Control>

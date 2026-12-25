@@ -6,15 +6,12 @@ documented reset set (``embeddings``, ``ml_output_streams``,
 ``ml_embedding_streams``, ``song_mood_calibration_markers``, ``pipeline_states``,
 ``song_tags``, ``song_state_assignments``, ``songs``, ``library_folders``,
 ``tags``, ``library_scans``, ``library_map_points``, ``library_map_layouts``,
-``song_duplicate_dismissals``, ``lidarr_requests``, ``calibration_states`` and the
-calibration version/last-run meta keys) while preserving configured ``libraries``,
-model/model-output rows, health, and worker claims. Every table that
+``song_duplicate_dismissals``, ``lidarr_requests``) while preserving configured
+``libraries``, model/model-output rows, health, and worker claims. Every table that
 references ``songs`` goes with it; PostgreSQL would cascade them anyway. The Lidarr re-acquire
 requests (keyed by library and song path, no foreign key) describe the songs that are gone, so they
 go too; the Lidarr folder notices (``lidarr_notices``) stay: they name folders on disk Lidarr has yet
 to be told about, which a library clear does not change.
-Calibration goes too: it was computed from the songs that are gone, so keeping it
-would calibrate a re-imported library against data that no longer exists.
 
 The repository owns the whole aggregate: physical table enumeration, one
 ``TRUNCATE`` of the reset tables, foreign-key handling, and the single
@@ -33,17 +30,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import Table, delete, text
+from sqlalchemy import Table, text
 
 from nomarr.helpers.constants.db_batches import LIBRARY_CLEAR_LOCK_TIMEOUT_MS
-from nomarr.persistence.database.app_repo import CALIBRATION_META_KEYS
-from nomarr.persistence.models.calibration_state import CalibrationState
 from nomarr.persistence.models.embedding import Embedding
 from nomarr.persistence.models.library_folder import LibraryFolder
 from nomarr.persistence.models.library_map import LibraryMapLayout, LibraryMapPoint
 from nomarr.persistence.models.library_scan import LibraryScan
 from nomarr.persistence.models.lidarr_request import LidarrRequest
-from nomarr.persistence.models.meta import Meta
 from nomarr.persistence.models.ml_embedding_stream import MlEmbeddingStream
 from nomarr.persistence.models.ml_output_stream import MlOutputStream
 from nomarr.persistence.models.pipeline_state import PipelineState
@@ -71,12 +65,10 @@ _T_PIPELINE_STATES = cast("Table", PipelineState.__table__)
 _T_LIBRARY_SCANS = cast("Table", LibraryScan.__table__)
 _T_LIBRARY_FOLDERS = cast("Table", LibraryFolder.__table__)
 _T_TAGS = cast("Table", Tag.__table__)
-_T_CALIBRATION_STATES = cast("Table", CalibrationState.__table__)
 _T_MAP_POINTS = cast("Table", LibraryMapPoint.__table__)
 _T_MAP_LAYOUTS = cast("Table", LibraryMapLayout.__table__)
 _T_DUPLICATE_DISMISSALS = cast("Table", SongDuplicateDismissal.__table__)
 _T_LIDARR_REQUESTS = cast("Table", LidarrRequest.__table__)
-_T_META = cast("Table", Meta.__table__)
 
 # Everything the reset clears, children before parents.
 _RESET_TABLES = (
@@ -95,7 +87,6 @@ _RESET_TABLES = (
     _T_LIBRARY_SCANS,
     _T_LIBRARY_FOLDERS,
     _T_TAGS,
-    _T_CALIBRATION_STATES,
 )
 
 
@@ -108,17 +99,14 @@ class LibraryResetRepo:
     def reset_library_data(self) -> None:
         """Atomically clear the documented reset data set.
 
-        Truncates every reset table in one statement and deletes the
-        calibration meta keys, inside one repository-owned ``begin_nested``
-        savepoint, and commits once
-        on success. On any failure the savepoint rolls back and the exception
+        Truncates every reset table in one statement inside one repository-owned
+        ``begin_nested`` savepoint, and commits once on success. On any failure the savepoint rolls back and the exception
         propagates, so no partial-success result is ever exposed. The method
         takes no caller-provided collections, song ids, library ids, or storage
         identifiers and returns ``None``.
 
         Tables whose parent (``libraries``) is preserved (``pipeline_states``,
-        ``library_scans``, ``library_folders``) are listed explicitly, and so are
-        the calibration tables and calibration meta keys. If the table locks are
+        ``library_scans``, ``library_folders``) are listed explicitly. If the table locks are
         not free within ``LIBRARY_CLEAR_LOCK_TIMEOUT_MS`` the clear fails and
         nothing changes. ``song_states``,
         ``libraries``, and every preserved-boundary table are never touched.
@@ -133,7 +121,6 @@ class LibraryResetRepo:
                 self._session.execute(text(f"SET LOCAL lock_timeout = {LIBRARY_CLEAR_LOCK_TIMEOUT_MS}"))
                 names = ", ".join(self._quoted(table) for table in _RESET_TABLES)
                 self._session.execute(text(f"TRUNCATE {names}"))
-                self._session.execute(delete(_T_META).where(_T_META.c.key.in_(CALIBRATION_META_KEYS)))
             self._session.commit()
 
     def _quoted(self, table: Table) -> str:

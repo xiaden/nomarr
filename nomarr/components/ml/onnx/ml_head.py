@@ -133,11 +133,6 @@ class ONNXHeadModel(BaseONNXModel):
         """Delegates to meta.labels for compatibility with inference pipeline."""
         return self.meta.labels
 
-    @property
-    def is_regression(self) -> bool:
-        """Delegates to meta.is_regression_head for compatibility with inference pipeline."""
-        return self.meta.is_regression_head
-
     def _start_limit_mb(self) -> int:
         return HEAD_GPU_MB
 

@@ -228,7 +228,6 @@ class MoodExplanationResponse(BaseModel):
     """Why a song has its moods."""
 
     available: bool
-    calibrated: bool
     heads: list[MoodHeadExplanation]
     moods: dict[str, list[str]]
 

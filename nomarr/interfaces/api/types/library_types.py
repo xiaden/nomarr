@@ -462,10 +462,8 @@ class PipelineStatusResponse(BaseModel):
     library_id: str
     scan_state: str
     ml_state: str
-    calibration_state: str
     tag_write_state: str
     untagged_count: int | None
-    uncalibrated_count: int | None
     pending_write_count: int | None
     library_auto_write: bool
     file_write_mode: str
@@ -479,10 +477,8 @@ class PipelineStatusResponse(BaseModel):
             library_id=dto.library_id,
             scan_state=dto.scan_state,
             ml_state=dto.ml_state,
-            calibration_state=dto.calibration_state,
             tag_write_state=dto.tag_write_state,
             untagged_count=dto.untagged_count,
-            uncalibrated_count=dto.uncalibrated_count,
             pending_write_count=dto.pending_write_count,
             library_auto_write=dto.library_auto_write,
             file_write_mode=dto.file_write_mode,

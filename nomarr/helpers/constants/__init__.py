@@ -23,11 +23,6 @@ from .file_states import (
 from .lookups import WIKI_HOSTS, WIKI_MAX_REDIRECTS
 from .navidrome_plugin_api import PLAYLIST_TOP_PLAYS
 from .pipeline_states import (
-    CAL_AXIS,
-    CAL_COMPLETE,
-    CAL_IN_PROGRESS,
-    CAL_NOT_CALIBRATED,
-    CAL_STATE_FIELD,
     ML_AXIS,
     ML_COMPLETE,
     ML_IN_PROGRESS,
@@ -46,7 +41,6 @@ from .pipeline_states import (
     WRITE_IN_PROGRESS,
     WRITE_NOT_WRITTEN,
     WRITE_STATE_FIELD,
-    CalibrationState,
     MlState,
     ScanState,
     TagWriteState,
@@ -56,11 +50,6 @@ from .playlist_import import DEEZER_HOST, DEEZER_MAX_REDIRECTS, PLAYLIST_FETCH_T
 __all__ = [
     "ALL_STATE_VERTICES",
     "AXIS_PAIRS",
-    "CAL_AXIS",
-    "CAL_COMPLETE",
-    "CAL_IN_PROGRESS",
-    "CAL_NOT_CALIBRATED",
-    "CAL_STATE_FIELD",
     "DEEZER_HOST",
     "DEEZER_MAX_REDIRECTS",
     "ML_AXIS",
@@ -101,7 +90,6 @@ __all__ = [
     "WRITE_IN_PROGRESS",
     "WRITE_NOT_WRITTEN",
     "WRITE_STATE_FIELD",
-    "CalibrationState",
     "MlState",
     "ScanState",
     "TagWriteState",

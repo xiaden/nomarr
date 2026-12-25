@@ -126,7 +126,6 @@ def convert_library_format_workflow(
     workers = max(1, workers)
     soxr = ffmpeg_has_soxr()
     write_mode = library.file_write_mode
-    has_calibration = bool(db.app.get_calibration_version())
     file_names = load_file_tag_names(db)
     progress(total=len(songs), done=0, current=None)
     logger.info(
@@ -148,7 +147,7 @@ def convert_library_format_workflow(
                 if song is None:
                     break
                 try:
-                    item = _prepare(db, library, song, worker_id, write_mode, has_calibration, file_names)
+                    item = _prepare(db, library, song, worker_id, write_mode, file_names)
                 except Exception as exc:  # one song's claim or read failing loses that song, not the job
                     logger.exception("[convert] Could not prepare %s", song.normalized_path)
                     _fail(result, song.normalized_path, f"unexpected error: {exc}")
@@ -194,7 +193,6 @@ def _prepare(
     song: Song,
     worker_id: str,
     write_mode: str,
-    has_calibration: bool,
     file_names: FileTagNames,
 ) -> _Item | None:
     """Claim one song for this job; ``None`` when another worker holds it."""
@@ -216,7 +214,7 @@ def _prepare(
         identity=identity,
         assessed=assessed,
         assignments=assignments,
-        tags=filter_tags_for_mode(assignments, file_names, write_mode, has_calibration),
+        tags=filter_tags_for_mode(assignments, file_names, write_mode),
         library_path=library_path if library_path is not None and library_path.is_valid() else None,
     )
 

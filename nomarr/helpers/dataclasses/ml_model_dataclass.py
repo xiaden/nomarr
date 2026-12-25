@@ -6,7 +6,7 @@ storage row id format, database timestamps, and the ``enabled`` storage flag
 remain persistence concerns and are intentionally omitted.
 
 ``id`` is the stable model identity (16-hex sha256 of the model ``path``) that
-cross-references ``ml_model_outputs`` / ``calibration_states`` rows.  ``path`` is
+cross-references ``ml_model_outputs`` rows.  ``path`` is
 the human-facing natural registration identity (the ONNX file path).
 """
 

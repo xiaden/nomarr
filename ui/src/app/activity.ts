@@ -15,8 +15,8 @@ export function describeActivity(libraries: readonly Library[] | undefined, snap
         ? "Reading files"
         : view.steps.analyse === "active"
           ? "Analysing"
-          : view.steps.calibrate === "active"
-            ? "Calibrating"
+          : view.updatingMoods
+            ? "Updating moods"
             : "Writing tags";
     const p = view.progress;
     return p && !p.unknown && p.total ? `${label} · ${formatCount(p.done)} / ${formatCount(p.total)}` : label;

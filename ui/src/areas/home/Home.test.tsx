@@ -9,7 +9,7 @@ import type { StatusSnapshot } from "@/lib/status";
 import { Home } from "./Home";
 
 const calls: Array<{ path: string; body?: unknown }> = [];
-const prefs = { mode: "simple", seen_intros: ["moods-calibrated"], open_layers: [] as string[] };
+const prefs = { mode: "simple", seen_intros: ["moods-compared"], open_layers: [] as string[] };
 let libraries: unknown[];
 let search: Record<string, unknown>;
 
@@ -59,6 +59,8 @@ vi.mock("@/lib/api", () => ({
           return { data: { count: 12, changed_on_disk: 0 } };
         case "/api/web/config":
           return { data: { tagger_worker_count: 4 } };
+        case "/api/web/calibration":
+          return { data: { release: 1, songs: 46668, outputs: [] } };
         default:
           return { data: { last_run: Date.parse("2026-12-24T03:12:00"), is_running: false } };
       }
@@ -86,10 +88,8 @@ const snapshot = (pipeline: Record<string, unknown> = {}): StatusSnapshot =>
         pipeline: {
           scan_state: "scanned",
           ml_state: "ML_processed",
-          calibration_state: "calibrated",
           tag_write_state: "written",
           untagged_count: 0,
-          uncalibrated_count: 0,
           pending_write_count: 0,
           write_outcome: null,
           library_auto_write: true,
@@ -98,7 +98,7 @@ const snapshot = (pipeline: Record<string, unknown> = {}): StatusSnapshot =>
         },
       },
     ],
-    calibration: { generating: false, error: null, applying: false, apply_progress: { done: 0, total: 0 } },
+    calibration: { error: null, applying: false, apply_progress: { done: 0, total: 0 } },
   }) as unknown as StatusSnapshot;
 
 function mount(status?: StatusSnapshot) {
@@ -117,7 +117,7 @@ function mount(status?: StatusSnapshot) {
 
 beforeEach(() => {
   calls.length = 0;
-  Object.assign(prefs, { mode: "simple", seen_intros: ["moods-calibrated"], open_layers: [] });
+  Object.assign(prefs, { mode: "simple", seen_intros: ["moods-compared"], open_layers: [] });
   libraries = [library("Music", "u1", 4000)];
   search = ready;
 });
@@ -125,15 +125,16 @@ afterEach(cleanup);
 
 describe("Home", () => {
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
-  // Proves: The steps are Read files, Analyse, Prepare search, Calibrate and Write tags.
-  it("says everything is up to date and lists the five steps", async () => {
+  // Proves: The steps are Read files, Analyse, Prepare search and Write tags.
+  it("says everything is up to date and lists the four steps", async () => {
     mount(snapshot());
     await screen.findByRole("heading", { name: "Everything is up to date" });
     expect(screen.getByText("Nomarr is watching your library for new music.")).toBeTruthy();
-    for (const name of ["Read files", "Analyse", "Prepare search", "Calibrate", "Write tags"]) {
+    for (const name of ["Read files", "Analyse", "Prepare search", "Write tags"]) {
       expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "Make a mix" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Calibrate/ })).toBeNull();
   });
 
   // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline

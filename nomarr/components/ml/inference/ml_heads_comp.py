@@ -10,13 +10,9 @@ from nomarr.components.tagging.tagging_aggregation_comp import (
     DEFAULT_STABILITY_THRESHOLDS,
     StabilityThresholds,
 )
-from nomarr.helpers.dto.ml_dto import HeadOutput
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from nomarr.components.ml.onnx.ml_head import ONNXHeadModel
     from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dto.ml_head_dto import HeadInfo
 
@@ -94,17 +90,6 @@ class HeadSpec:
     def from_head_info(cls, hi: HeadInfo, thresholds: HeadThresholds | None = None) -> HeadSpec:
         """Build a :class:`HeadSpec` from a :class:`HeadInfo` (DB-backed path)."""
         return cls.build(hi.name, hi.head_type, list(hi.labels), thresholds)
-
-
-def decide_regression(values: np.ndarray, labels: list[str]) -> dict[str, float]:
-    """Return raw float outputs keyed by label; preserves full precision."""
-    out: dict[str, float] = {}
-    for i, lab in enumerate(labels):
-        try:
-            out[lab] = float(values[i])
-        except ValueError, TypeError:
-            continue
-    return out
 
 
 def _find_counter_confidence(
@@ -314,124 +299,5 @@ def decide_binary_multiclass(
     return MultiLabelResult(selected=selected, all_probs=all_probs)
 
 
-class HeadDecision:
-    """A lightweight container for the decision of a single head."""
-
-    def __init__(self, head: HeadSpec, details: dict[str, Any], all_probs: dict[str, float] | None = None) -> None:
-        self.head = head
-        self.details = details
-        self.all_probs = all_probs or {}
-
-    def to_head_outputs(
-        self,
-        head_info: ONNXHeadModel,
-        prefix: str = "",
-        key_builder: Callable[[str], Any] | None = None,
-    ) -> list[HeadOutput]:
-        """Convert HeadDecision to list of HeadOutput objects.
-
-        For multilabel heads, creates one HeadOutput per selected label with tier information.
-        For multiclass heads, creates HeadOutput objects for emitted labels with tiers from
-        the adaptive decision function.
-        For regression heads, this should not be called (regression uses add_regression_mood_tiers).
-
-        Args:
-            head_info: HeadInfo object from discovery
-            prefix: Legacy simple prefix (fallback)
-            key_builder: Optional function(label) -> versioned_key
-
-        Returns:
-            List of HeadOutput objects
-
-        """
-        outputs: list[HeadOutput] = []
-        if head_is_regression(self.head):
-            return outputs
-        for label, value in self.details.items():
-            if key_builder:
-                result = key_builder(label)
-                if isinstance(result, tuple):
-                    tag_key, calibration_id = result
-                else:
-                    tag_key, calibration_id = result, None
-            else:
-                tag_key = f"{prefix}{label}"
-                calibration_id = None
-            if isinstance(value, dict):
-                prob = float(value.get("p", 0.0))
-                tier = value.get("tier")
-            else:
-                prob = float(value)
-                tier = None
-            outputs.append(
-                HeadOutput(
-                    head=head_info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
-                    model_key=tag_key,
-                    label=label,
-                    value=prob,
-                    tier=tier,
-                    calibration_id=calibration_id,
-                ),
-            )
-        for label, prob in self.all_probs.items():
-            if label in self.details:
-                continue
-            if key_builder:
-                result = key_builder(label)
-                if isinstance(result, tuple):
-                    tag_key, calibration_id = result
-                else:
-                    tag_key, calibration_id = result, None
-            else:
-                tag_key = f"{prefix}{label}"
-                calibration_id = None
-            outputs.append(
-                HeadOutput(
-                    head=head_info,  # type: ignore[arg-type]  # ml_discovery_comp.HeadInfo vs ml_head_dto.HeadInfo
-                    model_key=tag_key,
-                    label=label,
-                    value=float(prob),
-                    tier=None,
-                    calibration_id=calibration_id,
-                ),
-            )
-        return outputs
-
-
-def head_is_regression(spec: HeadSpec) -> bool:
-    return "regression" in spec.kind.lower()
-
-
 def head_is_multiclass(spec: HeadSpec) -> bool:
     return "multiclass" in spec.kind.lower() or "multi-class" in spec.kind.lower()
-
-
-def run_head_decision(
-    spec: HeadSpec,
-    scores: np.ndarray,
-    *,
-    segment_std: np.ndarray | None = None,
-) -> HeadDecision:
-    """Turn the raw output vector for a head into a :class:`HeadDecision`.
-
-    Args:
-        spec: Head specification describing labels, thresholds, and cascade.
-        scores: Head outputs (logits or probabilities).
-        segment_std: Optional per-label segment standard deviation
-            for stability gating.
-
-    """
-    kind = spec.kind.lower()
-    vec = np.asarray(scores).reshape(-1)
-    if "regression" in kind:
-        details = decide_regression(vec, spec.labels)
-        return HeadDecision(spec, details)
-    if "multiclass" in kind or "multi-class" in kind:
-        result = decide_binary_multiclass(vec, spec, segment_std=segment_std)
-        details = result["selected"]
-        all_probs = result["all_probs"]
-        return HeadDecision(spec, details, all_probs)
-    result = decide_multilabel(vec, spec, segment_std=segment_std)
-    details = result["selected"]
-    all_probs = result["all_probs"]
-    return HeadDecision(spec, details, all_probs)

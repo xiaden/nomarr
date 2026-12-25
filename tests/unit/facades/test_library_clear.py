@@ -102,7 +102,7 @@ def test_a_clear_without_a_library_root_is_refused_before_anything_stops() -> No
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.proves(
-    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+    "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards."
 )
 @pytest.mark.unit
 def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
@@ -125,7 +125,7 @@ def test_a_clear_discards_the_indexes_and_forgets_remembered_results() -> None:
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.proves(
-    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+    "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards."
 )
 @pytest.mark.unit
 def test_removing_a_library_stops_the_same_work_and_discards_what_was_built_from_its_songs() -> None:

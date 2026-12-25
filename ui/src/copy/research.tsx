@@ -26,7 +26,7 @@ export const RESEARCH_GROUPS: { title: string; rows: ResearchRow[] }[] = [
       {
         tab: "calibration",
         title: "Score charts",
-        help: "How each model spreads its scores, and what calibration changed.",
+        help: "How each model spreads its scores, and the limits they are scaled between.",
       },
       {
         tab: "thresholds",
@@ -46,7 +46,7 @@ export const NEEDS_INDEX = (name: string): string =>
 /** Under the landing's lists; the link to the control follows. */
 export const CLEAR_RESEARCH_NOTE = "To remove every vote and experiment, use Clear research data in";
 
-export const CALIBRATION_MOVED = "Measure again and Apply to songs are on Home, under Calibrate.";
+export const CALIBRATION_MOVED = "Update moods is on Home, under Analyse.";
 
 export const CLEAR_RESEARCH_BODY: ReactNode = (
   <>
@@ -58,31 +58,26 @@ export const CLEAR_RESEARCH_BODY: ReactNode = (
 export const CALIBRATION_HOW: ReactNode = (
   <>
     Each classification head outputs a raw score per label. Raw scores are not confidences, and every head spreads them
-    differently, so a 0.6 from one head can't be compared with a 0.6 from another. Calibration looks at how a head's
-    scores spread across your whole library and maps them onto a common scale: the 5th percentile (p5) becomes 0 and the
-    95th (p95) becomes 1. Mood tiers are then decided on that comparable scale.
+    differently, so a 0.6 from one head can't be compared with a 0.6 from another. Nomarr ships a 5th and a 95th
+    percentile for every label, measured once on a broad collection of songs, and maps scores onto a common scale: the
+    5th percentile (p5) becomes 0 and the 95th (p95) becomes 1. Mood tiers are then decided on that comparable scale.
   </>
 );
 
 export const HISTOGRAM_HOW: ReactNode = (
   <>
-    Each chart is the spread of one label's raw scores across your songs. The shaded band runs from p5 to p95 — the
-    range calibration stretches to fill 0–1. A narrow band means the head barely varies on your music; a band hugging
-    one end means most songs score alike.
+    Each chart is the spread of one label's raw scores across the collection the limits were measured on. The shaded
+    band runs from p5 to p95 — the range that is stretched to fill 0–1. A narrow band means the head barely varies; a
+    band hugging one end means most songs score alike.
   </>
 );
 
-export const NO_HISTOGRAM: ReactNode = (
-  <>
-    No song scores were counted for this label, so calibration is the identity: p5 is 0, p95 is 1, and calibrated scores
-    equal raw ones.
-  </>
-);
+export const NO_HISTOGRAM: ReactNode = <>No song scores were counted for this label, so its chart is empty.</>;
 
 export const MOOD_CHANGES_HOW: ReactNode = (
   <>
-    When calibration is applied, every song's moods are re-decided on the new scale. This compares how many songs held
-    each mood before and after the last apply.
+    When moods are updated, every song's moods are decided again from its stored scores. This compares how many songs
+    held each mood before and after the last update.
   </>
 );
 
@@ -90,7 +85,8 @@ export const MODELS_HOW: ReactNode = (
   <>
     A model is a backbone (which listens to the audio and produces embeddings) plus heads (small classifiers that read
     an embedding and score labels such as Happy / Not happy). Each head has outputs, one per label. A head is
-    <b> configured</b> once all its outputs have labels Nomarr knows.
+    <b> configured</b> once all its outputs have labels Nomarr knows. Heads you add yourself get no moods and no scores,
+    because Nomarr ships limits only for its own heads.
   </>
 );
 

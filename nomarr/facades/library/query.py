@@ -40,10 +40,6 @@ from nomarr.components.library.work_status_comp import compute_work_status
 from nomarr.components.tagging.tag_query_comp import get_unique_mood_values
 from nomarr.components.tagging.tag_stats_comp import get_unique_names
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_COMPLETE,
-    CAL_IN_PROGRESS,
-    CAL_NOT_CALIBRATED,
-    CAL_STATE_FIELD,
     ML_COMPLETE,
     ML_IN_PROGRESS,
     ML_NOT_PROCESSED,
@@ -92,7 +88,7 @@ def _resolve_axis_state(
     """Resolve one pipeline axis to its persisted three-pole state.
 
     A library in the axis's ``in_progress`` pole (scanning / ML_processing /
-    calibrating / writing) stays visible as active rather than being collapsed
+    writing) stays visible as active rather than being collapsed
     to a terminal pole. ``complete`` is the fallback for libraries whose axis
     row is genuinely terminal. Absent rows are folded by persistence into the
     axis's not-started default, so those libraries resolve to ``not_started``.
@@ -310,10 +306,10 @@ class LibraryQueryMixin:
         Returns status of:
         - Scanning: Any library currently being scanned
         - Processing: ML inference on audio files (pending/processed counts)
-        - Calibration and tag writing: Active pipeline stages for any library
+        - Tag writing: Active pipeline stage for any library
         - Velocity: Rolling 5-minute processing rate from actual timestamps
 
-        ``is_busy`` is true while scanning, ML processing, calibration, or tag
+        ``is_busy`` is true while scanning, ML processing, or tag
         writing is active, or while files remain pending. This method is
         designed for frontend polling to show activity indicators.
 
@@ -334,14 +330,12 @@ class LibraryQueryMixin:
 
         # Build per-axis pipeline states for all libraries, keyed by natural name.
         # Each axis resolves to its full three-pole state (not_started /
-        # in_progress / complete) so active calibration, ML, and write work
+        # in_progress / complete) so active ML and write work
         # stays visible instead of being collapsed to a terminal pole.
         scan_ing_names = {lib.name for lib in get_libraries_in_axis_state(self.db, SCAN_STATE_FIELD, SCAN_IN_PROGRESS)}
         scan_not_names = {lib.name for lib in get_libraries_in_axis_state(self.db, SCAN_STATE_FIELD, SCAN_NOT_SCANNED)}
         ml_ing_names = {lib.name for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_IN_PROGRESS)}
         ml_not_names = {lib.name for lib in get_libraries_in_axis_state(self.db, ML_STATE_FIELD, ML_NOT_PROCESSED)}
-        cal_ing_names = {lib.name for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_IN_PROGRESS)}
-        cal_not_names = {lib.name for lib in get_libraries_in_axis_state(self.db, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)}
         write_ing_names = {
             lib.name for lib in get_libraries_in_axis_state(self.db, WRITE_STATE_FIELD, WRITE_IN_PROGRESS)
         }
@@ -368,14 +362,6 @@ class LibraryQueryMixin:
                     in_progress=ML_IN_PROGRESS,
                     not_started=ML_NOT_PROCESSED,
                     complete=ML_COMPLETE,
-                ),
-                CAL_STATE_FIELD: _resolve_axis_state(
-                    name,
-                    cal_ing_names,
-                    cal_not_names,
-                    in_progress=CAL_IN_PROGRESS,
-                    not_started=CAL_NOT_CALIBRATED,
-                    complete=CAL_COMPLETE,
                 ),
                 WRITE_STATE_FIELD: _resolve_axis_state(
                     name,

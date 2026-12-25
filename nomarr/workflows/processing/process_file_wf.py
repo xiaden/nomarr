@@ -1,7 +1,7 @@
 """Audio file processing workflow.
 
 Orchestrates the full ML tagging pipeline: path validation, embedding computation,
-head prediction, mood aggregation, and optional DB persistence.
+head prediction and the song's moods. The caller stores the result.
 
 NOTE: Does not write tags to audio files — that is handled by write_file_tags_wf.
 """
@@ -31,9 +31,9 @@ from nomarr.components.ml.inference.ml_output_stream_store_comp import cached_mo
 from nomarr.components.ml.resources.ml_timing_comp import build_timing_summary
 from nomarr.components.ml.text_search.ml_vibe_embed_comp import embed_song_vibe
 from nomarr.components.ml.vectors.ml_vector_persist_comp import persist_backbone_vector
-from nomarr.components.tagging.tagging_aggregation_comp import collect_mood_outputs
+from nomarr.components.tagging.tagging_reconstruction_comp import decide_song_moods
 from nomarr.helpers.constants.text_search import VIBE_BACKBONE, VIBE_SAMPLE_RATE
-from nomarr.helpers.dataclasses.tags_dataclass import Tags
+from nomarr.helpers.dto.ml_dto import LoadedOutputStream
 from nomarr.helpers.dto.processing_dto import (
     DeferredBackboneVectorWrite,
     DeferredFileWrites,
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from nomarr.components.ml.onnx.ml_pipeline import PipelineOutputs
     from nomarr.helpers.dataclasses.ml_embedding_stream_dataclass import EmbeddingStream
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
+    from nomarr.helpers.dataclasses.song_tag_dataclass import SongMoods
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
     from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
     from nomarr.persistence.db import Database
@@ -91,8 +92,8 @@ def process_file_workflow(
 ) -> ProcessFileResult:
     """Run the full ML tagging pipeline for one audio file.
 
-    Validates the path, computes embeddings per backbone, runs all heads in parallel,
-    aggregates mood tiers, and optionally persists results to the database.
+    Validates the path, computes embeddings per backbone, runs all heads in parallel
+    and decides the song's moods from their raw scores.
 
     Args:
         path: Path to the audio file.
@@ -110,7 +111,7 @@ def process_file_workflow(
             The 32 kHz entry is removed once used, so the waveform is not kept for the rest of the song.
 
     Returns:
-        ProcessFileResult with elapsed time, head outcomes, mood aggregations, and tags.
+        ProcessFileResult with elapsed time, head outcomes and the writes to make.
 
     Raises:
         ValueError: If path validation fails.
@@ -135,10 +136,7 @@ def process_file_workflow(
         raise RuntimeError(msg)
     timings["model_discovery"] = internal_ms().value - start_all.value
 
-    tags_accum: dict[str, Any] = {}
     all_head_results: dict[str, Any] = {}
-    all_head_outputs: list[Any] = []
-    regression_heads: list[tuple[Any, list[float]]] = []
     total_heads_succeeded = 0
     all_raw_output_streams: dict[str, list[Any]] = {}
     # Backbone -> typed vector commands, persisted later via the deferred-
@@ -183,8 +181,6 @@ def process_file_workflow(
             heads_processed=0,
             tags_written=0,
             head_results={"_crash": {"status": "crash", "reason": str(e)}},
-            mood_aggregations=None,
-            tags=None,
         )
     shared_chromaprint = (
         None if fingerprint_stored else compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
@@ -232,7 +228,6 @@ def process_file_workflow(
                 all_head_results[head.meta.name] = {"status": status, "reason": reason}
 
     # Process head predictions sequentially (cheap, mutates shared state)
-    head_thresholds = load_head_thresholds(db)
     embedding_streams: dict[str, EmbeddingStream] = {}
     for item in embed_result.embeddings:
         backbone, backbone_heads, embeddings_2d = item.backbone, item.heads, item.embeddings
@@ -241,7 +236,6 @@ def process_file_workflow(
         result = run_heads(
             backbone_heads,
             embeddings_2d,
-            head_thresholds=head_thresholds,
             precomputed=fused.head_scores if fused is not None else None,
         )
         timings[f"heads_{backbone}"] = internal_ms().value - t_heads_start.value
@@ -250,8 +244,6 @@ def process_file_workflow(
             timings[f"head_{head_name}"] = head_time_ms
         total_heads_succeeded += result.heads_succeeded
         all_head_results.update(result.head_results)
-        regression_heads.extend(result.regression_heads)
-        all_head_outputs.extend(result.all_head_outputs)
         all_raw_output_streams.update(result.raw_output_streams_by_model_path)
         # Derive pooled track-level embedding command for this backbone. The
         # DB write is deferred: the typed command is carried to the worker, which
@@ -288,8 +280,6 @@ def process_file_workflow(
                 heads_processed=0,
                 tags_written=0,
                 head_results=all_head_results,
-                mood_aggregations=None,
-                tags=None,
             )
         # Some heads failed (not skipped) - this is an error
         msg = "No heads produced decisions; refusing to write tags"
@@ -316,11 +306,9 @@ def process_file_workflow(
         # Nothing shows that an old vibe vector was made from this audio, and it would count as current.
         # An empty vibe part deletes it in the same write, so the backfill makes a new one.
         backbone_vector_commands[VIBE_BACKBONE] = []
-    t_mood = internal_ms()
-    mood_tags = collect_mood_outputs(regression_heads, all_head_outputs)
-    timings["mood_aggregation"] = internal_ms().value - t_mood.value
-    tags_accum.update(mood_tags)
     resolved_output_streams: list[DeferredOutputStreamWrite] = []
+    loaded_streams: list[LoadedOutputStream] = []
+    head_by_path = {str(head.meta.model_path): head.meta for heads in heads_by_backbone.values() for head in heads}
     if all_raw_output_streams:
         output_index_map = cached_model_output_index_map(db)
         for model_path, output_streams in all_raw_output_streams.items():
@@ -348,9 +336,29 @@ def process_file_workflow(
                         output_index=output_stream.output_index,
                     )
                 )
+                meta = head_by_path.get(str(model_path))
+                if meta is not None and output_stream.output_index < len(meta.labels):
+                    loaded_streams.append(
+                        LoadedOutputStream(
+                            head_name=meta.name,
+                            output_id=output_id,
+                            output_index=output_stream.output_index,
+                            label=meta.labels[output_stream.output_index],
+                            values=output_stream.values,
+                        )
+                    )
+
+    t_mood = internal_ms()
+    head_thresholds = load_head_thresholds(db)
+    moods: SongMoods | None = None
+    try:
+        moods = decide_song_moods(loaded_streams, list(head_by_path.values()), head_thresholds)
+    except Exception:
+        # The scores are kept, and the song waits for its moods; it is not analysed again for them.
+        logger.warning("[processor] Could not decide the moods of %s", path, exc_info=True)
+    timings["mood_aggregation"] = internal_ms().value - t_mood.value
 
     # Build deferred DB writes (executed synchronously by worker)
-    tags_accum[config.version_tag_key] = config.tagger_version
     deferred: DeferredFileWrites | None = None
     if song is not None:
         deferred = DeferredFileWrites(
@@ -369,27 +377,21 @@ def process_file_workflow(
                 for backbone in sorted(set(backbone_vector_commands) | set(embedding_streams))
             ],
             failed_backbones=dict(embed_result.errors),
+            moods=moods,
+            head_thresholds=head_thresholds,
         )
     elapsed_ms = internal_ms().value - start_all.value
     elapsed = round(elapsed_ms / 1000, 2)
 
     # Build timing summary string (attached to result, logged by worker)
     timing_summary = build_timing_summary(timings, elapsed_ms, heads_by_backbone)
-    mood_info = {}
-    for key in ["mood-strict", "mood-regular", "mood-loose"]:
-        if key in tags_accum:
-            mood_value = tags_accum[key]
-            if isinstance(mood_value, dict | list):
-                mood_info[key] = len(mood_value)
     return ProcessFileResult(
         file_path=path,
         elapsed=elapsed,
         duration=duration_final,
         heads_processed=total_heads_succeeded,
-        tags_written=len(tags_accum),
+        tags_written=len(moods.head_scores) if moods is not None else 0,
         head_results=all_head_results,
-        mood_aggregations=mood_info or None,
-        tags=Tags.from_dict(dict(tags_accum)),
         timing_summary=timing_summary,
         deferred_writes=deferred,
     )

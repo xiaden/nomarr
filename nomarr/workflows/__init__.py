@@ -8,7 +8,7 @@ and form the middle tier of the architecture:
 
 Sub-packages are organized by domain:
 
-- ``calibration/`` — Histogram calibration, apply, export/import bundles
+- ``calibration/`` — Moods from the stored scores: for every waiting song, or explained for one
 - ``library/`` — Library scan, tag IO, path reconciliation, file sync
 - ``metadata/`` — Entity cleanup (orphan detection/removal)
 - ``navidrome/`` — Playlist generation, smart-playlist query parsing, sync

@@ -206,5 +206,5 @@ class WorkStatusResult:
     estimated_minutes_remaining: float | None
 
     # Overall activity indicator — True while any pipeline stage is active
-    # (scanning, ML processing, calibration, or tag writing) or work is pending.
+    # (scanning, ML processing, or tag writing) or work is pending.
     is_busy: bool

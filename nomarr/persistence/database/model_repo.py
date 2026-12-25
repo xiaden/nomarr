@@ -154,7 +154,7 @@ class ModelRepo:
     def delete_model(self, model_id: str) -> None:
         """Delete a model row by primary key.
 
-        CASCADE handles outputs, calibration, and streams.
+        CASCADE handles outputs and streams.
         """
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():

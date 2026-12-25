@@ -1,13 +1,12 @@
 """File tag writing workflow - writes DB tags to audio files.
 
 This workflow writes tags from the database to audio files based on
-the library's file_write_mode setting. It handles mode filtering,
-calibration requirements, and atomic safe writes.
+the library's file_write_mode setting. It handles mode filtering
+and atomic safe writes.
 
 ARCHITECTURE:
 - DB is the source of truth for all tags
 - Files are projections controlled per-library
-- Mood tags require calibration - filtered out when calibration is empty
 - Uses existing TagWriter with atomic safe writes
 
 MODES:
@@ -182,7 +181,6 @@ def write_file_tags_workflow(
     file_key: SongIdentity,
     worker_id: str,
     target_mode: str,
-    has_calibration: bool,
     namespace: str = "nom",
     requested_mode: RecoveryMode = "files",
     replacement_stage: list[tuple[SongIdentity, SongReplacementInput]] | None = None,
@@ -201,7 +199,6 @@ def write_file_tags_workflow(
             release the exact claim on every terminal failure path and to advance
             the file's projection state on success.
         target_mode: Desired write mode ("none", "minimal", "full")
-        has_calibration: Whether calibration exists (affects mood tag filtering)
         namespace: Tag namespace (default: "nom").
          requested_mode: Recovery policy for an externally modified file:
              ``"files"`` rebaselines and retries when the fingerprint is the
@@ -233,7 +230,6 @@ def write_file_tags_workflow(
         - "none" mode clears the namespace entirely
         - "minimal" writes only mood-tier tags
         - "full" writes all DB tags
-        - Mood tags are filtered if calibration is empty (any mode)
 
     """
     try:
@@ -311,7 +307,7 @@ def write_file_tags_workflow(
 
         # Filter tags for target mode. ``None`` means "clear/remove all tags"
         # and is passed to the writer so it still clears the namespace.
-        tags_to_write = filter_tags_for_mode(assignments, file_names, target_mode, has_calibration)
+        tags_to_write = filter_tags_for_mode(assignments, file_names, target_mode)
         tags_filtered = (len(db_tags) if db_tags is not None else 0) - (
             len(tags_to_write) if tags_to_write is not None else 0
         )

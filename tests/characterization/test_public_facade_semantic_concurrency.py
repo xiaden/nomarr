@@ -25,7 +25,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongUpsertInput,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     MoodAssignments,
     SongTagAssignment,
     TagRef,
@@ -77,7 +76,7 @@ def _upsert(db: Database, library: Library, *, title: str, artist: str) -> SongI
     db.library.tags.replace_mood_tags(
         identity,
         MoodAssignments(strict=(f"{title}-strict",), regular=(f"{title}-regular",)),
-        CalibrationMoodMarker.uncalibrated(),
+        "0" * 32,
     )
     return identity
 

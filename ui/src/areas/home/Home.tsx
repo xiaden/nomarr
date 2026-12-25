@@ -10,6 +10,8 @@ import {
   WELCOME_TITLE,
 } from "@/copy/pipeline";
 import { cn } from "@/lib/cn";
+import { useCalibration } from "@/lib/calibration";
+import { formatCount } from "@/lib/format";
 import { usePipeline } from "@/lib/pipeline";
 import type { PipelineStep } from "@/lib/pipelineSteps";
 import { Button } from "@/ui/Button";
@@ -34,7 +36,7 @@ function headline(pipeline: Pipeline) {
   if (busy) {
     return {
       tone: "run",
-      title: homeHeadline.working[busy.key],
+      title: busy.updatingMoods ? homeHeadline.updatingMoods : homeHeadline.working[busy.key],
       text: `${busy.text} ${homeHeadline.nothingNeedsYou}`,
     };
   }
@@ -129,12 +131,13 @@ function QuickLinks() {
 }
 
 /**
- * Home is the pipeline: one status line, what needs the person, then the five steps with their controls,
+ * Home is the pipeline: one status line, what needs the person, then the four steps with their controls,
  * beside the live library map. First run keeps the three-question setup.
  */
 export function Home() {
   const pipeline = usePipeline();
-  const { libraries, snapshot, steps, attention } = pipeline;
+  const { libraries, steps, attention } = pipeline;
+  const { shipped } = useCalibration();
   const wrap = "motion-page mx-auto flex w-full max-w-7xl flex-col gap-5";
 
   if (libraries.isLoading)
@@ -170,14 +173,14 @@ export function Home() {
     );
   }
 
-  const calibrated = snapshot?.libraries.some((entry) => entry.pipeline?.calibration_state === "calibrated") ?? false;
+  const songs = shipped.data?.songs;
   return (
     <div className={wrap}>
       <StatusLine pipeline={pipeline} />
-      <Intro id="moods-calibrated" when={calibrated} title="Your moods are calibrated">
-        Nomarr has listened to your library and tuned its mood models to your collection, so a song tagged{" "}
-        <i>relaxed</i> here is relaxed compared with <i>your</i> music, not the internet's. Curious how? Research shows
-        the charts behind it.
+      <Intro id="moods-compared" when={songs != null && pipeline.songReady} title="How your moods are decided">
+        Nomarr compares each song with a broad collection of {formatCount(songs ?? 0)} songs, not only with your own
+        music. A song tagged <i>relaxed</i> here is relaxed next to that collection. Curious how? Research shows the
+        charts behind it.
       </Intro>
       {attention.length > 0 && <NeedsYou steps={attention} libraries={libraries.data} />}
       {/* Finished songs work everywhere, so these stay while the rest is still being worked on. */}

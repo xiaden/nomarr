@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nomarr.helpers.constants.pipeline_states import CAL_COMPLETE, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
 from nomarr.helpers.exceptions import TaskCancelledError
@@ -26,20 +25,20 @@ def _pipeline(bts: object) -> LibraryPipelineService:
     return LibraryPipelineService(
         db=MagicMock(),
         bts=bts,  # type: ignore[arg-type]
-        cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        cfg=PipelineConfig(models_dir="/models"),
     )
 
 
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.proves("Every background job stops when asked; a job that cannot be stopped is a bug.")
 @pytest.mark.unit
-def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
+def test_a_mood_update_that_does_not_stop_in_time_is_reported() -> None:
     bts = MagicMock()
     bts.cancel_and_join.side_effect = lambda task_id, _timeout: task_id != CALIBRATION_APPLY_TASK_ID
     pipeline = _pipeline(bts)
     with (
         patch(f"{_MODULE}.list_all_libraries", return_value=[LIBRARY]),
-        pytest.raises(RuntimeError, match="calibration apply is still running"),
+        pytest.raises(RuntimeError, match="mood update is still running"),
     ):
         pipeline.stop_all_jobs(1.0)
 
@@ -47,44 +46,24 @@ def test_a_calibration_job_that_does_not_stop_in_time_is_reported() -> None:
 @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
 @pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
 @pytest.mark.unit
-def test_a_stopped_calibration_apply_ends_cancelled_and_leaves_its_libraries_not_calibrated() -> None:
+def test_a_stopped_mood_update_ends_cancelled_and_takes_up_no_further_songs() -> None:
     pipeline = _pipeline(MagicMock())
     stopped = ApplyCalibrationResult(processed=1, failed=0, total=3, message="", cancelled=True)
     with (
         patch(f"{_MODULE}.list_all_libraries", return_value=[]),
         patch(f"{_MODULE}.get_mood_value_counts", return_value={}),
-        patch(f"{_MODULE}.apply_calibration_wf", return_value=stopped),
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as transition,
+        patch(f"{_MODULE}.apply_calibration_wf", return_value=stopped) as apply,
         pytest.raises(TaskCancelledError),
     ):
         pipeline._run_calibration_apply(threading.Event())
 
-    moved = {(call.args[2], call.args[3]) for call in transition.call_args_list}
-    assert moved == {(CAL_IN_PROGRESS, CAL_NOT_CALIBRATED), (CAL_COMPLETE, CAL_NOT_CALIBRATED)}
+    apply.assert_called_once()
     assert pipeline.get_calibration_apply_status()["error"] is None
-
-
-@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.proves("the job's completion hook does not run")
-@pytest.mark.unit
-def test_a_stopped_calibration_generation_ends_cancelled_and_starts_no_apply() -> None:
-    pipeline = _pipeline(MagicMock())
-    with (
-        patch(f"{_MODULE}.generate_histogram_calibration_wf", return_value={"cancelled": True, "heads_failed": 0}),
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as transition,
-        patch.object(pipeline, "start_calibration_apply") as start_apply,
-        pytest.raises(TaskCancelledError),
-    ):
-        pipeline._run_calibration_generation(threading.Event())
-
-    transition.assert_called_once()
-    assert transition.call_args.args[2:] == (CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-    start_apply.assert_not_called()
 
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.proves(
-    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+    "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards."
 )
 @pytest.mark.unit
 def test_discarding_the_indexes_deletes_only_their_own_cache_files(tmp_path: Path) -> None:

@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from sqlalchemy.orm import scoped_session
 
 from nomarr.persistence.database.app_repo import AppRepository
-from nomarr.persistence.database.calibration_repo import CalibrationRepo
 from nomarr.persistence.database.duplicate_repo import DuplicateRepository
 from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
 from nomarr.persistence.database.folder_repo import FolderRepository
@@ -119,7 +118,6 @@ class Database:
             library_repo=self._library_repo,
             song_repo=self._song_repo,
         )
-        self._calibration_repo = CalibrationRepo(self._scoped)
         self._embedding_stream_repo = EmbeddingStreamRepository(
             self._scoped,
             library_repo=self._library_repo,
@@ -200,7 +198,6 @@ class Database:
             vector_repo=self._vector_repo,
             model_repo=self._model_repo,
             output_repo=self._output_repo,
-            calibration_repo=self._calibration_repo,
             embedding_stream_repo=self._embedding_stream_repo,
             ml_inference_repo=self._ml_inference_repo,
             library_map_repo=self._library_map_repo,

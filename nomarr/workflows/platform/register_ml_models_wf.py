@@ -3,9 +3,10 @@
 Walks the models directory for ``*.onnx`` files under
 ``<backbone>/heads/<type>/``, introspects each session for output shape,
 upserts model and output vertices, and seeds missing labels for known shipped
-models without clobbering existing user edits. At the end the calibration
-version is refreshed: when labels, calibration or what apply writes changed,
-calibrated songs go back to not_calibrated and the next apply rebuilds their tags.
+models without clobbering existing user edits. At the end the mood version
+is refreshed: when the labels, the shipped calibration values or what is written
+changed, decided songs go back to not_calibrated and the next mood update
+recalculates their moods from the stored raw scores.
 
 JSON sidecar files are **not** read.  Release dates are stored as empty
 strings; they do not exist for ONNX-only deployments.
@@ -148,7 +149,7 @@ def register_ml_models_workflow(
     requeued = refresh_calibration_version(db)
     if requeued is not None:
         logger.warning(
-            "Calibration version changed; %d song(s) queued to rebuild their mood tags",
+            "Mood version changed; %d song(s) queued for a mood update",
             requeued,
         )
 

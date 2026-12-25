@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_AXIS,
     ML_AXIS,
     PIPELINE_AXIS_FIELDS,
     PIPELINE_DEFAULTS,
@@ -43,7 +42,6 @@ class LibraryPipelineState:
 
     scan_state: str = PIPELINE_DEFAULTS["scan_state"]
     ml_state: str = PIPELINE_DEFAULTS["ml_state"]
-    calibration_state: str = PIPELINE_DEFAULTS["calibration_state"]
     tag_write_state: str = PIPELINE_DEFAULTS["tag_write_state"]
 
     @classmethod
@@ -55,7 +53,7 @@ class LibraryPipelineState:
         return cls(*(values.get(axis, PIPELINE_DEFAULTS[axis]) for axis in PIPELINE_AXIS_FIELDS))
 
     def __post_init__(self) -> None:
-        valid_values = dict(zip(PIPELINE_AXIS_FIELDS, (SCAN_AXIS, ML_AXIS, CAL_AXIS, WRITE_AXIS), strict=True))
+        valid_values = dict(zip(PIPELINE_AXIS_FIELDS, (SCAN_AXIS, ML_AXIS, WRITE_AXIS), strict=True))
         for axis, values in valid_values.items():
             value = getattr(self, axis)
             if value not in values:

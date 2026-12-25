@@ -36,20 +36,21 @@ from nomarr.helpers.constants.text_search import (
 from nomarr.helpers.constants.worker_limits import (
     CACHE_IDLE_TIMEOUT_S,
     GPU_RETURN_CHECK_S,
-    INTERNAL_CALIBRATION_MIN_FILES,
     MAX_CONSECUTIVE_ERRORS,
     RESOURCE_EXHAUSTED_BACKOFF_S,
     WORKER_PENDING_WRITE_TIMEOUT_S,
 )
+from nomarr.helpers.dataclasses.song_tag_dataclass import SongMoods
 from nomarr.helpers.thread_name_helper import thread_initializer
 from nomarr.helpers.time_helper import internal_ms, internal_s, now_ms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
     from multiprocessing.synchronize import Event as EventType
 
     from nomarr.components.ml.onnx.ml_base import DevicePlacement as _DevicePlacement
     from nomarr.components.ml.onnx.ml_cache import ONNXModelCache
+    from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
     from nomarr.helpers.dto.processing_dto import DeferredFileWrites, ProcessorConfig
@@ -166,28 +167,16 @@ class _IdleCheckLimiter:
 
 
 def _check_idle_pipeline_completion(db: Database, health_pipe: multiprocessing.connection.Connection | None) -> int:
-    """Transition idle ML-complete libraries and signal calibration health updates."""
+    """Mark libraries whose songs are all analysed, and tell the main process so the pipeline moves on."""
     from nomarr.components.library.library_records_comp import find_ml_complete_libraries
     from nomarr.components.library.library_scan_state_comp import transition_pipeline_axis
-    from nomarr.helpers.constants.pipeline_states import (
-        CAL_NOT_CALIBRATED,
-        CAL_STATE_FIELD,
-        ML_COMPLETE,
-        ML_STATE_FIELD,
-    )
+    from nomarr.helpers.constants.pipeline_states import ML_COMPLETE, ML_STATE_FIELD
     from nomarr.helpers.dto.health_dto import PIPELINE_FRAME_PREFIX
 
-    completed = find_ml_complete_libraries(db)
     transitions_fired = 0
-    for result in completed:
-        library = result["library"]
-        tagged_count = result["tagged_count"]
+    for library in find_ml_complete_libraries(db):
         try:
-            # Mark ML axis as complete
             transition_pipeline_axis(db, library, ML_STATE_FIELD, ML_COMPLETE)
-            # If enough files, mark calibration axis as needing work
-            if tagged_count >= INTERNAL_CALIBRATION_MIN_FILES:
-                transition_pipeline_axis(db, library, CAL_STATE_FIELD, CAL_NOT_CALIBRATED)
         except (LookupError, ValueError) as exc:
             logger.warning(
                 "Could not complete idle pipeline for library %s (%s): %s",
@@ -200,7 +189,7 @@ def _check_idle_pipeline_completion(db: Database, health_pipe: multiprocessing.c
         transitions_fired += 1
     if transitions_fired > 0 and health_pipe is not None:
         try:
-            health_pipe.send(PIPELINE_FRAME_PREFIX + "calibration_trigger")
+            health_pipe.send(PIPELINE_FRAME_PREFIX + "analysis_complete")
         except (OSError, BrokenPipeError) as exc:
             logger.debug("Idle pipeline trigger send failed: %s", exc)
     return transitions_fired
@@ -215,6 +204,31 @@ def _malloc_trim() -> None:
         return
     with contextlib.suppress(OSError):
         ctypes.CDLL("libc.so.6").malloc_trim(0)
+
+
+def _publish_moods(
+    db: Database, song: SongIdentity, moods: SongMoods, head_thresholds: Mapping[str, HeadThresholds] | None
+) -> None:
+    """Store a song's moods. Whatever goes wrong, the song waits for them and its analysis still counts.
+
+    ``head_thresholds`` are the ones the moods were decided with; None when no threshold was involved.
+    """
+    from nomarr.components.library.library_song_state_comp import transition_song_state
+    from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+    from nomarr.components.tagging.mood_publication_comp import publish_song_moods
+    from nomarr.helpers.dataclasses.song_tag_dataclass import MoodReplacementCommand
+
+    try:
+        version = db.app.get_calibration_version()
+        if version is None:
+            raise RuntimeError("no calibration version is stored")
+        publish_song_moods(db, [MoodReplacementCommand(song, moods.assignments, version, moods.head_scores)])
+        # A change of the thresholds sends every calibrated song back, but this one was not calibrated yet
+        # when that happened between reading them and here.
+        if head_thresholds is not None and load_head_thresholds(db) != head_thresholds:
+            transition_song_state(db, [song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
+    except Exception:
+        logger.exception("The moods of %s were not stored; it waits for them", song.normalized_path)
 
 
 def _execute_deferred_writes(
@@ -260,9 +274,10 @@ def _execute_deferred_writes(
                         for part in writes.backbone_vectors
                     ],
                 )
-                # Its moods were decided from the outputs just replaced:
-                # calibration apply must decide them again from the new ones.
+                # Its old moods came from the scores just replaced: until the new ones are stored it has none.
                 transition_song_state(db, [writes.song], STATE_CALIBRATED, STATE_NOT_CALIBRATED)
+            if writes.moods is not None:
+                _publish_moods(db, writes.song, writes.moods, writes.head_thresholds)
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
@@ -646,6 +661,7 @@ class DiscoveryWorker(multiprocessing.Process):
             return None, False
         if result.heads_processed == 0 and result.tags_written == 0:
             logger.info("[%s] Skipped %s (all heads skipped - likely too short)", self.worker_id, file_path)
+            _publish_moods(db, song, SongMoods(None), None)
             transition_song_state(db, [song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, song)
             release_claim(db, song, self.worker_id)

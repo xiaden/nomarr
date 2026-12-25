@@ -57,30 +57,19 @@ class TestFilterTagsForMode:
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.proves("Write mode none removes the Nomarr namespace from files")
     def test_none_mode_returns_none(self) -> None:
-        assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "none", has_calibration=True) is None
+        assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "none") is None
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.proves("full writes all available Nomarr tags")
-    def test_full_mode_with_calibration_writes_everything_with_the_score_under_its_label(self) -> None:
-        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=True)
+    def test_full_mode_writes_everything_with_the_score_under_its_label(self) -> None:
+        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full")
         assert self._names(result) == {"nom:mood-strict", "nom:mood-loose", "nom:happy", "nom:source"}
 
-    @pytest.mark.spec("20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit")
-    @pytest.mark.proves("A head output without calibration gets no score tag")
-    def test_full_mode_without_calibration_drops_mood_tiers_and_head_scores(self) -> None:
-        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "full", has_calibration=False)
-        assert self._names(result) == {"nom:source"}
-
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
     @pytest.mark.proves("minimal writes only the mood tiers")
-    def test_minimal_mode_with_calibration_writes_only_the_mood_tiers(self) -> None:
-        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=True)
+    def test_minimal_mode_writes_only_the_mood_tiers(self) -> None:
+        result = _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal")
         assert self._names(result) == {"nom:mood-strict", "nom:mood-loose"}
-
-    @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.proves("minimal writes only the mood tiers")
-    def test_minimal_mode_without_calibration_writes_nothing(self) -> None:
-        assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "minimal", has_calibration=False) is None
 
 
 def _identity(normalized_path: str = "song.mp3") -> SongIdentity:
@@ -180,13 +169,12 @@ class TestWriteFileTagsWorkflow:
     """Direct coverage for the migrated ``write_file_tags_workflow``."""
 
     @staticmethod
-    def _run(workflow: SimpleNamespace, *, mode: str = "full", calibration: bool = True):
+    def _run(workflow: SimpleNamespace, *, mode: str = "full"):
         return write_file_tags_workflow(
             workflow.db,
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode=mode,
-            has_calibration=calibration,
         )
 
     @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
@@ -275,7 +263,7 @@ class TestWriteFileTagsWorkflow:
             SongTagAssignment(name="other", value="hidden", namespace="default"),
             SongTagAssignment(name="mood-strict", value="happy", namespace="nom"),
         )
-        result = self._run(workflow, mode="full", calibration=True)
+        result = self._run(workflow, mode="full")
         workflow.writer_cls.assert_called_once_with(overwrite=True, namespace="nom")
         args = workflow.writer_cls.return_value.write_safe.call_args.args
         assert args[3] == 555
@@ -383,7 +371,6 @@ class TestWriteFileTagsWorkflow:
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode="full",
-            has_calibration=True,
             requested_mode="none",
         )
         assert result.success is False
@@ -419,7 +406,6 @@ class TestWriteFileTagsWorkflow:
                 workflow.identity,
                 worker_id="reconcile:uuid-lib1",
                 target_mode="full",
-                has_calibration=True,
                 requested_mode="database",
             )
 
@@ -447,7 +433,6 @@ class TestWriteFileTagsWorkflow:
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode="full",
-            has_calibration=True,
             requested_mode="database",
         )
         assert result.success is True
@@ -483,7 +468,6 @@ class TestWriteFileTagsWorkflow:
                 workflow.identity,
                 worker_id="reconcile:uuid-lib1",
                 target_mode="full",
-                has_calibration=True,
                 requested_mode="none",
             )
 
@@ -523,7 +507,6 @@ class TestWriteFileTagsWorkflow:
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode="full",
-            has_calibration=True,
             requested_mode="files",
         )
         retry = workflow.writer_cls.return_value.write_safe.call_args_list[-1]
@@ -556,7 +539,6 @@ class TestWriteFileTagsWorkflow:
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode="full",
-            has_calibration=True,
             requested_mode="none",
         )
         assert result.success is False
@@ -607,7 +589,6 @@ class TestStagedReplacement:
             workflow.identity,
             worker_id="reconcile:uuid-lib1",
             target_mode="full",
-            has_calibration=True,
             replacement_stage=stage,
         )
 

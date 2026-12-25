@@ -44,7 +44,7 @@ const library = { library_id: "main", library_uuid: "u1", file_count: 46464, fil
 function snapshot(pipeline: Record<string, unknown>): StatusSnapshot {
   return {
     libraries: [{ library_uuid: "u1", name: "Main", pipeline, scan: null }],
-    calibration: { generating: false, error: null, applying: false, apply_progress: { done: 0, total: 0 } },
+    calibration: { error: null, applying: false, apply_progress: { done: 0, total: 0 } },
   } as unknown as StatusSnapshot;
 }
 
@@ -86,7 +86,6 @@ describe("app shell", () => {
     const writing = snapshot({
       scan_state: "scanned",
       ml_state: "ML_processed",
-      calibration_state: "calibrated",
       tag_write_state: "writing",
       pending_write_count: 15260,
     });
@@ -94,7 +93,6 @@ describe("app shell", () => {
     const idle = snapshot({
       scan_state: "scanned",
       ml_state: "ML_processed",
-      calibration_state: "calibrated",
       tag_write_state: "written",
       pending_write_count: 0,
     });

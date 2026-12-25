@@ -19,8 +19,7 @@ Storage aliases that stay inside persistence and are translated here:
 - ``enabled``, ``created_at``, ``updated_at``, and ``registered_at`` are storage
   bookkeeping fields and never cross this module's public boundary.  (The
   generated ``id`` is the one exception — it is a *stable content key*, not a
-  surrogate, and is exposed so callers can address a model's outputs and
-  calibration state.)
+  surrogate, and is exposed so callers can address a model's outputs.)
 """
 
 from __future__ import annotations

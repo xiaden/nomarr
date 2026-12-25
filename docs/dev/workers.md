@@ -2,7 +2,7 @@
 
 **Audience:** Developers working on worker processes, health monitoring, or debugging worker behavior.
 
-Nomarr runs three kinds of background execution: `DiscoveryWorker` processes for ML analysis (claim-based, crash-recovered), one in-process `TagExtractionWorker` thread that reads file tags during scans, and `BackgroundTaskService` threads for library jobs (scan, tag write, calibration, format conversion). Workers query the song state graph for work and claim songs via the canonical `db.app` claim facade. This document describes the worker lifecycle, claim-based processing, and crash recovery.
+Nomarr runs three kinds of background execution: `DiscoveryWorker` processes for ML analysis (claim-based, crash-recovered), one in-process `TagExtractionWorker` thread that reads file tags during scans, and `BackgroundTaskService` threads for library jobs (scan, tag write, mood update, format conversion). Workers query the song state graph for work and claim songs via the canonical `db.app` claim facade. This document describes the worker lifecycle, claim-based processing, and crash recovery.
 
 ---
 
@@ -12,7 +12,7 @@ Nomarr runs three kinds of background execution: `DiscoveryWorker` processes for
 
 **Location:** `nomarr/services/workers/discovery_worker.py`
 
-All ML workers are identical `DiscoveryWorker` processes (`multiprocessing.Process`). There are no separate scanner, calibration, or queue ML workers. The only other worker is the `TagExtractionWorker` thread described below.
+All ML workers are identical `DiscoveryWorker` processes (`multiprocessing.Process`). There are no separate scanner, mood-update, or queue ML workers. The only other worker is the `TagExtractionWorker` thread described below.
 
 **Worker loop:**
 
@@ -58,7 +58,7 @@ This is **not** the same as the multiprocessing worker system documented above:
 
  | Mechanism | Runtime model | Best for |
  | ----------- | --------------- | ---------- |
- | `BackgroundTaskService` | `threading.Thread` in the API process | Library jobs run by `LibraryPipelineService`: scan, tag write, calibration generate/apply, format conversion and container-tag clean |
+ | `BackgroundTaskService` | `threading.Thread` in the API process | Library jobs run by `LibraryPipelineService`: scan, tag write, mood update, format conversion and container-tag clean |
  | `DiscoveryWorker` pool | `multiprocessing.Process` subprocesses | Isolated ML file processing, claim-based discovery, and crash recovery |
 
 Use BTS when the task should share the application's existing services and process state. Use worker processes when the task needs isolation, separate process lifecycle management, or the full discovery/claim pipeline.
@@ -131,7 +131,7 @@ Each locator receives a bounded, run-local retry budget — at most `MAX_WRITE_A
 
 ### Other pipeline jobs
 
-`LibraryPipelineService` also runs scans, calibration generation/apply (fixed ids `calibration_generate` / `calibration_apply`), and Curate's format jobs. Scan and format tasks use `library_task_id(library, operation)` = `library-<operation>-<library_uuid>`. Format conversion and container-tag clean share one per-library slot, `library-format_convert-<uuid>`, so only one runs at a time per library; both hold the library's tag-write admission while they rewrite files, so scans and tag writes are refused meanwhile. Conversion writes each song's tags into its new file and marks it written; when it converted songs, the service starts a tag write on completion for any whose tags changed mid-conversion. The conversion record (source, re-acquire reason) is kept on the song row, not in tags.
+`LibraryPipelineService` also runs scans, the mood update (fixed id `calibration_apply`), and Curate's format jobs. Scan and format tasks use `library_task_id(library, operation)` = `library-<operation>-<library_uuid>`. Format conversion and container-tag clean share one per-library slot, `library-format_convert-<uuid>`, so only one runs at a time per library; both hold the library's tag-write admission while they rewrite files, so scans and tag writes are refused meanwhile. Conversion writes each song's tags into its new file and marks it written; when it converted songs, the service starts a tag write on completion for any whose tags changed mid-conversion. The conversion record (source, re-acquire reason) is kept on the song row, not in tags.
 
 ### Cancellation Protocol
 
@@ -244,15 +244,15 @@ When no work is found:
 
 The worker idle path also advances the library automation pipeline.
 
-When `discover_and_claim_file()` returns `None`, the subprocess checks `find_ml_complete_libraries(db, ...)` (in `nomarr/components/library/library_records_comp.py`) for libraries whose untagged file count has reached zero. For each, the worker transitions the library's `ml_state` axis to `ML_processed` and, when the tagged file count meets `INTERNAL_CALIBRATION_MIN_FILES`, resets `calibration_state` to `not_calibrated`.
+When `discover_and_claim_file()` returns `None`, the subprocess checks `find_ml_complete_libraries(db, ...)` (in `nomarr/components/library/library_records_comp.py`) for libraries whose untagged file count has reached zero. For each, the worker transitions the library's `ml_state` axis to `ML_processed`.
 
 If at least one transition fires, the worker sends a pipeline frame over the existing health pipe:
 
 ```text
-PIPELINE|calibration_trigger
+PIPELINE|analysis_complete
 ```
 
-`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback to `pipeline_svc.trigger_calibration()` (run on a short-lived daemon thread so the monitor thread is not blocked), keeping calibration dispatch in the main process where `BackgroundTaskService`, `CalibrationFacade`, and the other long-lived services already live.
+`HealthMonitorService` reads that frame in the main process and forwards it through the registered pipeline callback. `WorkerSystemService` wires the callback to `pipeline_svc.continue_pipeline()` (run on a short-lived daemon thread so the monitor thread is not blocked). It starts a mood update when analysed songs wait for moods, and then the tag writes that are due, keeping that dispatch in the main process where `BackgroundTaskService` and the other long-lived services already live.
 
 ### 5. Pause/Resume
 

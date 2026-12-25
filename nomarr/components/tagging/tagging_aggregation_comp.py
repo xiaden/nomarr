@@ -6,8 +6,6 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from nomarr.components.ml.onnx.ml_known_models_comp import OPPONENT_MAP
 from nomarr.components.tagging.mood_labels_comp import MOOD_MAPPING
 from nomarr.helpers.dataclasses.tags_dataclass import Tags
@@ -153,44 +151,6 @@ def assign_regression_outputs(
             calibration_id=effective_calib_id,
         ),
     ]
-
-
-def add_regression_mood_tiers(
-    regression_heads: list[tuple[HeadInfo, list[float]]],
-    stability_thresholds: StabilityThresholds | None = None,
-    regression_thresholds: RegressionThresholds | None = None,
-) -> list[HeadOutput]:
-    """Convert regression head predictions into HeadOutput objects with tier information."""
-    if not regression_heads:
-        return []
-
-    if stability_thresholds is None:
-        stability_thresholds = DEFAULT_STABILITY_THRESHOLDS
-    if regression_thresholds is None:
-        regression_thresholds = DEFAULT_REGRESSION_THRESHOLDS
-
-    outputs: list[HeadOutput] = []
-    for head_info, segment_values in regression_heads:
-        head_name = head_info.name
-        if not segment_values or head_name not in MOOD_MAPPING:
-            continue
-        arr = np.array(segment_values)
-        mean_val = float(np.mean(arr))
-        std_val = float(np.std(arr))
-        mean_val = max(0.0, min(1.0, mean_val))
-
-        outputs.extend(
-            assign_regression_outputs(
-                head_info,
-                head_name,
-                mean_val,
-                std_val,
-                stability_thresholds=stability_thresholds,
-                regression_thresholds=regression_thresholds,
-                log_prefix="aggregation",
-            ),
-        )
-    return outputs
 
 
 def _build_tier_map(
@@ -346,14 +306,3 @@ def aggregate_mood_tags(head_outputs: list[HeadOutput]) -> Tags | None:
         return None
     logger.debug("[tagging] Generated %d mood tags", len(mood_tags_dict))
     return Tags.from_dict(mood_tags_dict)
-
-
-def collect_mood_outputs(
-    regression_heads: list[tuple[HeadInfo, list[float]]],
-    all_head_outputs: list[HeadOutput],
-) -> dict[str, list[str]]:
-    """Collect and aggregate all mood outputs from classification and regression heads."""
-    regression_outputs = add_regression_mood_tiers(regression_heads)
-    all_head_outputs.extend(regression_outputs)
-    logger.debug("[tagging] Total HeadOutput objects: %d", len(all_head_outputs))
-    return aggregate_mood_tiers(all_head_outputs)

@@ -191,10 +191,10 @@ export const CLEAN_NOM_HOW: ReactNode = (
 
 export const CLEAR_LIBRARY_HOW: ReactNode = (
   <>
-    Removes every song, tag, vector, scan and the calibration from Nomarr, for a full re-import. Your libraries and
-    settings stay, and so do research votes and the genres you chose to keep. Season marks, duplicates you kept and
-    re-acquire flags go with the songs. Nothing is deleted from your music files. Running work stops first; the next
-    scan starts again from scratch. This can't be undone.
+    Removes every song, tag, vector and scan from Nomarr, for a full re-import. Your libraries and settings stay, and so
+    do research votes and the genres you chose to keep. Season marks, duplicates you kept and re-acquire flags go with
+    the songs. Nothing is deleted from your music files. Running work stops first; the next scan starts again from
+    scratch. This can't be undone.
   </>
 );
 
@@ -406,7 +406,7 @@ export const MAINTENANCE_COPY = {
   restart: { title: "Restart Nomarr", help: "Running work stops and goes on afterwards.", words: ["Restart"] },
   clear: {
     title: "Clear library data",
-    help: "Removes every song, tag, vector and the calibration. Your files stay. Cannot be undone.",
+    help: "Removes every song, tag and vector. Your files stay. Cannot be undone.",
     words: ["Clear"],
   },
   research: {
@@ -462,7 +462,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     help: LIBRARY_COPY.add.help,
     words: ["Add library"],
   },
-  ...sharedControls("analysis", ["workers", "calibrate", "apply", "search"]),
+  ...sharedControls("analysis", ["workers", "apply", "search"]),
   ...sharedControls("analysis", ["thresholds"], ANALYSIS_FOLD),
   { id: "navidrome", section: "navidrome", ...NAVIDROME_COPY.connection },
   { id: "plugin", section: "navidrome", ...NAVIDROME_COPY.plugin },

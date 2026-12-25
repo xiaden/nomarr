@@ -26,7 +26,6 @@ _EXPECTED_TABLES = {
     "ml_output_streams",
     "ml_embedding_streams",
     "ml_model_outputs",
-    "calibration_states",
     "meta",
     "sessions",
     "worker_health",

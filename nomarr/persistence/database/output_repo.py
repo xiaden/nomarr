@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import Table, delete, select
 
-from nomarr.helpers.constants.db_batches import STREAM_READ_BATCH
 from nomarr.helpers.dto.output_repo_dto import ModelOutputRecord, OutputStreamRecord
 from nomarr.helpers.time_helper import now_ms
 from nomarr.persistence.models.ml_model_output import MlModelOutput
@@ -21,8 +20,6 @@ from nomarr.persistence.sql.primitives import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
@@ -177,11 +174,3 @@ class OutputRepo:
             )
             result = self._session.execute(stmt)
             return [_row_to_stream_record(r) for r in result.all()]
-
-    def iter_stream_values_for_output(self, output_id: str) -> Iterator[list[float]]:
-        """Yield every song's raw stream for one model output, holding one batch of songs at a time."""
-        with map_persistence_exceptions(self._session):
-            stmt = select(_T_STREAM.c["values"]).where(_T_STREAM.c.output_id == output_id).order_by(_T_STREAM.c.song_id)
-            result = self._session.execute(stmt, execution_options={"yield_per": STREAM_READ_BATCH})
-            for row in result:
-                yield list(row[0])

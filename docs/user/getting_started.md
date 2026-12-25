@@ -192,7 +192,7 @@ Click **Start**: the library is created and a full scan begins.
 
 ### 3. Scan, Analysis and Tag Writing
 
-**Home** shows five steps: read files, analyse, prepare search, calibrate, write tags. They run on their own, and songs become searchable while the analysis still runs. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis.
+**Home** shows four steps: read files, analyse, prepare search, write tags. They run on their own, and songs become searchable while the analysis still runs. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis.
 
 Open **Read files** for **Scan now** (new and changed files only). **More controls** there has **Full rescan** and **Repair tags** (re-read every file's tags). Whether tags are written is under **Write tags**. Removing a library is in **Settings → Libraries**.
 
@@ -212,9 +212,9 @@ A scan takes the tags of every file that changed since the last one, and Curate 
 
 Analysis runs automatically; there is no pause switch in the UI. Watch progress on **Home**. To stop work, use **Cancel scan** or stop the container. To use less of the GPU, set a low number under **Home → Analyse → Songs analysed at once**. To free it, stop Nomarr.
 
-### 6. Calibration
+### 6. Moods
 
-Calibration places each model head's scores on one scale based on your whole library, and is what produces the mood tiers. It runs automatically once at least 100 songs are analysed. **Home → Calibrate** shows its state; see [Calibration Troubleshooting](../dev/calibration-troubleshooting.md).
+Each model head gives raw scores. Nomarr places them on one common scale with a 5th and a 95th percentile that it ships for every label, measured on 46,668 songs, and that scaled score decides the mood tiers. A song has its moods as soon as it is analysed, with no minimum library size. When a new release ships different values, or you change a head's cut-offs, **Home → Analyse** shows **Updating moods** while every song is decided again from its stored scores; see [Calibration and Mood Updates](../dev/calibration-troubleshooting.md).
 
 ---
 
@@ -356,11 +356,10 @@ docker exec -it nomarr nom manage-password reset
 
 The container runs as `1000:1000`. Make `./config` and your music folder writable by that user, and do not mount the music `:ro` if tag writing is enabled.
 
-### Calibration
+### Moods
 
-- Needs at least 100 analysed songs to run
-- **Home → Calibrate** shows status
-- See [Calibration Troubleshooting](../dev/calibration-troubleshooting.md)
+- **Home → Analyse** shows whether moods are being updated
+- See [Calibration and Mood Updates](../dev/calibration-troubleshooting.md)
 
 ---
 

@@ -1,25 +1,17 @@
-"""Persistence wrappers for calibration state management.
+"""Which calibration the stored moods were made with, and each head's own thresholds.
 
-Absorbs all calibration-related ``db.*`` calls from calibration workflows
-so they never touch persistence directly.
+Absorbs the calibration-related ``db.*`` calls of the workflows so they never touch persistence directly.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from nomarr.components.library.library_records_comp import list_library_records
-from nomarr.components.library.library_song_state_comp import (
-    bulk_set_not_calibrated,
-    get_calibration_status_by_library,
-    transition_song_state,
-)
-from nomarr.components.ml.calibration.ml_calibration_comp import compute_global_calibration_hash
+from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated, transition_song_state
+from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_CALIBRATION, calibration_version
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
-from nomarr.helpers.dataclasses.calibration_state_dataclass import CalibrationState
 from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
-from nomarr.helpers.time_helper import now_ms
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -28,273 +20,41 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def count_recent_calibration_states(db: Database, threshold: int) -> int:
-    """Count calibration state records updated at or after ``threshold``."""
-    states = db.ml.list_calibration_states()
-    return sum(1 for state in states if state.updated_at is not None and state.updated_at >= threshold)
-
-
-def get_latest_calibration_state_updated_at(db: Database) -> int | None:
-    """Return the most recent non-null ``updated_at`` timestamp."""
-    states = db.ml.list_calibration_states()
-    timestamps = [state.updated_at for state in states if state.updated_at is not None]
-    return max(timestamps) if timestamps else None
-
-
-# ---------------------------------------------------------------------------
-# Calibration state CRUD
-# ---------------------------------------------------------------------------
-
-
-def save_calibration_state(
-    db: Database,
-    *,
-    model_id: str,
-    head_name: str,
-    label: str,
-    calibration_def_hash: str,
-    histogram_spec: dict[str, Any],
-    p5: float,
-    p95: float,
-    sample_count: int,
-    underflow_count: int,
-    overflow_count: int,
-    histogram_bins: list[dict[str, Any]] | None = None,
-) -> None:
-    """Persist a single label's calibration state (upsert).
-
-    Args:
-        db: Database instance
-        model_id: Stable model identity
-        head_name: Head name (e.g., "mood_happy")
-        label: Label to calibrate (e.g., "happy")
-        calibration_def_hash: MD5 hash of calibration definition
-        histogram_spec: Histogram parameters {lo, hi, bins, bin_width}
-        p5: 5th percentile value
-        p95: 95th percentile value
-        sample_count: Total samples in histogram
-        underflow_count: Samples below lo
-        overflow_count: Samples above hi
-        histogram_bins: Sparse histogram bins
-
-    """
-    state = CalibrationState(
-        model_id=model_id,
-        head_name=head_name,
-        label=label,
-        calibration_def_hash=calibration_def_hash,
-        histogram=histogram_spec,
-        histogram_bins=histogram_bins,
-        p5=p5,
-        p95=p95,
-        sample_count=sample_count,
-        underflow_count=underflow_count,
-        overflow_count=overflow_count,
-        updated_at=now_ms().value,
-    )
-    db.ml.replace_calibration_state(state)
-
-
-def load_all_calibration_states(
-    db: Database,
-) -> list[CalibrationState]:
-    """Return every calibration state as a domain value."""
-    return [state for state, _model in db.ml.list_calibration_states_with_models()]
-
-
-CalibrationKey = tuple[str, str]
-"""``(head_name, label)``: a label name is only unique within its head."""
-
-
-def load_calibration_lookup(db: Database) -> dict[CalibrationKey, dict[str, Any]]:
-    """Return calibration parameters keyed by ``(head_name, label)`` for reconstruction."""
-    calibration_states = load_all_calibration_states(db)
-    if not calibration_states:
-        logger.debug("[calibration_state] No calibrations in database (initial state)")
-        return {}
-
-    calibrations: dict[CalibrationKey, dict[str, Any]] = {}
-    for state in calibration_states:
-        label = state.label
-        p5 = state.p5
-        p95 = state.p95
-        calibration_def_hash = state.calibration_def_hash
-        if label and p5 is not None and p95 is not None:
-            calibrations[(str(state.head_name), str(label))] = {
-                "p5": p5,
-                "p95": p95,
-                "calibration_def_hash": calibration_def_hash,
-            }
-
-    logger.debug("[calibration_state] Loaded %d calibrations from database", len(calibrations))
-    return calibrations
-
-
-# ---------------------------------------------------------------------------
-# Calibration bookkeeping
-# ---------------------------------------------------------------------------
-
-
-def get_calibration_version(db: Database) -> str | None:
-    """Return the current global calibration version hash, or ``None``."""
-    return db.app.get_calibration_version()
-
-
-def set_calibration_version(db: Database, version_hash: str) -> None:
-    """Set the global calibration version hash."""
-    db.app.set_calibration_version(version_hash)
-
-
-# Bump when what calibration apply writes changes, so every song is written again.
-# 2: the tonal share was dropped. 3: the nom:share-* tags are no longer written.
-MOOD_TAGS_FORMAT = 3
-
-
 def current_calibration_version(db: Database) -> str:
-    """The version a song's calibrated tags must carry to be current.
-
-    Covers every calibration state (``compute_global_calibration_hash``) and
-    ``MOOD_TAGS_FORMAT``. Changing either makes every song's tags stale.
-    """
-    import hashlib
-
-    base = compute_global_calibration_hash(load_all_calibration_states(db))
-    return hashlib.md5(f"{base}|moods={MOOD_TAGS_FORMAT}".encode(), usedforsecurity=False).hexdigest()
+    """The version moods decided now belong to (see ``calibration_version``)."""
+    shipped = {head for head, _index in SHIPPED_CALIBRATION}
+    labels = {
+        (model.model_stem, output.output_index): output.label or ""
+        for model in db.ml.list_models()
+        if model.model_stem in shipped
+        for output in db.ml.list_model_outputs(model.id)
+        if output.output_index is not None
+    }
+    return calibration_version(labels)
 
 
 def refresh_calibration_version(db: Database) -> int | None:
-    """Store the current version; when it changed, send calibrated songs back for re-apply.
+    """Store the current version; when it changed, send the calibrated songs back.
 
-    Returns the songs re-queued, or ``None`` when nothing changed (or the library has
-    never been calibrated, so there is nothing to bring up to date).
+    Called at every start, after the models are registered and before any worker runs.
+
+    Returns the songs that wait for new moods, or ``None`` when nothing changed or no version was stored
+    (a new database, which has no moods yet).
     """
-    stored = get_calibration_version(db)
-    if stored is None:
-        return None
+    stored = db.app.get_calibration_version()
     current = current_calibration_version(db)
-    if current == stored:
+    if stored == current:
         return None
-    set_calibration_version(db, current)
-    return bulk_set_not_calibrated(db)
+    # The songs go back first: a stop in between leaves the old version stored, and the next start goes on.
+    requeued = bulk_set_not_calibrated(db) if stored is not None else None
+    db.app.set_calibration_version(current)
+    return requeued
 
 
-def get_calibration_last_run(db: Database) -> int | None:
-    """Return the timestamp (ms) of the last calibration run, or ``None``."""
-    return db.app.get_calibration_last_run()
-
-
-def set_calibration_last_run(db: Database, timestamp: str) -> None:
-    """Record the timestamp of the last calibration run."""
-    db.app.set_calibration_last_run(timestamp)
-
-
-# ---------------------------------------------------------------------------
-# Library-file queries related to calibration
-# ---------------------------------------------------------------------------
-
-
-def update_file_calibration_hash(
-    db: Database,
-    song: SongIdentity,
-    calibration_hash: str,
-) -> bool:
-    """Persist a hash and mark one located song calibrated."""
-    updated = db.library.update_song_calibration_hash(song, calibration_hash)
-    if not updated:
-        return False
-    transition_song_state(db, [song], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
-    return True
-
-
-def update_file_calibration_hashes_batch(
-    db: Database,
-    updates: list[tuple[SongIdentity, str]],
-) -> int:
-    """Mark multiple naturally addressed songs as calibrated after updating hashes."""
-    if not updates:
-        return 0
-    updated = db.library.update_song_calibration_hashes(updates)
-    if updated:
+def mark_songs_calibrated(db: Database, updates: list[tuple[SongIdentity, str]]) -> None:
+    """Record the calibration version each song's moods were made with, and mark the songs calibrated."""
+    if updates and db.library.update_song_calibration_hashes(updates):
         transition_song_state(db, [song for song, _ in updates], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
-    return updated
-
-
-def compute_reconciliation_info(
-    db: Database,
-    global_version: str | None,
-) -> dict[str, Any]:
-    """Compute which libraries need reconciliation after calibration.
-
-    Checks all libraries with ``file_write_mode`` in ``('minimal', 'full')``
-    and counts files with outdated ``calibration_hash``.
-
-    Returns:
-        ``{"requires_reconciliation": bool,
-          "affected_libraries": [{library_id, name, outdated_files, file_write_mode}]}``
-
-    """
-    if not global_version:
-        return {"requires_reconciliation": False, "affected_libraries": []}
-
-    # Get libraries with write modes that use mood tags
-    all_libraries = list_library_records(db, include_scan=False)
-    # Status rows carry the library's natural name; the storage id is never exposed.
-    writable_libraries = {lib.name: lib for lib in all_libraries if lib.file_write_mode in ("minimal", "full")}
-
-    if not writable_libraries:
-        return {"requires_reconciliation": False, "affected_libraries": []}
-
-    # Get calibration status by library
-    calibration_status = get_calibration_status_by_library(db)
-
-    affected_libraries = []
-    for status in calibration_status:
-        library_id = status["library_id"]
-        if library_id in writable_libraries and status["not_calibrated_count"] > 0:
-            lib = writable_libraries[library_id]
-            affected_libraries.append(
-                {
-                    "library_id": library_id,
-                    "name": lib.name or "Unknown",
-                    "outdated_files": status["not_calibrated_count"],
-                    "file_write_mode": lib.file_write_mode,
-                }
-            )
-
-    return {
-        "requires_reconciliation": len(affected_libraries) > 0,
-        "affected_libraries": affected_libraries,
-    }
-
-
-def clear_all_calibration_data(db: Database) -> dict[str, int]:
-    """Remove all calibration data from the database.
-
-    Truncates the calibration_states table,
-    clears the calibration bookkeeping values, and transitions all library
-    files to the not calibrated state. Extracted vectors are kept.
-
-    Args:
-        db: Database instance
-
-    Returns:
-        Summary containing ``changed_songs`` (songs reset to not calibrated) and
-        ``bookkeeping_values_cleared``.
-
-    """
-    # Multi-domain thin sanctioned sequence (ADR-046): the destructive ML table
-    # resets live under maintenance, app bookkeeping on the app facade, and the
-    # library state transitions via components. Each call is one atomic intent;
-    # no single ML operation replaces this because it spans three sub-facades.
-    db.ml.maintenance.truncate_calibration_states()
-
-    # Clear calibration bookkeeping atomically (returns the number removed)
-    bookkeeping_values_cleared = db.app.clear_calibration_metadata()
-
-    # Mark all files as not calibrated (their vectors stay, so does that state)
-    changed_songs = bulk_set_not_calibrated(db)
-
-    return {"changed_songs": changed_songs, "bookkeeping_values_cleared": bookkeeping_values_cleared}
 
 
 def load_head_thresholds(db: Database) -> dict[str, HeadThresholds]:

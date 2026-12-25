@@ -283,19 +283,11 @@ class Application:
         pipeline_svc = LibraryPipelineService(
             db=self.db,
             bts=background_tasks,
-            cfg=PipelineConfig(
-                models_dir=str(self.models_dir),
-                namespace=self.namespace,
-                version_tag_key=self.version_tag_key,
-                tagger_version=self.tagger_version,
-            ),
+            cfg=PipelineConfig(models_dir=str(self.models_dir)),
             on_tags_written=navidrome_service.trigger_rescan,
         )
         self.register_service("pipeline", pipeline_svc)
-        from nomarr.facades.calibration import CalibrationConfig
-
-        calibration_cfg = CalibrationConfig(models_dir=str(self.models_dir), namespace=self.namespace)
-        calibration_service = CalibrationFacade(db=self.db, cfg=calibration_cfg, pipeline=pipeline_svc)
+        calibration_service = CalibrationFacade(self.db, models_dir=str(self.models_dir), pipeline=pipeline_svc)
         self.register_service("calibration", calibration_service)
         logger.debug("[Application] Initializing PlaylistImportFacade...")
         playlist_import_service = PlaylistImportFacade(db=self.db, config_service=self._config_service)
@@ -491,7 +483,7 @@ class Application:
             self.worker_system.start_all_workers()
         else:
             logger.debug("[Application] Worker system disabled, not starting workers")
-        pipeline_svc.resume_owed_calibration()
+        pipeline_svc.continue_pipeline()
         self._config_service.subscribe("tagger_worker_count", self._on_tagger_worker_count_changed)
         logger.debug("[Application] Subscribed to tagger_worker_count changes")
         logger.debug("[Application] Initializing InfoService...")

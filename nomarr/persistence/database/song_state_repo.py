@@ -223,23 +223,6 @@ class SongStateRepository:
         with map_persistence_exceptions(self._session):
             return [row[0] for row in self._session.execute(stmt).all()]
 
-    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[int, str], int]:
-        """``{(library id, state): songs}`` for songs in each of *states*; songs whose library is gone are skipped."""
-        songs = cast("Table", Song.__table__)
-        libraries = cast("Table", Library.__table__)
-        stmt = (
-            select(songs.c.library_id, _S.c.name, func.count(func.distinct(_A.c.song_id)))
-            .select_from(
-                _A.join(_S, _S.c.id == _A.c.state_id)
-                .join(songs, songs.c.id == _A.c.song_id)
-                .join(libraries, libraries.c.id == songs.c.library_id)
-            )
-            .where(_S.c.name.in_(list(states)))
-            .group_by(songs.c.library_id, _S.c.name)
-        )
-        with map_persistence_exceptions(self._session):
-            return {(int(r[0]), str(r[1])): int(r[2]) for r in self._session.execute(stmt).all()}
-
     def list_library_song_ids_in_states(
         self,
         library_id: int,
@@ -270,15 +253,6 @@ class SongStateRepository:
                 select(func.count())
                 .select_from(songs)
                 .where(_library_songs_in_states(songs, library_id, states, excluding_states))
-            )
-            return int(self._session.execute(stmt).scalar() or 0)
-
-    def count_library_songs_in_all_states(self, library_id: int, states: Sequence[str]) -> int:
-        """Count the library's songs that are in every one of *states* (one COUNT, no rows loaded)."""
-        songs = cast("Table", Song.__table__)
-        with map_persistence_exceptions(self._session):
-            stmt = (
-                select(func.count()).select_from(songs).where(_library_songs_in_all_states(songs, library_id, states))
             )
             return int(self._session.execute(stmt).scalar() or 0)
 

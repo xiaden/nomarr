@@ -3,26 +3,25 @@
 from __future__ import annotations
 
 import threading
-from unittest.mock import MagicMock, call, patch
+from dataclasses import replace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from nomarr.helpers.constants.pipeline_states import (
-    CAL_COMPLETE,
-    CAL_IN_PROGRESS,
-    CAL_NOT_CALIBRATED,
-    CAL_STATE_FIELD,
     ML_COMPLETE,
     ML_STATE_FIELD,
     SCAN_IN_PROGRESS,
     SCAN_NOT_SCANNED,
     SCAN_STATE_FIELD,
+    WRITE_COMPLETE,
+    WRITE_IN_PROGRESS,
     WRITE_NOT_WRITTEN,
     WRITE_STATE_FIELD,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
-from nomarr.helpers.task_ids import CALIBRATION_APPLY_TASK_ID, CALIBRATION_GENERATE_TASK_ID
+from nomarr.helpers.task_ids import CALIBRATION_APPLY_TASK_ID
 from nomarr.services.background_tasks_svc import BackgroundTaskService
 from nomarr.services.pipeline_svc import LibraryPipelineService, PipelineConfig
 
@@ -35,7 +34,7 @@ def _pipeline(bts: object | None = None) -> LibraryPipelineService:
     return LibraryPipelineService(
         db=MagicMock(),
         bts=bts or BackgroundTaskService(),  # type: ignore[arg-type]
-        cfg=PipelineConfig(models_dir="/models", namespace="nom", version_tag_key="nom:version", tagger_version="t"),
+        cfg=PipelineConfig(models_dir="/models"),
     )
 
 
@@ -122,226 +121,155 @@ def test_a_running_scan_is_left_alone_by_the_orphan_check() -> None:
     transition.assert_not_called()
 
 
+def _songs_waiting(*passes: list[str]) -> MagicMock:
+    """What each look at the one library finds waiting for moods; the last answer repeats."""
+    answers = list(passes)
+    return MagicMock(side_effect=lambda _db, _library: answers.pop(0) if len(answers) > 1 else answers[0])
+
+
+@pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+@pytest.mark.proves("a step starts when the step before it is done, also after a restart")
+@pytest.mark.unit
+def test_songs_waiting_for_moods_get_them_before_any_tag_is_written() -> None:
+    """Called when analysis finishes and at startup; the writes start when the mood update ends."""
+    pipeline = _pipeline(_running())
+    with (
+        patch(f"{_MODULE}.list_all_libraries", return_value=[LIBRARY]),
+        patch(f"{_MODULE}.get_uncalibrated_tagged_song_paths", _songs_waiting(["/music/a.flac"])),
+        patch.object(pipeline, "_start_due_writes") as writes,
+    ):
+        assert pipeline.continue_pipeline() is True
+
+        task = pipeline.bts.start_task.call_args.args[0]
+        assert task.task_id == CALIBRATION_APPLY_TASK_ID
+        writes.assert_not_called()
+        task.on_complete(None)
+        writes.assert_called_once_with()
+
+
 @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
 @pytest.mark.proves("a step starts when the step before it is done")
 @pytest.mark.unit
-def test_calibration_claims_only_libraries_whose_analysis_is_complete() -> None:
+def test_with_no_song_waiting_the_tag_writes_start_at_once() -> None:
     pipeline = _pipeline(_running())
-    pipeline.db.ml.list_calibration_states.return_value = [object()]
-    states = {(ML_STATE_FIELD, ML_COMPLETE): [LIBRARY], (CAL_STATE_FIELD, CAL_NOT_CALIBRATED): [OTHER, LIBRARY]}
+    disabled = replace(OTHER, is_enabled=False)
+    asked: list[Library] = []
     with (
-        patch(f"{_MODULE}.get_libraries_in_axis_state", side_effect=lambda _db, axis, state: states[(axis, state)]),
-        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
-        patch.object(pipeline, "_start_calibration_apply") as start,
+        patch(f"{_MODULE}.list_all_libraries", return_value=[LIBRARY, disabled]),
+        patch(f"{_MODULE}.get_uncalibrated_tagged_song_paths", side_effect=lambda _db, lib: asked.append(lib) or []),
+        patch.object(pipeline, "_start_due_writes") as writes,
     ):
-        pipeline.trigger_calibration()
+        assert pipeline.continue_pipeline() is False
 
-    transition.assert_called_once_with(pipeline.db, LIBRARY, CAL_STATE_FIELD, CAL_IN_PROGRESS)
-    start.assert_called_once_with()
+    assert asked == [LIBRARY]
+    pipeline.bts.start_task.assert_not_called()
+    writes.assert_called_once_with()
 
 
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
+@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+@pytest.mark.proves("only one run of it goes on at a time")
 @pytest.mark.unit
-@pytest.mark.parametrize("task_id", [CALIBRATION_APPLY_TASK_ID, CALIBRATION_GENERATE_TASK_ID])
-def test_a_trigger_during_a_calibration_job_leaves_the_library_not_calibrated(task_id: str) -> None:
-    """A library analysed mid-run is not in that run's songs, so it must not be marked as part of it."""
-    pipeline = _pipeline(_running(task_id))
-    with (
-        patch(f"{_MODULE}.get_libraries_in_axis_state") as libraries,
-        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
-        patch.object(pipeline, "_start_calibration_apply") as start,
-    ):
-        pipeline.trigger_calibration()
+def test_a_running_mood_update_is_not_started_twice_and_keeps_the_writes_waiting() -> None:
+    pipeline = _pipeline(_running(CALIBRATION_APPLY_TASK_ID))
+    with patch.object(pipeline, "_start_due_writes") as writes:
+        assert pipeline.continue_pipeline() is True
+        assert pipeline.start_calibration_apply() is False
 
-    libraries.assert_not_called()
-    transition.assert_not_called()
-    start.assert_not_called()
+    pipeline.bts.start_task.assert_not_called()
+    writes.assert_not_called()
 
 
-@pytest.mark.spec("20261223-194624-generating-calibration-and-applying-it-do-not-run-at-the-same-time")
-@pytest.mark.proves("Starting calibration generation is refused while generation or apply is running.")
-@pytest.mark.unit
-def test_apply_and_generation_never_run_together() -> None:
-    assert _pipeline(_running(CALIBRATION_APPLY_TASK_ID)).start_calibration_generation() is False
-    assert _pipeline(_running(CALIBRATION_GENERATE_TASK_ID)).start_calibration_apply() is False
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
-@pytest.mark.unit
-def test_apply_marks_only_libraries_with_no_waiting_songs_as_calibrated() -> None:
-    pipeline = _pipeline(_running())
-    counts = {LIBRARY.library_uuid: 0, OTHER.library_uuid: 4}
-    with (
-        patch(
-            f"{_MODULE}.get_libraries_in_axis_state",
-            side_effect=lambda _db, _axis, state: [LIBRARY, OTHER] if state == CAL_IN_PROGRESS else [],
-        ),
-        patch(f"{_MODULE}.transition_pipeline_axis") as transition,
-        patch(f"{_MODULE}.count_uncalibrated_tagged_songs", side_effect=lambda _db, lib: counts[lib.library_uuid]),
-        patch.object(pipeline, "_rerun_apply_for_new_libraries") as rerun,
-    ):
-        pipeline.on_apply_complete(ApplyCalibrationResult(processed=3, failed=4, total=7, message=""))
-
-    assert transition.call_args_list == [
-        call(pipeline.db, LIBRARY, CAL_STATE_FIELD, CAL_COMPLETE),
-        call(pipeline.db, OTHER, CAL_STATE_FIELD, CAL_NOT_CALIBRATED),
-    ]
-    rerun.assert_not_called()  # failed songs are retried by the next trigger, not by an immediate loop
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("A calibration ends applied to every waiting song, or is shown as failed")
-@pytest.mark.unit
-@pytest.mark.parametrize(("processed", "reruns"), [(3, 1), (0, 0)])
-def test_songs_analysed_during_apply_get_another_run_unless_the_last_one_did_nothing(
-    processed: int, reruns: int
-) -> None:
-    """New songs in the library being applied are picked up; a library no run touches must not loop."""
-    pipeline = _pipeline(_running())
-    with (
-        patch(
-            f"{_MODULE}.get_libraries_in_axis_state",
-            side_effect=lambda _db, _axis, state: [LIBRARY] if state == CAL_IN_PROGRESS else [],
-        ),
-        patch(f"{_MODULE}.transition_pipeline_axis"),
-        patch(f"{_MODULE}.count_uncalibrated_tagged_songs", return_value=2),
-        patch.object(pipeline, "_rerun_apply_for_new_libraries") as rerun,
-    ):
-        pipeline.on_apply_complete(ApplyCalibrationResult(processed=processed, failed=0, total=processed, message=""))
-
-    assert rerun.call_count == reruns
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("A calibration ends applied to every waiting song, or is shown as failed")
-@pytest.mark.unit
-def test_libraries_analysed_during_apply_get_their_own_run_afterwards() -> None:
-    pipeline = _pipeline(_running())
-    states = {
-        (CAL_STATE_FIELD, CAL_IN_PROGRESS): [LIBRARY],
-        (CAL_STATE_FIELD, CAL_COMPLETE): [],
-        (CAL_STATE_FIELD, CAL_NOT_CALIBRATED): [OTHER],
-        (ML_STATE_FIELD, ML_COMPLETE): [LIBRARY, OTHER],
-    }
-    triggered = threading.Event()
-    with (
-        patch(f"{_MODULE}.get_libraries_in_axis_state", side_effect=lambda _db, axis, state: states[(axis, state)]),
-        patch(f"{_MODULE}.transition_pipeline_axis"),
-        patch(f"{_MODULE}.count_uncalibrated_tagged_songs", return_value=0),
-        patch(f"{_MODULE}.get_library_record", return_value=None),
-        patch.object(pipeline, "trigger_calibration", side_effect=triggered.set),
-    ):
-        pipeline.on_apply_complete(ApplyCalibrationResult(processed=1, failed=0, total=1, message=""))
-        assert triggered.wait(5)
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
-)
+@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.proves("only where the library's write mode allows it, and by itself only when automatic writing is on")
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "result",
+    ("auto_write", "mode", "state", "pending", "starts"),
     [
-        None,
-        {"heads_failed": 1, "heads_success": 4},
-        {"heads_failed": 0, "heads_success": 0},  # no heads found
+        (True, "full", WRITE_NOT_WRITTEN, 5, True),
+        (True, "full", WRITE_COMPLETE, 5, True),  # tags changed after the last write
+        (True, "full", WRITE_COMPLETE, 0, False),
+        (True, "full", WRITE_IN_PROGRESS, 5, False),
+        (True, "none", WRITE_NOT_WRITTEN, 5, False),
+        (False, "full", WRITE_NOT_WRITTEN, 5, False),
     ],
 )
-def test_a_generation_that_did_not_produce_calibration_releases_its_libraries_and_applies_nothing(
-    result: dict[str, int] | None,
+def test_a_tag_write_starts_by_itself_only_where_it_may_and_has_something_to_do(
+    auto_write: bool, mode: str, state: str, pending: int, starts: bool
 ) -> None:
+    library = replace(LIBRARY, library_auto_write=auto_write, file_write_mode=mode)  # type: ignore[arg-type]
     pipeline = _pipeline(_running())
-    pipeline._generation.result = result
     with (
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as bulk,
-        patch.object(pipeline, "_start_calibration_apply") as start,
+        patch(f"{_MODULE}.get_libraries_in_axis_state", return_value=[library]) as analysed,
+        patch(f"{_MODULE}.get_pipeline_state", return_value=MagicMock(tag_write_state=state)),
+        patch(f"{_MODULE}.count_files_needing_reconciliation", return_value=pending),
+        patch.object(pipeline, "_dispatch_write") as dispatch,
     ):
-        pipeline._on_calibration_generated()
+        pipeline._start_due_writes()
 
-    bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-    start.assert_not_called()
-    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
-        assert "scores" in pipeline.snapshot()["calibration"]["error"]  # what Home shows as the reason
+    analysed.assert_called_once_with(pipeline.db, ML_STATE_FIELD, ML_COMPLETE)
+    assert dispatch.called is starts
 
 
 @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves("A library counts as calibrated only when none of its analysed songs waits for calibration")
+@pytest.mark.proves("songs analysed meanwhile are included")
 @pytest.mark.unit
-def test_a_good_generation_starts_apply_and_leaves_the_libraries_calibrating() -> None:
-    """Calibrated is set when apply finishes, so a restart or failure during apply still resumes."""
+def test_songs_that_start_waiting_during_a_mood_update_are_part_of_it() -> None:
     pipeline = _pipeline(_running())
-    pipeline._generation.result = {"heads_failed": 0, "heads_success": 4}
+    given: list[list[str]] = []
+
+    def apply(*, paths: list[str], **_: object) -> ApplyCalibrationResult:
+        given.append(paths)
+        return ApplyCalibrationResult(processed=len(paths), failed=0, total=len(paths), message="")
+
     with (
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as bulk,
-        patch.object(pipeline, "_start_calibration_apply", return_value=True) as start,
+        patch(f"{_MODULE}.get_mood_value_counts", return_value={}),
+        patch(f"{_MODULE}.list_all_libraries", return_value=[LIBRARY]),
+        patch(f"{_MODULE}.get_uncalibrated_tagged_song_paths", _songs_waiting(["a", "b"], ["late"], [])),
+        patch(f"{_MODULE}.apply_calibration_wf", side_effect=apply),
     ):
-        pipeline._on_calibration_generated()
+        pipeline._run_calibration_apply(threading.Event())
 
-    bulk.assert_not_called()
-    start.assert_called_once_with()
-
-
-@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
-@pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
-)
-@pytest.mark.proves("and Home shows it as failed with the reason")
-@pytest.mark.unit
-def test_a_generation_that_raises_releases_its_libraries_and_shows_as_failed() -> None:
-    pipeline = _pipeline(_running())
-    with (
-        patch(f"{_MODULE}.generate_histogram_calibration_wf", side_effect=RuntimeError("db dropped")),
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as bulk,
-        pytest.raises(RuntimeError),
-    ):
-        pipeline._run_calibration_generation(threading.Event())
-
-    bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
-    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
-        shown = pipeline.snapshot()["calibration"]["error"]
-    assert shown
-    assert "db dropped" not in shown  # the text of the exception stays in the log
+    assert given == [["a", "b"], ["late"]]
 
 
 @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
 @pytest.mark.proves(
-    "A calibration that fails, or yields nothing, hands its libraries back as not calibrated, applies nothing"
+    "A song that cannot be decided stays waiting, and Home shows that with the reason; the run is not repeated by itself."
 )
-@pytest.mark.proves("and Home shows it as failed with the reason")
 @pytest.mark.unit
-def test_an_apply_that_raises_releases_its_libraries_and_shows_as_failed() -> None:
+def test_songs_that_cannot_be_decided_are_shown_and_the_run_ends() -> None:
+    pipeline = _pipeline(_running())
+    result = ApplyCalibrationResult(processed=3, failed=4, total=7, message="")
+    with (
+        patch(f"{_MODULE}.get_mood_value_counts", return_value={}),
+        patch(f"{_MODULE}.list_all_libraries", return_value=[LIBRARY]),
+        patch(f"{_MODULE}.get_uncalibrated_tagged_song_paths", return_value=["a", "b", "c", "d"]),
+        patch(f"{_MODULE}.apply_calibration_wf", return_value=result) as apply,
+    ):
+        pipeline._run_calibration_apply(threading.Event())
+
+    apply.assert_called_once()
+    with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
+        assert pipeline.snapshot()["calibration"]["error"].startswith("4 songs could not be given their moods")
+
+
+@pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+@pytest.mark.proves("Home shows that with the reason")
+@pytest.mark.unit
+def test_a_mood_update_that_raises_shows_as_failed_without_the_exceptions_text() -> None:
     pipeline = _pipeline(_running())
     with (
         patch(f"{_MODULE}.get_mood_value_counts", return_value={}),
         patch(f"{_MODULE}.list_all_libraries", return_value=[]),
         patch(f"{_MODULE}.apply_calibration_wf", side_effect=RuntimeError("share unmounted")),
-        patch(f"{_MODULE}.bulk_transition_pipeline_axis") as bulk,
         pytest.raises(RuntimeError),
     ):
         pipeline._run_calibration_apply(threading.Event())
 
-    bulk.assert_called_once_with(pipeline.db, CAL_STATE_FIELD, CAL_IN_PROGRESS, CAL_NOT_CALIBRATED)
     with patch(f"{_MODULE}.list_all_libraries", return_value=[]):
         shown = pipeline.snapshot()["calibration"]["error"]
     assert shown
     assert "share unmounted" not in shown  # the text of the exception stays in the log
-
-
-@pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
-@pytest.mark.proves("A stop request ends a background job in the terminal state cancelled, not complete.")
-@pytest.mark.unit
-def test_a_cancelled_generation_is_not_reported_as_completed() -> None:
-    pipeline = _pipeline(_running())
-    pipeline._generation.result = {"cancelled": True}
-    with (
-        patch(f"{_MODULE}.discover_heads_no_db", return_value=[]),
-        patch(f"{_MODULE}.count_recent_calibration_states", return_value=0),
-        patch(f"{_MODULE}.get_latest_calibration_state_updated_at", return_value=None),
-    ):
-        assert pipeline.get_calibration_generation_status()["completed"] is False
 
 
 @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")

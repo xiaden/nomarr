@@ -30,7 +30,6 @@ from collections import defaultdict
 
 import numpy as np
 
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_all_calibration_states
 from nomarr.components.ml.inference.ml_embedding_stream_comp import stream_embeddings, stream_loudness_db
 from nomarr.components.ml.segmentation.ml_segmentation_comp import (
     Section,
@@ -38,6 +37,8 @@ from nomarr.components.ml.segmentation.ml_segmentation_comp import (
     segment_stream,
     silence_mask,
 )
+from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
+from nomarr.helpers.constants.calibration import SHIPPED_PERCENTILES
 from nomarr.helpers.constants.file_states import STATE_PROCESSED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.persistence.db import Database
@@ -96,7 +97,11 @@ def load(db: Database, sample: int | None):
                 output.label or "",
                 output.output_index or 0,
             )
-    calibration = {(s.head_name, s.label): (s.p5, s.p95) for s in load_all_calibration_states(db)}
+    calibration = {
+        (head, label): SHIPPED_PERCENTILES[head][index]
+        for head in SHIPPED_PERCENTILES
+        for index, label in KNOWN_MODELS[head]
+    }
     processed = []
     for library in db.library.list_libraries():
         identity = LibraryIdentity(library_uuid=library.library_uuid, name=library.name, root_path=library.root_path)

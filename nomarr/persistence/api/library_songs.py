@@ -339,15 +339,6 @@ class LibrarySongsDb:
         library_id = self._resolve_library_id(library)
         return self._song_repo.count_songs(library_id)
 
-    def count_songs_in_states_by_library(self, states: Sequence[str]) -> dict[tuple[str, str], int]:
-        """``{(library uuid, state): songs}`` for songs in each of *states*, across all libraries."""
-        uuids = {int(row["id"]): str(row["library_uuid"]) for row in self._library_repo.list_libraries()}
-        return {
-            (uuids[library_id], state): count
-            for (library_id, state), count in self._song_state_repo.count_songs_in_states_by_library(states).items()
-            if library_id in uuids
-        }
-
     def song_totals(self, library: Library | None = None) -> tuple[int, float, int]:
         """``(songs, total duration seconds, total bytes)`` for one library, or all with ``None``."""
         return self._song_repo.song_totals(None if library is None else self._resolve_library_id(library))
@@ -430,13 +421,6 @@ class LibrarySongsDb:
         return self._song_state_repo.count_library_songs_in_states(
             library_id, states, excluding_states=excluding_states
         )
-
-    def count_songs_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> int:
-        """Count the library's songs that are in every one of *states* (in SQL)."""
-        library_id = self._try_resolve_library_identity(library)
-        if library_id is None:
-            return 0
-        return self._song_state_repo.count_library_songs_in_all_states(library_id, states)
 
     def list_song_paths_in_all_states(self, states: Sequence[str], *, library: LibraryIdentity) -> list[str]:
         """Paths of the library's songs that are in every one of *states*, by normalized path (in SQL)."""
@@ -1336,13 +1320,6 @@ class LibrarySongsDb:
                 limit=limit,
             )
         ]
-
-    def update_song_calibration_hash(self, song: SongIdentity, calibration_hash: str) -> bool:
-        """Persist a calibration hash addressed by semantic song identity."""
-        song_id = self._resolve_song_id(song)
-        if song_id is None:
-            return False
-        return self._song_repo.update_song_calibration_hash(song_id, calibration_hash)
 
     def update_song_calibration_hashes(
         self,

@@ -201,7 +201,7 @@ def _clear_facade() -> tuple[object, MagicMock]:
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.proves(
-    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+    "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards."
 )
 @pytest.mark.unit
 def test_a_clear_pauses_the_backfill_before_stopping_it_and_resumes_on_every_path() -> None:
@@ -222,7 +222,7 @@ def test_a_clear_pauses_the_backfill_before_stopping_it_and_resumes_on_every_pat
 
 @pytest.mark.spec("20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-")
 @pytest.mark.proves(
-    "nothing computed from the removed songs (indexes, calibration, remembered verdicts or job results) is served afterwards."
+    "nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards."
 )
 @pytest.mark.unit
 def test_a_library_clear_stops_and_waits_for_the_backfill_then_discards_it() -> None:

@@ -29,11 +29,11 @@ Get started with installation, configuration, and day-to-day usage:
 
 - **[Getting Started](user/getting_started.md)** — Installation, configuration, and first-time setup
 - **[Deployment Guide](user/deployment.md)** — Docker deployment, GPU setup, production configuration
-- **[Home](user/home.md)** — The pipeline: how files move through reading, analysis, calibration, tag writing and search preparation
+- **[Home](user/home.md)** — The pipeline: how files move through reading, analysis, search preparation and tag writing
 - **[Explore](user/explore.md)** — Search your songs, see why they got their moods, find similar sounds
 - **[Playlists](user/playlists.md)** — Smart playlists, mood mixes, and the Navidrome tab
 - **[Curate](user/curate.md)** — Fix tags, check genres against the sound, convert formats, re-acquire list
-- **[Research](user/research.md)** — Calibration, thresholds, blind experiments, embeddings, models
+- **[Research](user/research.md)** — Score charts, thresholds, blind experiments, embeddings, models
 - **[Settings](user/settings.md)** — Configuration, API key, maintenance, licences
 - **[Navidrome Integration](user/navidrome.md)** — Smart playlists and web UI integration
 - **[Playlist Import](user/playlist_import.md)** — Convert Spotify/Deezer playlists to M3U
@@ -62,7 +62,7 @@ Technical architecture and implementation details:
 
 **Reference:**
 
-- [Calibration Troubleshooting](dev/calibration-troubleshooting.md)
+- [Calibration and Mood Updates](dev/calibration-troubleshooting.md)
 - [UI design](dev/ui-design.md)
 - [Server File Picker](dev/server-file-picker.md)
 

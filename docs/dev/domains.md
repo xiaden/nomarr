@@ -133,7 +133,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `songs` — File records, paths, audio metadata, tagging state
 - `library_folders` — Folder cache for quick scanning
 - `library_scans` — Scan runs and progress
-- `pipeline_states` — Per-library pipeline axes (`scan_state`, `ml_state`, `calibration_state`, `tag_write_state`)
+- `pipeline_states` — Per-library pipeline axes (`scan_state`, `ml_state`, `tag_write_state`)
 - `song_states` / `song_state_assignments` — Song lifecycle state lookup and per-song state assignments (e.g., `processed`, `not_hydrated`; see [Song State Machine](file-state-machine.md))
 
 **Invariants:**
@@ -187,8 +187,8 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 - `tags` — Identity-only rows (`id`, `namespace`, `name`, `value`); no assignment metadata or integer application identity
 - `song_tags` — Edge-owned song/tag assignments and their `confidence`, `source`, and `created_at` metadata
-- `song_mood_calibration_markers` — Private additive current marker owned by `LibraryTagsDb`; it is publication metadata, not a synthetic tag or history/registry
-- `LibraryTagsDb` — Exact `SongIdentity`-only mood owner and same-transaction assignment/marker boundary; historical artifacts remain provenance only and do not define current ownership
+- `song_mood_calibration_markers` — Private additive current record of the calibration version a song's moods were decided with, owned by `LibraryTagsDb`; it is publication metadata, not a synthetic tag or history/registry
+- `LibraryTagsDb` — Exact `SongIdentity`-only mood owner and same-transaction assignment/version boundary; historical artifacts remain provenance only and do not define current ownership
 
 
 **Invariants:**
@@ -218,14 +218,13 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 - `ml_output_streams` — ML output streaming status per song/model
 - `ml_embedding_streams` — Embedding computation progress per song/backbone
 - `embeddings` — Vector embeddings (single table, addressed by `backbone_id`)
-- `calibration_states` — Current calibration parameters per model
 - `vram_promises` — VRAM allocation tracking
 
 **Subpackages:**
 
 - `audio/` — Audio loading (`ml_audio_comp.py` via Essentia MonoLoader), chromaprint, mel preprocessing
 - `segmentation/` — Section/segment indexes, mood subspace, head-share and section similarity
-- `calibration/` — Per-label calibration computation and state
+- `calibration/` — Rescaling with the shipped per-label percentiles, the calibration version and per-head thresholds
 - `inference/` — Backbone embedding, head pipeline, segment stats
 - `onnx/` — ONNX Runtime session management, model discovery, caching
 - `resources/` — VRAM promises and limits, worker pool size, timing
@@ -235,7 +234,7 @@ Each domain maps to a subfolder under `components/` and owns specific PostgreSQL
 
 - Models must be discoverable ONNX files in the models directory
 - Sessions are managed with VRAM-aware eviction
-- Calibration is per-model and per-label
+- Calibration is per-model and per-label, and fixed in the release (`helpers/constants/calibration.py`)
 
 ---
 
@@ -453,7 +452,7 @@ Jobs are orchestrated by `workflows/library/convert_library_format_wf.py` and `c
 
 - `HealthMonitorService` — Reads worker health and pipeline frames from OS pipes
 - `WorkerSystemService` — Owns worker process lifecycle and health callback wiring
-- `LibraryPipelineService` (`services/pipeline_svc.py`) — Runs scans, tag writes, calibration and format jobs, advances each library's pipeline axes, and handles startup recovery
+- `LibraryPipelineService` (`services/pipeline_svc.py`) — Runs scans, tag writes, mood updates and format jobs, advances each library's pipeline axes, and handles startup recovery
 
 ---
 

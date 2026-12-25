@@ -20,7 +20,6 @@ from nomarr.helpers.dataclasses.song_command_dataclass import (
     SongUpsertInput,
 )
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
-    CalibrationMoodMarker,
     MoodAssignments,
     SongTagAssignment,
     TagRef,
@@ -174,7 +173,7 @@ def seed_data(db):
     )
     # Moods belong to the mood writer; an ordinary tag write leaves them alone.
     for song, mood in ((song1, "happy"), (song2, "sad")):
-        db.library.tags.replace_mood_tags(song, MoodAssignments(strict=(mood,)), CalibrationMoodMarker.uncalibrated())
+        db.library.tags.replace_mood_tags(song, MoodAssignments(strict=(mood,)), "0" * 32)
 
     # Create 1 scan record for library 1 via start_scan.
     scan = db.library.start_scan(lib1, scan_type="full", started_at=now_ms_val.value - 60000)
