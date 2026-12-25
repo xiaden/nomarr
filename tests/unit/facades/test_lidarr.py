@@ -1,4 +1,4 @@
-"""The Lidarr facade: off by default, its status and test never expose the key, and sends only flagged songs."""
+"""The Lidarr facade: off by default, its status and test never expose the key, and sends albums by their songs' tokens."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fake_lidarr import API_KEY, FakeLidarr, fake_lidarr  # noqa: F401  (fixture
 
 from nomarr.facades.lidarr import LidarrFacade
 from nomarr.helpers.config_schema import DynamicConfig
-from nomarr.helpers.dto.lidarr_dto import LidarrRequestRecord
+from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord
 from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_locator
 from nomarr.services.config_svc import ConfigService
 from nomarr.services.lidarr_svc import LidarrService
@@ -19,11 +19,8 @@ from nomarr.services.lidarr_svc import LidarrService
 LIB = "11111111-1111-4111-8111-111111111111"
 
 
-def _facade(
-    url: str = "", *, enabled: bool = False, key: str = "", queued: int = 0, flagged: bool = True
-) -> tuple[LidarrFacade, Any]:
+def _facade(url: str = "", *, enabled: bool = False, key: str = "", queued: int = 0) -> tuple[LidarrFacade, Any]:
     settings = {"lidarr_enabled": enabled, "lidarr_url": url, "lidarr_api_key": key, "lidarr_path_map": ""}
-    song = SimpleNamespace(path="/music/Abba/x.opus", normalized_path="Abba/x.opus")
     db: Any = SimpleNamespace(
         lidarr=SimpleNamespace(
             count_queued_folders=lambda: queued,
@@ -34,13 +31,11 @@ def _facade(
             ],
             list_requests=lambda _outcomes: [LidarrRequestRecord(LIB, "Abba/Gold/y.opus", None, "searching", None)],
             count_requests=lambda: {"next": (1, 1), "in_line": (30, 4), "searching": (2, 1), "grabbed": (9, 2)},
-            line_up_flagged=MagicMock(return_value=30),
-            save_requests=MagicMock(),
+            line_up_flagged=MagicMock(return_value=LidarrAccepted(albums=4, songs=30)),
+            line_up_albums=MagicMock(return_value=LidarrAccepted(albums=1, songs=3)),
         ),
         library=SimpleNamespace(
-            get_library_by_uuid=lambda uuid: SimpleNamespace(root_path="/music", name="Main", library_uuid=uuid),
-            get_conversion=lambda _identity: ("mp3 128k", "mp3 under 224k" if flagged else None),
-            get_song=lambda _identity: song,
+            get_library_by_uuid=lambda uuid: SimpleNamespace(root_path="/music", name="Main") if uuid == LIB else None,
         ),
     )
     config: Any = SimpleNamespace(get=lambda k, default=None: settings.get(k, default))
@@ -48,10 +43,10 @@ def _facade(
     return LidarrFacade(db, service), db
 
 
-def _token() -> str:
+def _token(library: str = LIB, path: str = "Abba/x.opus") -> str:
     from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
-    return encode_song_locator(SongIdentity(LibraryIdentity(LIB), "Abba/x.opus"))
+    return encode_song_locator(SongIdentity(LibraryIdentity(library), path))
 
 
 @pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
@@ -85,36 +80,34 @@ def test_status_reports_off_on_and_incomplete_and_counts_waiting_folders_only_wh
 @pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
 @pytest.mark.proves("With the connection off Nomarr opens no connection to Lidarr, queues nothing for it")
 @pytest.mark.unit
-def test_sending_songs_is_refused_while_the_connection_is_off_or_incomplete() -> None:
+def test_sending_albums_is_refused_while_the_connection_is_off_or_incomplete() -> None:
     for facade, db in (_facade(), _facade("http://lidarr:8686", enabled=True, key="")):
         with pytest.raises(ValueError, match="off or incomplete"):
             facade.reacquire([_token()])
         with pytest.raises(ValueError, match="off or incomplete"):
             facade.reacquire_all("mp3 under 224k")
         db.lidarr.line_up_flagged.assert_not_called()
+        db.lidarr.line_up_albums.assert_not_called()
 
 
 @pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
-@pytest.mark.proves("one song or a whole list at a time")
+@pytest.mark.proves("an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time")
 @pytest.mark.unit
-def test_only_songs_still_flagged_are_sent_and_a_bad_token_or_too_many_songs_are_refused() -> None:
-    facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
-    dismissed, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY, flagged=False)
+def test_an_album_is_named_by_a_song_token_once_and_a_bad_token_or_too_many_albums_are_refused() -> None:
+    facade, db = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
 
-    with patch.object(LidarrService, "submit", return_value=1) as submit:
-        assert facade.reacquire([_token(), _token()]) == 1
-        assert [s.normalized_path for s in submit.call_args.args[0]] == ["Abba/x.opus"]  # twice named, once sent
-    with patch.object(LidarrService, "submit", return_value=0) as submit:
-        dismissed.reacquire([_token()])
-        assert submit.call_args.args[0] == []
+    assert facade.reacquire([_token(), _token(), _token(path="Abba/Gold/y.opus")]) == LidarrAccepted(1, 3)
+    assert db.lidarr.line_up_albums.call_args.args[0] == [(LIB, "Abba/x.opus"), (LIB, "Abba/Gold/y.opus")]
     with pytest.raises(ValueError, match="not"):
         facade.reacquire(["nom1-not-a-token"])
+    with pytest.raises(ValueError, match="Unknown library"):
+        facade.reacquire([_token(library="22222222-2222-4222-8222-222222222222")])
     with pytest.raises(ValueError, match="At most"):
-        facade.reacquire([_token()] * 501)
+        facade.reacquire([_token(path=f"A/{n}.opus") for n in range(501)])
 
 
 @pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
-@pytest.mark.proves("the list shows which songs were already sent and what came of it")
+@pytest.mark.proves("The list shows which albums were already sent and what came of them.")
 @pytest.mark.unit
 def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_song_token() -> None:
     facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)

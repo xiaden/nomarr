@@ -210,10 +210,17 @@ class LibrarySongsDb:
             return False
         return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
 
+    def clear_reacquire_album(self, identity: SongIdentity) -> int:
+        """Take the re-acquire flag off every flagged song in the folder of *identity*; returns how many."""
+        library_id = self._try_resolve_library_identity(identity.library)
+        if library_id is None:
+            return 0
+        return self._song_repo.clear_reacquire_album(library_id, identity.normalized_path)
+
     def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+        self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""
     ) -> list[FlaggedSong]:
-        """Per reason, the *limit_per_reason* flagged songs after the first *offset* by path.
+        """Per reason, the flagged songs of the *limit_albums* albums after the first *offset* (by folder).
 
         Only *reason* when given, and only songs holding every word of *search* in their
         path, title, artist or album.
@@ -222,7 +229,7 @@ class LibrarySongsDb:
             int(row["id"]): LibraryIdentity(library_uuid=row["library_uuid"], name=row["name"], root_path=row["path"])
             for row in self._library_repo.list_libraries()
         }
-        rows = self._song_repo.list_reacquire(limit_per_reason, offset=offset, reason=reason, search=search)
+        rows = self._song_repo.list_reacquire(limit_albums, offset=offset, reason=reason, search=search)
         return [
             FlaggedSong(
                 song=SongIdentity(library=library, normalized_path=row.pop("normalized_path")),

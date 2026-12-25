@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from nomarr.facades.lidarr import LidarrFacade
-from nomarr.helpers.constants.lidarr_limits import LIDARR_REACQUIRE_MAX_SONGS
+from nomarr.helpers.constants.lidarr_limits import LIDARR_REACQUIRE_MAX_ALBUMS
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.dependencies import get_lidarr_service
 
@@ -31,7 +31,8 @@ class LidarrTestResponse(BaseModel):
 
 
 class LidarrReacquireRequest(BaseModel):
-    song_ids: list[str] = Field(max_length=LIDARR_REACQUIRE_MAX_SONGS)  # nom1 SongLocator tokens
+    #: A nom1 SongLocator token per album, as listed.
+    album_ids: list[str] = Field(max_length=LIDARR_REACQUIRE_MAX_ALBUMS)
 
 
 class LidarrReacquireAllRequest(BaseModel):
@@ -40,7 +41,8 @@ class LidarrReacquireAllRequest(BaseModel):
 
 
 class LidarrReacquireResponse(BaseModel):
-    accepted: int
+    albums: int  # albums put in line
+    songs: int  # their flagged songs put in line; one already sent with success is not counted
 
 
 class LidarrRequestResponse(BaseModel):
@@ -94,12 +96,12 @@ async def test_connection(service: Annotated[LidarrFacade, Depends(get_lidarr_se
 async def reacquire(
     body: LidarrReacquireRequest, service: Annotated[LidarrFacade, Depends(get_lidarr_service)]
 ) -> LidarrReacquireResponse:
-    """Send songs from the re-acquire list to Lidarr, before the rest of the line; each one's album is searched there."""
+    """Send albums from the re-acquire list to Lidarr, before the rest of the line; every flagged song of each goes."""
     try:
-        accepted = await asyncio.to_thread(service.reacquire, body.song_ids)
+        accepted = await asyncio.to_thread(service.reacquire, body.album_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return LidarrReacquireResponse(accepted=accepted)
+    return LidarrReacquireResponse(albums=accepted.albums, songs=accepted.songs)
 
 
 @router.post(
@@ -108,12 +110,12 @@ async def reacquire(
 async def reacquire_all(
     body: LidarrReacquireAllRequest, service: Annotated[LidarrFacade, Depends(get_lidarr_service)]
 ) -> LidarrReacquireResponse:
-    """Put a whole re-acquire group (or its songs matching a search) in line; it is worked off album by album."""
+    """Put a whole re-acquire group (or its songs matching a search) in line with the rest of their albums."""
     try:
         accepted = await asyncio.to_thread(service.reacquire_all, body.reason, body.search)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return LidarrReacquireResponse(accepted=accepted)
+    return LidarrReacquireResponse(albums=accepted.albums, songs=accepted.songs)
 
 
 @router.get("/line", dependencies=[Depends(verify_session)], response_model=LidarrLineResponse)

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, and_, case, delete, func, null, or_, select, update
+from sqlalchemy import Integer, Table, and_, case, delete, func, literal, null, or_, select, update
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
-from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE
+from nomarr.helpers.constants.lidarr_limits import REQUEST_GRABBED, REQUESTS_SENDABLE
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, SOURCE_USER
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
@@ -21,6 +22,7 @@ from nomarr.persistence.models.lidarr_request import LidarrRequest
 from nomarr.persistence.models.song import Song
 from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
+from nomarr.persistence.sql.album_folder import folder_of
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.flagged_songs import flagged_songs
 from nomarr.persistence.sql.primitives import (
@@ -157,20 +159,39 @@ class SongRepository:
             self._session.commit()
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
-    def list_reacquire(
-        self, limit_per_reason: int, *, offset: int = 0, reason: str | None = None, search: str = ""
-    ) -> list[dict[str, Any]]:
-        """Flagged songs with what the re-acquire list shows, in one statement.
+    def clear_reacquire_album(self, library_id: int, normalized_path: str) -> int:
+        """Take the re-acquire flag off every flagged song in the folder of *normalized_path*; returns how many."""
+        stmt = (
+            update(_T)
+            .where(
+                _T.c.library_id == library_id,
+                _T.c.reacquire_reason.is_not(None),
+                folder_of(_T.c.normalized_path) == folder_of(literal(normalized_path)),
+            )
+            .values(reacquire_reason=None)
+        )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            return int(result.rowcount)  # type: ignore[attr-defined]
 
-        Per reason, the *limit_per_reason* songs after the first *offset*, by path; only
-        *reason* and *search* when given (see ``flagged_songs``). Each row holds
-        ``library_id``, ``normalized_path``, ``path``, ``reason``, ``source``, ``title``,
-        ``artist``, ``album`` (the smallest value when a song has several), ``total`` (songs
-        with that reason), ``sendable`` (those of them that can be sent to Lidarr), and
-        ``outcome`` and ``detail`` of the song's own request (``None`` when never sent).
+    def list_reacquire(
+        self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""
+    ) -> list[dict[str, Any]]:
+        """Flagged songs by album with what the re-acquire list shows, in one statement.
+
+        Per reason, the *limit_albums* albums after the first *offset*, ordered by folder and
+        library; an album is the folder its songs lie in (``folder_of``) and holds the songs
+        flagged for that reason. Only *reason* and *search* when given (see ``flagged_songs``).
+        Each row is one song: ``library_id``, ``normalized_path``, ``path``, ``reason``, ``source``,
+        ``folder``, ``title``, ``artist``, ``album`` (the smallest value when a song has several),
+        ``outcome`` and ``detail`` of the song's own request (``None`` when never sent), and the
+        reason's ``total_albums``, ``total_songs``, ``sendable_albums`` and ``sendable_songs``
+        (what can be sent to Lidarr: never sent, or sent without success).
         """
         can_send = or_(_REQUESTS.c.outcome.is_(None), _REQUESTS.c.outcome.in_(REQUESTS_SENDABLE))
-        ranked = (
+        flagged = (
             select(
                 _T.c.id,
                 _T.c.library_id,
@@ -180,11 +201,8 @@ class SongRepository:
                 _T.c.conversion_source.label("source"),
                 _REQUESTS.c.outcome,
                 _REQUESTS.c.detail,
-                func.count().over(partition_by=_T.c.reacquire_reason).label("total"),
-                func.count().filter(can_send).over(partition_by=_T.c.reacquire_reason).label("sendable"),
-                func.row_number()
-                .over(partition_by=_T.c.reacquire_reason, order_by=(_T.c.normalized_path, _T.c.library_id, _T.c.id))
-                .label("rank"),
+                folder_of(_T.c.normalized_path).label("folder"),
+                can_send.label("can_send"),
             )
             .select_from(
                 _T.join(_LIBRARIES, _LIBRARIES.c.id == _T.c.library_id).outerjoin(
@@ -196,21 +214,85 @@ class SongRepository:
                 )
             )
             .where(*flagged_songs(reason, search))
-            .subquery()
+            .cte("flagged")
         )
+        album_key = (flagged.c.reason, flagged.c.library_id, flagged.c.folder)
+        counted = (
+            select(
+                *album_key,
+                func.count().label("songs"),
+                func.count().filter(flagged.c.can_send).label("songs_to_send"),
+                # Nothing under way, and not simply on its way already with songs nobody sent by name.
+                and_(
+                    func.count().filter(~flagged.c.can_send, flagged.c.outcome != REQUEST_GRABBED) == 0,
+                    or_(
+                        func.count().filter(flagged.c.outcome.in_(REQUESTS_SENDABLE)) > 0,
+                        func.count().filter(flagged.c.outcome == REQUEST_GRABBED) == 0,
+                    ),
+                ).label("can_send"),
+            )
+            .group_by(*album_key)
+            .subquery("counted")
+        )
+        ranked = select(
+            counted.c.reason,
+            counted.c.library_id,
+            counted.c.folder,
+            func.row_number()
+            .over(partition_by=counted.c.reason, order_by=(counted.c.folder, counted.c.library_id))
+            .label("rank"),
+            sql_cast(func.count().over(partition_by=counted.c.reason), Integer).label("total_albums"),
+            sql_cast(func.sum(counted.c.songs).over(partition_by=counted.c.reason), Integer).label("total_songs"),
+            sql_cast(func.count().filter(counted.c.can_send).over(partition_by=counted.c.reason), Integer).label(
+                "sendable_albums"
+            ),
+            sql_cast(
+                func.coalesce(
+                    func.sum(counted.c.songs_to_send).filter(counted.c.can_send).over(partition_by=counted.c.reason), 0
+                ),
+                Integer,
+            ).label("sendable_songs"),
+        ).subquery("ranked")
 
         def first_value(name: str) -> Any:
             smallest = (
                 select(func.min(_TAGS.c.value))
                 .select_from(_SONG_TAGS.join(_TAGS, _TAGS.c.id == _SONG_TAGS.c.tag_id))
-                .where(_SONG_TAGS.c.song_id == ranked.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
+                .where(_SONG_TAGS.c.song_id == flagged.c.id, _TAGS.c.namespace == "default", _TAGS.c.name == name)
                 .scalar_subquery()
             )
             return func.coalesce(smallest, "").label(name)
 
-        shown = [c for c in ranked.c if c.name not in ("id", "rank")]
-        stmt = select(*shown, first_value("title"), first_value("artist"), first_value("album")).where(
-            ranked.c.rank > offset, ranked.c.rank <= offset + limit_per_reason
+        stmt = (
+            select(
+                flagged.c.library_id,
+                flagged.c.normalized_path,
+                flagged.c.path,
+                flagged.c.reason,
+                flagged.c.source,
+                flagged.c.outcome,
+                flagged.c.detail,
+                flagged.c.folder,
+                ranked.c.total_albums,
+                ranked.c.total_songs,
+                ranked.c.sendable_albums,
+                ranked.c.sendable_songs,
+                first_value("title"),
+                first_value("artist"),
+                first_value("album"),
+            )
+            .select_from(
+                flagged.join(
+                    ranked,
+                    and_(
+                        ranked.c.reason == flagged.c.reason,
+                        ranked.c.library_id == flagged.c.library_id,
+                        ranked.c.folder == flagged.c.folder,
+                    ),
+                )
+            )
+            .where(ranked.c.rank > offset, ranked.c.rank <= offset + limit_albums)
+            .order_by(flagged.c.reason, flagged.c.folder, flagged.c.library_id, flagged.c.normalized_path)
         )
         with map_persistence_exceptions(self._session):
             return [dict(r._mapping) for r in self._session.execute(stmt)]

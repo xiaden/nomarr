@@ -27,8 +27,8 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     # Spec: the songs with a record are listed in one read, so a restarted conversion can leave
     # out what an earlier run already did.
     assert db.library.list_assessed_paths(first.library) == {first.normalized_path, second.normalized_path}
-    listed = db.library.list_reacquire(limit_per_reason=10)
-    assert [(row.song.normalized_path, row.reason, row.source, row.total) for row in listed] == [
+    listed = db.library.list_reacquire(limit_albums=10)
+    assert [(row.song.normalized_path, row.reason, row.source, row.total_songs) for row in listed] == [
         (first.normalized_path, "mp3 under 224k", "mp3 128k 44.1kHz", 1)
     ]
     # Spec: the listing carries the song's file path and its title/artist/album, so the
@@ -50,7 +50,7 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
 @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
 @pytest.mark.proves("returns every match or pages through them explicitly")
 def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
-    """Spec: a reason of any size is walked page by page to its last song, and one reason can be asked for."""
+    """Spec: a reason of any size is walked page by page (one album a page here, the songs lying in the root) to its last song, and one reason can be asked for."""
     *songs, other = seed_data["song_identities"][:3]
     for song in songs:
         db.library.set_conversion(song, source="mp3 128k", reacquire="lowpass")
@@ -62,8 +62,8 @@ def test_reacquire_list_pages_by_offset_and_reason(db, seed_data) -> None:
         for offset in (0, 1, 2)
     ]
     assert pages == [by_path[:1], by_path[1:], []]
-    # Spec: each row still carries the reason's full count, so the list knows how far there is to go.
-    assert {row.total for row in db.library.list_reacquire(1, offset=1, reason="lowpass")} == {2}
+    # Spec: each row still carries the reason's full album count, so the list knows how far there is to go.
+    assert {row.total_albums for row in db.library.list_reacquire(1, offset=1, reason="lowpass")} == {2}
     # Spec: without a reason, every reason gets its own page.
     assert {row.reason for row in db.library.list_reacquire(1)} == {"lowpass", "mp3 under 224k"}
 
@@ -80,7 +80,7 @@ def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(d
     db.library.replace_song_tags(second, [SongTagAssignment(name=k, value=v, source="file") for k, v in tags.items()])
 
     def found(search: str) -> list[tuple[str, int]]:
-        return [(row.song.normalized_path, row.total) for row in db.library.list_reacquire(10, search=search)]
+        return [(row.song.normalized_path, row.total_songs) for row in db.library.list_reacquire(10, search=search)]
 
     stem = Path(first.normalized_path).stem
     assert found(stem.upper()) == [(first.normalized_path, 1)]

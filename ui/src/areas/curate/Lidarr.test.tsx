@@ -1,11 +1,32 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Reacquire } from "./Formats";
+import { Reacquire } from "./Reacquire";
+
+const song = (id: string, title: string) => ({
+  file_id: id,
+  title,
+  artist: "Abba",
+  album: "",
+  path: "",
+  source: "mp3 128k",
+  outcome: null as string | null,
+  detail: null as string | null,
+});
+
+const album = (id: string, name: string, songs: ReturnType<typeof song>[]) => ({
+  album_id: id,
+  name,
+  artist: "Abba",
+  songs: songs.map((s) => ({ ...s, album: name, path: `/music/Abba/${name}/${s.title}.opus` })),
+});
+
+const ARRIVAL = [song("a", "Dancing Queen"), song("b", "Knowing Me")];
+const GOLD = song("c", "Money");
 
 const state = {
-  songs: [] as unknown[],
+  albums: [] as ReturnType<typeof album>[],
   status: { enabled: false, configured: false, queued_folders: 0, last_error: null as string | null },
   line: {
     waiting_songs: 0,
@@ -18,21 +39,19 @@ const state = {
 };
 const NOTHING_SENT = state.line;
 const sent: unknown[] = [];
+const dismissed: { path: string; body: unknown }[] = [];
 const stops: string[] = [];
 const searches: string[] = [];
 
-const song = (id: string, title: string) => ({
-  file_id: id,
-  title,
-  artist: "Abba",
-  album: "Arrival",
-  path: `/music/Abba/${title}.opus`,
-  source: "mp3 128k",
-  outcome: null as string | null,
-  detail: null as string | null,
+const group = (albums: ReturnType<typeof album>[], totals?: Partial<Record<string, number>>) => ({
+  reason: "mp3 under 224k",
+  total_albums: albums.length,
+  total_songs: albums.reduce((n, a) => n + a.songs.length, 0),
+  sendable_albums: albums.length,
+  sendable_songs: albums.reduce((n, a) => n + a.songs.length, 0),
+  albums,
+  ...totals,
 });
-
-const SONGS = [song("a", "Dancing Queen"), song("b", "Money")];
 
 vi.mock("@/ui/PlayButton", () => ({ PlayButton: () => null }));
 vi.mock("@/lib/api", () => ({
@@ -44,22 +63,18 @@ vi.mock("@/lib/api", () => ({
         const search = init?.params?.query?.search ?? "";
         searches.push(search);
         if (search === "nobody") return { data: { groups: [] } };
-        if (search === "money")
-          return {
-            data: { groups: [{ reason: "mp3 under 224k", total: 1, sendable: 1, songs: [song("b", "Money")] }] },
-          };
+        if (search === "money") return { data: { groups: [group([album("al-gold", "Gold", [GOLD])])] } };
         return {
-          data: {
-            groups: [{ reason: "mp3 under 224k", total: 700, sendable: 690, songs: state.songs }],
-          },
+          data: { groups: [group(state.albums, { total_albums: 700, total_songs: 2100, sendable_albums: 690 })] },
         };
       }
       return { data: {} };
     },
     POST: async (path: string, init: { body: unknown }) => {
       if (path.startsWith("/api/web/lidarr/reacquire")) sent.push(init.body);
+      if (path.startsWith("/api/web/format-conversion/reacquire/dismiss")) dismissed.push({ path, body: init.body });
       if (path === "/api/web/lidarr/line/stop") stops.push(path);
-      return { data: { accepted: 1 } };
+      return { data: { albums: 1, songs: 2, changed_songs: 1 } };
     },
   },
   unwrap: (result: { data: unknown }) => result.data,
@@ -77,82 +92,145 @@ function mount() {
 beforeEach(() => {
   state.status = { enabled: false, configured: false, queued_folders: 0, last_error: null };
   state.line = NOTHING_SENT;
-  state.songs = SONGS;
+  state.albums = [album("al-arrival", "Arrival", ARRIVAL), album("al-gold", "Gold", [GOLD])];
   stops.length = 0;
   sent.length = 0;
+  dismissed.length = 0;
   searches.length = 0;
 });
 afterEach(cleanup);
 
-describe("Curate Re-acquire and the optional Lidarr connection", () => {
+const lidarrOn = () => {
+  state.status = { ...state.status, enabled: true, configured: true };
+};
+
+describe("Curate Re-acquire by album", () => {
+  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Proves: Curate's re-acquire list shows the flagged songs by album
+  it("shows one row per album with its song count, the songs closed until opened, and a single song in its row", async () => {
+    mount();
+    await screen.findByText("Arrival");
+    expect(screen.getByText("Abba · 2 songs")).toBeTruthy();
+    expect(screen.getByText("700 albums, 2,100 songs")).toBeTruthy();
+    expect(screen.queryByText("Dancing Queen")).toBeNull();
+
+    // A single flagged song shows its title in the row and has nothing to open.
+    expect(screen.getByText("Money")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /songs of Gold/ })).toBeNull();
+
+    const opener = screen.getByRole("button", { name: "Show the songs of Arrival" });
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(opener);
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    const songs = within(document.getElementById(opener.getAttribute("aria-controls")!)!);
+    expect(songs.getByText("Dancing Queen")).toBeTruthy();
+    expect(songs.getAllByText("mp3 128k")).toHaveLength(2);
+    expect(songs.getByRole("button", { name: "Dismiss Knowing Me" })).toBeTruthy();
+  });
+
+  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Proves: when it is dismissed, alone or with its album
+  it("dismisses a song alone or the whole album", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss Arrival" }));
+    await waitFor(() =>
+      expect(dismissed).toEqual([
+        { path: "/api/web/format-conversion/reacquire/dismiss-album", body: { album_id: "al-arrival" } },
+      ]),
+    );
+    dismissed.length = 0;
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the songs of Arrival" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss Knowing Me" }));
+    await waitFor(() =>
+      expect(dismissed).toEqual([{ path: "/api/web/format-conversion/reacquire/dismiss", body: { song_id: "b" } }]),
+    );
+  });
+
   // Spec: 20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on
   // Proves: With the connection off Nomarr opens no connection to Lidarr, queues nothing for it, and the UI mentions Lidarr only on the Settings card where it is turned on.
-  it("says nothing about Lidarr while the connection is off or incomplete", async () => {
+  it("says nothing about Lidarr while the connection is off or incomplete, and still groups by album", async () => {
     for (const status of [
       { enabled: false, configured: false },
       { enabled: true, configured: false },
     ]) {
       state.status = { ...state.status, ...status };
       const view = mount();
-      await screen.findByText("Dancing Queen", { exact: false });
+      await screen.findByText("Arrival");
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(document.body.textContent ?? "").not.toMatch(/lidarr/i);
       expect(screen.getAllByRole("button", { name: /Dismiss/ })).toHaveLength(2);
       view.unmount();
     }
   });
+});
+
+describe("Sending albums to Lidarr", () => {
+  beforeEach(lidarrOn);
 
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
-  // Proves: Each song on Curate's re-acquire list can be sent to Lidarr to fetch a better copy, one song or a whole list at a time, and the list shows which songs were already sent and what came of it.
-  it("offers Send to Lidarr per song once the connection is on", async () => {
-    state.status = { ...state.status, enabled: true, configured: true };
+  // Proves: an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time
+  it("sends an album by the id the list gave it", async () => {
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Send to Lidarr: Dancing Queen" }));
-    await waitFor(() => expect(sent).toEqual([{ song_ids: ["a"] }]));
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Lidarr: Arrival" }));
+    await waitFor(() => expect(sent).toEqual([{ album_ids: ["al-arrival"] }]));
   });
 
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
-  // Proves: the list shows which songs were already sent and what came of it
-  it("shows what became of each sent song, and offers another try only where it did not work", async () => {
-    state.status = { ...state.status, enabled: true, configured: true };
-    state.songs = [
-      { ...SONGS[0], outcome: "in_line" }, // read before the line got to it
-      { ...SONGS[1], outcome: "no_lossless", detail: "4 releases found, none lossless" },
+  // Proves: The list shows which albums were already sent and what came of them.
+  it("shows what became of an album once, and offers another try only where it did not work", async () => {
+    state.albums = [
+      album("al-arrival", "Arrival", [
+        { ...ARRIVAL[0], outcome: "in_line" }, // read before the line got to it
+        { ...ARRIVAL[1], outcome: "no_lossless", detail: "4 releases found, none lossless" },
+      ]),
+      album("al-gold", "Gold", [{ ...GOLD, outcome: "no_lossless", detail: "4 releases found, none lossless" }]),
     ];
     state.line = {
       ...NOTHING_SENT,
       recent: [{ song_id: "a", outcome: "grabbed", detail: "Abba - Arrival [FLAC]", requested_at: 1 }],
     };
     mount();
-    await screen.findByText(/Lidarr is downloading: Abba - Arrival \[FLAC\]/);
-    expect(screen.getByText(/No lossless release to download: 4 releases/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Send to Lidarr: Dancing Queen" })).toBeNull();
+    // Arrival: one song was grabbed (newer than the list), the other failed: the failure is what matters.
+    await screen.findByText(/No lossless release to download: 4 releases/);
+    await waitFor(() => expect(screen.getAllByText(/No lossless release to download/)).toHaveLength(2));
+    expect(screen.queryByText(/Lidarr is downloading/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Send to Lidarr: Arrival" }).textContent).toContain("Try again");
     expect(screen.getByRole("button", { name: "Send to Lidarr: Money" }).textContent).toContain("Try again");
   });
 
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
-  // Proves: the list shows which songs were already sent and what came of it
-  it("says when Lidarr lost a download, and offers another try", async () => {
-    state.status = { ...state.status, enabled: true, configured: true };
-    state.songs = [{ ...SONGS[0], outcome: "dropped", detail: null }];
+  // Proves: The list shows which albums were already sent and what came of them.
+  it("shows the download and offers no second send while Lidarr has the album", async () => {
+    state.albums = [album("al-arrival", "Arrival", ARRIVAL)];
+    state.line = {
+      ...NOTHING_SENT,
+      recent: [
+        { song_id: "a", outcome: "grabbed", detail: "Abba - Arrival [FLAC]", requested_at: 1 },
+        { song_id: "b", outcome: "grabbed", detail: "Abba - Arrival [FLAC]", requested_at: 1 },
+      ],
+    };
     mount();
-    await screen.findByText("Lidarr no longer has the download, and your file is unchanged");
-    expect(screen.getByRole("button", { name: "Send to Lidarr: Dancing Queen" }).textContent).toContain("Try again");
-  });
-});
-
-describe("Sending a whole re-acquire list to Lidarr", () => {
-  beforeEach(() => {
-    state.status = { ...state.status, enabled: true, configured: true };
+    await screen.findByText(/Lidarr is downloading: Abba - Arrival \[FLAC\]/);
+    expect(screen.queryByRole("button", { name: "Send to Lidarr: Arrival" })).toBeNull();
   });
 
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
-  // Proves: one song or a whole list at a time
-  it("sends the whole reason after a confirmation, not only the songs on the page", async () => {
+  // Proves: The list shows which albums were already sent and what came of them.
+  it("says when Lidarr lost a download, and offers another try", async () => {
+    state.albums = [album("al-gold", "Gold", [{ ...GOLD, outcome: "dropped", detail: null }])];
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Send to Lidarr: all 690" }));
+    await screen.findByText("Lidarr no longer has the download, and your files are unchanged");
+    expect(screen.getByRole("button", { name: "Send to Lidarr: Money" }).textContent).toContain("Try again");
+  });
+
+  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Proves: one album or a whole list at a time
+  it("sends the whole reason after a confirmation, not only the albums on the page", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Send all to Lidarr" }));
     expect(sent).toEqual([]);
-    await screen.findByText("Send 690 songs to Lidarr?");
+    await screen.findByText("Send 690 albums to Lidarr?");
     fireEvent.click(screen.getByRole("button", { name: "Send all" }));
     await waitFor(() => expect(sent).toEqual([{ reason: "mp3 under 224k", search: "" }]));
   });
@@ -192,17 +270,17 @@ describe("Sending a whole re-acquire list to Lidarr", () => {
 
 describe("Searching the re-acquire list", () => {
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
-  // Proves: Each song on Curate's re-acquire list can be sent to Lidarr to fetch a better copy, one song or a whole list at a time, and the list shows which songs were already sent and what came of it.
-  it("asks for the songs that match, sends only those, and says when none do", async () => {
-    state.status = { ...state.status, enabled: true, configured: true };
+  // Proves: Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album
+  it("asks for the albums that match, sends only those, and says when none do", async () => {
+    lidarrOn();
     mount();
-    await screen.findByText("Dancing Queen", { exact: false });
+    await screen.findByText("Arrival");
     const box = screen.getByRole("searchbox", { name: "Search the songs to re-acquire" });
 
     fireEvent.change(box, { target: { value: " money " } });
-    await waitFor(() => expect(screen.queryByText("Dancing Queen", { exact: false })).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Arrival")).toBeNull());
     expect(searches.at(-1)).toBe("money");
-    fireEvent.click(await screen.findByRole("button", { name: "Send to Lidarr: all 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send all to Lidarr" }));
     fireEvent.click(await screen.findByRole("button", { name: "Send all" }));
     await waitFor(() => expect(sent).toEqual([{ reason: "mp3 under 224k", search: "money" }]));
 

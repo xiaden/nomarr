@@ -146,11 +146,20 @@ class ReacquireSongResponse(BaseModel):
     detail: str | None
 
 
+class ReacquireAlbumResponse(BaseModel):
+    album_id: str  # nom1 SongLocator token naming the album: send it to Lidarr, or dismiss it, with this
+    name: str
+    artist: str
+    songs: list[ReacquireSongResponse]  # the album's songs flagged for the group's reason
+
+
 class ReacquireGroupResponse(BaseModel):
     reason: str
-    songs: list[ReacquireSongResponse]
-    total: int
-    sendable: int  # songs of this group that can be sent to Lidarr
+    albums: list[ReacquireAlbumResponse]
+    total_albums: int
+    total_songs: int
+    sendable_albums: int  # albums of this group that can be sent to Lidarr
+    sendable_songs: int
 
 
 class ReacquireResponse(BaseModel):
@@ -159,6 +168,10 @@ class ReacquireResponse(BaseModel):
 
 class ReacquireDismissRequest(BaseModel):
     song_id: str  # nom1 SongLocator token
+
+
+class ReacquireDismissAlbumRequest(BaseModel):
+    album_id: str  # nom1 SongLocator token of a song of the album
 
 
 class ReacquireDismissResponse(BaseModel):
@@ -285,14 +298,14 @@ async def get_status(
 @router.get("/reacquire", dependencies=[Depends(verify_session)], response_model=ReacquireResponse)
 async def list_reacquire(
     service: Annotated[FormatConversionFacade, Depends(get_format_conversion_service)],
-    limit: Annotated[int, Query(ge=1, le=2000, description="Songs listed per reason (one page)")] = 500,
-    offset: Annotated[int, Query(ge=0, description="Songs skipped per reason, by path")] = 0,
+    limit: Annotated[int, Query(ge=1, le=2000, description="Albums listed per reason (one page)")] = 500,
+    offset: Annotated[int, Query(ge=0, description="Albums skipped per reason, by folder")] = 0,
     reason: Annotated[str | None, Query(description="Only this reason's group")] = None,
     search: Annotated[
         str, Query(max_length=200, description="Only songs with every word in their path, title, artist or album")
     ] = "",
 ) -> ReacquireResponse:
-    """Songs flagged for re-acquiring, grouped by reason; page with offset to reach every song."""
+    """Songs flagged for re-acquiring, by reason and album; page with offset to reach every album."""
     groups = await asyncio.to_thread(service.reacquire, limit, offset=offset, reason=reason, search=search)
     return ReacquireResponse.model_validate({"groups": [asdict(g) for g in groups]})
 
@@ -305,6 +318,21 @@ async def dismiss_reacquire(
     """Keep a flagged song as it is: its re-acquire flag comes off."""
     try:
         changed_songs = await asyncio.to_thread(service.dismiss_reacquire, body.song_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return ReacquireDismissResponse(changed_songs=changed_songs)
+
+
+@router.post(
+    "/reacquire/dismiss-album", dependencies=[Depends(verify_session)], response_model=ReacquireDismissResponse
+)
+async def dismiss_reacquire_album(
+    body: ReacquireDismissAlbumRequest,
+    service: Annotated[FormatConversionFacade, Depends(get_format_conversion_service)],
+) -> ReacquireDismissResponse:
+    """Keep a flagged album as it is: the re-acquire flag comes off every flagged song in its folder."""
+    try:
+        changed_songs = await asyncio.to_thread(service.dismiss_reacquire_album, body.album_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     return ReacquireDismissResponse(changed_songs=changed_songs)

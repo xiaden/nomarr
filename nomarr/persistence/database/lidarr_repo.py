@@ -9,7 +9,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import Table, case, delete, exists, func, literal, literal_column, null, select, update
+from sqlalchemy import (
+    Table,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    literal,
+    literal_column,
+    null,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.lidarr_limits import (
@@ -19,19 +33,23 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_MATCHED,
     REQUEST_NEXT,
     REQUEST_SEARCHING,
+    REQUESTS_KEPT_WHEN_SENT,
     REQUESTS_SENDABLE,
     REQUESTS_WAITING,
 )
+from nomarr.helpers.dto.lidarr_dto import LidarrAccepted
 from nomarr.persistence.models.library import Library as LibraryModel
 from nomarr.persistence.models.lidarr_notice import LidarrNotice as LidarrNoticeModel
 from nomarr.persistence.models.lidarr_request import LidarrRequest as LidarrRequestModel
 from nomarr.persistence.models.song import Song as SongModel
+from nomarr.persistence.sql.album_folder import folder_of
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
 from nomarr.persistence.sql.flagged_songs import flagged_songs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from sqlalchemy import ColumnElement
     from sqlalchemy.engine import Result
     from sqlalchemy.orm import Session, scoped_session
 
@@ -40,8 +58,8 @@ _REQUESTS = cast("Table", LidarrRequestModel.__table__)
 _SONGS = cast("Table", SongModel.__table__)
 _LIBRARIES = cast("Table", LibraryModel.__table__)
 
-#: The folder a requested song lies in: an album, near enough, and what the line takes at a time.
-_FOLDER = func.regexp_replace(_REQUESTS.c.normalized_path, "/[^/]*$", "")
+#: The folder a requested song lies in: an album, and what the line takes at a time.
+_FOLDER = folder_of(_REQUESTS.c.normalized_path)
 
 
 class LidarrRepository:
@@ -180,32 +198,76 @@ class LidarrRepository:
         with map_persistence_exceptions(self._session):
             return {str(r[0]): (int(r[1]), int(r[2])) for r in self._session.execute(stmt)}
 
-    def line_up_flagged(self, reason: str, search: str, *, now: int) -> int:
-        """Put every flagged song of *reason* matching *search* in line; returns how many.
+    def line_up_flagged(self, reason: str, search: str, *, now: int) -> LidarrAccepted:
+        """Put every flagged song of *reason* matching *search* in line, and the other flagged songs of their albums.
 
-        A song already in line, being worked on or sent with success is left as it is.
+        An album is worked off whole, so a song of another reason lying in one of those folders goes in
+        line with it. A song already in line, being worked on or sent with success is left as it is.
         """
+        album_song = _SONGS.alias("album_song")
+        matching = select(_SONGS.c.library_id, folder_of(_SONGS.c.normalized_path)).where(
+            *flagged_songs(reason, search)
+        )
         songs = (
             select(
                 _LIBRARIES.c.library_uuid,
-                _SONGS.c.normalized_path,
+                album_song.c.normalized_path,
                 null(),
                 literal(REQUEST_IN_LINE),
                 null(),
                 literal(now),
             )
-            .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
-            .where(*flagged_songs(reason, search))
+            .select_from(album_song.join(_LIBRARIES, _LIBRARIES.c.id == album_song.c.library_id))
+            .where(
+                album_song.c.reacquire_reason.is_not(None),
+                tuple_(album_song.c.library_id, folder_of(album_song.c.normalized_path)).in_(matching),
+            )
         )
+        return self._line_up(songs, replace_when=_REQUESTS.c.outcome.in_(REQUESTS_SENDABLE))
+
+    def line_up_albums(self, albums: Sequence[tuple[str, str]], *, now: int) -> LidarrAccepted:
+        """Put every flagged song in the folders of the given songs in line, before the rest of it.
+
+        *albums* are ``(library_uuid, normalized_path)`` of one song each; the song itself need not be
+        flagged. A song already grabbed, queued or being worked on keeps its outcome.
+        """
+        if not albums:
+            return LidarrAccepted(0, 0)
+        wanted = or_(
+            *(
+                and_(_LIBRARIES.c.library_uuid == uuid, folder_of(_SONGS.c.normalized_path) == folder_of(literal(path)))
+                for uuid, path in albums
+            )
+        )
+        songs = (
+            select(
+                _LIBRARIES.c.library_uuid,
+                _SONGS.c.normalized_path,
+                null(),
+                literal(REQUEST_NEXT),
+                null(),
+                literal(now),
+            )
+            .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
+            .where(_SONGS.c.reacquire_reason.is_not(None), wanted)
+        )
+        return self._line_up(songs, replace_when=_REQUESTS.c.outcome.not_in(REQUESTS_KEPT_WHEN_SENT))
+
+    def _line_up(self, songs: Any, *, replace_when: ColumnElement[bool]) -> LidarrAccepted:
+        """Store a request for each selected song, replacing one it already has only when *replace_when*."""
         insert = pg_insert(_REQUESTS).from_select(
             ["library_uuid", "normalized_path", "album_id", "outcome", "detail", "requested_at"], songs
         )
         stmt = insert.on_conflict_do_update(
             index_elements=["library_uuid", "normalized_path"],
             set_={c: insert.excluded[c] for c in ("album_id", "outcome", "detail", "requested_at")},
-            where=_REQUESTS.c.outcome.in_(REQUESTS_SENDABLE),
-        )
-        return self._change(stmt)
+            where=replace_when,
+        ).returning(_REQUESTS.c.library_uuid, _FOLDER)
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                stored = [(str(r[0]), str(r[1])) for r in self._session.execute(stmt)]
+            self._session.commit()
+        return LidarrAccepted(albums=len(set(stored)), songs=len(stored))
 
     def next_in_line(self) -> dict[str, Any] | None:
         """The request whose turn it is, with its ``folder``; ``None`` when nothing waits."""

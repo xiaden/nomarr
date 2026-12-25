@@ -582,9 +582,9 @@ Proven by:
 
 ## Writing tags into files is a step of its own that the user controls per library
 
-Intent `20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-`, version 2
+Intent `20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-`, version 3
 
-The database holds Nomarr's tags and the files are projections of it. Computing or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing.
+The database holds Nomarr's tags and the files are projections of it. Computing or curating tags never touches a file; a separate step writes them, only where the library's write mode allows it, and by itself only when automatic writing is on. What still waits to be written can always be seen. A song whose tags change stays queued until its file holds them: it is queued before a curation change lands, and it is queued again when it is edited while its file is being written. Changing a library's write mode says what will be written and asks for confirmation; cancelling changes nothing. With automatic writing on, a confirmed change starts writing what waits at once.
 
 Served by:
 
