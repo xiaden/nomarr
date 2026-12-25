@@ -13,12 +13,13 @@ from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_work
 from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
 from nomarr.components.workers.worker_discovery_comp import cleanup_stale_claims, release_claims_for_worker
 from nomarr.helpers.constants.text_search import VIBE_BACKFILL_WORKER_ID
-from nomarr.helpers.constants.worker_limits import WORKER_STOP_TIMEOUT_S
+from nomarr.helpers.constants.worker_limits import PROMOTION_INTERVAL_S, WORKER_STOP_TIMEOUT_S
 from nomarr.helpers.dto.health_dto import (
     ComponentLifecycleHandler,
     ComponentStatus,
     StatusChangeContext,
 )
+from nomarr.helpers.time_helper import internal_s
 from nomarr.services.workers.discovery_worker import (
     DiscoveryWorker,
     create_discovery_worker,
@@ -84,6 +85,11 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         self._idle_workers: dict[str, DiscoveryWorker] = {}
         self._idle_lock = threading.Lock()
         self._promotion_suppressed: bool = False
+        # New vectors move to the indexed part on one thread; a request made meanwhile adds one more round.
+        self._promotion_lock = threading.Lock()
+        self._promotion_running = False
+        self._promotion_wanted = False
+        self._promoted_at = internal_s().value
 
     # ------------------- ComponentLifecycleHandler Protocol ------------------
 
@@ -126,8 +132,8 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
     def _on_worker_idle(self, worker_id: str, is_idle: bool) -> None:
         """Handle idle/active state transitions from worker processes (called on the health monitor's thread).
 
-        When all workers report idle and promotion hasn't been suppressed,
-        dispatches a single idle vector promotion task in a daemon thread.
+        When all workers report idle and promotion hasn't been suppressed, the vectors made since the last
+        promotion (see ``promote_new_songs``) are promoted.
         """
         worker = next((w for w in list(self._workers) if w.worker_id == worker_id), None)
         with self._idle_lock:
@@ -141,7 +147,8 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
             return
         if not self.is_analysis_active() and not self._promotion_suppressed:
             self._promotion_suppressed = True
-            self._dispatch_idle_promotion()
+            logger.info("[WorkerSystemService] All workers idle — dispatching vector promotion")
+            self._dispatch_promotion()
 
     def is_analysis_active(self) -> bool:
         """Whether any worker that is running has not reported idle (it has, or may have, songs to analyse)."""
@@ -154,22 +161,41 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         with self._idle_lock:
             self._idle_workers.pop(worker_id, None)
 
-    def _dispatch_idle_promotion(self) -> None:
-        """Dispatch a single idle vector promotion task."""
+    def promote_new_songs(self) -> None:
+        """While songs are analysed, promote the new vectors every ``PROMOTION_INTERVAL_S``.
+
+        Similar songs, the library map and search by description read promoted vectors only, and a first
+        analysis can run for hours before a worker is idle.
+        """
+        if self.is_analysis_active() and internal_s().value - self._promoted_at >= PROMOTION_INTERVAL_S:
+            self._dispatch_promotion()
+
+    def _dispatch_promotion(self) -> None:
+        """Promote every waiting vector on a daemon thread; if one is at it, it goes round once more."""
+        with self._promotion_lock:
+            self._promotion_wanted = True
+            self._promoted_at = internal_s().value
+            if self._promotion_running:
+                return
+            self._promotion_running = True
+        threading.Thread(target=self._promote_until_done, daemon=True, name="VecPromo-System").start()
+
+    def _promote_until_done(self) -> None:
         from nomarr.workflows.platform.idle_promotion_vectors_wf import (
-            idle_promotion_vectors_workflow as run_idle_promotion,
+            idle_promotion_vectors_workflow as run_promotion,
         )
 
-        def _promotion_wrapper() -> None:
+        while True:
+            with self._promotion_lock:
+                if not self._promotion_wanted:
+                    self._promotion_running = False
+                    return
+                self._promotion_wanted = False
             try:
-                promoted = run_idle_promotion(self.db, "worker_system", str(self.processor_config.models_dir))
-                logger.info("[WorkerSystemService] Idle promotion complete: %d promoted", promoted)
+                promoted = run_promotion(self.db, "worker_system", str(self.processor_config.models_dir))
+                logger.info("[WorkerSystemService] Vector promotion complete: %d promoted", promoted)
             except Exception:
-                logger.exception("[WorkerSystemService] Idle promotion failed")
-
-        thread = threading.Thread(target=_promotion_wrapper, daemon=True, name="VecPromo-System")
-        thread.start()
-        logger.info("[WorkerSystemService] All workers idle — dispatching vector promotion")
+                logger.exception("[WorkerSystemService] Vector promotion failed")
 
     # ---------------------------- Control Methods ----------------------------
 

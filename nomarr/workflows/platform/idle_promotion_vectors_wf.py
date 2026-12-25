@@ -1,14 +1,15 @@
 """Idle vector promotion workflow.
 
 Automatically promotes hot vectors to cold collections and rebuilds HNSW
-indexes when a discovery worker is idle.  Orchestrates component functions
+indexes, every few minutes while songs are analysed and once more when the
+workers run out of them (``WorkerSystemService``).  Orchestrates component functions
 and the promote-and-rebuild workflow.  Vector collections are per-backbone
 (no library_key iteration needed).
 
 Thread safety
 -------------
-The ``Database`` instance passed here is the same object used by the worker's
-main loop.  This is safe because SQLAlchemy connection pooling is thread-safe
+The ``Database`` instance passed here is shared with the server's other
+threads.  This is safe because SQLAlchemy connection pooling is thread-safe
 within a single process.
 """
 
@@ -31,8 +32,7 @@ logger = logging.getLogger(__name__)
 def idle_promotion_vectors_workflow(db: Database, worker_id: str, models_dir: str) -> int:
     """Run hot→cold vector promotion for all pending backbones.
 
-    Intended to be called from a background thread when the discovery worker
-    is idle.  Coordinates with other workers via DB-level locks.
+    Intended to be called from a background thread.  Coordinates with other workers via DB-level locks.
 
     Steps:
     1. Find backbones with pending hot vectors.

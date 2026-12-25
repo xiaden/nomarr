@@ -6,9 +6,9 @@ import { describeLibrary, type StageKey } from "./stage";
 import type { StatusSnapshot } from "./status";
 import { type TextSearchStatus, textSearchState } from "./textSearch";
 
-/** The pipeline's five steps: the four a library goes through, then Prepare search, which is not per library. */
+/** The pipeline's five steps, in the order they can finish. Prepare search is not per library, and needs Analyse only. */
 export type StepKey = StageKey | "search";
-export const STEP_KEYS: readonly StepKey[] = ["scan", "analyse", "calibrate", "write", "search"];
+export const STEP_KEYS: readonly StepKey[] = ["scan", "analyse", "search", "calibrate", "write"];
 
 /** `warn` needs the person; `off` is a step the person turned off; `waiting` starts by itself later. */
 export type StepTone = "done" | "active" | "waiting" | "warn" | "off";
@@ -55,7 +55,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string | 
 /** Write outcomes that mean files were left unwritten for a reason (the others are fine or still going). */
 const WRITE_TROUBLE = new Set(["failed", "partial", "conflict", "indeterminate", "raced"]);
 
-function searchStepOf(search: TextSearchStatus | undefined, analysed: boolean): PipelineStep {
+function searchStepOf(search: TextSearchStatus | undefined): PipelineStep {
   if (!search) return { key: "search", state: "waiting", text: "Checking…" };
   if (!search.installed) return { key: "search", state: "off", text: searchStep.notInstalled };
   const total = search.with_vector + search.missing;
@@ -123,7 +123,7 @@ function searchStepOf(search: TextSearchStatus | undefined, analysed: boolean): 
       return {
         key: "search",
         state: "done",
-        text: analysed ? searchStep.readyCount(search.with_vector) : searchStep.ready,
+        text: searchStep.readyCount(search.with_vector),
       };
   }
 }
@@ -141,7 +141,7 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
   });
   if (!snapshot || views.some(({ status }) => !status?.pipeline)) {
     const wait = { state: "waiting" as const, text: "Checking where your library is up to…" };
-    return STEP_KEYS.map((key) => (key === "search" ? searchStepOf(search, false) : { key, ...wait }));
+    return STEP_KEYS.map((key) => (key === "search" ? searchStepOf(search) : { key, ...wait }));
   }
 
   const songs = libraries.reduce((sum, library) => sum + (library.file_count ?? 0), 0);
@@ -310,9 +310,14 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
     write = { key: "write", state: "done", text: "Up to date." };
   }
 
-  const search_ = searchStepOf(search, analysedDone);
-  if (search_.state === "done" && !analysedDone) search_.state = "waiting";
-  return [read, analyse, calibrate, write, search_];
+  const search_ = searchStepOf(search);
+  if (search_.state === "done" && search && !analysedDone) {
+    // Songs join the index in groups while the analysis goes on.
+    search_.state = analyse.state === "active" ? "active" : "waiting";
+    search_.text = searchStep.filling(search.with_vector, songs);
+    search_.progress = songs ? { done: Math.min(search.with_vector, songs), total: songs } : undefined;
+  }
+  return [read, analyse, search_, calibrate, write];
 }
 
 /**

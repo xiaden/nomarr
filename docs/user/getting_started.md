@@ -192,7 +192,7 @@ Click **Start**: the library is created and a full scan begins.
 
 ### 3. Scan, Analysis and Tag Writing
 
-**Home** shows five steps: read files, analyse, calibrate, write tags, prepare search. They run in order on their own. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis.
+**Home** shows five steps: read files, analyse, prepare search, calibrate, write tags. They run on their own, and songs become searchable while the analysis still runs. Scanning finds audio files, reads their tags and fingerprints them; new and changed files are then queued for analysis.
 
 Open **Read files** for **Scan now** (new and changed files only). **More controls** there has **Full rescan** and **Repair tags** (re-read every file's tags). Whether tags are written is under **Write tags**. Removing a library is in **Settings → Libraries**.
 

@@ -660,10 +660,10 @@
   "version": "1"
  },
  "20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks": {
-  "content": "Each chunk is committed by itself, so no lock is held longer than the load limits allow. Idle workers do it under a lock per backbone; a backbone another worker is moving is skipped. The vibe vectors move the same way.",
+  "content": "Each chunk is committed by itself, so no lock is held longer than the load limits allow. While songs are analysed this happens every few minutes, and once more when the workers run out of songs: a first analysis runs for hours, and similar songs, the map and search read the indexed part only. It runs under a lock per backbone; a backbone another worker is moving is skipped. The vibe vectors move the same way.",
   "kind": "SPEC",
   "title": "New vectors move to the indexed part in bounded chunks, by one worker per model",
-  "version": "3"
+  "version": "4"
  },
  "20261222-023510-an-oserror-is-classified-by-errno-alone": {
   "content": "Exception subclasses do not tell an unmounted share from a missing file. ENOENT is therefore only \"unconfirmed missing\", stale handles and dead hosts are \"storage unavailable\", and an unknown errno stays unknown. Absence is proven only by the scanner's own listing of the folder in the same pass.",
@@ -1266,10 +1266,10 @@
   "version": "1"
  },
  "20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls": {
-  "content": "The steps are Read files, Analyse, Calibrate, Write tags and Prepare search. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.",
+  "content": "The steps are Read files, Analyse, Prepare search, Calibrate and Write tags. Each says its state in words with real counts, added up over all libraries; while a step runs the ones after it wait, except Prepare search, which fills up while songs are analysed. What needs a person is listed with the button that solves it. Write tags is off, not waiting, in a library where Nomarr may not write.",
   "kind": "SPEC",
   "title": "Home shows the pipeline as five steps, and what only a person can solve is listed apart",
-  "version": "5"
+  "version": "6"
  },
  "20261223-224409-a-playlist-can-be-made-from-a-box-or-a-line-drawn-on-the-library-map": {
   "content": "Taking the first 200 songs of a large box would take them from one corner. A list from an area is spread evenly over everything the box holds, and a line gives songs in even steps from one end to the other. When the map was drawn again since its points were read, the points are read again first.",
