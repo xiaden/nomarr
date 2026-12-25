@@ -18,8 +18,8 @@ if TYPE_CHECKING:
 STANDARD_TAG_NAMES = ("genre", "artist", "artists", "album", "title")
 """Default-namespace tags written back into the file's standard fields.
 
-``year`` is left out: the reader takes it from YEAR or the first four
-characters of DATE, so writing it back would replace a full date. ``label``
+``year`` is left out: the reader takes it from the original year or date, else
+the release's, so writing it back would replace a full date. ``label``
 is never read from files, so there is nothing to compare it with.
 """
 

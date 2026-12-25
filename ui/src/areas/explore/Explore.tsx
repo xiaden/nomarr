@@ -152,9 +152,7 @@ function Charts() {
     .slice(0, 15);
   const stats = overview.data?.stats;
   const hours = stats ? Math.round(stats.total_duration_ms / 3_600_000) : 0;
-  const years = (overview.data?.year_distribution ?? [])
-    .filter((item) => Number(item.year) > 1000)
-    .sort((a, b) => Number(a.year) - Number(b.year));
+  const years = [...(overview.data?.year_distribution ?? [])].sort((a, b) => Number(a.year) - Number(b.year));
 
   return (
     <>
@@ -196,7 +194,7 @@ function Charts() {
       </Card>
       {years.length > 1 && (
         <Card>
-          <CardTitle>Release years</CardTitle>
+          <CardTitle>Years</CardTitle>
           <div className="h-48">
             <ResponsiveContainer>
               <BarChart data={years}>

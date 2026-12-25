@@ -124,7 +124,7 @@ Counts of what is in your library, and how its moods and genres fit together.
 - Three tiles: **Songs**, **Hours of music**, **On disk**.
 - **Moods across your library**: a bar list of the 15 most common moods. The **Mood tier** switch (strict, regular, loose) changes which tier is counted. It starts on regular. Strict songs are also counted in regular and loose.
 - **Genres**: the 15 most common genres.
-- **Release years**: a bar chart, shown when there is more than one year. Years before 1001 are left out.
+- **Years**: a bar chart of the year each song first came out, shown when there is more than one year.
 
 Genres and years come from your files' own tags. Moods come from Nomarr.
 - **Moods by tag**: a grid of how many songs carry each mood and each of the ten most used values of a tag (genre, artist, album or year); choose the mood tier and the tag. It can take up to 15 seconds on a large library. This grid moved here from Research, where it was called Relations.

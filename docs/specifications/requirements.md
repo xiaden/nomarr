@@ -136,6 +136,7 @@ Served by:
 - [A semicolon inside a single tag value is part of the text](curate.md#20261224-111040-a-semicolon-inside-a-single-tag-value-is-part-of-the-text)
 - [A tag value too long to store is cut](library.md#20261224-111040-a-tag-value-too-long-to-store-is-cut)
 - [A conversion writes the Nomarr tags into the new file itself](curate.md#20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself)
+- [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
 
 Proven by:
 
