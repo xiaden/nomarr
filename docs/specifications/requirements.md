@@ -1194,7 +1194,6 @@ Served by:
 
 - [The vibe model is downloaded at image build from one pinned revision and checked by hash](explore.md#20261223-060106-the-vibe-model-is-packaged-by-a-pinned-hash-checked-download-at-image-bu)
 - [Essentia is built from source with only the algorithms Nomarr uses](analysis.md#20261221-061056-the-production-ml-base-image-builds-a-minimal-essentia-from-pinned-sourc)
-- [The application build uses the base image built from the same source commit](build.md#20261225-231107-the-application-build-uses-the-base-image-built-from-the-same-source-com)
 
 <a id="20261225-230623-the-python-version-is-chosen-explicitly-and-is-the-same-on-every-install"></a>
 

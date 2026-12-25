@@ -22,4 +22,4 @@ they mention belong to requirements that these replaced.
 | [The web pages](interface.md) | 13 |
 | [API, sign-in and settings](api.md) | 17 |
 | [Storage](storage.md) | 8 |
-| [Build, release and tests](build.md) | 11 |
+| [Build, release and tests](build.md) | 10 |
