@@ -1,7 +1,7 @@
 import { Square } from "lucide-react";
 
 import { LINE_TITLE, OUTCOME_COUNTS } from "@/copy/lidarr";
-import { formatCount, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { lineIsBusy, useStopLidarrLine, type LidarrLine } from "@/lib/lidarr";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -42,7 +42,7 @@ export function LidarrLineCard({ line }: { line: LidarrLine }) {
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
           {counted.map(([outcome, label]) => (
             <li key={outcome}>
-              <span className="tabular-nums">{formatCount(line.counts[outcome])}</span> {label}
+              <span className="tabular-nums">{plural(line.counts[outcome], "album")}</span> {label}
             </li>
           ))}
         </ul>

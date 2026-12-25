@@ -18,7 +18,7 @@ Nomarr finds each song in Lidarr by file path. When Lidarr and Nomarr mount the 
 
 The edition matters because Lidarr refuses a download with fewer tracks than the files it would replace, for example the standard album where you have the deluxe one. Nomarr compares playing times: the edition selected in Lidarr against each release, whose length follows from the size of its MP3 version. A release more than 20 seconds off is not downloaded, and when only other editions are on offer the row says so. If the length of a release or of your edition is not known, the title decides.
 
-The albums you send wait in line, and Nomarr works through it one album at a time, 15 seconds between searches. An album sent by its own button goes first. The line is stored, so it goes on after a restart. The **Sent to Lidarr** card shows how many songs and albums wait, the album being worked on, and how many were sent to download, had no lossless release or only another edition, and so on. A long list can take days.
+The albums you send wait in line, and Nomarr works through it one album at a time, 15 seconds between searches. An album sent by its own button goes first. The line is stored, so it goes on after a restart. The **Sent to Lidarr** card shows how many songs and albums wait, the album being worked on, and how many albums were sent to download, have arrived, had no lossless release or only another edition, and so on. A long list can take days.
 
 The line goes on hold, and says why, when:
 

@@ -766,9 +766,9 @@ Proven by:
 
 ## An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles
 
-Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 3
+Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 4
 
-Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own.
+Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own. Every count of what was sent is in albums, as Lidarr downloads them. When Lidarr has replaced a sent song's file, the list says that the new file is here and that a scan takes it in.
 
 Served by:
 
@@ -1032,9 +1032,9 @@ Proven by:
 
 ## Mood and tag charts count songs, not tags
 
-Intent `20261224-131634-mood-and-tag-charts-count-songs-not-tags`, version 1
+Intent `20261224-131634-mood-and-tag-charts-count-songs-not-tags`, version 2
 
-Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them.
+Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them. The mood chart has one row for a mood and its opposite, in order of the mood's name whatever the counts, and each row is as wide as the library: the opposite on the left, the mood on the right, and the songs that are neither in between. Ranked by count, moods that have nothing to do with each other read as a contest, and a common one looks over-labelled.
 
 Proven by:
 

@@ -296,6 +296,7 @@ Where an exception is shown to a user or API client its text is replaced by a fi
 Proven by:
 
 - `tests/unit/interfaces/api/test_api_app_filesystem_error_handler.py`
+- `tests/unit/interfaces/test_request_guard.py`
 - `tests/unit/interfaces/web/test_library_clear_data_if.py`
 - `tests/unit/persistence/api/test_song_recovery_concurrency.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`

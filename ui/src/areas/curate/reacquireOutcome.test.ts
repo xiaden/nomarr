@@ -11,6 +11,7 @@ describe("The outcome an album row shows", () => {
     expect(albumOutcome([song("grabbed"), song("no_lossless", "none"), song("in_line")])?.outcome).toBe("in_line");
     expect(albumOutcome([song("grabbed"), song("failed", "boom"), song("grabbed")])).toEqual(song("failed", "boom"));
     expect(albumOutcome([song(null), song("grabbed", "A - B [FLAC]")])).toEqual(song("grabbed", "A - B [FLAC]"));
+    expect(albumOutcome([song("arrived"), song("failed", "boom")])).toEqual(song("failed", "boom"));
     expect(albumOutcome([song(null), song(null)])).toBeNull();
   });
 

@@ -124,7 +124,7 @@ class LidarrFacade:
             waiting_albums=sum(albums for _, albums in waiting),
             current=working_on[0].normalized_path.rpartition("/")[0] if working_on else None,
             held=self._service.held,
-            counts={outcome: songs for outcome, (songs, _) in counts.items()},
+            counts={outcome: albums for outcome, (_, albums) in counts.items()},
             recent=[(_token(r), r) for r in lidarr.recent_requests(LIDARR_RECENT_REQUESTS)],
         )
 

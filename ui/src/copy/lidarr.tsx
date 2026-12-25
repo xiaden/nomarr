@@ -36,6 +36,7 @@ export const OUTCOME_LABEL: Record<string, string> = {
   searching: "Searching Lidarr…",
   grabbed: "Lidarr is downloading",
   queued: "Lidarr is already downloading the album",
+  arrived: "New files are here. Scan the library to take them in",
   dropped: "Lidarr no longer has the download, and your files are unchanged",
   no_lossless: "No lossless release to download",
   other_edition: "Only other editions of the album found, so nothing was downloaded",
@@ -46,10 +47,11 @@ export const OUTCOME_LABEL: Record<string, string> = {
   failed: "Could not send",
 };
 
-/** What the songs already dealt with came to, in the order shown on the line's card. */
+/** What the albums already dealt with came to, in the order shown on the line's card. */
 export const OUTCOME_COUNTS: [outcome: string, label: string][] = [
   ["grabbed", "sent to download"],
   ["queued", "already downloading"],
+  ["arrived", "arrived; scan the library to take them in"],
   ["dropped", "dropped by Lidarr before they arrived"],
   ["artist_added", "waiting for Lidarr to scan a new artist"],
   ["matched", "waiting for Lidarr to take in their match"],

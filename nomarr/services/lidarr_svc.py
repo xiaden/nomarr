@@ -53,6 +53,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_NOTICE_POLL_S,
     LIDARR_SEARCH_PAUSE_S,
     LIDARR_WAITING_POLL_S,
+    REQUEST_ARRIVED,
     REQUEST_ARTIST_ADDED,
     REQUEST_CHANGED,
     REQUEST_DROPPED,
@@ -296,11 +297,11 @@ class LidarrService:
             self.recheck_waiting()
 
     def recheck_downloads(self) -> None:
-        """Mark songs whose download Lidarr no longer has, though their files are still the old ones.
+        """See what became of the downloads that have left Lidarr's queue: arrived, or dropped.
 
         Lidarr keeps some downloads only in memory, so a restart loses them without a trace. An album
-        counts as dropped once it has been missing from the queue for an hour. With one of its files
-        changed it was imported, and the next scan settles it.
+        counts as dropped once it has been missing from the queue for an hour. A song whose file changed
+        has arrived; with one of those the album was imported, so its other songs are not dropped.
         """
         sent: dict[int, list[LidarrRequestRecord]] = defaultdict(list)
         for record in self._db.lidarr.list_requests((REQUEST_GRABBED, REQUEST_QUEUED)):
@@ -321,16 +322,18 @@ class LidarrService:
         now = self._clock()
         self._missing = {album_id: self._missing.get(album_id, now) for album_id in sent if album_id not in queued}
         for album_id, since in list(self._missing.items()):
-            if now - since < LIDARR_DROPPED_AFTER_S:
-                continue
             songs = [
                 LidarrSong(
                     r.library_uuid, r.normalized_path, f"{self._library_root(r.library_uuid)}/{r.normalized_path}"
                 )
                 for r in sent[album_id]
             ]
-            if any(self._changed(song) for song in songs):
-                self._missing[album_id] = now  # imported: look again in an hour, not every time
+            arrived = [song for song in songs if self._changed(song)]
+            if arrived:
+                self._record(arrived, album_id, REQUEST_ARRIVED, None)
+                self._missing[album_id] = now  # songs that arrive later are seen too, and none is dropped yet
+                continue
+            if now - since < LIDARR_DROPPED_AFTER_S:
                 continue
             self._record(songs, album_id, REQUEST_DROPPED, None)
             logger.warning(

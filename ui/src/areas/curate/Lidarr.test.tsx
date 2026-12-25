@@ -283,13 +283,14 @@ describe("Sending albums to Lidarr", () => {
       waiting_songs: 1599,
       waiting_albums: 310,
       current: "Abba/Arrival",
-      counts: { in_line: 1599, searching: 11, grabbed: 120, no_lossless: 8 },
+      counts: { in_line: 1599, searching: 11, grabbed: 120, arrived: 1, no_lossless: 8 },
     };
     mount();
     await screen.findByText("1,599 songs in 310 albums still waiting.");
     expect(screen.getByText("Working on Abba/Arrival")).toBeTruthy();
-    expect(screen.getByText("sent to download").textContent).toBe("120 sent to download");
-    expect(screen.getByText("without a lossless release").textContent).toBe("8 without a lossless release");
+    expect(screen.getByText("sent to download").textContent).toBe("120 albums sent to download");
+    screen.getByText("arrived; scan the library to take them in", { exact: false });
+    expect(screen.getByText("without a lossless release").textContent).toBe("8 albums without a lossless release");
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(stops).toHaveLength(1));
   });

@@ -107,7 +107,7 @@ def test_an_album_is_named_by_a_song_token_once_and_a_bad_token_or_too_many_albu
 
 
 @pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
-@pytest.mark.proves("The list shows which albums were already sent and what came of them.")
+@pytest.mark.proves("Every count of what was sent is in albums, as Lidarr downloads them.")
 @pytest.mark.unit
 def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_song_token() -> None:
     facade, _ = _facade("http://lidarr:8686", enabled=True, key=API_KEY)
@@ -115,7 +115,7 @@ def test_the_line_shows_what_waits_what_is_worked_on_and_the_latest_outcomes_by_
     line = facade.line()
 
     assert (line.waiting_songs, line.waiting_albums, line.current) == (31, 5, "Abba/Gold")
-    assert line.counts == {"next": 1, "in_line": 30, "searching": 2, "grabbed": 9}
+    assert line.counts == {"next": 1, "in_line": 4, "searching": 1, "grabbed": 2}  # albums
     ((token, record),) = line.recent
     assert decode_song_locator(token).path == "Abba/x.opus"
     assert (record.outcome, record.detail) == ("grabbed", "Abba - Arrival [FLAC]")

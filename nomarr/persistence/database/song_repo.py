@@ -13,7 +13,7 @@ from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
-from nomarr.helpers.constants.lidarr_limits import REQUEST_GRABBED, REQUESTS_SENDABLE
+from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE, REQUESTS_SENT
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, SOURCE_USER
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
@@ -224,10 +224,10 @@ class SongRepository:
                 func.count().filter(flagged.c.can_send).label("songs_to_send"),
                 # Nothing under way, and not simply on its way already with songs nobody sent by name.
                 and_(
-                    func.count().filter(~flagged.c.can_send, flagged.c.outcome != REQUEST_GRABBED) == 0,
+                    func.count().filter(~flagged.c.can_send, flagged.c.outcome.not_in(REQUESTS_SENT)) == 0,
                     or_(
                         func.count().filter(flagged.c.outcome.in_(REQUESTS_SENDABLE)) > 0,
-                        func.count().filter(flagged.c.outcome == REQUEST_GRABBED) == 0,
+                        func.count().filter(flagged.c.outcome.in_(REQUESTS_SENT)) == 0,
                     ),
                 ).label("can_send"),
             )
