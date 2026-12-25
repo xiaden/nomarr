@@ -14,7 +14,6 @@ HEAD_SHARE_CLASSES: dict[str, tuple[int, str]] = {
     "approachability_2c-discogs-effnet-1": (1, "mainstream"),
     "engagement_2c-discogs-effnet-1": (1, "captivating"),
     "timbre-discogs-effnet-1": (0, "bright"),
-    "danceability-msd-musicnn-1": (0, "danceable"),
     "gender-msd-musicnn-1": (0, "high-pitch-vocal"),  # share of the sung part
     "mood_aggressive-msd-musicnn-1": (0, "aggressive"),
     "mood_happy-msd-musicnn-1": (0, "happy"),

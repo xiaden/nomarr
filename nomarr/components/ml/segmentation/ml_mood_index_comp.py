@@ -54,8 +54,8 @@ if TYPE_CHECKING:
     from nomarr.persistence.db import Database
 
 BACKBONE = "musicnn"
-MOOD_DIMS: tuple[str, ...] = ("danceable", "aggressive", "happy", "party", "relaxed", "sad", "vocals")
-PLAYLIST_MOODS: tuple[str, ...] = ("happy", "sad", "aggressive", "relaxed", "party", "danceable")
+MOOD_DIMS: tuple[str, ...] = ("aggressive", "happy", "party", "relaxed", "sad", "vocals")
+PLAYLIST_MOODS: tuple[str, ...] = ("happy", "sad", "aggressive", "relaxed", "party")
 MOOD_INDEX_FORMAT = 2  # 2: arrays memory-mapped, song paths in the JSON meta (no pickle); older files are rebuilt
 _HEAD_OF: dict[str, tuple[str, int]] = {slug: (head, index) for head, (index, slug) in HEAD_SHARE_CLASSES.items()}
 

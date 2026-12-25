@@ -174,10 +174,10 @@
   "version": "5"
  },
  "20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s": {
-  "content": "The calibration version is a hash of the percentiles Nomarr ships and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.",
+  "content": "The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.",
   "kind": "SPEC",
   "title": "Changing what a calibration writes makes every song outdated, not only a new calibration",
-  "version": "7"
+  "version": "8"
  },
  "20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging": {
   "content": "Network mounts often deliver no file events, so poll mode asks for a quick scan at an interval instead. In event mode changes are collected until it has been quiet for a while, with one waiting thread and one scan per library however many events arrive. With the mode off nothing is watched, and switching it off drops what was collected.",
@@ -360,10 +360,10 @@
   "version": "4"
  },
  "20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met": {
-  "content": "The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood.",
+  "content": "The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like the vocal and timbre pairs, keep their own names.",
   "kind": "SPEC",
   "title": "A head's output labels come from its own Essentia metadata",
-  "version": "4"
+  "version": "5"
  },
  "20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t": {
   "content": "Where an exception is shown to a user or API client its text is replaced by a fixed generic message and the full exception is logged; the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings.",
@@ -894,10 +894,10 @@
   "version": "3"
  },
  "20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit": {
-  "content": "Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag.",
+  "content": "Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag and no mood.",
   "kind": "SPEC",
-  "title": "A head output without calibration gets no score tag",
-  "version": "4"
+  "title": "A head output without calibration gets no score tag and no mood",
+  "version": "5"
  },
  "20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-": {
   "content": "Mood tiers and scores in a file are copies of what the database says and may be old. Reading a file imports its other tags and leaves the moods and scores in the database in place.",

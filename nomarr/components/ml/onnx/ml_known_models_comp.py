@@ -35,11 +35,11 @@ from __future__ import annotations
 KNOWN_MODELS: dict[str, list[tuple[int, str]]] = {
     # -- effnet backbone ---------------------------------------------------
     "approachability_2c-discogs-effnet-1": [
-        (0, "Fringe"),  # upstream: "not approachable"
+        (0, "Not mainstream"),  # upstream: "not approachable"
         (1, "Mainstream"),  # upstream: "approachable"
     ],
     "engagement_2c-discogs-effnet-1": [
-        (0, "Atmospheric"),
+        (0, "Not captivating"),
         (1, "Captivating"),
     ],
     "timbre-discogs-effnet-1": [
@@ -47,10 +47,6 @@ KNOWN_MODELS: dict[str, list[tuple[int, str]]] = {
         (1, "Dark timbre"),
     ],
     # -- musicnn backbone --------------------------------------------------
-    "danceability-msd-musicnn-1": [
-        (0, "Easy dancing"),
-        (1, "Hard dancing"),
-    ],
     "gender-msd-musicnn-1": [
         (0, "High-pitch vocal"),
         (1, "Low-pitch vocal"),

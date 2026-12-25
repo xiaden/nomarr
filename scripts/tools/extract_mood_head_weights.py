@@ -1,4 +1,4 @@
-"""Extract the six musicnn mood heads' weights from their ONNX files into one small ``.npz``, with its licence.
+"""Extract the five musicnn mood heads' weights from their ONNX files into one small ``.npz``, with its licence.
 
 The runtime has onnxruntime but not the ``onnx`` package, so a head's dense layers cannot be read from its
 graph there. This script reads the initializers with a minimal protobuf reader (standard library and numpy
@@ -23,14 +23,13 @@ import numpy as np
 
 from nomarr.components.ml.onnx.ml_pipeline_manifest import mood_head_weights_license
 
-MOODS = ("happy", "sad", "aggressive", "relaxed", "party", "danceable")
+MOODS = ("happy", "sad", "aggressive", "relaxed", "party")
 HEAD_FILES = {
     "happy": "mood_happy-msd-musicnn-1.onnx",
     "sad": "mood_sad-msd-musicnn-1.onnx",
     "aggressive": "mood_aggressive-msd-musicnn-1.onnx",
     "relaxed": "mood_relaxed-msd-musicnn-1.onnx",
     "party": "mood_party-msd-musicnn-1.onnx",
-    "danceable": "danceability-msd-musicnn-1.onnx",
 }
 WEIGHTS_FILE = "mood_head_weights.npz"
 NOTICE_FILE = "mood_head_weights.json"
@@ -126,7 +125,7 @@ def head_weights_from_onnx(path: Path) -> dict[str, np.ndarray]:
 
 
 def extract(heads_dir: Path) -> Path:
-    """Write ``mood_head_weights.npz`` into *heads_dir* from the six mood heads there."""
+    """Write ``mood_head_weights.npz`` into *heads_dir* from the five mood heads there."""
     arrays: dict[str, np.ndarray] = {}
     for mood in MOODS:
         for short, array in head_weights_from_onnx(heads_dir / HEAD_FILES[mood]).items():

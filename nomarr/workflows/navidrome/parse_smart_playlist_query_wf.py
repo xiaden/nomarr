@@ -26,7 +26,7 @@ Examples:
     tag:mood_happy > 0.7
     tag:mood_happy > 0.7 AND tag:energy > 0.6
     tag:genre = Rock OR tag:genre = Metal
-    tag:bpm > 120 AND tag:danceability > 0.8
+    tag:bpm > 120 AND tag:mood_happy > 0.8
 
 """
 

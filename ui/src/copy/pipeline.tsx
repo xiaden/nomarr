@@ -37,8 +37,8 @@ export const STAGE_EXPLAINERS: Record<StepKey, ReactNode> = {
         Each song is decoded and fed through two families of neural networks (Discogs EffNet and MusiCNN). Their
         &ldquo;backbones&rdquo; turn the sound into an embedding — a list of numbers that places the song in a space
         where similar-sounding songs sit close together. Small &ldquo;heads&rdquo; read that embedding and score
-        specific qualities: is it danceable, happy, aggressive, relaxed, sung or instrumental. This runs on your GPU
-        when there is one.
+        specific qualities: is it happy, aggressive, relaxed, sung or instrumental. This runs on your GPU when there is
+        one.
       </p>
       <p className="mt-2">
         Each head outputs a raw score on its own scale. It isn't a probability or a confidence; it only means something

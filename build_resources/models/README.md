@@ -67,7 +67,7 @@ for non-commercial use only.
 | File | Built from | Changes |
 | --- | --- | --- |
 | `effnet/pipeline/pipeline-*.onnx` | `discogs-effnet-bsdynamic-1` and its 3 heads | backbone and heads fused into one ONNX graph (opset 13); log-mel spectrogram, patch cutting and per-patch loudness computed inside the graph |
-| `musicnn/pipeline/pipeline-*.onnx` | `msd-musicnn-1` and its 8 heads | as effnet, plus: the two one-channel time convolutions rewritten as an equivalent matrix product; backbone weights and arithmetic in float16 |
+| `musicnn/pipeline/pipeline-*.onnx` | `msd-musicnn-1` and its 7 heads | as effnet, plus: the two one-channel time convolutions rewritten as an equivalent matrix product; backbone weights and arithmetic in float16 |
 
 Each graph's `pipeline.json` lists the SHA-256 of every model it was built from and has a
 `license` block with the licence, the attribution and these changes. The same entries are

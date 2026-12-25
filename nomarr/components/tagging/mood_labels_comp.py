@@ -15,7 +15,7 @@ def normalize_tag_label(label: str) -> str:
 
 
 MOOD_MAPPING: dict[str, tuple[str, str]] = {
-    "approachability_regression": ("mainstream", "fringe"),
+    "approachability_regression": ("mainstream", "not_mainstream"),
     "engagement_regression": ("engaging", "mellow"),
 }
 """Regression head name → (high_term, low_term) for mood tier assignment."""

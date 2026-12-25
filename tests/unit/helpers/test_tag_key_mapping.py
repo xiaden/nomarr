@@ -18,9 +18,16 @@ pytestmark = [pytest.mark.unit]
 
 # The registered heads of production: model stem, backbone, output labels, and the file name of each label.
 _REAL_HEADS = [
-    ("approachability_2c-discogs-effnet-1", "effnet", {"Fringe": "nom:fringe", "Mainstream": "nom:mainstream"}),
-    ("danceability-msd-musicnn-1", "musicnn", {"Easy dancing": "nom:easy_dancing", "Hard dancing": "nom:hard_dancing"}),
-    ("engagement_2c-discogs-effnet-1", "effnet", {"Atmospheric": "nom:atmospheric", "Captivating": "nom:captivating"}),
+    (
+        "approachability_2c-discogs-effnet-1",
+        "effnet",
+        {"Not mainstream": "nom:not_mainstream", "Mainstream": "nom:mainstream"},
+    ),
+    (
+        "engagement_2c-discogs-effnet-1",
+        "effnet",
+        {"Not captivating": "nom:not_captivating", "Captivating": "nom:captivating"},
+    ),
     (
         "gender-msd-musicnn-1",
         "musicnn",

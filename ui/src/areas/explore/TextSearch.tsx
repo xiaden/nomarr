@@ -28,7 +28,7 @@ import { Status } from "@/ui/Status";
 
 type Mood = NonNullable<components["schemas"]["TextSearchRequest"]["mood"]>;
 
-const MOODS: Mood[] = ["happy", "sad", "aggressive", "relaxed", "party", "danceable"];
+const MOODS: Mood[] = ["happy", "sad", "aggressive", "relaxed", "party"];
 const LIMITS = [25, 50, 100, 200, 500];
 
 /** One sentence on the card when search cannot answer for every song yet, linking to where the work is shown. */

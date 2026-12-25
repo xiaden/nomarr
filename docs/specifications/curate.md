@@ -272,11 +272,11 @@ Proven by:
 
 <a id="20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit"></a>
 
-## A head output without calibration gets no score tag
+## A head output without calibration gets no score tag and no mood
 
-Specification `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 4
+Specification `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 5
 
-Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag.
+Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag and no mood.
 
 Serves:
 
@@ -1069,7 +1069,7 @@ Served by:
 - [A head's tier needs a high score and a steady one](analysis.md#20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab)
 - [A label's share of a song is measured in the way each head was found to work best](research.md#20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-)
 - [The mood mix's weights are derived from the shipped heads at image build](research.md#20261221-073411-the-shipped-mood-head-weights-reproduce-the-onnx-mood-heads)
-- [A head output without calibration gets no score tag](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
+- [A head output without calibration gets no score tag and no mood](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
 - [A song's embeddings are stored as float16, with the loudness of each patch beside them](analysis.md#20261223-075510-a-song-s-embedding-stream-stores-float16-embeddings-with-per-patch-loudn)
 - [The mood heads stay on musicnn unless a pre-registered held-out test says otherwise](analysis.md#20261224-131849-the-mood-heads-stay-on-musicnn-unless-a-pre-registered-held-out-test-say)
 - [Songs get whole-song mood tiers, and mood shares stay out until one makes better playlists](research.md#20261224-131849-songs-get-whole-song-mood-tiers-and-mood-shares-stay-out-until-one-makes)
@@ -1114,7 +1114,7 @@ Served by:
 
 - [Smart-playlist fields use the names the files carry](playlists.md#20261221-073412-navidrome-smart-playlist-tag-names-are-derived-from-nomarr-tag-keys)
 - [A head's score is written to files as nom:{label}, with the backbone only when two heads share a label](curate.md#20261222-040330-a-head-s-score-is-written-to-files-as-nom-label-with-the-backbone-append)
-- [A head output without calibration gets no score tag](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
+- [A head output without calibration gets no score tag and no mood](curate.md#20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit)
 
 Proven by:
 

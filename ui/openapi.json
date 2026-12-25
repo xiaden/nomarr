@@ -5518,8 +5518,7 @@
         "sad",
         "aggressive",
         "relaxed",
-        "party",
-        "danceable"
+        "party"
        ],
        "type": "string"
       },
@@ -9180,8 +9179,7 @@
          "sad",
          "aggressive",
          "relaxed",
-         "party",
-         "danceable"
+         "party"
         ],
         "type": "string"
        },
@@ -10351,8 +10349,7 @@
        "sad",
        "aggressive",
        "relaxed",
-       "party",
-       "danceable"
+       "party"
       ],
       "title": "Mood",
       "type": "string"
@@ -10422,8 +10419,7 @@
        "sad",
        "aggressive",
        "relaxed",
-       "party",
-       "danceable"
+       "party"
       ],
       "title": "Mood",
       "type": "string"

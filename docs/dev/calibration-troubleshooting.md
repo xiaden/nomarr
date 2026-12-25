@@ -25,13 +25,12 @@ TOKEN=$(curl -s -X POST http://127.0.0.1:8356/api/web/authentication/login \
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8356/api/web/calibration | jq '.release, .songs, (.outputs | length)'
 ```
 
-The standard model set has 11 binary heads, which gives 22 outputs:
+The standard model set has 10 binary heads, which gives 20 outputs:
 
  | Head | Labels |
  | ---- | ------ |
- | `approachability_2c-discogs-effnet-1` | Fringe, Mainstream |
- | `danceability-msd-musicnn-1` | Easy dancing, Hard dancing |
- | `engagement_2c-discogs-effnet-1` | Atmospheric, Captivating |
+ | `approachability_2c-discogs-effnet-1` | Not mainstream, Mainstream |
+ | `engagement_2c-discogs-effnet-1` | Not captivating, Captivating |
  | `gender-msd-musicnn-1` | High-pitch vocal, Low-pitch vocal |
  | `mood_aggressive-msd-musicnn-1` | Aggressive, Not aggressive |
  | `mood_happy-msd-musicnn-1` | Happy, Not happy |
