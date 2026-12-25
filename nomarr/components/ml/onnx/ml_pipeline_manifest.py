@@ -57,7 +57,7 @@ def mood_head_weights_license() -> dict[str, object]:
         "attribution": MODEL_ATTRIBUTION,
         "modified": True,
         "changes": [
-            "The dense-layer weights and biases of six musicnn mood heads are copied out of their ONNX graphs "
+            "The dense-layer weights and biases of five musicnn mood heads are copied out of their ONNX graphs "
             "into one NumPy file; their values are unchanged.",
         ],
     }

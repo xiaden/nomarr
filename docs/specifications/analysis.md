@@ -81,9 +81,9 @@ Proven by:
 
 ## A head's output labels come from its own Essentia metadata
 
-Specification `20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met`, version 4
+Specification `20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met`, version 5
 
-The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood.
+The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like the vocal and timbre pairs, keep their own names.
 
 Serves:
 
@@ -245,9 +245,9 @@ Proven by:
 
 ## Changing what a calibration writes makes every song outdated, not only a new calibration
 
-Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 7
+Specification `20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s`, version 8
 
-The calibration version is a hash of the percentiles Nomarr ships and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.
+The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.
 
 Serves:
 

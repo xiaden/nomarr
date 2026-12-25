@@ -41,7 +41,7 @@ export interface MixForm {
   model: string;
 }
 
-export const MOODS: readonly Mood[] = ["happy", "sad", "aggressive", "relaxed", "party", "danceable"];
+export const MOODS: readonly Mood[] = ["happy", "sad", "aggressive", "relaxed", "party"];
 
 export const EMPTY_FORM: MixForm = {
   start: "song",

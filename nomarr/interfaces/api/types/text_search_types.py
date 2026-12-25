@@ -12,7 +12,7 @@ from nomarr.helpers.constants.text_search import (
     TEXT_SEARCH_MAX_QUERY_CHARS,
 )
 
-MoodFilter = Literal["happy", "sad", "aggressive", "relaxed", "party", "danceable"]
+MoodFilter = Literal["happy", "sad", "aggressive", "relaxed", "party"]
 
 
 class TextSearchRequest(BaseModel):

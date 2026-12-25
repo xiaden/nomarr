@@ -73,7 +73,7 @@ export const RELATIONS_HOW: ReactNode = (
 export const MOOD_PAIRS_HOW: ReactNode = (
   <>
     Read across a row: of the songs with that mood, the share that also have the mood in each column. It isn't symmetric
-    — most “Party-like” songs may be “Easy dancing” without most “Easy dancing” songs being party-like.
+    — most “Party-like” songs may be “Happy” without most “Happy” songs being party-like.
   </>
 );
 

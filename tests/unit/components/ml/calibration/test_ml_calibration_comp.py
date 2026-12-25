@@ -94,7 +94,7 @@ _LABELS = dict.fromkeys(SHIPPED_CALIBRATION, "x")
 class TestCalibrationVersion:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.proves(
-        "The calibration version is a hash of the percentiles Nomarr ships and of the format of what applying them writes."
+        "The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes."
     )
     def test_the_version_changes_with_the_percentiles_the_format_and_the_labels(
         self, monkeypatch: pytest.MonkeyPatch

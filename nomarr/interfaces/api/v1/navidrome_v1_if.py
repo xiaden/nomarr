@@ -187,7 +187,7 @@ class MoodMixRequest(BaseModel):
     seed: SeedTrackDescriptor | None = None
     history: list[MoodHistoryInput] | None = Field(default=None, max_length=5_000)
     now: float | None = None
-    mood: Literal["happy", "sad", "aggressive", "relaxed", "party", "danceable"]
+    mood: Literal["happy", "sad", "aggressive", "relaxed", "party"]
     count: int = Field(default=50, ge=1, le=100)
     seasonal_songs: Literal["exclude", "include"] = Field(default="exclude", description=SEASONAL_SONGS_DESCRIPTION)
 

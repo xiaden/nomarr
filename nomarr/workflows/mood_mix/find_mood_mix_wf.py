@@ -61,7 +61,7 @@ def find_mood_mix(
     Songs confirmed for a season in *kept_out* are left out (they belong in their season's mix).
 
     Raises:
-        ValueError: *mood* is not one of the six moods.
+        ValueError: *mood* is not one of the five moods.
         MoodMixSeedError: the seed is not in *index*.
         MoodMixUnavailableError: the mood's tag label is unknown, so candidates cannot be gated.
 
@@ -87,7 +87,7 @@ def find_strongest_mood_songs(
     *kept_out* as in :func:`find_mood_mix`. *rng* is for tests.
 
     Raises:
-        ValueError: *mood* is not one of the six moods.
+        ValueError: *mood* is not one of the five moods.
         MoodMixUnavailableError: the mood's tag label is unknown, so candidates cannot be gated.
 
     """
@@ -227,7 +227,7 @@ def find_mood_mix_from_history(
     one descriptor at a time. Songs not yet in the index cannot be seeds.
 
     Raises:
-        ValueError: *mood* is not one of the six moods.
+        ValueError: *mood* is not one of the five moods.
         MoodMixUnavailableError: the mood's tag label is unknown, so candidates cannot be gated.
         MoodMixNoHistoryError: no song carrying the mood was played in the last year.
 

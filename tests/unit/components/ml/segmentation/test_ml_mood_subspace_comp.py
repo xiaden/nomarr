@@ -42,7 +42,6 @@ HEAD_FILES = {
     "aggressive": "mood_aggressive-msd-musicnn-1.onnx",
     "relaxed": "mood_relaxed-msd-musicnn-1.onnx",
     "party": "mood_party-msd-musicnn-1.onnx",
-    "danceable": "danceability-msd-musicnn-1.onnx",
 }
 
 

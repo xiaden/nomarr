@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from nomarr.helpers.constants.seasons import SEASONAL_SONGS_DESCRIPTION
 
-MoodName = Literal["happy", "sad", "aggressive", "relaxed", "party", "danceable"]
+MoodName = Literal["happy", "sad", "aggressive", "relaxed", "party"]
 
 
 class MoodMixRequest(BaseModel):

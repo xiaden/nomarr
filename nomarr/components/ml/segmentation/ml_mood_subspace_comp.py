@@ -90,7 +90,7 @@ class MoodHead:
 
 
 def load_mood_heads(path: Path) -> dict[str, MoodHead]:
-    """The six mood heads from ``mood_head_weights.npz``. The mood's class is the one the share tags use."""
+    """The five mood heads from ``mood_head_weights.npz``. The mood's class is the one the share tags use."""
     with np.load(path) as data:
         return {
             mood: MoodHead(
@@ -113,7 +113,7 @@ def medoid_unit(contributions: np.ndarray) -> np.ndarray:
 
 
 def song_medoids(embeddings: np.ndarray, heads: dict[str, MoodHead]) -> np.ndarray:
-    """``[6, 100]`` medoid unit vectors (in ``MOODS`` order) of a song's audible patch embeddings."""
+    """``[5, 100]`` medoid unit vectors (in ``MOODS`` order) of a song's audible patch embeddings."""
     return np.stack([medoid_unit(heads[mood].contributions(embeddings)) for mood in MOODS])
 
 
@@ -122,7 +122,7 @@ class MoodSubspaceIndex:
     """Every indexed song's medoid unit vector per mood, in ``keys`` order."""
 
     keys: list[SongIdentity]
-    medoids: np.ndarray  # [songs, 6, 100] float16 (memory-mapped when loaded)
+    medoids: np.ndarray  # [songs, 5, 100] float16 (memory-mapped when loaded)
     built_at_ms: int
     # (stream count, newest stream write time) of the musicnn streams it was built from; None if the file records none.
     signature: tuple[int, int] | None = None

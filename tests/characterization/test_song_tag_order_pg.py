@@ -20,7 +20,7 @@ _WRITTEN = [
     ("artist", "Zed", "default"),
     ("nom:source", "Happy", "nom"),
     ("genre", "Ambient", "default"),
-    ("nom:source", "Fringe", "nom"),
+    ("nom:source", "Not mainstream", "nom"),
 ]
 
 

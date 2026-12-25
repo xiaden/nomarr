@@ -10,7 +10,7 @@ not the prose class lists in ``docs/upstream/modelsinfo.md``: that page writes
 "party, non_party", "relaxed, non_relaxed" and "sad, non_sad", while the metadata
 lists the negative class first for those three and for approachability. Checked on the
 shipped ONNX files over 600 songs: mood_relaxed's index 0 rises with "aggressive"
-(r = +0.74) and mood_party's index 0 falls with "danceable" (r = -0.59).
+(r = +0.74) and mood_party's index 0 falls with the danceability head's first class (r = -0.59).
 """
 
 from __future__ import annotations
@@ -46,13 +46,13 @@ class TestKnownModelsLabelOrdering:
         """Index 0 of voice_instrumental is the *instrumental* class."""
         assert self._label_at("voice_instrumental-msd-musicnn-1", 0) == "Instrumental only"
 
-    # -- engagement (upstream model: idx0=low-engagement/atmospheric, idx1=captivating)
+    # -- engagement (upstream model: idx0=low-engagement, idx1=captivating)
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
     @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
-    def test_engagement_2c_index0_is_atmospheric(self) -> None:
-        """Index 0 of engagement_2c is the *low-engagement* (atmospheric) class."""
-        assert self._label_at("engagement_2c-discogs-effnet-1", 0) == "Atmospheric"
+    def test_engagement_2c_index0_is_not_captivating(self) -> None:
+        """Index 0 of engagement_2c is the *low-engagement* class."""
+        assert self._label_at("engagement_2c-discogs-effnet-1", 0) == "Not captivating"
 
     # -- mood models: metadata order differs per head -------------------------
 
@@ -92,18 +92,12 @@ class TestKnownModelsLabelOrdering:
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
     @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
-    def test_approachability_index0_is_fringe(self) -> None:
+    def test_approachability_index0_is_not_mainstream(self) -> None:
         """Metadata: ["not approachable", "approachable"]."""
-        assert self._label_at("approachability_2c-discogs-effnet-1", 0) == "Fringe"
+        assert self._label_at("approachability_2c-discogs-effnet-1", 0) == "Not mainstream"
         assert self._label_at("approachability_2c-discogs-effnet-1", 1) == "Mainstream"
 
     # -- other models --------------------------------------------------------
-
-    @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
-    @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
-    def test_danceability_index0_is_easy_dancing(self) -> None:
-        """Index 0 is the *danceable* class (upstream: "danceable, not_danceable")."""
-        assert self._label_at("danceability-msd-musicnn-1", 0) == "Easy dancing"
 
     @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
     @pytest.mark.proves("The order differs from head to head: some list the positive class first, some last.")
@@ -118,6 +112,29 @@ class TestKnownModelsLabelOrdering:
         assert self._label_at("timbre-discogs-effnet-1", 0) == "Bright timbre"
 
 
+_NAMED_BY_WHAT_IS_HEARD = {"gender-msd-musicnn-1", "timbre-discogs-effnet-1", "voice_instrumental-msd-musicnn-1"}
+"""The vocal and timbre pairs: both classes name something heard, so both keep their own names."""
+
+
+@pytest.mark.unit
+class TestNotLabels:
+    """The class that only says a quality was not found is that quality's label after ``Not``."""
+
+    @pytest.mark.spec("20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met")
+    @pytest.mark.proves(
+        "A class that only says a quality was not found is named Not and the label of that quality "
+        "(Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make."
+    )
+    @pytest.mark.parametrize("stem", sorted(set(KNOWN_MODELS) - _NAMED_BY_WHAT_IS_HEARD))
+    def test_the_negative_class_is_not_and_the_quality(self, stem: str) -> None:
+        labels = [label for _, label in KNOWN_MODELS[stem]]
+        assert len(labels) == 2
+        negatives = [label for label in labels if label.startswith("Not ")]
+        assert len(negatives) == 1, f"{stem}: exactly one class says the quality was not found, got {labels}"
+        quality = next(label for label in labels if label not in negatives)
+        assert negatives[0] == f"Not {quality[0].lower()}{quality[1:]}"
+
+
 @pytest.mark.unit
 class TestBuildOpponentMap:
     """Tests for ``build_opponent_map``."""
@@ -130,6 +147,6 @@ class TestBuildOpponentMap:
 
     @pytest.mark.spec("20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table")
     @pytest.mark.proves("Labels that are the two classes of one known head are opponents")
-    def test_atmospheric_and_captivating_are_opponents(self) -> None:
-        assert "Captivating" in OPPONENT_MAP.get("Atmospheric", set())
-        assert "Atmospheric" in OPPONENT_MAP.get("Captivating", set())
+    def test_not_captivating_and_captivating_are_opponents(self) -> None:
+        assert "Captivating" in OPPONENT_MAP.get("Not captivating", set())
+        assert "Not captivating" in OPPONENT_MAP.get("Captivating", set())

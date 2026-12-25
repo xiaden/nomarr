@@ -21,20 +21,16 @@ CALIBRATION_RELEASE: Final = 1
 #: of the same recording differ in 4.5%, so the mix of that library does not show in the result.
 SHIPPED_PERCENTILES: Final[dict[str, tuple[Percentiles, ...]]] = {
     "approachability_2c-discogs-effnet-1": (
-        Percentiles(0.0096, 0.9378),  # Fringe
+        Percentiles(0.0096, 0.9378),  # Not mainstream
         Percentiles(0.0621, 0.9903),  # Mainstream
     ),
     "engagement_2c-discogs-effnet-1": (
-        Percentiles(0.0013, 0.6011),  # Atmospheric
+        Percentiles(0.0013, 0.6011),  # Not captivating
         Percentiles(0.3988, 0.9986),  # Captivating
     ),
     "timbre-discogs-effnet-1": (
         Percentiles(0.4434, 0.5355),  # Bright timbre
         Percentiles(0.4644, 0.5565),  # Dark timbre
-    ),
-    "danceability-msd-musicnn-1": (
-        Percentiles(0.0255, 0.9999),  # Easy dancing
-        Percentiles(0.0, 0.9744),  # Hard dancing
     ),
     "gender-msd-musicnn-1": (
         Percentiles(0.0307, 0.8849),  # High-pitch vocal
@@ -73,7 +69,7 @@ CALIBRATION_SONGS: Final = 46_668
 #: Only shown (Research draws it); no mood depends on it.
 SHIPPED_SPREAD: Final[dict[str, tuple[str, ...]]] = {
     "approachability_2c-discogs-effnet-1": (
-        (  # Fringe
+        (  # Not mainstream
             "5011 3766 2848 2247 2110 1736 1455 1383 1131 1043 1028 867 830 727 722 711 669 638 605 604 561 614 "
             "544 572 570 547 538 546 570 615 530 505 591 566 519 540 536 506 536 500 481 449 455 489 444 440 501 "
             "583 665 1024"
@@ -85,7 +81,7 @@ SHIPPED_SPREAD: Final[dict[str, tuple[str, ...]]] = {
         ),
     ),
     "engagement_2c-discogs-effnet-1": (
-        (  # Atmospheric
+        (  # Not captivating
             "13186 5821 4028 2841 2362 1864 1540 1159 1048 870 744 685 569 531 519 479 461 408 420 429 431 445 "
             "436 411 454 464 438 433 448 384 403 378 316 269 215 195 165 123 92 88 53 21 17 10 7 4 3 0 1 0"
         ),
@@ -102,18 +98,6 @@ SHIPPED_SPREAD: Final[dict[str, tuple[str, ...]]] = {
         (  # Dark timbre
             "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 25 236 1340 5671 12646 13516 7894 3421 1306 420 143 32 11 3 "
             "2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
-        ),
-    ),
-    "danceability-msd-musicnn-1": (
-        (  # Easy dancing
-            "2073 976 798 640 646 556 562 496 451 447 457 401 405 412 392 423 370 420 441 398 420 398 425 442 470 "
-            "451 462 513 511 471 580 527 576 613 612 691 670 670 739 828 841 888 937 1022 1155 1198 1429 1688 "
-            "2261 12416"
-        ),
-        (  # Hard dancing
-            "12416 2261 1688 1429 1198 1155 1022 937 888 841 828 739 670 670 691 612 613 576 527 580 471 511 513 "
-            "462 451 470 442 425 398 420 398 441 420 370 423 392 412 405 401 457 447 451 496 562 556 646 640 798 "
-            "976 2073"
         ),
     ),
     "gender-msd-musicnn-1": (
