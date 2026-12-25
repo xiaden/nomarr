@@ -178,7 +178,7 @@ function GroupCard({ group }: { group: Group }) {
           </Status>
         )}
         {remove.isSuccess && remove.data.failed.length > 0 && (
-          <Status kind="error" className="w-full" next="Check the file's permissions, then try again.">
+          <Status kind="error" className="w-full" next="Scan the library or check the file's permissions, then try again.">
             Could not delete {remove.data.failed.map((f) => `${f.path} (${f.reason})`).join("; ")}
           </Status>
         )}

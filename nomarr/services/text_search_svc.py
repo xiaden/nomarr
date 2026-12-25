@@ -56,6 +56,7 @@ from nomarr.helpers.constants.text_search import (
     VIBE_UNREADABLE_RETRY_SECONDS,
     BackfillMode,
 )
+from nomarr.helpers.constants.user_errors import VIBE_BACKFILL_FAILED
 from nomarr.helpers.managed_task import ManagedTask
 from nomarr.helpers.time_helper import internal_ms, internal_s
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone, VibeBackfillWorker
@@ -546,8 +547,8 @@ class TextSearchService:
                     self._unreadable.update(dict.fromkeys(unreadable, now))
                 self._retry.reset()
                 logger.info("[text-search] Vibe backfill finished: %d songs", self._backfill.done)
-        except Exception as error:
-            self._fail(str(error), log_traceback=True)
+        except Exception:
+            self._fail(VIBE_BACKFILL_FAILED, log_traceback=True)
         finally:
             promoter.finish()
             with self._backfill.lock:

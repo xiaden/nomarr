@@ -31,6 +31,7 @@ from nomarr.helpers.constants.text_search import (
     VIBE_BACKFILL_ONNX_THREADS,
     VIBE_BACKFILL_WORKER_ID,
 )
+from nomarr.helpers.constants.user_errors import VIBE_BACKFILL_FAILED
 from nomarr.helpers.time_helper import internal_s
 from nomarr.persistence.db import Database
 from nomarr.services.workers.discovery_worker import configure_subprocess_logging
@@ -108,9 +109,9 @@ class VibeBackfillWorker(multiprocessing.Process):
     def _work_and_report(self) -> int:
         try:
             final = self._work()
-        except Exception as error:
+        except Exception:
             logger.exception("[vibe-backfill] Failed")
-            final = Final(FinalKind.FAILED, str(error) or type(error).__name__)
+            final = Final(FinalKind.FAILED, VIBE_BACKFILL_FAILED)
         self._send(final)
         return 1 if final.kind is FinalKind.FAILED else 0
 

@@ -4,6 +4,7 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.constants.user_errors import TASK_COMPLETION_FAILED, TASK_FAILED
 from nomarr.helpers.exceptions import TaskCancelledError
 
 if TYPE_CHECKING:
@@ -76,7 +77,7 @@ class BackgroundTaskService:
                     self._task_results[task_id] = {
                         "status": "error",
                         "result": None,
-                        "error": str(e),
+                        "error": TASK_FAILED,
                         "requested_mode": task.requested_mode,
                     }
                 # Re-raise to crash container (a loud failure)
@@ -94,7 +95,7 @@ class BackgroundTaskService:
                         self._task_results[task_id] = {
                             "status": "error",
                             "result": result,
-                            "error": f"on_complete failed: {e}",
+                            "error": TASK_COMPLETION_FAILED,
                             "requested_mode": task.requested_mode,
                         }
                     return
@@ -115,6 +116,8 @@ class BackgroundTaskService:
             if existing is not None and existing[0].is_alive():
                 raise ValueError(f"Task {task_id!r} is already running")
 
+            previous_result = self._task_results.get(task_id)
+            previous_order = list(self._task_order)
             self._tasks[task_id] = (thread, task)
             self._task_results[task_id] = {
                 "status": "running",
@@ -126,8 +129,22 @@ class BackgroundTaskService:
                 self._task_order.remove(task_id)
             self._task_order.append(task_id)
             self._evict_old_results()
-
-        thread.start()
+            # Started under the lock that registered it, so no second start can see it registered but not
+            # alive and replace it. The thread takes this lock only when its job ends.
+            try:
+                thread.start()
+            except BaseException:
+                # Not running after all: undo the registration so the job can be started again.
+                if existing is None:
+                    self._tasks.pop(task_id, None)
+                else:
+                    self._tasks[task_id] = existing
+                if previous_result is None:
+                    self._task_results.pop(task_id, None)
+                else:
+                    self._task_results[task_id] = previous_result
+                self._task_order[:] = [t for t in previous_order if t in self._task_results]
+                raise
 
         return task_id
 

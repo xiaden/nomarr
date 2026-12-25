@@ -25,6 +25,7 @@ from nomarr.components.ml.vectors.ml_sound_neighbour_comp import (
 from nomarr.facades.mood_mix import MoodMixFacade, MoodMixUnavailableError
 from nomarr.helpers.build_retry_helper import AutoBuildRetry
 from nomarr.helpers.constants.retry_policy import CACHE_BUILD_ATTEMPTS, CACHE_BUILD_RETRY_DELAYS_SECONDS
+from nomarr.helpers.constants.user_errors import INDEX_BUILD_FAILED
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.vector_dataclass import ColdVectorSignature
 from nomarr.services.section_index_svc import SectionIndexService
@@ -165,11 +166,13 @@ def test_a_failing_mood_mix_build_is_retried_a_bounded_number_of_times(
     def run_started_build() -> None:
         bts.start_task.call_args.args[0].fn()
 
-    with patch("nomarr.services.section_index_svc.build_mood_subspace_index", side_effect=RuntimeError("boom")):
+    with patch(
+        "nomarr.services.section_index_svc.build_mood_subspace_index", side_effect=RuntimeError("boom at /raid/a.flac")
+    ):
         service.ensure_mood_subspace()
         run_started_build()
         assert bts.start_task.call_count == 1
-        assert service.mood_subspace_status()["error"] == "boom"
+        assert service.mood_subspace_status()["error"] == INDEX_BUILD_FAILED
 
         service.ensure_mood_subspace()  # inside the wait: nothing starts
         assert bts.start_task.call_count == 1

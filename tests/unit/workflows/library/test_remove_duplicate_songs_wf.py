@@ -18,9 +18,19 @@ class _Library:
         self.removed: list[str] = []
         self.record_fails = record_fails
 
+        # What the last scan saw of each file: size and modified time, taken when the library is made.
+        self.records = {name: self._record(path) for name, path in paths.items()}
+
+    @staticmethod
+    def _record(path: Path) -> Any:
+        try:
+            stat = path.stat()
+        except OSError:
+            return SimpleNamespace(path=str(path), file_size=0, modified_time=0)
+        return SimpleNamespace(path=str(path), file_size=stat.st_size, modified_time=int(stat.st_mtime * 1000))
+
     def get_song(self, identity: str) -> Any:
-        path = self.paths.get(identity)
-        return SimpleNamespace(path=str(path)) if path is not None else None
+        return self.records.get(identity)
 
     def remove_song(self, removal: Any) -> bool:
         if self.record_fails:
@@ -44,11 +54,14 @@ def library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 class _Seasonal:
-    def __init__(self, *, fails: bool = False) -> None:
+    def __init__(self, *, fails: bool = False, between: Any = None) -> None:
         self.carried: list[tuple[Any, list[Any]]] = []
         self.fails = fails
+        self.between = between  # runs after the first checks and before any delete
 
     def carry_decision(self, keep: Any, copies: list[Any]) -> bool:
+        if self.between is not None:
+            self.between()
         if self.fails:
             raise RuntimeError("database went away")
         self.carried.append((keep, list(copies)))
@@ -63,9 +76,16 @@ def lidarr_told(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def _run(
-    paths: dict[str, Path], doomed: list[str], *, seasonal: _Seasonal | None = None, **kw: Any
+    paths: dict[str, Path],
+    doomed: list[str],
+    *,
+    seasonal: _Seasonal | None = None,
+    changed_since_scan: Any = None,
+    **kw: Any,
 ) -> tuple[Any, _Library]:
     lib = _Library(paths, **kw)
+    if changed_since_scan is not None:
+        changed_since_scan()
     db: Any = SimpleNamespace(library=lib, seasonal=seasonal or _Seasonal())
     return wf.remove_duplicate_songs_workflow(db, "keep", doomed), lib  # type: ignore[arg-type]
 
@@ -187,3 +207,71 @@ def test_a_delete_error_reaches_the_client_as_a_fixed_sentence(library: Path, mo
     assert result.removed == 0
     assert "Errno" not in result.failed[0][1]
     assert str(library) not in result.failed[0][1]
+
+
+def _replace(path: Path, content: bytes) -> None:
+    """Another recording under the same name, as when Lidarr swaps a file after the scan."""
+    path.unlink()
+    path.write_bytes(content)
+    stat = path.stat()
+    os.utime(path, (stat.st_atime, stat.st_mtime + 5))
+
+
+@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("a changed copy is not deleted, and when the kept file changed nothing is")
+@pytest.mark.unit
+def test_a_copy_replaced_since_the_scan_is_not_deleted_and_the_others_go_on(library: Path) -> None:
+    (library / "copy2.mp3").write_bytes(b"copy two")
+    paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3", "copy2": library / "copy2.mp3"}
+
+    result, lib = _run(
+        paths, ["copy", "copy2"], changed_since_scan=lambda: _replace(library / "copy.mp3", b"another recording")
+    )
+
+    assert (library / "copy.mp3").read_bytes() == b"another recording"
+    assert not (library / "copy2.mp3").exists()
+    assert result.removed == 1
+    assert result.failed == ((str(library / "copy.mp3"), wf._COPY_CHANGED),)
+    assert lib.removed == ["copy2"]
+
+
+@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("a changed copy is not deleted, and when the kept file changed nothing is")
+@pytest.mark.unit
+def test_a_kept_file_replaced_since_the_scan_deletes_nothing(library: Path) -> None:
+    paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3"}
+
+    with pytest.raises(ValueError, match="file to keep changed since the last scan"):
+        _run(paths, ["copy"], changed_since_scan=lambda: _replace(library / "keep.flac", b"another recording"))
+
+    assert (library / "copy.mp3").read_bytes() == b"copy"
+
+
+@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("Both are checked again right before each deletion.")
+@pytest.mark.unit
+def test_a_copy_replaced_after_the_first_check_is_not_deleted(library: Path) -> None:
+    paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3"}
+    seasonal = _Seasonal(between=lambda: _replace(library / "copy.mp3", b"another recording"))
+
+    result, lib = _run(paths, ["copy"], seasonal=seasonal)
+
+    assert (library / "copy.mp3").read_bytes() == b"another recording"
+    assert result.removed == 0
+    assert result.failed == ((str(library / "copy.mp3"), wf._COPY_CHANGED),)
+    assert lib.removed == []
+
+
+@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.proves("Both are checked again right before each deletion.")
+@pytest.mark.unit
+def test_a_kept_file_replaced_after_the_first_check_stops_every_delete(library: Path) -> None:
+    paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3"}
+    seasonal = _Seasonal(between=lambda: _replace(library / "keep.flac", b"another recording"))
+
+    result, lib = _run(paths, ["copy"], seasonal=seasonal)
+
+    assert (library / "copy.mp3").exists()
+    assert result.removed == 0
+    assert "file to keep changed" in result.failed[0][1]
+    assert lib.removed == []

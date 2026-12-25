@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated
@@ -29,6 +30,9 @@ class CalibrationFacade:
         self._db = db
         self._models_dir = models_dir
         self._pipeline = pipeline
+        # Changes are taken one at a time, from reading the stored cut-offs to starting the mood update:
+        # two made together would each read the same stored values and the later write would drop the other.
+        self._cutoffs_lock = threading.Lock()
 
     def _heads(self) -> list[HeadInfo]:
         return sorted(discover_heads(self._models_dir, self._db), key=lambda head: head.name)
@@ -88,9 +92,10 @@ class CalibrationFacade:
             msg = f"Unknown output: {head_name} {output_index}"
             raise LookupError(msg)
         cutoffs = TierCutoffs.from_dict(values) if values is not None else None
-        if self._pipeline.is_calibration_apply_running():
-            msg = "Moods are being updated; try again when that finishes"
-            raise RuntimeError(msg)
-        save_cutoff_override(self._db, (head_name, output_index), cutoffs)
-        bulk_set_not_calibrated(self._db)
-        return self._pipeline.start_calibration_apply()
+        with self._cutoffs_lock:
+            if self._pipeline.is_calibration_apply_running():
+                msg = "Moods are being updated; try again when that finishes"
+                raise RuntimeError(msg)
+            save_cutoff_override(self._db, (head_name, output_index), cutoffs)
+            bulk_set_not_calibrated(self._db)
+            return self._pipeline.start_calibration_apply()

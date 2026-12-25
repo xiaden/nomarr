@@ -27,6 +27,17 @@ class LibraryNotFoundError(ValueError):
     """Raised when a library row cannot be found by its ID."""
 
 
+class LibraryRootUnavailableError(OSError):
+    """Raised when a library's folder cannot be scanned; ``reason`` is a sentence for the user that names no path."""
+
+    def __init__(self, reason: str, errno: int | None = None) -> None:
+        if errno is None:
+            super().__init__(reason)
+        else:
+            super().__init__(errno, reason)
+        self.reason = reason
+
+
 class TagNotFoundError(ValueError):
     """Raised when a well-formed tag identity names a tag that no longer exists."""
 

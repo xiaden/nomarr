@@ -66,6 +66,8 @@ class DuplicateGroup:
     members: tuple[DuplicateMember, ...]
     #: Songs beyond the list limit, left out.
     truncated: int = 0
+    #: The songs left out by the limit, so a decision about the group can cover them too.
+    hidden_songs: tuple[SongIdentity, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
 
 

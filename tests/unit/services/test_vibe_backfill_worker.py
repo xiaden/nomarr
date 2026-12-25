@@ -19,6 +19,7 @@ from nomarr.helpers.constants.text_search import (
     VIBE_BACKFILL_ONNX_THREADS,
     VIBE_BACKFILL_WORKER_ID,
 )
+from nomarr.helpers.constants.user_errors import VIBE_BACKFILL_FAILED
 from nomarr.helpers.time_helper import internal_s
 from nomarr.services.workers import vibe_backfill_worker as module
 from nomarr.services.workers.vibe_backfill_worker import Final, FinalKind, SongDone, VibeBackfillWorker
@@ -243,6 +244,19 @@ def test_the_process_ends_its_work_when_the_application_that_started_it_has_died
         patch.object(module.multiprocessing, "parent_process", return_value=dead_parent),
     ):
         worker._work()
+
+
+@pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
+@pytest.mark.proves(
+    "the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings"
+)
+@pytest.mark.unit
+def test_the_failure_message_sent_for_a_person_is_a_fixed_sentence() -> None:
+    worker, receive = _worker()
+    with patch.object(worker, "_work", side_effect=RuntimeError("could not read /raid/music/a.flac: row 4711")):
+        assert worker._work_and_report() == 1
+
+    assert _messages(receive) == [Final(FinalKind.FAILED, VIBE_BACKFILL_FAILED)]
 
 
 @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")

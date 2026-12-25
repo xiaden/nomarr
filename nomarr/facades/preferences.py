@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -25,6 +26,9 @@ class PreferencesFacade:
 
     def __init__(self, db: Database) -> None:
         self._db = db
+        # An update reads the stored preferences, changes them and writes them all back: two made together
+        # must not each start from the same stored values and drop the other's change.
+        self._lock = threading.Lock()
 
     def get(self) -> UiPreferences:
         stored = self._db.app.get_ui_preferences()
@@ -42,6 +46,10 @@ class PreferencesFacade:
             ValueError: A field has the wrong type or an unknown mode.
 
         """
+        with self._lock:
+            return self._update(changes)
+
+    def _update(self, changes: dict[str, Any]) -> UiPreferences:
         current = asdict(self.get())
         if "mode" in changes:
             if changes["mode"] not in ("simple", "expert"):

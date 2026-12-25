@@ -82,6 +82,8 @@ class DuplicatesFacade:
     def keep_both(self, song_tokens: Sequence[str]) -> int:
         """The user reviewed these songs and keeps all of them: remember every pair; returns the pairs recorded.
 
+        When the songs are all that a cut-off group shows, the songs it does not show are kept with them.
+
         Raises:
             ValueError: A token is malformed or names an unknown library; fewer than two songs.
 
@@ -91,6 +93,14 @@ class DuplicatesFacade:
             msg = "Keeping both needs at least two different songs"
             raise ValueError(msg)
         unique = list(dict.fromkeys(songs))
+        # A group cut off at the list limit: nobody could mark the songs that are not shown, so keeping the
+        # shown ones keeps the whole group. A group shown in full marks only the songs sent.
+        shown = set(unique)
+        cut_off = next(
+            (g for g in self.scan().groups if g.hidden_songs and {m.song.song for m in g.members} == shown), None
+        )
+        if cut_off is not None:
+            unique = [*unique, *cut_off.hidden_songs]
         added = self._db.library.duplicates.dismiss_pairs(
             [(a, b) for i, a in enumerate(unique) for b in unique[i + 1 :]]
         )
