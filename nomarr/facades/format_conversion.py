@@ -127,10 +127,11 @@ class FormatConversionFacade:
                 ),
             )
             folders.setdefault((row.reason, row.song.library.library_uuid, row.folder), []).append(row)
-        for (flag, _library, folder), rows in folders.items():
+        for (flag, library_uuid, folder), rows in folders.items():
             groups[flag].albums.append(
                 ReacquireAlbum(
                     album_id=encode_song_locator(rows[0].song),
+                    folder_key=f"{library_uuid}:{folder}",
                     name=_most_common(r.album for r in rows) or PurePosixPath(folder).name,
                     artist=_most_common(r.artist for r in rows),
                     songs=[
