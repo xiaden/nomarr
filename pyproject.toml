@@ -46,6 +46,7 @@ dependencies = [
     # Direct declarations with provenance (deptry DEP001/DEP003 findings)
     "anyio>=4.16.0",  # DEP003: transitive via fastapi/starlette; direct import nomarr/interfaces/api/web/fs_if.py:16
     "pydantic>=2.14.4",  # DEP003: transitive via fastapi; 17 direct imports under nomarr/interfaces/api/**
+    "starlette>=1.11.2",  # DEP003: transitive via fastapi; direct imports nomarr/interfaces/api/api_app.py, request_guard.py
     # Request + SQL tracing, on only when OTEL_EXPORTER_OTLP_ENDPOINT is set (nomarr/helpers/telemetry.py).
     # Upstream: github.com/open-telemetry/opentelemetry-python and opentelemetry-python-contrib.
     "opentelemetry-sdk>=1.46.2",
