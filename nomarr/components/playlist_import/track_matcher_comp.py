@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING
 from rapidfuzz import fuzz
 
 from nomarr.components.playlist_import.metadata_normalizer_comp import (
+    has_live_note,
     normalize_artist,
     normalize_title,
+    normalize_title_with_note,
 )
 from nomarr.helpers.dto.playlist_import_dto import MatchedFileInfo, MatchResult, PlaylistTrackInput
 from nomarr.helpers.song_locator_codec import encode_song_locator
@@ -50,6 +52,9 @@ class LibraryTrack:
     # Pre-normalized versions for matching
     normalized_title: str
     normalized_artist: str
+    # The title with its version note kept, and whether that note marks a live recording
+    title_with_note: str
+    is_live: bool
 
     @classmethod
     def from_track_song(cls, locator: SongIdentity, track: TrackSong) -> LibraryTrack:
@@ -77,6 +82,8 @@ class LibraryTrack:
             recording_id=track.recording_id,
             normalized_title=normalize_title(title),
             normalized_artist=normalize_artist(artist),
+            title_with_note=normalize_title_with_note(title),
+            is_live=has_live_note(title),
         )
 
 
@@ -145,18 +152,44 @@ def match_track(
                     matched_file=_to_file_info(lib_track),
                 )
 
-    # Strategy 2: Exact normalized title + artist match
-    for lib_track in library_tracks:
-        if lib_track.normalized_title == input_title_norm and lib_track.normalized_artist == input_artist_norm:
-            return MatchResult(
-                input_track=input_track,
-                status="exact_metadata",
-                confidence=0.95,
-                matched_file=_to_file_info(lib_track),
-            )
+    # Strategy 2: Exact normalized title + artist match. Among several songs that match, the one
+    # with the same version note wins, then one that agrees on being live, then the first.
+    exact = _best_exact_match(input_track, input_title_norm, input_artist_norm, library_tracks)
+    if exact is not None:
+        return MatchResult(
+            input_track=input_track,
+            status="exact_metadata",
+            confidence=0.95,
+            matched_file=_to_file_info(exact),
+        )
 
     # Strategy 3: Fuzzy matching
     return _fuzzy_match(input_track, input_title_norm, input_artist_norm, library_tracks)
+
+
+def _best_exact_match(
+    input_track: PlaylistTrackInput,
+    input_title_norm: str,
+    input_artist_norm: str,
+    library_tracks: list[LibraryTrack],
+) -> LibraryTrack | None:
+    """The library track that matches on normalized title and artist, ranked by version note."""
+    best: LibraryTrack | None = None
+    best_rank = -1
+    input_note_title = ""
+    input_live = False
+    for lib_track in library_tracks:
+        if lib_track.normalized_title != input_title_norm or lib_track.normalized_artist != input_artist_norm:
+            continue
+        if best is None:
+            input_note_title = normalize_title_with_note(input_track.title)
+            input_live = has_live_note(input_track.title)
+        rank = 2 * (lib_track.title_with_note == input_note_title) + (lib_track.is_live == input_live)
+        if rank == 3:
+            return lib_track
+        if rank > best_rank:
+            best, best_rank = lib_track, rank
+    return best
 
 
 def _fuzzy_match(

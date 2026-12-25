@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -79,9 +80,13 @@ def save_m3u(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     out_file = out_dir / f"{safe_name}.m3u"
-    # Write beside the target and rename, so a crash never leaves a truncated playlist
-    tmp_file = out_dir / f".{safe_name}.m3u.tmp"
-    tmp_file.write_text(m3u_content, encoding="utf-8")
-    os.replace(tmp_file, out_file)
+    # Each save writes its own short hidden file beside the target and renames it: a crash or a
+    # concurrent save never leaves or truncates a half-written playlist.
+    tmp_file = out_dir / f".{uuid.uuid4().hex[:12]}.tmp"
+    try:
+        tmp_file.write_text(m3u_content, encoding="utf-8")
+        os.replace(tmp_file, out_file)
+    finally:
+        tmp_file.unlink(missing_ok=True)
     logger.info("[navidrome] M3U playlist saved to %s", out_file)
     return str(out_file)

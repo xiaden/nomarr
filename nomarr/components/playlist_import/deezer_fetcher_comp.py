@@ -136,7 +136,7 @@ def fetch_deezer_playlist(
             if "error" in page_data or not isinstance(page_data.get("data"), list):
                 # Deezer answers quota errors with HTTP 200 and an error body
                 raise DeezerFetchError("Deezer returned an error on a later page; the playlist is incomplete")
-            tracks.extend(_extract_tracks(page_data["data"]))
+            tracks.extend(_extract_tracks(page_data["data"], start=len(tracks)))
             next_url = page_data.get("next")
         except requests.RequestException as e:
             raise DeezerFetchError(f"Deezer API request failed on a later page; playlist is incomplete: {e}") from e
@@ -144,11 +144,12 @@ def fetch_deezer_playlist(
     return metadata, tracks
 
 
-def _extract_tracks(track_data: list[dict[str, Any]]) -> list[PlaylistTrackInput]:
+def _extract_tracks(track_data: list[dict[str, Any]], start: int = 0) -> list[PlaylistTrackInput]:
     """Extract PlaylistTrackInput objects from Deezer track data.
 
     Args:
         track_data: List of track dicts from Deezer API
+        start: Position in the playlist of the first track in *track_data*
 
     Returns:
         List of PlaylistTrackInput objects
@@ -156,7 +157,7 @@ def _extract_tracks(track_data: list[dict[str, Any]]) -> list[PlaylistTrackInput
     """
     tracks = []
 
-    for i, track in enumerate(track_data):
+    for i, track in enumerate(track_data, start):
         # Note: We include tracks even if readable=false because we only need
         # metadata for matching, not streaming. Geo-restricted tracks may still
         # exist in the user's local library.

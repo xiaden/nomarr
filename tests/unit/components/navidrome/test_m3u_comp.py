@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -47,3 +48,49 @@ def test_never_creates_a_missing_or_empty_root(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         save_m3u(str(empty), "Playlists", "Mix", "#EXTM3U\n")
     assert list(empty.iterdir()) == []
+
+
+@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.proves(
+    "Each save writes its own working file, so two saves of the same playlist at once leave one complete playlist"
+)
+def test_overlapping_saves_leave_one_complete_playlist(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_replace = os.replace
+    inner_done = False
+
+    def replace_after_second_save(src: str | Path, dst: str | Path) -> None:
+        # The first save is between writing and publishing when the second save runs whole.
+        nonlocal inner_done
+        if not inner_done:
+            inner_done = True
+            save_m3u(str(root), "Playlists", "Mix", "second\n")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace_after_second_save)
+    saved = save_m3u(str(root), "Playlists", "Mix", "first\n")
+
+    assert Path(saved).read_text(encoding="utf-8") == "first\n"
+    assert [p.name for p in Path(saved).parent.iterdir()] == ["Mix.m3u"]
+
+
+@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.proves("a save that fails changes nothing")
+def test_failed_save_keeps_the_old_file_and_leaves_no_working_file(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = Path(save_m3u(str(root), "Playlists", "Mix", "old\n"))
+
+    def fail(src: str | Path, dst: str | Path) -> None:
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="disk gone"):
+        save_m3u(str(root), "Playlists", "Mix", "new\n")
+
+    assert saved.read_text(encoding="utf-8") == "old\n"
+    assert [p.name for p in saved.parent.iterdir()] == ["Mix.m3u"]
+
+
+@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.proves("Each save writes its own working file")
+def test_working_file_name_fits_a_long_playlist_name(root: Path) -> None:
+    saved = save_m3u(str(root), "Playlists", "x" * 250, "#EXTM3U\n")
+    assert Path(saved).read_text(encoding="utf-8") == "#EXTM3U\n"

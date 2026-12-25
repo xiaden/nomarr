@@ -43,11 +43,47 @@ _SUFFIX_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# A version note that marks a live recording
+_LIVE_NOTE_PATTERN = re.compile(r"[\(\[]\s*live\b")
+
 # Pattern to match punctuation except apostrophes
 _PUNCTUATION_PATTERN = re.compile(r"[^\w\s'\u2018\u2019\u02bc`]")
 
 # Multiple spaces
 _WHITESPACE_PATTERN = re.compile(r"\s+")
+
+
+def _split_notes(text: str) -> tuple[str, list[str]]:
+    """Lowercase *text* and split it into its bare form and its trailing version notes.
+
+    Featuring credits are dropped; version notes such as ``(Live)`` are returned in their
+    original order, still in brackets.
+    """
+    # Unicode normalization (NFKC: compatibility decomposition + canonical composition)
+    result = unicodedata.normalize("NFKC", text).lower()
+
+    # Strip credits and version suffixes together, since either can come last
+    notes: list[str] = []
+    prev = None
+    while prev != result:
+        prev = result
+        result = _FEATURING_PATTERN.sub("", result)
+        note = _SUFFIX_PATTERN.search(result)
+        if note:
+            notes.insert(0, note.group().strip())
+            result = result[: note.start()]
+    return result, notes
+
+
+def _clean(text: str) -> str:
+    """Drop punctuation and typographic apostrophes, collapse whitespace, trim."""
+    # Remove punctuation (keep apostrophes for contractions)
+    result = _PUNCTUATION_PATTERN.sub(" ", text)
+
+    # Typographic apostrophes (U+2018, U+2019, U+02BC) and backtick count as the plain one
+    result = re.sub("['\u2018\u2019\u02bc`]", "", result)
+
+    return _WHITESPACE_PATTERN.sub(" ", result).strip()
 
 
 def normalize_for_matching(text: str) -> str:
@@ -81,31 +117,24 @@ def normalize_for_matching(text: str) -> str:
     """
     if not text:
         return ""
+    return _clean(_split_notes(text)[0])
 
-    # Unicode normalization (NFKC: compatibility decomposition + canonical composition)
-    result = unicodedata.normalize("NFKC", text)
 
-    # Lowercase
-    result = result.lower()
+def normalize_title_with_note(text: str) -> str:
+    """Normalize a title like :func:`normalize_for_matching` but keep its version notes.
 
-    # Strip credits and version suffixes together, since either can come last
-    prev = None
-    while prev != result:
-        prev = result
-        result = _FEATURING_PATTERN.sub("", result)
-        result = _SUFFIX_PATTERN.sub("", result)
+    Featuring credits are still dropped, so ``"Example (Live) (feat. X)"`` gives
+    ``"example live"`` while the plain title gives ``"example"``.
+    """
+    if not text:
+        return ""
+    base, notes = _split_notes(text)
+    return _clean(" ".join([base, *notes]))
 
-    # Remove punctuation (keep apostrophes for contractions)
-    result = _PUNCTUATION_PATTERN.sub(" ", result)
 
-    # Typographic apostrophes (U+2018, U+2019, U+02BC) and backtick count as the plain one
-    result = re.sub("['\u2018\u2019\u02bc`]", "", result)
-
-    # Collapse whitespace
-    result = _WHITESPACE_PATTERN.sub(" ", result)
-
-    # Strip
-    return result.strip()
+def has_live_note(text: str) -> bool:
+    """Whether *text* ends in a ``(Live ...)`` version note."""
+    return any(_LIVE_NOTE_PATTERN.match(note) for note in _split_notes(text)[1])
 
 
 def normalize_artist(artist: str) -> str:
