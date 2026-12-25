@@ -179,7 +179,7 @@ Request body:
  | `seasonal_songs` | `"exclude"` or `"include"` | Default `"exclude"`: confirmed songs of the kept-out holidays stay out of the playlist and out of the taste profile |
  | `max_genre_playlists` | int or null | Override max genre playlists (1-25); only with `playlist_type` `genre`, else HTTP 422; `null` uses config |
 
-Returns `status: "ok"` with a list of generated playlists and `missing_songs`, the number of plays that matched no song (0 when all matched), or `status: "no_data"` when there is insufficient play history. Returns HTTP 422 with `status: "misconfigured"` when the Navidrome API user (`navidrome_api_user`) is not configured.
+Returns `status: "ok"` with a list of generated playlists and `missing_songs`, the number of plays that matched no song (0 when all matched), or `status: "no_data"` when there is insufficient play history.
 
 ---
 
