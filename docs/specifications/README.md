@@ -11,15 +11,15 @@ they mention belong to requirements that these replaced.
 
 | File | Records |
 |---|---|
-| [Requirements](requirements.md) | 41 |
-| [Playlists and Navidrome](playlists.md) | 35 |
+| [Requirements](requirements.md) | 43 |
+| [Playlists and Navidrome](playlists.md) | 36 |
 | [Research](research.md) | 10 |
 | [Curate: tags, formats, duplicates, Lidarr](curate.md) | 81 |
 | [Search, similarity and the library map](explore.md) | 25 |
 | [Analysis and calibration](analysis.md) | 34 |
 | [Library, scans and files](library.md) | 29 |
 | [Workers and background jobs](workers.md) | 16 |
-| [The web pages](interface.md) | 6 |
+| [The web pages](interface.md) | 8 |
 | [API, sign-in and settings](api.md) | 10 |
 | [Storage](storage.md) | 5 |
-| [Build, release and tests](build.md) | 4 |
+| [Build, release and tests](build.md) | 5 |

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { leave } from "./api";
 import { getSessionToken } from "./session";
 
 /** Mirrors LibraryPipelineService.snapshot() (streamed, so not in the OpenAPI schema). */
@@ -87,6 +88,10 @@ export function useStatusStream(): void {
             headers: { Authorization: `Bearer ${getSessionToken() ?? ""}` },
             signal: controller.signal,
           });
+          if (response.status === 401) {
+            leave();
+            return;
+          }
           if (!response.ok || !response.body) throw new Error(`events ${response.status}`);
           retry = 1000;
           setConnection("live");

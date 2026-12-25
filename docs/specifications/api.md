@@ -44,15 +44,15 @@ The browser's audio element cannot send the session, so a song is played through
 
 Served by:
 
-- [Play links are signed with HMAC per song and expire within hours](library.md#20261221-073410-song-play-links-are-signed-per-song-and-expire)
+- [Play links are signed with HMAC per song and end soon after it](library.md#20261221-073410-song-play-links-are-signed-per-song-and-expire)
 
 <a id="20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa"></a>
 
 ## A web session is valid only while the database says so
 
-Specification `20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa`, version 4
+Specification `20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa`, version 5
 
-Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session. A signed token alone could not be taken back.
+Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session. A response that stays open, such as the live status, ends within seconds of its session. A signed token alone could not be taken back.
 
 Serves:
 
@@ -62,6 +62,7 @@ Serves:
 Proven by:
 
 - `tests/unit/interfaces/api/test_auth_helpers.py`
+- `tests/unit/interfaces/test_request_guard.py`
 - `tests/unit/interfaces/web/test_auth_if.py`
 - `tests/unit/persistence/database/test_app_repo.py`
 - `tests/unit/services/infrastructure/test_keys_svc.py`

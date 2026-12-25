@@ -10,3 +10,10 @@ INDEX_BUILD_FAILED = "The index could not be built; the Nomarr log says why."
 VIBE_BACKFILL_FAILED = "The vibe backfill failed; the Nomarr log says why."
 #: A library scan crashed; the exception is in the log.
 SCAN_FAILED = "The scan failed; the Nomarr log says why."
+
+#: A request met an error nobody foresaw; the exception is in the log.
+UNEXPECTED_ERROR = "Something unexpected went wrong; the Nomarr log says what."
+#: A song's file could not be read or converted for the browser; the exception is in the log.
+PLAYBACK_FAILED = "This song could not be prepared for playback; the Nomarr log says why."
+#: A library could not be stored; the exception is in the log.
+LIBRARY_CREATE_FAILED = "The library could not be created; the Nomarr log says why."

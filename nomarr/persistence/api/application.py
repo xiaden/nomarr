@@ -598,6 +598,14 @@ class AppDb:
         """Persist the admin password hash. Hashing stays with the key service."""
         self._app_repo.set_admin_password_hash(value)
 
+    def is_admin_password_generated(self) -> bool:
+        """Whether the admin password is still the one Nomarr made on first start."""
+        return self._app_repo.is_admin_password_generated()
+
+    def set_admin_password_generated(self, generated: bool) -> None:
+        """Remember whether Nomarr made the admin password (``True``) or a person chose it."""
+        self._app_repo.set_admin_password_generated(generated)
+
     # ------------------------------------------------------------------
     # Navidrome plugin enrolment (hashes only)
     # ------------------------------------------------------------------

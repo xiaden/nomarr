@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from nomarr.facades.library.config import LibraryFacadeConfig
 from nomarr.facades.library.songs import LibrarySongsMixin
+from nomarr.helpers.time_helper import now_s
 from nomarr.interfaces.api.auth import sign_play_link, verify_play_link
 from nomarr.interfaces.api.web import songs_if
 from nomarr.interfaces.api.web.dependencies import get_library_service
@@ -39,6 +40,44 @@ def test_a_signed_link_plays_only_its_own_song_until_it_expires() -> None:
     old_expires, old_signature = sign_play_link("song-a", now=0)
     with pytest.raises(HTTPException):
         asyncio.run(verify_play_link("song-a", old_expires, old_signature))
+
+
+@pytest.mark.spec("20261221-073410-song-play-links-are-signed-per-song-and-expire")
+@pytest.mark.proves("A link works for the length of its song and a quarter of an hour more.")
+def test_a_link_lasts_as_long_as_its_song_and_a_little_longer(tmp_path) -> None:
+    service = MagicMock()
+    service.audio_file.return_value = (tmp_path / "mix.mp3", "audio/mpeg")
+    service.song_seconds.return_value = 5400.0  # a mix of an hour and a half
+    app = FastAPI()
+    app.include_router(songs_if.router, prefix="/api/web")
+    app.dependency_overrides[get_library_service] = lambda: service
+    app.dependency_overrides[songs_if.verify_session] = lambda: None
+    before = now_s().value
+    with patch.object(songs_if, "resolve_song_locator", AsyncMock(return_value=_song("mix.mp3"))):
+        link = TestClient(app).get("/api/web/library/file/song-a/play-link").json()
+    assert before + 5400 + 900 <= link["expires_at"] <= now_s().value + 5400 + 900
+
+
+@pytest.mark.spec("20261221-073410-song-play-links-are-signed-per-song-and-expire")
+@pytest.mark.proves("signing out or changing the password makes a new key, which ends every link")
+@pytest.mark.parametrize("ends", ["sign out", "password change", "wrong password"])
+def test_a_link_does_not_outlive_the_sign_in(ends: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from nomarr.interfaces.api import auth
+
+    keys = MagicMock()
+    keys.change_admin_password.side_effect = lambda current, _new: "session" if current == "right" else None
+    monkeypatch.setattr(auth, "get_key_service", lambda: keys)
+    expires, signature = sign_play_link("song-a", 60)
+    if ends == "sign out":
+        auth.invalidate_session("session")
+    else:
+        auth.change_admin_password("right" if ends == "password change" else "a guess", "new")
+    if ends == "wrong password":  # a stranger's guess must not stop the music
+        asyncio.run(verify_play_link("song-a", expires, signature))
+        return
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(verify_play_link("song-a", expires, signature))
+    assert refused.value.status_code == 403
 
 
 def _facade(tmp_path, *, known: bool = True) -> LibrarySongsMixin:

@@ -468,6 +468,22 @@ Proven by:
 - `tests/unit/interfaces/web/test_navidrome_if.py`
 - `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 
+<a id="20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req"></a>
+
+## Nomarr signs in to Navidrome with an API key, sent in the body of the request
+
+Specification `20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req`, version 1
+
+API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors.
+
+Serves:
+
+- [Cryptography in Nomarr follows NSA's CNSA 2.0 suite](requirements.md#20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_subsonic_client_comp.py`
+
 <a id="20261224-131634-one-code-is-all-the-navidrome-plugin-needs-to-connect"></a>
 
 ## One code is all the Navidrome plugin needs to connect

@@ -2,6 +2,18 @@
 
 [All specifications](README.md)
 
+<a id="20261225-080749-a-browser-runs-only-nomarr-s-own-scripts-on-nomarr-s-pages"></a>
+
+## A browser runs only Nomarr's own scripts on Nomarr's pages
+
+Requirement `20261225-080749-a-browser-runs-only-nomarr-s-own-scripts-on-nomarr-s-pages`, version 1
+
+Every response tells the browser what it may do. The web interface may load and run only files Nomarr itself serves, an API answer opened as a page may do nothing, and content is never read as another type than the one declared. The API reference page is the one exception: its script comes from outside, in one fixed version whose content the browser checks. Why: the session token is kept in the browser, where any script running on the page could read it, and titles, tags and genre texts come from files and sites Nomarr does not control.
+
+Proven by:
+
+- `tests/unit/interfaces/test_request_guard.py`
+
 <a id="20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu"></a>
 
 ## A cache a feature needs is kept current by Nomarr itself and can be rebuilt from the UI
@@ -27,6 +39,18 @@ Proven by:
 - `tests/unit/facades/test_library_map.py`
 - `tests/unit/services/test_cache_self_maintenance.py`
 - `tests/unit/services/test_sound_neighbour_svc_outdated_cache.py`
+
+<a id="20261225-080632-a-request-may-be-only-so-large-whoever-sends-it"></a>
+
+## A request may be only so large, whoever sends it
+
+Requirement `20261225-080632-a-request-may-be-only-so-large-whoever-sends-it`, version 1
+
+A request body over a fixed size, far above the largest real one, is refused as it arrives. Why: the body is read before the credential is checked, so without a limit anyone who reaches the port could fill the server's memory.
+
+Proven by:
+
+- `tests/unit/interfaces/test_request_guard.py`
 
 <a id="20261221-101950-a-request-naming-a-missing-entity-fails-closed"></a>
 
@@ -229,6 +253,7 @@ Served by:
 - [Sign-in secrets are stored only as verifiers](requirements.md#20261222-231257-sign-in-secrets-are-stored-only-as-verifiers)
 - [Settings secrets are sealed with AES-256-GCM bound to the setting's name](api.md#20261222-235350-settings-secrets-are-sealed-with-aes-256-gcm-bound-to-the-setting-s-name)
 - [Outbound TLS offers ML-KEM-1024 first, then hybrid ML-KEM-768, then classical groups](build.md#20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi)
+- [Nomarr signs in to Navidrome with an API key, sent in the body of the request](playlists.md#20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req)
 
 Proven by:
 
@@ -383,9 +408,9 @@ Proven by:
 
 ## Every route needs a credential, except the few that must work without one
 
-Requirement `20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401`, version 3
+Requirement `20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401`, version 4
 
-All web UI API routes depend on a valid session and answer 401 when no valid session credential is sent, before touching any service. The integration endpoints for Navidrome need the API key or an enrolled plugin credential. Only the health check, login, plugin enrolment, the page shell and signed play links work without either.
+All web UI API routes depend on a valid session and answer 401 when no valid session credential is sent, before touching any service. The integration endpoints for Navidrome need the API key or an enrolled plugin credential. Each credential opens only its own part: a web session the web UI routes, the API key all integration routes, and a plugin credential the Navidrome ones. Only the health check, login, changing the password (which takes the current one), plugin enrolment, the page shell, the API reference page and signed play links work without any.
 
 Served by:
 
@@ -587,9 +612,9 @@ Proven by:
 
 ## Settings secrets Nomarr must use are stored encrypted, with the key outside the database
 
-Requirement `20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi`, version 1
+Requirement `20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi`, version 2
 
-A secret Nomarr has to send to another service (the Navidrome password, the Spotify client secret) is stored only encrypted, under a key kept outside the database that Nomarr makes itself on first start. A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext. Why: these secrets cannot be stored as verifiers, because Nomarr must present them, and a database dump or backup must still not hand them over.
+A secret Nomarr has to send to another service (the Navidrome API key, the Spotify client secret, the Lidarr API key) is stored only encrypted, under a key kept outside the database that Nomarr makes itself on first start. A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext. Why: these secrets cannot be stored as verifiers, because Nomarr must present them, and a database dump or backup must still not hand them over.
 
 Served by:
 
@@ -605,9 +630,9 @@ Proven by:
 
 ## Sign-in secrets are stored only as verifiers
 
-Requirement `20261222-231257-sign-in-secrets-are-stored-only-as-verifiers`, version 2
+Requirement `20261222-231257-sign-in-secrets-are-stored-only-as-verifiers`, version 3
 
-Nomarr stores the admin password as a bcrypt hash, and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself. A presented secret is checked by hashing it and comparing digests in constant time. The API key is shown once, when it is made, and can only be replaced, never read back. Why: a database dump, backup or log of rows must not let anyone sign in. (The Navidrome password and the Spotify secret must be sent to those services, so they are stored encrypted instead.)
+Nomarr stores the admin password as a bcrypt hash, and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself. A presented secret is checked by hashing it and comparing digests in constant time. The API key is shown once, when it is made, and can only be replaced, never read back. Why: a database dump, backup or log of rows must not let anyone sign in. (The Navidrome API key and the Spotify secret must be sent to those services, so they are stored encrypted instead.)
 
 Serves:
 
@@ -619,6 +644,8 @@ Served by:
 - [A plugin signs in once with a short-lived single-use code and gets a credential of its own](playlists.md#20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues)
 - [A web session is valid only while the database says so](api.md#20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa)
 - [A password is at most 72 bytes, and a longer one is refused with a message that says so](api.md#20261223-194624-a-password-is-at-most-72-bytes-and-a-longer-one-is-refused-with-a-messag)
+- [A password a person chooses has at least 8 characters and is not one of the 10,000 most used](build.md#20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-)
+- [The password Nomarr generates only serves to choose another one](interface.md#20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one)
 
 Proven by:
 
@@ -699,6 +726,7 @@ Traces and log lines never carry credentials such as a play link's signature, ro
 Proven by:
 
 - `tests/unit/components/lidarr/test_lidarr_client_comp.py`
+- `tests/unit/components/navidrome/test_subsonic_client_comp.py`
 - `tests/unit/helpers/test_telemetry.py`
 
 <a id="20261224-111040-text-and-control-edges-in-the-ui-meet-wcag-contrast"></a>
@@ -767,9 +795,9 @@ Served by:
 
 ## Unauthenticated credential endpoints throttle a client after repeated failures
 
-Requirement `20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa`, version 2
+Requirement `20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa`, version 3
 
-Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded. Why: the admin password and enrolment codes are guessable secrets reachable without a session, and Nomarr may sit behind a reverse proxy where every request arrives from the proxy's address.
+Every endpoint that accepts a credential without a session (the web login, changing the password and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded. Why: the admin password and enrolment codes are guessable secrets reachable without a session, and Nomarr may sit behind a reverse proxy where every request arrives from the proxy's address.
 
 Served by:
 

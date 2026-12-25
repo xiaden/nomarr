@@ -489,11 +489,11 @@ Proven by:
 
 <a id="20261221-073410-song-play-links-are-signed-per-song-and-expire"></a>
 
-## Play links are signed with HMAC per song and expire within hours
+## Play links are signed with HMAC per song and end soon after it
 
-Specification `20261221-073410-song-play-links-are-signed-per-song-and-expire`, version 4
+Specification `20261221-073410-song-play-links-are-signed-per-song-and-expire`, version 5
 
-The server signs the song and the expiry time with a key it makes at start, so nothing is stored and a restart ends every link. A changed expiry or signature is refused with 403.
+The server signs the song and the expiry time with a key it makes at start, so nothing is stored and a restart ends every link; signing out or changing the password makes a new key, which ends every link too. A changed expiry or signature is refused with 403. A link works for the length of its song and a quarter of an hour more. It is that short because its signature is in the address, which a proxy may log. The player then goes on from the same place with a new link, as often as needed, playing or paused as it was. A new link that fails at once means the file cannot be played, and that is said.
 
 Serves:
 
@@ -502,6 +502,7 @@ Serves:
 Proven by:
 
 - `tests/unit/interfaces/test_song_playback.py`
+- `ui/src/lib/player.test.tsx`
 
 <a id="20261224-131634-playing-a-song-never-changes-the-library-audio"></a>
 

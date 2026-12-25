@@ -24,6 +24,7 @@ const webServer = webServerCommand
  */
 export default defineConfig({
   testDir: '.',
+  globalSetup: './global-setup.ts',
   /* Tests run sequentially — shared library/scan state must not interleave */
   fullyParallel: false,
   /* Fail the build on CI if you accidentally left test.only in the source code. */

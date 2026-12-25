@@ -137,7 +137,7 @@ docker compose up -d
 docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"
 ```
 
-Open `http://localhost:8356` and log in with the generated admin password (printed once, on first start). The compose file also starts the PostgreSQL container Nomarr needs. That gets you running. The **[Getting Started guide](docs/user/getting_started.md)** has the full walkthrough — GPU setup, reverse proxy, first scan.
+Open `http://localhost:8356` and log in with the generated admin password (printed once, on first start); Nomarr then asks you to choose your own. The compose file also starts the PostgreSQL container Nomarr needs. That gets you running. The **[Getting Started guide](docs/user/getting_started.md)** has the full walkthrough — GPU setup, reverse proxy, first scan.
 
 ### Local development setup
 

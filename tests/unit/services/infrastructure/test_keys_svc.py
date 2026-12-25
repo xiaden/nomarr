@@ -143,7 +143,7 @@ def test_secret_digests_and_play_link_signatures_are_sha_384() -> None:
 
     assert keys_svc._digest("token") == hashlib.sha384(b"token").hexdigest()
     expires, signature = auth.sign_play_link("song-1", now=1_000.0)
-    assert signature == hmac.new(auth._PLAY_LINK_KEY, f"song-1:{expires}".encode(), hashlib.sha384).hexdigest()
+    assert signature == hmac.new(auth._play_link_key, f"song-1:{expires}".encode(), hashlib.sha384).hexdigest()
 
 
 @pytest.mark.spec("20261223-194624-a-password-is-at-most-72-bytes-and-a-longer-one-is-refused-with-a-messag")
@@ -156,3 +156,124 @@ def test_a_password_bcrypt_cannot_hold_is_refused_with_a_clear_error() -> None:
         KeyFacade.hash_password("a" * 73)
     with pytest.raises(ValueError, match="at most 72 bytes"):
         KeyFacade.hash_password("é" * 37)  # 74 bytes, 37 characters
+
+
+class _AppDb:
+    """The parts of ``db.app`` the admin password and sessions live in."""
+
+    def __init__(self) -> None:
+        self.password_hash: str | None = None
+        self.generated = False
+        self.sessions: list[AuthSession] = []
+
+    def get_admin_password_hash(self) -> str | None:
+        return self.password_hash
+
+    def set_admin_password_hash(self, value: str) -> None:
+        self.password_hash = value
+
+    def is_admin_password_generated(self) -> bool:
+        return self.generated
+
+    def set_admin_password_generated(self, generated: bool) -> None:
+        self.generated = generated
+
+    def save_session(self, session: AuthSession) -> None:
+        self.sessions.append(session)
+
+    def find_active_sessions(self, now: float) -> list[AuthSession]:
+        return [s for s in self.sessions if s.expires_at > now]
+
+    def delete_sessions(self, sessions: list[AuthSession]) -> None:
+        self.sessions = [s for s in self.sessions if s not in sessions]
+
+    def delete_session(self, token: str) -> None:
+        self.sessions = [s for s in self.sessions if s.token != token]
+
+
+@pytest.fixture
+def service() -> KeyFacade:
+    db = MagicMock()
+    db.app = _AppDb()
+    return KeyFacade(db)
+
+
+@pytest.mark.spec("20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one")
+@pytest.mark.proves("It signs no one in: with it a person can only choose their own password.")
+@pytest.mark.unit
+def test_the_generated_password_is_replaced_by_the_first_person_who_uses_it(service: KeyFacade) -> None:
+    generated = service.get_or_create_admin_password()
+    assert service.must_choose_password()
+
+    # Spec: it cannot be "chosen" again, so it never becomes the lasting password.
+    with pytest.raises(ValueError, match="same as the current one"):
+        service.change_admin_password(generated, generated)
+    assert service.must_choose_password()
+
+    session = service.change_admin_password(generated, "blue tram sings")
+    assert session is not None and service.validate_session(session)
+    assert not service.must_choose_password()
+    assert service.change_admin_password(generated, "another tram sings") is None
+
+
+@pytest.mark.spec("20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface")
+@pytest.mark.proves("Changing the password takes the current one and ends every session from before.")
+@pytest.mark.unit
+def test_changing_the_password_needs_the_current_one_and_ends_earlier_sessions(service: KeyFacade) -> None:
+    service.get_or_create_admin_password("blue tram sings")
+    assert not service.must_choose_password()  # a password from the config file is the person's own
+    earlier = service.create_session()
+
+    assert service.change_admin_password("not the password", "red boat hums") is None
+    assert service.validate_session(earlier)
+
+    now = service.change_admin_password("blue tram sings", "red boat hums")
+    assert now is not None and service.validate_session(now)
+    assert not service.validate_session(earlier)
+
+
+@pytest.mark.spec("20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-")
+@pytest.mark.proves(
+    "The check is on the server, so it holds for the web interface, the command line and the config file alike"
+)
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("password", "why"),
+    [("short77", "at least 8 characters"), ("password123", "most used"), ("PassWord123", "most used")],
+)
+def test_a_short_or_common_password_is_refused_wherever_it_is_set(service: KeyFacade, password: str, why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        service.get_or_create_admin_password(password)  # the config file
+    generated = service.get_or_create_admin_password()
+    with pytest.raises(ValueError, match=why):
+        service.change_admin_password(generated, password)  # the web interface
+    with pytest.raises(ValueError, match=why):
+        service.reset_admin_password(password)  # the command line
+    assert service.must_choose_password()  # nothing was changed
+
+
+@pytest.mark.spec("20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-")
+@pytest.mark.proves("There are no rules about capitals, digits or symbols")
+@pytest.mark.unit
+def test_a_password_of_plain_words_is_accepted(service: KeyFacade) -> None:
+    assert service.password_problem("blue tram sings") is None
+
+
+@pytest.mark.spec("20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa")
+@pytest.mark.proves("logout, expiry, a password reset and a restart cannot revive an old session")
+@pytest.mark.unit
+def test_a_session_that_ended_stays_ended_after_a_restart(service: KeyFacade, monkeypatch: pytest.MonkeyPatch) -> None:
+    kept, left, expired = service.create_session(), service.create_session(), service.create_session()
+    service.invalidate_session(left)
+    app: _AppDb = service._db.app  # type: ignore[assignment]
+    app.sessions = [
+        AuthSession(token=s.token, expires_at=1.0, data=s.data) if s.token == keys_svc._digest(expired) else s
+        for s in app.sessions
+    ]
+
+    keys_svc._session_cache.clear()  # what a restart does
+    service.load_sessions_from_db()
+
+    assert service.validate_session(kept)
+    assert not service.validate_session(left)
+    assert not service.validate_session(expired)

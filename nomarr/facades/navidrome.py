@@ -105,7 +105,7 @@ class NavidromeFacade:
         self._client: SubsonicClient | None = None
         # Track credentials used for the cached client so we can invalidate
         # when the user changes them via the web UI.
-        self._client_creds: tuple[str, str, str] | None = None
+        self._client_creds: tuple[str, str] | None = None
 
     def preview_tag_stats(self) -> PreviewTagStatsResult:
         """Get a preview of available tags for Navidrome config generation.
@@ -260,24 +260,16 @@ class NavidromeFacade:
     def is_navidrome_configured(self) -> bool:
         """Check whether Navidrome credentials are fully configured.
 
-        Returns ``True`` when *all three* credential fields (url, user,
-        password) are non-empty strings, ``False`` otherwise.  Does **not**
-        attempt a connection.
+        Returns ``True`` when the address and the API key are set. Does **not** attempt a connection.
         """
-        url, user, password = self._get_api_credentials()
-        return bool(url and user and password)
+        return all(self._get_api_credentials())
 
-    def _get_api_credentials(self) -> tuple[str | None, str | None, str | None]:
-        """Read Navidrome API credentials live from ConfigService.
-
-        Returns:
-            Tuple of (api_url, api_user, api_password) — any may be None.
-
-        """
-        api_url = self._config_service.get("navidrome_api_url")
-        api_user = self._config_service.get("navidrome_api_user")
-        api_password = self._config_service.get("navidrome_api_password")
-        return api_url, api_user, api_password
+    def _get_api_credentials(self) -> tuple[str, str]:
+        """``(address, API key)`` read live from the settings; "" where not set."""
+        return (
+            str(self._config_service.get("navidrome_api_url") or ""),
+            str(self._config_service.get("navidrome_api_key") or ""),
+        )
 
     # ------------------------------------------------------------------
     # Subsonic client (lazy, invalidated on credential change)
@@ -294,23 +286,16 @@ class NavidromeFacade:
             ValueError: If Navidrome API credentials are not configured.
 
         """
-        api_url, api_user, api_password = self._get_api_credentials()
-
-        if not api_url or not api_user or not api_password:
-            msg = "Navidrome API credentials not configured (api_url, api_user, api_password)"
+        if not self.is_navidrome_configured():
+            msg = "Enter Navidrome's address and an API key first"
             raise ValueError(msg)
-
-        current_creds = (api_url, api_user, api_password)
+        current_creds = self._get_api_credentials()
 
         # Invalidate cached client if credentials changed
         if self._client is not None and self._client_creds == current_creds:
             return self._client
 
-        self._client = SubsonicClient(
-            base_url=api_url,
-            user=api_user,
-            password=api_password,
-        )
+        self._client = SubsonicClient(*current_creds)
         self._client_creds = current_creds
         return self._client
 
@@ -353,13 +338,16 @@ class NavidromeFacade:
         try:
             client = self._get_client()
             if not client.ping():
-                return False, "Navidrome did not accept the connection (check URL, user and password)"
+                return (
+                    False,
+                    "Navidrome did not accept the API key (check it and the address; it needs 0.65.0 or newer)",
+                )
             return True, ""
         except ValueError as e:
             return False, str(e)
-        except Exception as e:
+        except Exception:
             logger.exception("Navidrome ping failed unexpectedly")
-            return False, str(e)
+            return False, "The connection test failed; Nomarr's log has the details"
 
     # ------------------------------------------------------------------
     # Similarity search

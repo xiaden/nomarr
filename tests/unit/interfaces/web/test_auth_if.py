@@ -1,7 +1,7 @@
 """Tests for auth interface endpoints.
 
 Covers:
-- POST /authentication/login (success, wrong password, missing password, missing key service)
+- POST /authentication/login with the generated password
 - POST /authentication/logout (success)
 """
 
@@ -81,3 +81,17 @@ class TestAuthEndpoints:
         assert response.status_code == 200
         assert response.json() == {"status": "logged_out"}
         mock_invalidate.assert_called_once_with("test_session")
+
+    @pytest.mark.spec("20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one")
+    @pytest.mark.proves("It signs no one in: with it a person can only choose their own password.")
+    def test_login_with_the_generated_password_gives_no_session(self, client: TestClient) -> None:
+        with (
+            patch.object(auth_if, "get_admin_password_hash", return_value="hash"),
+            patch.object(auth_if, "verify_password", return_value=True),
+            patch.object(auth_if, "must_choose_password", return_value=True),
+            patch.object(auth_if, "create_session") as create,
+        ):
+            response = client.post("/authentication/login", json={"password": "generated"})
+
+        assert response.status_code == 409
+        create.assert_not_called()

@@ -130,9 +130,9 @@ library_root: "/media"
  | --------- | --------- | ------------- |
  | `library_root` | `/media` | Base path of the library folder picker, inside the container |
  | `tagger_worker_count` | automatic | The most ML worker processes that may run (1–8). Unset: as many as GPU memory, RAM and CPU have room for |
- | `admin_password` | unset | Initial admin password (at most 72 bytes); only used on first start. Otherwise one is generated and logged once |
+ | `admin_password` | unset | Initial admin password (at least 8 characters, at most 72 bytes, not a common one); only used on first start. Otherwise one is generated and logged once |
 
-Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_user`, `navidrome_api_password`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.
+Spotify (`spotify_client_id`, `spotify_client_secret`) and Navidrome (`navidrome_api_url`, `navidrome_api_key`) settings, and personal-mix settings (`pp_*`), are in the same file. Most settings can also be changed in **Settings** at runtime; `library_root` and `admin_password` cannot.
 
 ### 3. Production `compose.yaml`
 
@@ -214,10 +214,9 @@ server {
     ssl_prefer_server_ciphers off;
     ssl_session_cache shared:SSL:10m;
 
-    # Security headers
+    # Nomarr sends its own Content-Security-Policy, nosniff and Referrer-Policy headers. This one is the
+    # proxy's: only it knows that the site is always reached over HTTPS.
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
 
     client_max_body_size 100M;
 
@@ -229,6 +228,16 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+
+    # Play links carry a signature in the address that opens one song for a while: keep them out of the log
+    location ~ ^/api/web/library/file/[^/]+/audio$ {
+        access_log off;
+        proxy_pass http://nomarr;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_buffering off;
     }
 
@@ -422,7 +431,7 @@ tar -czf /opt/nomarr/backups/config_$(date +%Y%m%d).tar.gz \
   /opt/nomarr/src/docker/nomarr-postgres.env
 ```
 
-The config folder holds `secret.key`, which Nomarr makes on first start and uses to encrypt the Navidrome password and Spotify client secret in the database. Keep it with your backups but apart from database dumps: a dump without the key holds no usable secret, and a restore without it means entering those two settings again. Set `NOMARR_SECRET_KEY_FILE` to keep the key somewhere else (for example a Docker secret).
+The config folder holds `secret.key`, which Nomarr makes on first start and uses to encrypt the Navidrome API key, the Spotify client secret and the Lidarr API key in the database. Keep it with your backups but apart from database dumps: a dump without the key holds no usable secret, and a restore without it means entering those two settings again. Set `NOMARR_SECRET_KEY_FILE` to keep the key somewhere else (for example a Docker secret).
 
 ---
 
@@ -472,13 +481,15 @@ services:
 
 ### Authentication
 
-Nomarr includes built-in admin password authentication for the Web UI. The first-start password is generated and logged once (`docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"`). Change it:
+Nomarr includes built-in admin password authentication for the Web UI. The first-start password is generated and logged once (`docker compose logs nomarr | grep -A2 "AUTO-GENERATED ADMIN PASSWORD"`). It only serves to choose your own at the first sign-in, so a copy left in the logs is worthless afterwards. Change your password under **Settings → App → Signing in**, or, if you forgot it:
 
 ```bash
 docker exec -it nomarr nom manage-password reset
 ```
 
-Failed logins (and wrong Navidrome enrolment codes) are throttled: after 5 failures in a minute a client gets HTTP 429 with a `Retry-After` header until the minute has passed. Clients are told apart by IP address. Behind a reverse proxy every request arrives from the proxy, so set `NOMARR_TRUSTED_PROXIES` to the proxy's address or network (comma-separated, e.g. `172.18.0.0/16`); Nomarr then reads the client from `X-Forwarded-For`. Left empty (the default), the header is ignored. `/api/v1/info` needs the API key; `/info` stays open and returns only the version.
+Either way every earlier session ends.
+
+Failed logins (and wrong Navidrome enrolment codes) are throttled: after 5 failures in a minute a client gets HTTP 429 with a `Retry-After` header until the minute has passed. Clients are told apart by IP address. Behind a reverse proxy every request arrives from the proxy, so set `NOMARR_TRUSTED_PROXIES` to the proxy's address or network (comma-separated, e.g. `172.18.0.0/16`); Nomarr then reads the client from `X-Forwarded-For`. Left empty (the default), the header is ignored, and everyone behind the proxy counts as one client: five wrong passwords from anyone then keep you out for a minute too. `/api/v1/info` needs the API key; `/info` stays open and returns only the version.
 
 There is no API key until you make one in **Settings**. Nomarr stores only a fingerprint of it, so the key is shown once, when it is made; if you lose it, make a new one.
 

@@ -51,7 +51,7 @@ def resolve_short_link(short_url: str) -> str:
                 return _playlist_id_from(url)
             url = urljoin(url, response.headers["location"])
     except requests.RequestException as e:
-        raise DeezerFetchError(f"Failed to resolve short link: {e}") from e
+        raise DeezerFetchError(f"the short link could not be opened ({type(e).__name__})") from e
     raise DeezerFetchError("Short link redirected too many times")
 
 
@@ -99,7 +99,7 @@ def fetch_deezer_playlist(
         data = response.json()
 
     except requests.RequestException as e:
-        raise DeezerFetchError(f"Deezer API request failed: {e}") from e
+        raise DeezerFetchError(f"Deezer did not answer as expected ({type(e).__name__})") from e
 
     # Check for API error response
     if "error" in data:
@@ -139,7 +139,7 @@ def fetch_deezer_playlist(
             tracks.extend(_extract_tracks(page_data["data"], start=len(tracks)))
             next_url = page_data.get("next")
         except requests.RequestException as e:
-            raise DeezerFetchError(f"Deezer API request failed on a later page; playlist is incomplete: {e}") from e
+            raise DeezerFetchError(f"Deezer stopped answering partway through the playlist ({type(e).__name__})") from e
 
     return metadata, tracks
 

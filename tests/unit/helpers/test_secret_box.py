@@ -31,7 +31,7 @@ def test_a_sealed_value_opens_only_for_its_setting_and_key() -> None:
     assert "s3cret" not in sealed
     assert open_sealed(_KEY, "spotify_client_secret", sealed) == "s3cret"
     with pytest.raises(SealedValueError):
-        open_sealed(_KEY, "navidrome_api_password", sealed)
+        open_sealed(_KEY, "navidrome_api_key", sealed)
     with pytest.raises(SealedValueError):
         open_sealed(bytes(32), "spotify_client_secret", sealed)
 

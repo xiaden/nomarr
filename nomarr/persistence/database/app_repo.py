@@ -443,6 +443,15 @@ class AppRepository:
         """Persist the admin password hash."""
         self._upsert_meta("admin_password_hash", {"value": value})
 
+    def is_admin_password_generated(self) -> bool:
+        """Whether the admin password is still the one Nomarr made on first start."""
+        row = self._get_meta("admin_password_generated")
+        return row is not None and bool(row["value"])
+
+    def set_admin_password_generated(self, generated: bool) -> None:
+        """Remember whether Nomarr made the admin password (``True``) or a person chose it."""
+        self._upsert_meta("admin_password_generated", {"value": generated})
+
     # Navidrome plugin enrolment: one-time codes and per-client credentials,
     # both stored only as hashes in meta rows.
 

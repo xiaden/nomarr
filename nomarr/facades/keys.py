@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import bcrypt
 
+from nomarr.components.platform.password_rules_comp import password_problem
 from nomarr.helpers.constants.navidrome_limits import ENROLMENT_CODE_TTL_SECONDS
 from nomarr.helpers.constants.password_limits import MAX_PASSWORD_BYTES
 from nomarr.helpers.dataclasses.session_dataclass import AuthSession
@@ -200,6 +201,11 @@ class KeyFacade:
         return str(cf_id), str(cf_secret)
 
     @staticmethod
+    def password_problem(password: str) -> str | None:
+        """Why a person cannot choose *password*, or ``None`` when they can."""
+        return password_problem(password)
+
+    @staticmethod
     def hash_password(password: str) -> str:
         """Hash a password using bcrypt (secure password hashing).
 
@@ -258,7 +264,8 @@ class KeyFacade:
 
         On first run:
         - If config_password is provided, hash and store it
-        - If not provided, generate random password and log it
+        - If not provided, generate a random password and log it. It opens the web UI
+          only far enough to choose another one, so what the log holds is soon worthless.
 
         On subsequent runs:
         - Return existing hash from DB (config_password is ignored)
@@ -269,23 +276,30 @@ class KeyFacade:
         Returns:
             Plaintext password if auto-generated (for logging), empty string otherwise
 
+        Raises:
+            ValueError: ``config_password`` breaks the password rules.
+
         """
         existing_hash = self._db.app.get_admin_password_hash()
         if existing_hash:
             return ""
         if config_password:
+            if problem := password_problem(config_password):
+                msg = f"admin_password in the config file cannot be used: {problem}"
+                raise ValueError(msg)
             password_hash = self.hash_password(config_password)
             self._db.app.set_admin_password_hash(password_hash)
             logger.info("[KeyManagement] Admin password set from config file.")
             return ""
         random_password = secrets.token_urlsafe(16)
         password_hash = self.hash_password(random_password)
+        self._db.app.set_admin_password_generated(True)
         self._db.app.set_admin_password_hash(password_hash)
         logger.warning("[KeyManagement] ========================================")
         logger.warning("[KeyManagement] AUTO-GENERATED ADMIN PASSWORD:")
         logger.warning(f"[KeyManagement]   {random_password}")
         logger.warning("[KeyManagement] ========================================")
-        logger.warning("[KeyManagement] Save this password - it won't be shown again!")
+        logger.warning("[KeyManagement] Sign in with it once: Nomarr then asks you to choose your own.")
         return random_password
 
     def reset_admin_password(self, new_password: str) -> None:
@@ -294,21 +308,49 @@ class KeyFacade:
         Args:
             new_password: New plaintext password
 
+        Raises:
+            ValueError: ``new_password`` breaks the password rules; nothing is changed.
+
         Warning:
             This invalidates all web UI sessions, including sessions persisted
             for restoration after an application restart.
 
         """
-        password_hash = self.hash_password(new_password)
+        if problem := password_problem(new_password):
+            raise ValueError(problem)
+        # The new hash first: a login with the old password can then no longer slip in
+        # between revoking the sessions and replacing the password.
+        self._db.app.set_admin_password_hash(self.hash_password(new_password))
+        self._db.app.set_admin_password_generated(False)
         active_sessions = self._db.app.find_active_sessions(now_s().value)
         if active_sessions:
             self._db.app.delete_sessions(active_sessions)
         _session_cache.clear()
-        self._db.app.set_admin_password_hash(password_hash)
         logger.warning(
             "[KeyManagement] Admin password reset - revoked %d active session(s)",
             len(active_sessions),
         )
+
+    def must_choose_password(self) -> bool:
+        """Whether the password is still the generated one, which signs no one in."""
+        return self._db.app.is_admin_password_generated()
+
+    def change_admin_password(self, current: str, new: str) -> str | None:
+        """Replace the admin password, given the current one; returns a session for the person who did.
+
+        ``None``: *current* is wrong. Every session from before the change ends.
+
+        Raises:
+            ValueError: *new* breaks the password rules or is *current*; nothing is changed.
+
+        """
+        if not self.verify_password(current, self.get_admin_password_hash()):
+            return None
+        if new == current:
+            msg = "The new password is the same as the current one"
+            raise ValueError(msg)
+        self.reset_admin_password(new)
+        return self.create_session()
 
     def create_session(self) -> str:
         """Create a new session token with expiry.

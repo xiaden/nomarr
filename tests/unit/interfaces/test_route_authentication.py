@@ -9,6 +9,10 @@ from fastapi.routing import APIRoute
 PUBLIC_ROUTES = {
     ("GET", "/info"),
     ("POST", "/api/web/authentication/login"),
+    # Authorised by the current password, throttled like the login; the first sign-in has no session yet.
+    ("POST", "/api/web/authentication/password"),
+    # The API reference: the schema is in the public repository, and it holds no data.
+    ("GET", "/docs"),
     # Authorised by its one-time enrolment code (KeyFacade.enrol_navidrome_client).
     ("POST", "/api/v1/navidrome/enroll"),
     ("GET", "/"),
@@ -37,7 +41,7 @@ def _dependency_names(dependant: object) -> set[str]:
 
 @pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
 @pytest.mark.proves(
-    "Only the health check, login, plugin enrolment, the page shell and signed play links work without either."
+    "Only the health check, login, changing the password (which takes the current one), plugin enrolment, the page shell, the API reference page and signed play links work without any."
 )
 @pytest.mark.unit
 def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,10 +119,11 @@ def test_v1_info_requires_the_api_key() -> None:
 # Spec: the sixth failed login within a minute gets 429 with Retry-After; a correct password still works before that.
 @pytest.mark.spec("20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa")
 @pytest.mark.proves(
-    "Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
+    "Every endpoint that accepts a credential without a session (the web login, changing the password and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
 )
 @pytest.mark.unit
-def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("guesses", ["login", "password", "both"])
+def test_login_is_throttled_after_five_failures(guesses: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
 
     from nomarr.helpers.request_throttle import FailureThrottle
@@ -129,10 +134,18 @@ def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(auth_if, "get_admin_password_hash", lambda: "hash")
     monkeypatch.setattr(auth_if, "verify_password", lambda password, _hash: password == "right")
     monkeypatch.setattr(auth_if, "create_session", lambda: "token")
+    monkeypatch.setattr(auth_if, "must_choose_password", lambda: False)
+    monkeypatch.setattr(auth_if, "change_admin_password", lambda _current, _new: None)
     client = TestClient(api_app)
     login = "/api/web/authentication/login"
+    attempts = {
+        "login": (login, {"password": "wrong"}),
+        "password": ("/api/web/authentication/password", {"current_password": "wrong", "new_password": "n"}),
+    }
+    # Spec: guesses at either place count together, so there is no second set of five.
+    order = [guesses] * 5 if guesses != "both" else ["login", "password", "login", "password", "login"]
 
-    statuses = [client.post(login, json={"password": "wrong"}).status_code for _ in range(5)]
+    statuses = [client.post(attempts[kind][0], json=attempts[kind][1]).status_code for kind in order]
     blocked = client.post(login, json={"password": "right"})
 
     assert statuses == [403] * 5
@@ -143,7 +156,7 @@ def test_login_is_throttled_after_five_failures(monkeypatch: pytest.MonkeyPatch)
 # Spec: wrong enrolment codes are throttled the same way (5 per minute per client).
 @pytest.mark.spec("20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa")
 @pytest.mark.proves(
-    "Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
+    "Every endpoint that accepts a credential without a session (the web login, changing the password and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded."
 )
 @pytest.mark.unit
 def test_enrol_is_throttled_after_five_wrong_codes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -227,3 +240,53 @@ def test_every_protected_route_refuses_a_missing_or_wrong_credential(
         response.status_code,
         response.text[:200],
     )
+
+
+@pytest.mark.spec("20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401")
+@pytest.mark.proves(
+    "Each credential opens only its own part: a web session the web UI routes, the API key all integration routes, and a plugin credential the Navidrome ones."
+)
+@pytest.mark.unit
+@pytest.mark.parametrize(("method", "path"), _protected_requests())
+def test_a_valid_credential_opens_only_its_own_routes(method: str, path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    import nomarr.app
+    from nomarr.interfaces.api import auth
+    from nomarr.interfaces.api.api_app import api_app
+
+    keys = SimpleNamespace(
+        verify_api_key=lambda t: t == "api-key",
+        verify_navidrome_client=lambda t: t == "plugin",
+        validate_session=lambda t: t == "session",
+    )
+    monkeypatch.setattr(nomarr.app, "application", SimpleNamespace(services={"keys": keys}))
+    route = next(r for r in _api_routes(api_app.routes) if r.path == path and method in r.methods)
+    checks = [
+        getattr(auth, name)
+        for name in _dependency_names(route.dependant)
+        if name in {"verify_key", "verify_navidrome_access", "verify_session"}
+    ]
+    if not checks:
+        assert "verify_play_link" in _dependency_names(route.dependant)
+        return
+
+    def opens(token: str) -> bool:
+        try:
+            for check in checks:
+                asyncio.run(check(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)))
+        except HTTPException:
+            return False
+        return True
+
+    if path.startswith("/api/web/"):
+        expected = {"session"}
+    elif path.startswith("/api/v1/navidrome/"):
+        expected = {"api-key", "plugin"}
+    else:
+        expected = {"api-key"}
+    assert {token for token in ("session", "api-key", "plugin") if opens(token)} == expected

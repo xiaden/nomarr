@@ -120,10 +120,10 @@
   "version": "6"
  },
  "20261221-061019-web-ui-sessions-are-persisted-with-an-expiry-and-revoked-by-logout-or-pa": {
-  "content": "Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session. A signed token alone could not be taken back.",
+  "content": "Sessions are stored with an expiry time, so that logout, expiry, a password reset and a restart cannot revive an old session. A response that stays open, such as the live status, ends within seconds of its session. A signed token alone could not be taken back.",
   "kind": "SPEC",
   "title": "A web session is valid only while the database says so",
-  "version": "4"
+  "version": "5"
  },
  "20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali": {
   "content": "One average over several tastes would sit between them and sound like none. Each play is weighted by log(1+playcount) times an exponential decay on days since last play. Tracks are grouped by genre tag; a genre becomes a cluster only when at least three of its tracks have a stored vector, and tracks with no genre form one \"untagged\" cluster. Each cluster is the weighted average of its tracks' vectors, scaled to unit length. There is no profile when neither a genre nor the untagged group reaches three. Every play counts, also a single one; a play whose song cannot be found is skipped.",
@@ -270,10 +270,10 @@
   "version": "4"
  },
  "20261221-073410-song-play-links-are-signed-per-song-and-expire": {
-  "content": "The server signs the song and the expiry time with a key it makes at start, so nothing is stored and a restart ends every link. A changed expiry or signature is refused with 403.",
+  "content": "The server signs the song and the expiry time with a key it makes at start, so nothing is stored and a restart ends every link; signing out or changing the password makes a new key, which ends every link too. A changed expiry or signature is refused with 403. A link works for the length of its song and a quarter of an hour more. It is that short because its signature is in the address, which a proxy may log. The player then goes on from the same place with a new link, as often as needed, playing or paused as it was. A new link that fails at once means the file cannot be played, and that is said.",
   "kind": "SPEC",
-  "title": "Play links are signed with HMAC per song and expire within hours",
-  "version": "4"
+  "title": "Play links are signed with HMAC per song and end soon after it",
+  "version": "5"
  },
  "20261221-073410-test-fixtures-that-delete-data-refuse-to-run-against-any-database-not-na": {
   "content": "The connection guard used by every database-backed test fixture refuses a database URL whose name does not end in _test (nomarr, nomarr_research, postgres, test_nomarr and empty names are refused with a 'refusing' error) and accepts nomarr_test, so a test cannot delete libraries or songs from a live database.",
@@ -372,10 +372,10 @@
   "version": "1"
  },
  "20261221-073411-every-session-facing-web-route-rejects-unauthenticated-requests-with-401": {
-  "content": "All web UI API routes depend on a valid session and answer 401 when no valid session credential is sent, before touching any service. The integration endpoints for Navidrome need the API key or an enrolled plugin credential. Only the health check, login, plugin enrolment, the page shell and signed play links work without either.",
+  "content": "All web UI API routes depend on a valid session and answer 401 when no valid session credential is sent, before touching any service. The integration endpoints for Navidrome need the API key or an enrolled plugin credential. Each credential opens only its own part: a web session the web UI routes, the API key all integration routes, and a plugin credential the Navidrome ones. Only the health check, login, changing the password (which takes the current one), plugin enrolment, the page shell, the API reference page and signed play links work without any.",
   "kind": "ASR",
   "title": "Every route needs a credential, except the few that must work without one",
-  "version": "3"
+  "version": "4"
  },
  "20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li": {
   "content": "One session per backbone saves a copy to and from the GPU for every head. The CUDA options and the padding of the last block come from the graph's manifest, because the graph was measured with them.",
@@ -954,16 +954,16 @@
   "version": "1"
  },
  "20261222-231257-sign-in-secrets-are-stored-only-as-verifiers": {
-  "content": "Nomarr stores the admin password as a bcrypt hash, and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself. A presented secret is checked by hashing it and comparing digests in constant time. The API key is shown once, when it is made, and can only be replaced, never read back. Why: a database dump, backup or log of rows must not let anyone sign in. (The Navidrome password and the Spotify secret must be sent to those services, so they are stored encrypted instead.)",
+  "content": "Nomarr stores the admin password as a bcrypt hash, and the integration API key, web session tokens, Navidrome plugin credentials and enrolment codes as SHA-384 digests, in the database and in memory, never the secret itself. A presented secret is checked by hashing it and comparing digests in constant time. The API key is shown once, when it is made, and can only be replaced, never read back. Why: a database dump, backup or log of rows must not let anyone sign in. (The Navidrome API key and the Spotify secret must be sent to those services, so they are stored encrypted instead.)",
   "kind": "ASR",
   "title": "Sign-in secrets are stored only as verifiers",
-  "version": "2"
+  "version": "3"
  },
  "20261222-231257-unauthenticated-credential-endpoints-throttle-a-client-after-repeated-fa": {
-  "content": "Every endpoint that accepts a credential without a session (the web login and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded. Why: the admin password and enrolment codes are guessable secrets reachable without a session, and Nomarr may sit behind a reverse proxy where every request arrives from the proxy's address.",
+  "content": "Every endpoint that accepts a credential without a session (the web login, changing the password and Navidrome plugin enrolment) refuses a client for a while after repeated failures, counting each client by its real address: forwarded addresses are believed only from proxies the admin configured, and the memory used for counting is bounded. Why: the admin password and enrolment codes are guessable secrets reachable without a session, and Nomarr may sit behind a reverse proxy where every request arrives from the proxy's address.",
   "kind": "ASR",
   "title": "Unauthenticated credential endpoints throttle a client after repeated failures",
-  "version": "2"
+  "version": "3"
  },
  "20261222-235345-cryptography-in-nomarr-follows-nsa-s-cnsa-2-0-suite": {
   "content": "Cryptography in Nomarr follows NSA's CNSA 2.0 suite. Key exchange Nomarr controls uses ML-KEM-1024; connections to outside services offer ML-KEM-1024 first and use the strongest key exchange the other end supports. Symmetric encryption is AES-256. A hash or MAC that protects a secret is SHA-384 or longer. Password storage uses bcrypt, which CNSA does not cover. Hashes used only for identity, caching or change detection (model file checks, cache names, row keys) are exempt. Why: Nomarr is exposed to the internet for the Navidrome plugin, and data recorded now must stay protected once quantum computers break today's public-key cryptography; CNSA 2.0 is the strictest published list, stricter than CISA's minimum (ML-KEM, ML-DSA, SLH-DSA).",
@@ -972,10 +972,10 @@
   "version": "1"
  },
  "20261222-235345-settings-secrets-nomarr-must-use-are-stored-encrypted-with-the-key-outsi": {
-  "content": "A secret Nomarr has to send to another service (the Navidrome password, the Spotify client secret) is stored only encrypted, under a key kept outside the database that Nomarr makes itself on first start. A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext. Why: these secrets cannot be stored as verifiers, because Nomarr must present them, and a database dump or backup must still not hand them over.",
+  "content": "A secret Nomarr has to send to another service (the Navidrome API key, the Spotify client secret, the Lidarr API key) is stored only encrypted, under a key kept outside the database that Nomarr makes itself on first start. A stored value that does not decrypt is dropped and the admin sets it again; it is never used as if it were plaintext. Why: these secrets cannot be stored as verifiers, because Nomarr must present them, and a database dump or backup must still not hand them over.",
   "kind": "ASR",
   "title": "Settings secrets Nomarr must use are stored encrypted, with the key outside the database",
-  "version": "1"
+  "version": "2"
  },
  "20261222-235350-settings-secrets-are-sealed-with-aes-256-gcm-bound-to-the-setting-s-name": {
   "content": "The setting's name is the associated data, so a value moved to another setting does not open. The 32-byte key is the file named by NOMARR_SECRET_KEY_FILE, else secret.key beside config.yaml; startup makes it owner-only (0600) when absent and fails when it is unreadable or not 32 bytes. Only the database holds the sealed form.",
@@ -1671,6 +1671,42 @@
   "content": "The year is read from the original year or original date in the file, under the names each container and tagger uses for them, and from the release date only when there is no original one. The date of a compilation or a remaster says when that release came out, not when the song did. A year before 1000 is no year: Lidarr writes 0001-01-01 when it does not know a date. The next source is used then, and a song without a real one has no year.",
   "kind": "SPEC",
   "title": "A song's year is the year it first came out, whatever the file type",
+  "version": "1"
+ },
+ "20261225-080632-a-password-a-person-chooses-has-at-least-8-characters-and-is-not-one-of-": {
+  "content": "The check is on the server, so it holds for the web interface, the command line and the config file alike, and a refusal says what is wrong. There are no rules about capitals, digits or symbols: they make a password harder to remember, not harder to guess.",
+  "kind": "SPEC",
+  "title": "A password a person chooses has at least 8 characters and is not one of the 10,000 most used",
+  "version": "1"
+ },
+ "20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface": {
+  "content": "Changing the password takes the current one and ends every session from before. Signing out ends the session on the server and forgets it in this browser, also when Nomarr cannot be reached at that moment.",
+  "kind": "CSR",
+  "title": "A person can change the password and sign out in the web interface",
+  "version": "1"
+ },
+ "20261225-080632-a-request-may-be-only-so-large-whoever-sends-it": {
+  "content": "A request body over a fixed size, far above the largest real one, is refused as it arrives. Why: the body is read before the credential is checked, so without a limit anyone who reaches the port could fill the server's memory.",
+  "kind": "ASR",
+  "title": "A request may be only so large, whoever sends it",
+  "version": "1"
+ },
+ "20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req": {
+  "content": "API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors.",
+  "kind": "SPEC",
+  "title": "Nomarr signs in to Navidrome with an API key, sent in the body of the request",
+  "version": "1"
+ },
+ "20261225-080749-a-browser-runs-only-nomarr-s-own-scripts-on-nomarr-s-pages": {
+  "content": "Every response tells the browser what it may do. The web interface may load and run only files Nomarr itself serves, an API answer opened as a page may do nothing, and content is never read as another type than the one declared. The API reference page is the one exception: its script comes from outside, in one fixed version whose content the browser checks. Why: the session token is kept in the browser, where any script running on the page could read it, and titles, tags and genre texts come from files and sites Nomarr does not control.",
+  "kind": "ASR",
+  "title": "A browser runs only Nomarr's own scripts on Nomarr's pages",
+  "version": "1"
+ },
+ "20261225-080822-the-password-nomarr-generates-only-serves-to-choose-another-one": {
+  "content": "On first start Nomarr makes a random admin password and writes it to the log once. It signs no one in: with it a person can only choose their own password. A log, or a copy of it, then holds nothing that opens Nomarr.",
+  "kind": "SPEC",
+  "title": "The password Nomarr generates only serves to choose another one",
   "version": "1"
  }
 }

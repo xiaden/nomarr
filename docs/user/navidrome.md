@@ -24,9 +24,9 @@ The web UI parts live in two places: **Playlists** has **Make a mix**, **Smart p
 **Navidrome requirements:**
 
 - Navidrome with the Subsonic API enabled (enabled by default)
-- A Navidrome user account
+- A Navidrome admin account, to make the API key
 - Network connectivity between Nomarr and Navidrome containers (or hosts)
-- For the plugin: Navidrome 0.64.2 or newer (see the plugin README)
+- Navidrome 0.65.0 or newer: Nomarr signs in with an API key, which older versions do not have
 
 ---
 
@@ -37,15 +37,14 @@ Connecting lets Nomarr trigger a Navidrome rescan after tags are written.
 1. Open **Playlists**, then the **Navidrome** tab.
 2. Under **Connect to Navidrome**, fill in:
     - **Navidrome address** - the base URL, with scheme and port (e.g., `http://navidrome:4533` or `https://music.example.org`)
-    - **User** - your Navidrome username
-    - **Password** - your Navidrome password
+    - **API key** - in Navidrome, signed in as an admin, open **Players & API keys**, add a player for Nomarr (or pick one), choose **Generate API key**, copy the key and save. You can revoke it there at any time
 3. Click **Save**. Nomarr tests the connection right away.
 4. Click **Test connection** at any time. A green "Connected" means Nomarr can reach Navidrome; otherwise the error is shown next to the button.
 
 !!! tip
     If Navidrome and Nomarr both run in Docker, use the Navidrome container name and internal port (e.g., `http://navidrome:4533`). They must share a Docker network.
 
-These three fields are stored as the settings `navidrome_api_url`, `navidrome_api_user` and `navidrome_api_password`.
+They are stored as the settings `navidrome_api_url` and `navidrome_api_key`; the key is encrypted.
 
 ### Show Nomarr's tags in Navidrome
 
