@@ -76,6 +76,5 @@ def test_nothing_audible_gives_no_value() -> None:
 @pytest.mark.unit
 def test_the_measured_modes() -> None:
     assert head_mode("mood_happy-msd-musicnn-1") == ("own", 0.07)
-    assert head_mode("timbre-discogs-effnet-1")[0] == "own"
     assert head_mode("gender-msd-musicnn-1")[0] == "vocal"
     assert head_mode("mood_relaxed-msd-musicnn-1") == ("embedding", None)

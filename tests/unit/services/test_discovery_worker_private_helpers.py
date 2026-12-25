@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_TIER_CUTOFFS
 from nomarr.helpers.constants.file_states import (
     STATE_CALIBRATED,
     STATE_ERRORED,
@@ -18,7 +19,6 @@ from nomarr.helpers.constants.file_states import (
     STATE_VECTORS_EXTRACTED,
 )
 from nomarr.helpers.constants.resource_limits import MIN_RAM_TO_LOAD_MODELS_MB
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
 from nomarr.helpers.dataclasses.ml_output_stream_dataclass import OutputStreamWrite
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments, MoodReplacementCommand, SongMoods
@@ -552,16 +552,18 @@ class TestExecuteDeferredWrites:
             [MoodReplacementCommand(_song(), moods.assignments, "a" * 32)],
             STATE_PROCESSED,
         ]
-        assert mock_transition.call_count == 3  # and the thresholds did not change meanwhile
+        assert mock_transition.call_count == 3  # and the cut-offs did not change meanwhile
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.proves(
         "an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed."
     )
-    def test_thresholds_changed_during_the_analysis_send_the_song_back(self) -> None:
+    def test_cutoffs_changed_during_the_analysis_send_the_song_back(self) -> None:
         db = MagicMock()
         db.app.get_calibration_version.return_value = "a" * 32
-        db.app.get_head_thresholds.return_value = {"mood_happy": HeadThresholds(0.5, 0.6, 0.7).to_dict()}
+        db.app.get_head_thresholds.return_value = {
+            "mood_happy-msd-musicnn-1": {"0": {"loose": 0.5, "regular": 0.6, "strict": 0.7}}
+        }
         writes = replace(self._writes(with_streams=False, with_vectors=False), moods=SongMoods(None))
         with patch(self._PATCH_PUBLISH):
             mock_transition, _ = self._call(db, writes)
@@ -594,6 +596,7 @@ class TestExecuteDeferredWrites:
             backbone_vectors=(
                 [DeferredBackboneVectorWrite(backbone="bb1", vectors=[_vector_command()])] if with_vectors else []
             ),
+            cutoffs=dict(SHIPPED_TIER_CUTOFFS),  # the ones the moods were decided with
         )
 
     @staticmethod

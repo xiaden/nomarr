@@ -11,8 +11,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from nomarr.helpers.constants.calibration import CALIBRATION_RELEASE, SHIPPED_PERCENTILES, Percentiles
+from nomarr.helpers.constants.calibration import (
+    CALIBRATION_RELEASE,
+    SHIPPED_CUTOFFS,
+    SHIPPED_PERCENTILES,
+    Percentiles,
+)
 from nomarr.helpers.dataclasses.song_tag_dataclass import MoodAssignments
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -28,6 +34,12 @@ SHIPPED_CALIBRATION: Mapping[CalibrationKey, Percentiles] = {
     for index, percentiles in enumerate(outputs)
 }
 
+SHIPPED_TIER_CUTOFFS: Mapping[CalibrationKey, TierCutoffs] = {
+    (head, index): TierCutoffs(*cutoffs)
+    for head, outputs in SHIPPED_CUTOFFS.items()
+    for index, cutoffs in enumerate(outputs)
+}
+
 # Bump when what applying the calibration writes changes, so every song is written again.
 # 2: the tonal share was dropped. 3: the nom:share-* tags are no longer written.
 MOOD_TAGS_FORMAT = 3
@@ -36,12 +48,15 @@ MOOD_TAGS_FORMAT = 3
 def calibration_version(labels: Mapping[CalibrationKey, str]) -> str:
     """The version a song's moods must carry to be current.
 
-    Covers the shipped percentiles, ``MOOD_TAGS_FORMAT`` and *labels*, the name each output has now.
+    Covers the shipped percentiles and cut-offs, ``MOOD_TAGS_FORMAT`` and *labels*, the name each output has now.
     """
-    parts = [
-        f"{head}:{index}:{labels.get((head, index), '')}:{p.p5}:{p.p95}"
-        for (head, index), p in sorted(SHIPPED_CALIBRATION.items())
-    ]
+    parts = []
+    for key, p in sorted(SHIPPED_CALIBRATION.items()):
+        cutoffs = SHIPPED_TIER_CUTOFFS[key]
+        head, index = key
+        parts.append(
+            f"{head}:{index}:{labels.get(key, '')}:{p.p5}:{p.p95}:{cutoffs.loose}:{cutoffs.regular}:{cutoffs.strict}"
+        )
     text = "|".join([f"release={CALIBRATION_RELEASE}", *parts, f"moods={MOOD_TAGS_FORMAT}"])
     return hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()
 

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from nomarr.components.library.library_records_comp import find_library_containing_path
 from nomarr.components.library.library_song_query_comp import _library_identity, _song_identity, get_library_song
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
 from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     build_output_stream_lookup,
     load_output_streams_for_song,
@@ -97,14 +97,14 @@ def apply_calibration_wf(
     version = db.app.get_calibration_version()
     if version is None:
         raise RuntimeError("The calibration version is stored when the models are registered, and is missing")
-    head_thresholds = load_head_thresholds(db)
+    cutoffs = load_cutoffs(db)
 
     def decide(file_path: str) -> MoodReplacementCommand | None:
         song = _song_for_path(db, file_path)
         streams = load_output_streams_for_song(db, song, file_path, heads, output_lookup=lookup)
         if not streams:
             return None  # logged there; the song is analysed again
-        moods = decide_song_moods(streams, heads, head_thresholds)
+        moods = decide_song_moods(streams, heads, cutoffs)
         return MoodReplacementCommand(song, moods.assignments, version, moods.head_scores)
 
     def decide_or_none(file_path: str) -> tuple[bool, MoodReplacementCommand | None]:

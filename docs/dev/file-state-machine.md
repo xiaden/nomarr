@@ -25,7 +25,7 @@ Each axis has a positive and negative pole. A song holds one pole per axis:
 | `vectors_extracted` | `vectors_extracted` | `not_vectors_extracted` |
 | `errored` | `errored` | `not_errored` |
 
-`calibrated` means the song's moods were decided with the current calibration version and head thresholds; `not_calibrated` songs wait for a mood update.
+`calibrated` means the song's moods were decided with the current calibration version and label cut-offs; `not_calibrated` songs wait for a mood update.
 
 A transition is valid only between the two poles of the same axis. Positive-to-negative and negative-to-positive transitions are both allowed; cross-axis transitions are rejected.
 

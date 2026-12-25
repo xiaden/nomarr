@@ -19,7 +19,7 @@ from nomarr.components.ml.audio.ml_audio_comp import (
     load_audio_mono_rates,
 )
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
 from nomarr.components.ml.inference.ml_backbone_embed_comp import (
     BackboneEmbedding,
     BackboneEmbeddingResult,
@@ -349,10 +349,10 @@ def process_file_workflow(
                     )
 
     t_mood = internal_ms()
-    head_thresholds = load_head_thresholds(db)
+    cutoffs = load_cutoffs(db)
     moods: SongMoods | None = None
     try:
-        moods = decide_song_moods(loaded_streams, list(head_by_path.values()), head_thresholds)
+        moods = decide_song_moods(loaded_streams, list(head_by_path.values()), cutoffs)
     except Exception:
         # The scores are kept, and the song waits for its moods; it is not analysed again for them.
         logger.warning("[processor] Could not decide the moods of %s", path, exc_info=True)
@@ -378,7 +378,7 @@ def process_file_workflow(
             ],
             failed_backbones=dict(embed_result.errors),
             moods=moods,
-            head_thresholds=head_thresholds,
+            cutoffs=cutoffs,
         )
     elapsed_ms = internal_ms().value - start_all.value
     elapsed = round(elapsed_ms / 1000, 2)

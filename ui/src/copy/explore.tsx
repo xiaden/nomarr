@@ -15,19 +15,19 @@ export const SEARCH_HELP: ReactNode = (
 
 export const MOOD_TIERS: ReactNode = (
   <>
-    Moods come in three tiers. <b>Strict</b> holds the moods with the highest calibrated scores, <b>regular</b> adds the
-    next band, and <b>loose</b> adds the rest that clear the bar, so a mood in strict is also in regular and loose.
+    Moods come in three tiers. A mood reaches <b>strict</b>, <b>regular</b> or <b>loose</b> when its calibrated score is
+    at or above that cut-off of its own label, so a mood in strict is also in regular and loose.
   </>
 );
 
 export const MOOD_WHY: ReactNode = (
   <>
-    Each row is one head: a small model that scores one quality from the song's embedding. <b>Raw</b> is the head's own
-    score, on its own scale. <b>Calibrated</b> places it on the scale shared by every head, set from a broad collection
-    of songs, and that calibrated score decides the tier. <b>Cut-offs</b> are the head's loose, regular and strict
-    thresholds: a calibrated score at or above one reaches that tier. A score that clears a cut-off can still get no
-    tier when the head varies too much along the song or its opposite mood reaches the same tier; then neither is
-    written.
+    Each row is one label of a head: a small model that scores one quality from the song's embedding. <b>Raw</b> is the
+    head's own score, on its own scale. <b>Calibrated</b> places it on the scale shared by every head, set from a broad
+    collection of songs, and that calibrated score decides the tier. <b>Cut-offs</b> are this label's own loose, regular
+    and strict values: a calibrated score at or above one reaches that tier. A score that clears a cut-off can still get
+    no tier when the other label of the same head is stronger; only the stronger one is written. Each head decides by
+    itself, so a song can carry two different moods, such as Happy and Sad.
   </>
 );
 

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { BACKBONES, MOOD_TIERS, MOOD_WHY, MUSICBRAINZ_IDS, SIMILAR_WHY } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
+import { cutoffText } from "@/lib/format";
 import { musicBrainzLinks } from "@/lib/musicbrainz";
 import { usePreferences } from "@/lib/preferences";
 import {
@@ -28,13 +29,13 @@ import { strongestTierMoods } from "./moods";
 
 const TIERS = ["strict", "regular", "loose"] as const;
 
-/** Each head's loose / regular / strict cut-offs, by head name (the same query as Research's threshold editor). */
+/** Each label's loose / regular / strict cut-offs, by head and label (the same query as Research's editor). */
 function useCutoffs(enabled: boolean) {
   return useQuery({
     queryKey: ["research", "thresholds"],
     enabled,
     queryFn: async () => unwrap(await api.GET("/api/web/calibration/thresholds")),
-    select: (data) => new Map(data.heads.map((head) => [head.head, head.thresholds])),
+    select: (data) => new Map(data.outputs.map((output) => [`${output.head}:${output.label}`, output.cutoffs])),
   });
 }
 
@@ -75,7 +76,7 @@ function MoodWhy({ song }: { song: Song }) {
             </thead>
             <tbody>
               {explanation.data.heads.map((row) => {
-                const cut = cutoffs.data?.get(row.head);
+                const cut = cutoffs.data?.get(`${row.head}:${row.label}`);
                 const held = !row.tier && cut !== undefined && row.calibrated >= cut.loose;
                 return (
                   <tr key={`${row.head}:${row.label}`} className={row.tier ? "text-text" : "text-muted"}>
@@ -85,11 +86,13 @@ function MoodWhy({ song }: { song: Song }) {
                     <td className="pr-3 tabular-nums">{row.raw?.toFixed(3) ?? "—"}</td>
                     <td className="pr-3 tabular-nums">{row.calibrated.toFixed(3)}</td>
                     <td className="pr-3 whitespace-nowrap tabular-nums">
-                      {cut ? `${cut.loose} / ${cut.regular} / ${cut.strict}` : "—"}
+                      {cut ? `${cutoffText(cut.loose)} / ${cutoffText(cut.regular)} / ${cutoffText(cut.strict)}` : "—"}
                     </td>
                     <td>
                       {row.tier ?? "—"}
-                      {held && <span className="block text-muted">held back by variation cap or opposite mood</span>}
+                      {held && (
+                        <span className="block text-muted">held back: the other label of this head is stronger</span>
+                      )}
                     </td>
                   </tr>
                 );

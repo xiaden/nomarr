@@ -1,4 +1,4 @@
-"""Which calibration the stored moods were made with, and each head's own thresholds.
+"""Which calibration the stored moods were made with, and the cut-offs of each label.
 
 Absorbs the calibration-related ``db.*`` calls of the workflows so they never touch persistence directly.
 """
@@ -9,9 +9,14 @@ import logging
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_song_state_comp import bulk_set_not_calibrated, transition_song_state
-from nomarr.components.ml.calibration.ml_calibration_comp import SHIPPED_CALIBRATION, calibration_version
+from nomarr.components.ml.calibration.ml_calibration_comp import (
+    SHIPPED_CALIBRATION,
+    SHIPPED_TIER_CUTOFFS,
+    CalibrationKey,
+    calibration_version,
+)
 from nomarr.helpers.constants.file_states import STATE_CALIBRATED, STATE_NOT_CALIBRATED
-from nomarr.helpers.dataclasses.head_thresholds_dataclass import HeadThresholds
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 
 if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -57,23 +62,40 @@ def mark_songs_calibrated(db: Database, updates: list[tuple[SongIdentity, str]])
         transition_song_state(db, [song for song, _ in updates], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
 
 
-def load_head_thresholds(db: Database) -> dict[str, HeadThresholds]:
-    """Per-head tier threshold overrides keyed by head name (heads absent use the defaults)."""
-    stored = db.app.get_head_thresholds()
-    result: dict[str, HeadThresholds] = {}
-    for head_name, values in stored.items():
-        try:
-            result[head_name] = HeadThresholds.from_dict(values)
-        except TypeError, ValueError:
-            logger.warning("[calibration] Ignoring invalid stored thresholds for head %s", head_name)
+def load_cutoff_overrides(db: Database) -> dict[CalibrationKey, TierCutoffs]:
+    """The cut-offs people set in Research, by ``(head name, output index)``. Invalid stored ones are ignored."""
+    result: dict[CalibrationKey, TierCutoffs] = {}
+    for head_name, outputs in db.app.get_head_thresholds().items():
+        for index, values in outputs.items():
+            key = (head_name, int(index))
+            if key not in SHIPPED_TIER_CUTOFFS:
+                continue
+            try:
+                result[key] = TierCutoffs.from_dict(values)
+            except TypeError, ValueError:
+                logger.warning("[calibration] Ignoring invalid stored cut-offs for %s output %s", head_name, index)
     return result
 
 
-def save_head_thresholds(db: Database, head_name: str, thresholds: HeadThresholds | None) -> None:
-    """Store one head's thresholds, or drop its override when ``thresholds`` is None."""
+def load_cutoffs(db: Database) -> dict[CalibrationKey, TierCutoffs]:
+    """The cut-offs moods are decided with now: the shipped ones, each replaced where someone set their own."""
+    return {**SHIPPED_TIER_CUTOFFS, **load_cutoff_overrides(db)}
+
+
+def save_cutoff_override(db: Database, key: CalibrationKey, cutoffs: TierCutoffs | None) -> None:
+    """Store the cut-offs of one label, or drop its override when ``cutoffs`` is None.
+
+    Stored as ``{head name: {"<output index>": {loose, regular, strict}}}``.
+    """
+    head_name, index = key
     stored = db.app.get_head_thresholds()
-    if thresholds is None:
-        stored.pop(head_name, None)
+    outputs = dict(stored.get(head_name, {}))
+    if cutoffs is None:
+        outputs.pop(str(index), None)
     else:
-        stored[head_name] = thresholds.to_dict()
+        outputs[str(index)] = cutoffs.to_dict()
+    if outputs:
+        stored[head_name] = outputs
+    else:
+        stored.pop(head_name, None)
     db.app.set_head_thresholds(stored)

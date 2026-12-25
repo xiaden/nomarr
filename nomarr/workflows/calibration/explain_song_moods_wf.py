@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from nomarr.components.ml.calibration.ml_calibration_state_comp import load_head_thresholds
+from nomarr.components.ml.calibration.ml_calibration_state_comp import load_cutoffs
 from nomarr.components.ml.inference.ml_output_stream_store_comp import (
     build_output_stream_lookup,
     load_output_streams_for_song,
@@ -55,7 +55,7 @@ def explain_song_moods_workflow(db: Database, models_dir: str, song: SongIdentit
         return {"available": False, "heads": [], "moods": {}}
 
     raw = {(o.head.name, o.label): o.value for o in reconstruct_head_outputs_from_streams(streams, heads)}
-    calibrated = calibrated_head_outputs(streams, heads, load_head_thresholds(db))
+    calibrated = calibrated_head_outputs(streams, heads, load_cutoffs(db))
     rows: list[dict[str, Any]] = [
         {
             "head": output.head.name,

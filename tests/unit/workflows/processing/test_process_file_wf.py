@@ -113,7 +113,7 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
                 num_segments=3,
             ),
         ) as persist_vector_mock,
-        patch("nomarr.workflows.processing.process_file_wf.load_head_thresholds", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.load_cutoffs", return_value={}),
         patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
     ):
         result = process_file_workflow(
@@ -438,7 +438,7 @@ def _run_fused(cache: Any, heads_result: Any, separate_result: Any) -> dict[str,
         patch(f"{wf}.run_heads", return_value=heads_result) as heads,
         patch(f"{wf}.persist_backbone_vector", return_value=None),
         patch(f"{wf}.build_embedding_stream") as stream,
-        patch(f"{wf}.load_head_thresholds", return_value={}),
+        patch(f"{wf}.load_cutoffs", return_value={}),
         patch(f"{wf}.build_timing_summary", return_value="t"),
     ):
         process_file_workflow("song.flac", config, cache, MagicMock(), song=_song(), audio=audio)
@@ -539,7 +539,7 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
             "nomarr.workflows.processing.process_file_wf.persist_backbone_vector",
             return_value=BackboneVectorWrite(vector=(0.25, 0.25), model_suite_hash="suite-hash", num_segments=3),
         ),
-        patch("nomarr.workflows.processing.process_file_wf.load_head_thresholds", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.load_cutoffs", return_value={}),
         patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value="timing-summary"),
         patch(
             "nomarr.workflows.processing.process_file_wf.embed_song_vibe",

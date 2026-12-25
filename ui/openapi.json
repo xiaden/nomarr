@@ -1567,6 +1567,20 @@
     "title": "CreateLibraryRequest",
     "type": "object"
    },
+   "CutoffsUpdateResponse": {
+    "description": "Whether the mood update started after the change.",
+    "properties": {
+     "reapply_started": {
+      "title": "Reapply Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "reapply_started"
+    ],
+    "title": "CutoffsUpdateResponse",
+    "type": "object"
+   },
    "DecideRequest": {
     "description": "A decision about songs: mark for a season, accept, reject, put back to review, or forget.",
     "properties": {
@@ -3042,115 +3056,6 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
-   "HeadThresholdValues": {
-    "description": "Tier cut-offs on the calibrated scale and segment-stability caps for one head.",
-    "properties": {
-     "loose": {
-      "title": "Loose",
-      "type": "number"
-     },
-     "max_std_any": {
-      "title": "Max Std Any",
-      "type": "number"
-     },
-     "max_std_regular": {
-      "title": "Max Std Regular",
-      "type": "number"
-     },
-     "max_std_strict": {
-      "title": "Max Std Strict",
-      "type": "number"
-     },
-     "regular": {
-      "title": "Regular",
-      "type": "number"
-     },
-     "strict": {
-      "title": "Strict",
-      "type": "number"
-     }
-    },
-    "required": [
-     "loose",
-     "regular",
-     "strict",
-     "max_std_strict",
-     "max_std_regular",
-     "max_std_any"
-    ],
-    "title": "HeadThresholdValues",
-    "type": "object"
-   },
-   "HeadThresholdsItem": {
-    "description": "One classification head and the thresholds it uses.",
-    "properties": {
-     "backbone": {
-      "title": "Backbone",
-      "type": "string"
-     },
-     "head": {
-      "title": "Head",
-      "type": "string"
-     },
-     "is_default": {
-      "title": "Is Default",
-      "type": "boolean"
-     },
-     "labels": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Labels",
-      "type": "array"
-     },
-     "thresholds": {
-      "$ref": "#/components/schemas/HeadThresholdValues"
-     }
-    },
-    "required": [
-     "head",
-     "backbone",
-     "labels",
-     "thresholds",
-     "is_default"
-    ],
-    "title": "HeadThresholdsItem",
-    "type": "object"
-   },
-   "HeadThresholdsListResponse": {
-    "properties": {
-     "defaults": {
-      "$ref": "#/components/schemas/HeadThresholdValues"
-     },
-     "heads": {
-      "items": {
-       "$ref": "#/components/schemas/HeadThresholdsItem"
-      },
-      "title": "Heads",
-      "type": "array"
-     }
-    },
-    "required": [
-     "heads",
-     "defaults"
-    ],
-    "title": "HeadThresholdsListResponse",
-    "type": "object"
-   },
-   "HeadThresholdsUpdateResponse": {
-    "description": "Whether the mood update started after the change.",
-    "properties": {
-     "reapply_started": {
-      "title": "Reapply Started",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "reapply_started"
-    ],
-    "title": "HeadThresholdsUpdateResponse",
-    "type": "object"
-   },
    "HealthStatusResponse": {
     "description": "Response for health status endpoint.",
     "properties": {
@@ -3300,6 +3205,64 @@
      "unchanged_tags"
     ],
     "title": "KeepResponse",
+    "type": "object"
+   },
+   "LabelCutoffsItem": {
+    "description": "One output with shipped cut-offs: the ones it uses now and the ones Nomarr ships.",
+    "properties": {
+     "backbone": {
+      "title": "Backbone",
+      "type": "string"
+     },
+     "cutoffs": {
+      "$ref": "#/components/schemas/TierCutoffValues"
+     },
+     "head": {
+      "title": "Head",
+      "type": "string"
+     },
+     "is_default": {
+      "title": "Is Default",
+      "type": "boolean"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "output_index": {
+      "title": "Output Index",
+      "type": "integer"
+     },
+     "shipped": {
+      "$ref": "#/components/schemas/TierCutoffValues"
+     }
+    },
+    "required": [
+     "head",
+     "output_index",
+     "backbone",
+     "label",
+     "cutoffs",
+     "shipped",
+     "is_default"
+    ],
+    "title": "LabelCutoffsItem",
+    "type": "object"
+   },
+   "LabelCutoffsListResponse": {
+    "properties": {
+     "outputs": {
+      "items": {
+       "$ref": "#/components/schemas/LabelCutoffsItem"
+      },
+      "title": "Outputs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "outputs"
+    ],
+    "title": "LabelCutoffsListResponse",
     "type": "object"
    },
    "LibraryFileWithTagsResponse": {
@@ -9307,6 +9270,30 @@
     "title": "TextSearchStatus",
     "type": "object"
    },
+   "TierCutoffValues": {
+    "description": "The loose, regular and strict cut-off of one label, on the calibrated scale.",
+    "properties": {
+     "loose": {
+      "title": "Loose",
+      "type": "number"
+     },
+     "regular": {
+      "title": "Regular",
+      "type": "number"
+     },
+     "strict": {
+      "title": "Strict",
+      "type": "number"
+     }
+    },
+    "required": [
+     "loose",
+     "regular",
+     "strict"
+    ],
+    "title": "TierCutoffValues",
+    "type": "object"
+   },
    "TrackDescriptorResponse": {
     "description": "Portable track descriptor for plugin-side Navidrome resolution.",
     "properties": {
@@ -11615,14 +11602,14 @@
   },
   "/api/web/calibration/thresholds": {
    "get": {
-    "description": "Every classification head with the tier thresholds it uses.",
-    "operationId": "list_head_thresholds_api_web_calibration_thresholds_get",
+    "description": "Every output with shipped cut-offs, with the cut-offs it uses.",
+    "operationId": "list_cutoffs_api_web_calibration_thresholds_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/HeadThresholdsListResponse"
+         "$ref": "#/components/schemas/LabelCutoffsListResponse"
         }
        }
       },
@@ -11634,16 +11621,16 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "List Head Thresholds",
+    "summary": "List Cutoffs",
     "tags": [
      "Calibration"
     ]
    }
   },
-  "/api/web/calibration/thresholds/{head_name}": {
+  "/api/web/calibration/thresholds/{head_name}/{output_index}": {
    "delete": {
-    "description": "Return one head to the default thresholds, then decide every song's moods again.",
-    "operationId": "reset_head_thresholds_api_web_calibration_thresholds__head_name__delete",
+    "description": "Return one label to its shipped cut-offs, then decide every song's moods again.",
+    "operationId": "reset_cutoffs_api_web_calibration_thresholds__head_name___output_index__delete",
     "parameters": [
      {
       "in": "path",
@@ -11653,6 +11640,15 @@
        "title": "Head Name",
        "type": "string"
       }
+     },
+     {
+      "in": "path",
+      "name": "output_index",
+      "required": true,
+      "schema": {
+       "title": "Output Index",
+       "type": "integer"
+      }
      }
     ],
     "responses": {
@@ -11660,7 +11656,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/HeadThresholdsUpdateResponse"
+         "$ref": "#/components/schemas/CutoffsUpdateResponse"
         }
        }
       },
@@ -11682,14 +11678,14 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "Reset Head Thresholds",
+    "summary": "Reset Cutoffs",
     "tags": [
      "Calibration"
     ]
    },
    "put": {
-    "description": "Give one head its own thresholds, then decide every song's moods again from its stored scores.",
-    "operationId": "set_head_thresholds_api_web_calibration_thresholds__head_name__put",
+    "description": "Give one label its own cut-offs, then decide every song's moods again from its stored scores.",
+    "operationId": "set_cutoffs_api_web_calibration_thresholds__head_name___output_index__put",
     "parameters": [
      {
       "in": "path",
@@ -11699,13 +11695,22 @@
        "title": "Head Name",
        "type": "string"
       }
+     },
+     {
+      "in": "path",
+      "name": "output_index",
+      "required": true,
+      "schema": {
+       "title": "Output Index",
+       "type": "integer"
+      }
      }
     ],
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/HeadThresholdValues"
+        "$ref": "#/components/schemas/TierCutoffValues"
        }
       }
      },
@@ -11716,7 +11721,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/HeadThresholdsUpdateResponse"
+         "$ref": "#/components/schemas/CutoffsUpdateResponse"
         }
        }
       },
@@ -11738,7 +11743,7 @@
       "HTTPBearer": []
      }
     ],
-    "summary": "Set Head Thresholds",
+    "summary": "Set Cutoffs",
     "tags": [
      "Calibration"
     ]

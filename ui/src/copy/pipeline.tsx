@@ -45,11 +45,12 @@ export const STAGE_EXPLAINERS: Record<StepKey, ReactNode> = {
         next to other scores from the same head, and one head may rarely go above 0.3 while another hovers near 0.9.
         Nomarr ships a fixed 5th and 95th percentile for every head, measured on a broad collection of songs, and uses
         them to place the scores on one common scale, so a score from one head can be weighed against a score from
-        another. Each song gets its moods as soon as it is analysed. Songs land in mood tiers: <b>strict</b> holds the
-        moods with the highest calibrated scores, <b>regular</b> adds the next band, and <b>loose</b> adds the rest that
-        clear the bar. Each wider tier includes the narrower ones, and when two opposite moods both qualify (say,
-        aggressive and relaxed) neither is written. The raw scores are kept, so moods can be decided again after a
-        cut-off changes or a new release, without listening again.
+        another. Each song gets its moods as soon as it is analysed. Songs land in mood tiers: a mood reaches{" "}
+        <b>strict</b>, <b>regular</b> or <b>loose</b> when its calibrated score is at or above that cut-off of its own
+        label. Each wider tier includes the narrower ones. Each head decides by itself, so a song can carry two
+        different moods, such as Happy and Sad; when both labels of one head reach a tier, only the stronger is written.
+        The raw scores are kept, so moods can be decided again after a cut-off changes or a new release, without
+        listening again.
       </p>
     </>
   ),

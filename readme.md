@@ -245,9 +245,9 @@ mirror each gate.
 Nomarr writes tags using the `nom:` namespace prefix:
 
 ```
-nom:mood-strict = ["peppy", "party-like", "synth-like", "bright timbre"]
-nom:mood-regular = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to"]
-nom:mood-loose = ["peppy", "party-like", "synth-like", "bright timbre", "easy to dance to", "has vocals"]
+nom:mood-strict = ["Happy", "Party-like", "Has vocals"]
+nom:mood-regular = ["Happy", "Party-like", "Has vocals", "Relaxed"]
+nom:mood-loose = ["Happy", "Party-like", "Has vocals", "Relaxed", "Mainstream"]
 ```
 
 Aggregated mood tags combine predictions across multiple model heads into three tiers (strict ⊂ regular ⊂ loose). A head Nomarr ships no calibration for gets no mood tiers and no scores. Whether you get any of them depends on each library's write mode (Home → Write tags): `none` removes Nomarr's tags from the files, `minimal` (the setup default) writes the three mood tiers; `full` also writes each head's calibrated score as `nom:<label>` and is currently not selectable in the UI.

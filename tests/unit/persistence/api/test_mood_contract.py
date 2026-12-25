@@ -33,9 +33,7 @@ class TestMoodDomainContract:
         )
 
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-    @pytest.mark.proves(
-        "The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes."
-    )
+    @pytest.mark.proves("The calibration version is a hash")
     @pytest.mark.parametrize("invalid", ["A" * 32, "a" * 31, "a" * 33, "not-hex", ""])
     def test_moods_are_only_accepted_with_a_calibration_version(self, invalid: str) -> None:
         assert _command().calibration_version == "a" * 32

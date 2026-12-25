@@ -42,7 +42,6 @@ _REAL_HEADS = [
     ("mood_party-msd-musicnn-1", "musicnn", {"Not party-like": "nom:not_party-like", "Party-like": "nom:party-like"}),
     ("mood_relaxed-msd-musicnn-1", "musicnn", {"Not relaxed": "nom:not_relaxed", "Relaxed": "nom:relaxed"}),
     ("mood_sad-msd-musicnn-1", "musicnn", {"Not sad": "nom:not_sad", "Sad": "nom:sad"}),
-    ("timbre-discogs-effnet-1", "effnet", {"Bright timbre": "nom:bright_timbre", "Dark timbre": "nom:dark_timbre"}),
     (
         "voice_instrumental-msd-musicnn-1",
         "musicnn",

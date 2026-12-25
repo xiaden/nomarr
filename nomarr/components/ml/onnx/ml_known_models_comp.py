@@ -42,10 +42,6 @@ KNOWN_MODELS: dict[str, list[tuple[int, str]]] = {
         (0, "Not captivating"),
         (1, "Captivating"),
     ],
-    "timbre-discogs-effnet-1": [
-        (0, "Bright timbre"),
-        (1, "Dark timbre"),
-    ],
     # -- musicnn backbone --------------------------------------------------
     "gender-msd-musicnn-1": [
         (0, "High-pitch vocal"),

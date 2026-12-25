@@ -28,10 +28,6 @@ SHIPPED_PERCENTILES: Final[dict[str, tuple[Percentiles, ...]]] = {
         Percentiles(0.0013, 0.6011),  # Not captivating
         Percentiles(0.3988, 0.9986),  # Captivating
     ),
-    "timbre-discogs-effnet-1": (
-        Percentiles(0.4434, 0.5355),  # Bright timbre
-        Percentiles(0.4644, 0.5565),  # Dark timbre
-    ),
     "gender-msd-musicnn-1": (
         Percentiles(0.0307, 0.8849),  # High-pitch vocal
         Percentiles(0.115, 0.9692),  # Low-pitch vocal
@@ -62,6 +58,58 @@ SHIPPED_PERCENTILES: Final[dict[str, tuple[Percentiles, ...]]] = {
     ),
 }
 
+
+class Cutoffs(NamedTuple):
+    """Where a label's calibrated score reaches the loose, regular and strict tier."""
+
+    loose: float
+    regular: float
+    strict: float
+
+
+#: By model stem, one entry per output in output order, like ``SHIPPED_PERCENTILES``. Found from the songs of that
+#: calibration whose calibrated score is 0.5 or more: strict is the score most of them have, which is 1.0 (the top
+#: of the scale) for every label; regular is the median of the scores below strict; loose is the median of those
+#: below regular. Recomputed together with the percentiles.
+SHIPPED_CUTOFFS: Final[dict[str, tuple[Cutoffs, ...]]] = {
+    "approachability_2c-discogs-effnet-1": (
+        Cutoffs(0.6176, 0.7346, 1.0),  # Not mainstream
+        Cutoffs(0.7482, 0.8865, 1.0),  # Mainstream
+    ),
+    "engagement_2c-discogs-effnet-1": (
+        Cutoffs(0.6211, 0.7479, 1.0),  # Not captivating
+        Cutoffs(0.8243, 0.9277, 1.0),  # Captivating
+    ),
+    "gender-msd-musicnn-1": (
+        Cutoffs(0.6487, 0.7751, 1.0),  # High-pitch vocal
+        Cutoffs(0.6314, 0.7479, 1.0),  # Low-pitch vocal
+    ),
+    "mood_aggressive-msd-musicnn-1": (
+        Cutoffs(0.7135, 0.8932, 1.0),  # Aggressive
+        Cutoffs(0.8354, 0.9795, 1.0),  # Not aggressive
+    ),
+    "mood_happy-msd-musicnn-1": (
+        Cutoffs(0.6384, 0.7694, 1.0),  # Happy
+        Cutoffs(0.6967, 0.8734, 1.0),  # Not happy
+    ),
+    "mood_party-msd-musicnn-1": (
+        Cutoffs(0.7265, 0.9075, 1.0),  # Not party-like
+        Cutoffs(0.6356, 0.7644, 1.0),  # Party-like
+    ),
+    "mood_relaxed-msd-musicnn-1": (
+        Cutoffs(0.7913, 0.9424, 1.0),  # Not relaxed
+        Cutoffs(0.7170, 0.9053, 1.0),  # Relaxed
+    ),
+    "mood_sad-msd-musicnn-1": (
+        Cutoffs(0.7775, 0.9258, 1.0),  # Not sad
+        Cutoffs(0.6388, 0.7901, 1.0),  # Sad
+    ),
+    "voice_instrumental-msd-musicnn-1": (
+        Cutoffs(0.6271, 0.7692, 1.0),  # Instrumental only
+        Cutoffs(0.7284, 0.8598, 1.0),  # Has vocals
+    ),
+}
+
 #: How many songs the calibration was measured on.
 CALIBRATION_SONGS: Final = 46_668
 
@@ -88,16 +136,6 @@ SHIPPED_SPREAD: Final[dict[str, tuple[str, ...]]] = {
         (  # Captivating
             "0 1 0 3 4 7 10 17 21 53 88 92 123 165 195 215 269 316 378 403 384 448 433 438 464 454 411 436 445 "
             "431 429 420 408 461 479 519 531 569 685 744 870 1048 1159 1540 1864 2362 2841 4028 5821 13186"
-        ),
-    ),
-    "timbre-discogs-effnet-1": (
-        (  # Bright timbre
-            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 3 11 32 143 420 1306 3421 7894 13516 12646 5671 1340 236 25 2 0 0 0 "
-            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
-        ),
-        (  # Dark timbre
-            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 25 236 1340 5671 12646 13516 7894 3421 1306 420 143 32 11 3 "
-            "2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
         ),
     ),
     "gender-msd-musicnn-1": (

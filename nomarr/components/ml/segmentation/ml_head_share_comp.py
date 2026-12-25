@@ -6,7 +6,7 @@ head) need no segmentation, so each head is measured on its own.
 
 Measured on 4,000 songs (scripts/segmentation_research/measure_heads.py, 2026-11-16):
 - most heads follow the embedding's sections, so they are cut with them ("embedding");
-- timbre, happy and party follow the embedding least and move as much as any head, so they
+- happy and party follow the embedding least and move as much as any head, so they
   are cut on their own calibrated score stream ("own"), at the threshold that gives about
   as many sections as the embedding;
 - gender is read over the song's sung patches only, patch by patch ("vocal"): "x% female"
@@ -42,7 +42,6 @@ Mode = Literal["embedding", "own", "vocal"]
 
 # Heads not listed use the embedding's sections. Own thresholds: measure_heads.py, 4,000 songs.
 HEAD_SECTION_MODES: dict[str, tuple[Mode, float | None]] = {
-    "timbre-discogs-effnet-1": ("own", 0.17),
     "mood_happy-msd-musicnn-1": ("own", 0.07),
     "mood_party-msd-musicnn-1": ("own", 0.046),
     "gender-msd-musicnn-1": ("vocal", None),

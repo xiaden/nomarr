@@ -174,10 +174,10 @@
   "version": "5"
  },
  "20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s": {
-  "content": "The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.",
+  "content": "The calibration version is a hash of the percentiles and the cut-offs Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes. When a start finds that it differs from the stored one, calibrated songs go back to not calibrated. Changed thresholds send them back too; an analysis that read the old thresholds reads them again after it has published, and sends its own song back when they changed.",
   "kind": "SPEC",
   "title": "Changing what a calibration writes makes every song outdated, not only a new calibration",
-  "version": "8"
+  "version": "9"
  },
  "20261221-061056-configured-library-watchers-trigger-bounded-scans-without-tagging": {
   "content": "Network mounts often deliver no file events, so poll mode asks for a quick scan at an interval instead. In event mode changes are collected until it has been quiet for a while, with one waiting thread and one scan per library however many events arrive. With the mode off nothing is watched, and switching it off drops what was collected.",
@@ -306,10 +306,10 @@
   "version": "4"
  },
  "20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab": {
-  "content": "Each head has its own loose, regular and strict cut-offs, and its own caps on the standard deviation over the song. A score whose spread exceeds a cap drops to a lower tier, because a mood that comes and goes is not the mood of the song.",
+  "content": "Each label has its own loose, regular and strict cut-off on the calibrated scale, and a song's score reaches a tier when it is at or above that cut-off. The shipped cut-offs come from the scores of 0.5 and more in the library the calibration was measured on: strict is the score most of them have, which is 1.0, the top of the scale, for every label; regular is the median of those below strict; loose is the median of those below regular. How much a score varies along the song does not change its tier. Research can change the cut-offs of a label.",
   "kind": "SPEC",
-  "title": "A head's tier needs a high score and a steady one",
-  "version": "4"
+  "title": "A label's tier is decided by its own three cut-offs, taken from where its scores lie",
+  "version": "5"
  },
  "20261221-073411-a-label-s-share-of-a-song-is-the-fraction-of-audible-song-it-covers-cut-": {
   "content": "This is a research reading and is not written to songs. A head's per-patch scores are cut by the embedding's sections, by the head's own sections, or for gender by the patches with singing. Silence never counts, and a song with nothing audible or sung has no share.",
@@ -360,10 +360,10 @@
   "version": "4"
  },
  "20261221-073411-each-shipped-head-s-output-labels-come-from-that-head-s-own-essentia-met": {
-  "content": "The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like the vocal and timbre pairs, keep their own names.",
+  "content": "The order differs from head to head: some list the positive class first, some last. Prose lists get it wrong, and a swapped pair tags every song with the opposite mood. A class that only says a quality was not found is named Not and the label of that quality (Not captivating, Not mainstream), never a word of its own: such a word reads as a finding the head did not make. Classes that each name something heard, like High-pitch vocal and Low-pitch vocal, keep their own names.",
   "kind": "SPEC",
   "title": "A head's output labels come from its own Essentia metadata",
-  "version": "5"
+  "version": "6"
  },
  "20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t": {
   "content": "Where an exception is shown to a user or API client its text is replaced by a fixed generic message and the full exception is logged; the visible text never contains file paths, library identifiers, database row ids, SQL or connection strings.",

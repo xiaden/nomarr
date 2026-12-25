@@ -47,7 +47,7 @@ def calibrated_song(db, pg_engine):
 
 
 @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
-@pytest.mark.proves("The calibration version is a hash of the percentiles Nomarr ships")
+@pytest.mark.proves("The calibration version is a hash of the percentiles and the cut-offs Nomarr ships")
 def test_a_new_database_gets_the_version_and_requeues_nothing(db, calibrated_song) -> None:
     assert refresh_calibration_version(db) is None
     assert db.app.get_calibration_version() == current_calibration_version(db)

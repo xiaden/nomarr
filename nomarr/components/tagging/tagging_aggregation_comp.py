@@ -3,154 +3,16 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from nomarr.components.ml.onnx.ml_known_models_comp import OPPONENT_MAP
-from nomarr.components.tagging.mood_labels_comp import MOOD_MAPPING
 from nomarr.helpers.dataclasses.tags_dataclass import Tags
-from nomarr.helpers.dto.ml_dto import HeadOutput
 from nomarr.helpers.dto.tagging_dto import BuildTierTermSetsResult
 
 if TYPE_CHECKING:
-    from nomarr.helpers.dto.ml_head_dto import HeadInfo
+    from nomarr.helpers.dto.ml_dto import HeadOutput
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class StabilityThresholds:
-    """Thresholds for stability-based tier gating."""
-
-    acceptable: float = 0.25
-    stable: float = 0.15
-    very_stable: float = 0.08
-
-
-DEFAULT_STABILITY_THRESHOLDS = StabilityThresholds()
-
-
-@dataclass(frozen=True)
-class RegressionThresholds:
-    """Thresholds for regression head mood classification."""
-
-    strong: float = 0.7
-    weak: float = 0.3
-
-
-DEFAULT_REGRESSION_THRESHOLDS = RegressionThresholds()
-
-
-def assign_regression_outputs(
-    head_info: HeadInfo,
-    head_name: str,
-    mean_val: float,
-    std_val: float,
-    stability_thresholds: StabilityThresholds,
-    regression_thresholds: RegressionThresholds,
-    log_prefix: str = "aggregation",
-    applied_calibration_id: str | None = None,
-) -> list[HeadOutput]:
-    """Convert regression head mean/std to HeadOutput objects with stability-based tiers.
-
-    For the neutral case (mean between weak and strong thresholds), both the high
-    and low terms are emitted with tier=None.
-    """
-    if head_name not in MOOD_MAPPING:
-        return []
-
-    high_term, low_term = MOOD_MAPPING[head_name]
-    is_high = mean_val >= regression_thresholds.strong
-    is_low = mean_val <= regression_thresholds.weak
-
-    if not is_high and not is_low:
-        model_key_high, _key_calib_id_high = head_info.build_versioned_tag_key(
-            high_term,
-            calib_method="none",
-            calib_version=0,
-        )
-        model_key_low, _key_calib_id_low = head_info.build_versioned_tag_key(
-            low_term,
-            calib_method="none",
-            calib_version=0,
-        )
-        effective_calib_id_high = applied_calibration_id if applied_calibration_id is not None else _key_calib_id_high
-        effective_calib_id_low = applied_calibration_id if applied_calibration_id is not None else _key_calib_id_low
-        logger.debug(
-            "[%s] Regression neutral: %s \u2192 both %s/%s (mean=%.3f, std=%.3f)",
-            log_prefix,
-            head_name,
-            high_term,
-            low_term,
-            mean_val,
-            std_val,
-        )
-        return [
-            HeadOutput(
-                head=head_info,
-                model_key=model_key_high,
-                label=high_term,
-                value=mean_val,
-                tier=None,
-                calibration_id=effective_calib_id_high,
-            ),
-            HeadOutput(
-                head=head_info,
-                model_key=model_key_low,
-                label=low_term,
-                value=1.0 - mean_val,
-                tier=None,
-                calibration_id=effective_calib_id_low,
-            ),
-        ]
-
-    mood_term = high_term if is_high else low_term
-    model_key, _key_calib_id = head_info.build_versioned_tag_key(
-        mood_term,
-        calib_method="none",
-        calib_version=0,
-    )
-    effective_calib_id = applied_calibration_id if applied_calibration_id is not None else _key_calib_id
-
-    tier: str | None = None
-    if std_val >= stability_thresholds.acceptable:
-        logger.debug(
-            "[%s] Regression no tier: %s \u2192 %s (mean=%.3f, std=%.3f - high variance)",
-            log_prefix,
-            head_name,
-            mood_term,
-            mean_val,
-            std_val,
-        )
-    else:
-        intensity = abs(mean_val - 0.5) * 2
-        if std_val < stability_thresholds.very_stable and intensity >= 0.8:
-            tier = "high"
-        elif std_val < stability_thresholds.stable and intensity >= 0.6:
-            tier = "medium"
-        else:
-            tier = "low"
-        logger.debug(
-            "[%s] Regression mood: %s \u2192 %s (mean=%.3f, std=%.3f, intensity=%.2f, tier=%s)",
-            log_prefix,
-            head_name,
-            mood_term,
-            mean_val,
-            std_val,
-            intensity,
-            tier,
-        )
-
-    return [
-        HeadOutput(
-            head=head_info,
-            model_key=model_key,
-            label=mood_term,
-            value=mean_val,
-            tier=tier,
-            calibration_id=effective_calib_id,
-        ),
-    ]
 
 
 def _build_tier_map(
@@ -174,7 +36,7 @@ def _compute_suppressed_keys(
     head_outputs: list[HeadOutput],
     opponent_map: dict[str, set[str]],
 ) -> set[str]:
-    """Suppress conflicting mood outputs: intra-head keeps strongest, cross-head suppresses opponent pairs."""
+    """Suppress conflicting mood outputs: within a head the stronger label is kept, opponent pairs of two heads cancel."""
     _tier_rank: dict[str, int] = {
         "high": 3,
         "strict": 3,

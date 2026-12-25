@@ -8,12 +8,20 @@ import pytest
 from nomarr.components.ml.calibration import ml_calibration_comp as module
 from nomarr.components.ml.calibration.ml_calibration_comp import (
     SHIPPED_CALIBRATION,
+    SHIPPED_TIER_CUTOFFS,
     apply_minmax_calibration,
     apply_minmax_calibration_array,
     calibration_version,
 )
 from nomarr.components.ml.onnx.ml_known_models_comp import KNOWN_MODELS
-from nomarr.helpers.constants.calibration import CALIBRATION_SONGS, SHIPPED_PERCENTILES, SHIPPED_SPREAD, Percentiles
+from nomarr.helpers.constants.calibration import (
+    CALIBRATION_SONGS,
+    SHIPPED_CUTOFFS,
+    SHIPPED_PERCENTILES,
+    SHIPPED_SPREAD,
+    Percentiles,
+)
+from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 
 _PAIR = Percentiles(0.2, 0.8)
 
@@ -94,9 +102,9 @@ _LABELS = dict.fromkeys(SHIPPED_CALIBRATION, "x")
 class TestCalibrationVersion:
     @pytest.mark.spec("20261221-061056-calibration-freshness-is-tracked-by-a-global-calibration-hash-and-null-s")
     @pytest.mark.proves(
-        "The calibration version is a hash of the percentiles Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes."
+        "The calibration version is a hash of the percentiles and the cut-offs Nomarr ships, of the labels of the heads' outputs and of the format of what applying them writes."
     )
-    def test_the_version_changes_with_the_percentiles_the_format_and_the_labels(
+    def test_the_version_changes_with_the_percentiles_the_cut_offs_the_format_and_the_labels(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         before = calibration_version(_LABELS)
@@ -109,3 +117,60 @@ class TestCalibrationVersion:
         monkeypatch.undo()
         monkeypatch.setattr(module, "SHIPPED_CALIBRATION", {**SHIPPED_CALIBRATION, first: Percentiles(0.11, 0.9)})
         assert calibration_version(_LABELS) != before
+        monkeypatch.undo()
+        first_cutoffs = SHIPPED_TIER_CUTOFFS[first]
+        changed = TierCutoffs(first_cutoffs.loose, first_cutoffs.regular, 0.99)
+        monkeypatch.setattr(module, "SHIPPED_TIER_CUTOFFS", {**SHIPPED_TIER_CUTOFFS, first: changed})
+        assert calibration_version(_LABELS) != before
+
+
+def _calibrated_median(head: str, index: int, low: float, high: float) -> float:
+    """The median calibrated score of the songs scoring in [low, high), from the spread of that output.
+
+    The spread has bins of 0.02 on the raw scale, so a score is placed evenly inside its bin.
+    """
+    p5, p95 = SHIPPED_PERCENTILES[head][index]
+    counts = [int(count) for count in SHIPPED_SPREAD[head][index].split()]
+    parts = []
+    for step, count in enumerate(counts):
+        first, last = (step * 0.02 - p5) / (p95 - p5), ((step + 1) * 0.02 - p5) / (p95 - p5)
+        start, stop = max(first, low), min(last, high)
+        if count and stop > start:
+            parts.append((start, stop, count * (stop - start) / (last - first)))
+    half, seen = sum(mass for _, _, mass in parts) / 2, 0.0
+    for start, stop, mass in parts:
+        if seen + mass >= half:
+            return start + (stop - start) * (half - seen) / mass
+        seen += mass
+    raise AssertionError("no song in the range")
+
+
+@pytest.mark.unit
+class TestShippedCutoffs:
+    @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+    @pytest.mark.proves("strict is the score most of them have, which is 1.0, the top of the scale, for every label")
+    def test_every_output_has_cut_offs_and_strict_is_the_top_of_the_scale(self) -> None:
+        assert set(SHIPPED_CUTOFFS) == set(SHIPPED_PERCENTILES)
+        for head, outputs in SHIPPED_CUTOFFS.items():
+            assert len(outputs) == len(SHIPPED_PERCENTILES[head])
+            assert all(cutoffs.strict == 1.0 for cutoffs in outputs), head
+
+    @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+    @pytest.mark.proves(
+        "The shipped cut-offs come from the scores of 0.5 and more in the library the calibration was measured on"
+    )
+    def test_the_cut_offs_rise_from_above_one_half(self) -> None:
+        for head, outputs in SHIPPED_CUTOFFS.items():
+            for cutoffs in outputs:
+                assert 0.5 < cutoffs.loose < cutoffs.regular < cutoffs.strict, head
+
+    @pytest.mark.spec("20261221-073411-a-head-s-tier-is-decided-by-its-own-cut-offs-and-limited-by-its-own-stab")
+    @pytest.mark.proves("regular is the median of those below strict; loose is the median of those below regular")
+    def test_the_cut_offs_are_the_medians_the_spread_of_the_calibration_shows(self) -> None:
+        """The spread is in bins of 0.02 on the raw scale, which limits how exactly a median can be read from it."""
+        for head, outputs in SHIPPED_CUTOFFS.items():
+            for index, cutoffs in enumerate(outputs):
+                regular = _calibrated_median(head, index, 0.5, cutoffs.strict)
+                loose = _calibrated_median(head, index, 0.5, cutoffs.regular)
+                assert cutoffs.regular == pytest.approx(regular, abs=0.06), (head, index)
+                assert cutoffs.loose == pytest.approx(loose, abs=0.06), (head, index)

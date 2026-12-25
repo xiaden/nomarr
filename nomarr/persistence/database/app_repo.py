@@ -358,13 +358,13 @@ class AppRepository:
         self._upsert_meta(_genre_wiki_key(genre), {"value": answer})
 
     def get_head_thresholds(self) -> dict[str, Any]:
-        """Return the stored per-head tier thresholds document (empty when never saved)."""
+        """Return the stored label cut-offs document, ``{head: {"<output index>": {...}}}`` (empty when never saved)."""
         row = self._get_meta("head_thresholds")
         value = row["value"] if row is not None else None
         return dict(value) if isinstance(value, dict) else {}
 
     def set_head_thresholds(self, thresholds: dict[str, Any]) -> None:
-        """Replace the stored per-head tier thresholds document."""
+        """Replace the stored label cut-offs document."""
         self._upsert_meta("head_thresholds", {"value": thresholds})
 
     def get_compare_state(self) -> dict[str, Any]:
