@@ -1,3 +1,4 @@
+import type { components } from "@/lib/api-schema";
 import { type Song, moodsOf } from "@/lib/songs";
 
 export type Tier = "strict" | "regular" | "loose";
@@ -30,4 +31,31 @@ export function rowMoods(song: Song, limit = 3): { mood: string; tier: Tier }[] 
     }
   }
   return out.slice(0, limit);
+}
+
+type MoodCount = components["schemas"]["MoodTierCountItemResponse"];
+type Side = { mood: string; songs: number };
+
+/** Moods that say something was not found; they stand on the left of the chart. */
+const ABSENCE = /^(not\b|instrumental only$)/i;
+
+/**
+ * One row per mood and its opposite, ordered by the mood's name: "Not happy" on the left, "Happy" on the right.
+ * A side no song has yet counts 0; a mood without an opposite has a row of its own.
+ */
+export function moodPairs(counts: MoodCount[], tier: Tier): { left: Side | null; mood: Side }[] {
+  const songs = new Map(counts.map((item) => [item.mood, item[tier]]));
+  const side = (name: string): Side => ({ mood: name, songs: songs.get(name) ?? 0 });
+  const rows = new Map<string, { left: Side | null; mood: Side }>();
+  for (const { mood, opposite } of counts) {
+    if (!opposite) {
+      rows.set(mood, { left: null, mood: side(mood) });
+      continue;
+    }
+    const [left, right] = [mood, opposite].sort(
+      (a, b) => Number(ABSENCE.test(b)) - Number(ABSENCE.test(a)) || a.localeCompare(b),
+    );
+    rows.set(right, { left: side(left), mood: side(right) });
+  }
+  return [...rows.values()].sort((a, b) => a.mood.mood.localeCompare(b.mood.mood));
 }

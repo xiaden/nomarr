@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from nomarr.components.ml.onnx.ml_known_models_comp import OPPONENT_MAP
 from nomarr.helpers.dto.analytics_dto import (
     ComputeTagCorrelationMatrixParams,
     ComputeTagFrequenciesParams,
@@ -224,7 +225,11 @@ def compute_mood_tier_counts(mood_counts: Mapping[tuple[str, str], int]) -> list
             per_mood[mood][tier] += count
     items = [
         MoodTierCountItem(
-            mood=mood, strict=tiers["mood-strict"], regular=tiers["mood-regular"], loose=tiers["mood-loose"]
+            mood=mood,
+            strict=tiers["mood-strict"],
+            regular=tiers["mood-regular"],
+            loose=tiers["mood-loose"],
+            opposite=next(iter(OPPONENT_MAP.get(mood, ())), None),
         )
         for mood, tiers in per_mood.items()
     ]

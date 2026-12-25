@@ -54,4 +54,5 @@ def test_each_tier_counts_its_own_songs(db, three_songs) -> None:
 
     assert (items["Happy"].strict, items["Happy"].regular, items["Happy"].loose) == (1, 2, 3)
     assert (items["Calm"].strict, items["Calm"].regular, items["Calm"].loose) == (0, 0, 1)
+    assert (items["Happy"].opposite, items["Calm"].opposite) == ("Not happy", None)
     assert max(item.loose for item in items.values()) <= len(three_songs)

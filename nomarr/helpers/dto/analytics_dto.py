@@ -126,6 +126,8 @@ class MoodTierCountItem:
     strict: int
     regular: int
     loose: int
+    opposite: str | None = None
+    """The mood the same model gives instead of this one; ``None`` for a value no model of ours has."""
 
 
 @dataclass

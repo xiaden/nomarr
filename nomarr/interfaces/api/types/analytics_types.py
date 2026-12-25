@@ -103,11 +103,12 @@ class MoodTierCountItemResponse(BaseModel):
     strict: int = Field(..., description="Songs with this mood in the strict tier")
     regular: int = Field(..., description="Songs with this mood in the regular tier (strict ones included)")
     loose: int = Field(..., description="Songs with this mood in the loose tier (strict and regular included)")
+    opposite: str | None = Field(None, description="The mood its model gives instead of this one, if it has one")
 
     @classmethod
     def from_dto(cls, dto: MoodTierCountItem) -> MoodTierCountItemResponse:
         """Convert MoodTierCountItem DTO to Pydantic response model."""
-        return cls(mood=dto.mood, strict=dto.strict, regular=dto.regular, loose=dto.loose)
+        return cls(mood=dto.mood, strict=dto.strict, regular=dto.regular, loose=dto.loose, opposite=dto.opposite)
 
 
 class MoodTierCountsResponse(BaseModel):
