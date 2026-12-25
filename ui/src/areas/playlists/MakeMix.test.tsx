@@ -177,7 +177,7 @@ describe("Make a mix: one screen, four starts", () => {
     });
   });
 
-  // Spec: 20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s
+  // Spec: 20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do
   // Proves: A request they cannot honour is refused with the reason, and never answered with a shorter or different list.
   it("marks a song already added, keeps one song off both sides, and says when the side is full", async () => {
     mount();
@@ -197,7 +197,7 @@ describe("Make a mix: one screen, four starts", () => {
     expect((extra as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // Spec: 20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se
+  // Spec: 20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons
   // Proves: A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them.
   it("keeps the mix's weights, sound model and seasonal choice in the options, with the seasonal default exclude", async () => {
     mount();

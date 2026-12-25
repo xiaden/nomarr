@@ -399,7 +399,7 @@ class TestGeneratePlaylistsEndpoint:
     # Proves: nomarr receives only the fields it uses (no year, no nomarr_file_key on a played track).
 
     # Proves: a play with no plays is refused.
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing")
     def test_playcount_zero_is_rejected(self, client: TestClient) -> None:
         response = client.post(

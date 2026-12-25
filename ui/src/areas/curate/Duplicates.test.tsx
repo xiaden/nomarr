@@ -68,7 +68,7 @@ beforeEach(() => post.mockClear());
 afterEach(cleanup);
 
 describe("Curate Duplicates", () => {
-  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
+  // Spec: 20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice
   // Proves: the user sees the group, the evidence and the differences between its files, and chooses which file to keep
   it("lists the group with its evidence, the suggested copy and the doubt flag", async () => {
     mount();
@@ -77,8 +77,8 @@ describe("Curate Duplicates", () => {
     expect(screen.getByText(/Sounds different from the suggested copy \(0\.63\)/)).toBeTruthy();
   });
 
-  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
-  // Proves: It never removes, hides or merges a song because it looks like a duplicate: the user sees the group, the evidence and the differences between its files, and chooses which file to keep.
+  // Spec: 20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice
+  // Proves: never removes, hides or merges a song because it looks like a duplicate: the user sees the group, the evidence and the differences between its files, and chooses which file to keep
   it("removes nothing until the deletion is confirmed, and names the file to keep", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: /Remove the other/ }));
@@ -90,7 +90,7 @@ describe("Curate Duplicates", () => {
     });
   });
 
-  // Spec: 20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c
+  // Spec: 20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice
   // Proves: the user sees the group, the evidence and the differences between its files, and chooses which file to keep
   it("lets the user keep another file than the suggested one", async () => {
     mount();

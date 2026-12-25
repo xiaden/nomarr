@@ -54,7 +54,7 @@ def _make_mock_db() -> MagicMock:
 class TestSetFileWritten:
     """Tests for ``set_file_written``."""
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -82,7 +82,7 @@ class TestSetFileWritten:
             WorkerClaimIdentity(song=identity, worker_id="worker:reconcile:0", claim_type="reconcile")
         )
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("it is queued again when it is edited while its file is being written")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -113,7 +113,7 @@ class TestSetFileWritten:
             set_file_written(mock_db, identity, "worker:reconcile:0", written=before)
         assert mock_transition.call_args_list[0].args == (mock_db, [identity], STATE_NOT_WRITTEN, STATE_WRITTEN)
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked

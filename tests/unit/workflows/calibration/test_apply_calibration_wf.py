@@ -123,7 +123,7 @@ def test_a_stored_score_is_keyed_by_label_backbone_and_the_model_that_made_it(wo
     }
 
 
-@pytest.mark.spec(_WAITS)
+@pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
 @pytest.mark.proves("A song that cannot be decided stays waiting")
 @pytest.mark.parametrize("status", ["INFRA_FAILURE", "INVALID_VALUE", "MISSING_LOCATOR"])
 def test_songs_whose_moods_were_not_stored_stay_waiting_and_count_as_failed(world, moves, status) -> None:
@@ -137,7 +137,7 @@ def test_songs_whose_moods_were_not_stored_stay_waiting_and_count_as_failed(worl
     assert moves() == []
 
 
-@pytest.mark.spec(_WAITS)
+@pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
 @pytest.mark.proves("A song that cannot be decided stays waiting")
 def test_one_song_that_cannot_be_decided_does_not_hold_the_others_back(world, moves, monkeypatch) -> None:
     def streams(_db: object, song: SongIdentity, *_a: object, **_k: object) -> list[str]:
@@ -153,7 +153,7 @@ def test_one_song_that_cannot_be_decided_does_not_hold_the_others_back(world, mo
     assert moves()[-1] == ([_song("good")], STATE_NOT_CALIBRATED, STATE_CALIBRATED)
 
 
-@pytest.mark.spec(_WAITS)
+@pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
 @pytest.mark.proves("A song that cannot be decided stays waiting")
 def test_a_song_that_left_the_library_fails_and_the_rest_is_stored(world, moves) -> None:
     world.library.tags.replace_mood_tags_batch.side_effect = None
@@ -183,7 +183,7 @@ def test_only_songs_whose_tags_changed_are_queued_for_a_file_rewrite(world, move
     assert moves()[1:] == [([_song("changed"), _song("same")], STATE_NOT_CALIBRATED, STATE_CALIBRATED)]
 
 
-@pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+@pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
 @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
 def test_a_changed_song_is_queued_for_its_file_even_when_it_cannot_be_marked_calibrated(world, moves) -> None:
     """A retry finds the moods unchanged, so a song not queued now would keep its old tags in the file for good."""

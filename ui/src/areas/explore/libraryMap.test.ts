@@ -20,7 +20,7 @@ describe("library map columns", () => {
   });
 
   // Spec: 20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click
-  // Proves: The map's points are sent as packed columns, and titles only on request
+  // Proves: The map's points are sent as packed columns
   it("decodes one byte per point", () => {
     expect(Array.from(decodeBytes(btoa(String.fromCharCode(0, 3, 255))))).toEqual([0, 3, 255]);
   });

@@ -125,7 +125,7 @@ def _run_concurrently(n_threads: int, make_db: Callable[[], AppDb], release: Cal
         return [future.result(timeout=60) for future in futures]
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-gpu-memory-promise-does-not-outlive-its-model-or-worker")
 @pytest.mark.proves("A promise is given back whole when its model unloads or fails to load and when its worker ends")
 @pytest.mark.integration
 @pytest.mark.requires_database
@@ -159,7 +159,7 @@ def test_concurrent_release_leaves_no_stale_promises(committed_promises) -> None
     assert len(survivors) == 1, f"non-matching promise was wrongly released: {survivors}"
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-gpu-memory-promise-does-not-outlive-its-model-or-worker")
 @pytest.mark.proves("A promise is given back whole when its model unloads or fails to load and when its worker ends")
 @pytest.mark.integration
 @pytest.mark.requires_database

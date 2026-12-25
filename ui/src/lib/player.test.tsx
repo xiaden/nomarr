@@ -46,7 +46,7 @@ async function playing() {
   return audio;
 }
 
-// Spec: 20261221-073410-song-play-links-are-signed-per-song-and-expire
+// Spec: 20261225-230613-the-player-goes-on-with-a-new-link-when-one-ends
 // Proves: The player then goes on from the same place with a new link, as often as needed, playing or paused as it was.
 it("goes on from the same place each time a link runs out", async () => {
   const audio = await playing();
@@ -72,7 +72,7 @@ it("goes on from the same place each time a link runs out", async () => {
   expect(play).toHaveBeenCalledTimes(3);
 });
 
-// Spec: 20261221-073410-song-play-links-are-signed-per-song-and-expire
+// Spec: 20261225-230613-the-player-goes-on-with-a-new-link-when-one-ends
 // Proves: A new link that fails at once means the file cannot be played, and that is said.
 it("says so when a fresh link fails at once", async () => {
   const audio = await playing();

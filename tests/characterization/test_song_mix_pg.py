@@ -66,7 +66,7 @@ def test_a_path_spreads_each_artist(small, db) -> None:
     assert max(Counter(s["artist"] for s in songs).values()) <= 3
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )
@@ -83,7 +83,7 @@ def test_a_path_is_refused_for_the_same_song_a_bad_length_and_a_missing_vector(s
         find_song_path(a, b, 10, "no_such_backbone", db)
 
 
-@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
 @pytest.mark.proves("The seed and its copies are left out of the result.")
 def test_alchemy_leaves_out_its_inputs_and_copies_and_lists_each_recording_once(small, db) -> None:
     added = [(small.songs[0], 1.0), (small.songs[1], 1.0)]
@@ -116,7 +116,7 @@ def test_alchemy_moves_toward_added_songs_and_away_from_subtracted_ones(small, d
     assert mean_sim(heavy, c) > mean_sim(light, c)
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )
@@ -145,7 +145,7 @@ def scale(run_alembic_migrations, db):
     engine.dispose()
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-stay-fast-on-a-large-library")
 @pytest.mark.proves("Both answer on a library of tens of thousands of songs in well under a second.")
 def test_a_path_and_an_alchemy_mix_on_46000_songs_answer_in_under_a_second(scale, db, capsys) -> None:
     rng = np.random.default_rng(3)

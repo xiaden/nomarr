@@ -51,14 +51,14 @@ def test_seasons_report_dates_in_season_state_and_confirmed_songs() -> None:
     assert halloween["days_until_start"] == (dt.date(2027, 10, 1) - dt.date(2026, 12, 1)).days
 
 
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s")
 @pytest.mark.proves("a stored value that cannot be read falls back to the defaults")
 @pytest.mark.unit
 def test_an_unreadable_setting_falls_back_to_the_default_dates() -> None:
     assert _by_name(_facade("not a window"), dt.date(2026, 12, 25))["christmas"]["in_season"] is True
 
 
-@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.spec("20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi")
 @pytest.mark.proves(
     "For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile"
 )
@@ -74,7 +74,7 @@ def test_each_season_has_its_own_switch_for_the_everyday_pool() -> None:
         facade.keep_out("nonesuch", True)
 
 
-@pytest.mark.spec("20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b")
+@pytest.mark.spec("20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s")
 @pytest.mark.proves("Saving a value that cannot be read is refused with the reason")
 @pytest.mark.unit
 def test_a_setting_that_cannot_be_read_is_refused_with_a_reason() -> None:
@@ -82,7 +82,7 @@ def test_a_setting_that_cannot_be_read_is_refused_with_a_reason() -> None:
         parse_season_windows("christmas: 13-40 to 12-26")
 
 
-@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.spec("20261225-230703-accepting-all-suggestions-covers-those-not-yet-loaded")
 @pytest.mark.proves("Accepting all accepts every suggestion, not only the ones already loaded.")
 @pytest.mark.unit
 def test_confirm_all_goes_past_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:

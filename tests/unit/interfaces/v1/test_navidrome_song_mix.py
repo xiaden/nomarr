@@ -83,7 +83,7 @@ def test_descriptors_go_in_and_descriptors_with_a_locator_token_come_out(
     assert subtracted[0][1] == 1.0
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves("A request they cannot honour is refused with the reason")
 @pytest.mark.unit
 def test_an_unresolvable_descriptor_is_404_and_a_missing_index_503(client: TestClient, service: MagicMock) -> None:

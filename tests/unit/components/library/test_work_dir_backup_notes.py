@@ -81,7 +81,7 @@ def test_a_write_makes_and_removes_no_folder(tmp_path: Path, monkeypatch: pytest
     assert list(_bak(tmp_path).iterdir()) == []
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("Backup links lie side by side in one folder that stays")
 def test_backup_links_lie_flat_in_one_folder_that_stays(tmp_path: Path) -> None:
     first = link_backup(tmp_path, _song(tmp_path, "Artist/Album/1.mp3"))
@@ -95,7 +95,7 @@ def test_backup_links_lie_flat_in_one_folder_that_stays(tmp_path: Path) -> None:
     assert _bak(tmp_path).is_dir()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("with the library path of its original, written before the link and removed after it")
 def test_the_note_is_there_as_long_as_the_link_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     song = _song(tmp_path, "Artist/Album/1.mp3")
@@ -124,7 +124,7 @@ def test_the_note_is_there_as_long_as_the_link_is(tmp_path: Path, monkeypatch: p
     assert list(_bak(tmp_path).iterdir()) == []
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("with the library path of its original, written before the link and removed after it")
 def test_a_failed_link_removes_its_note(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
@@ -133,7 +133,7 @@ def test_a_failed_link_removes_its_note(tmp_path: Path) -> None:
     assert list(_bak(tmp_path).iterdir()) == []
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("so that startup can tell whether the original still exists")
 def test_startup_removes_a_link_and_its_note_when_the_original_exists(tmp_path: Path) -> None:
     link = link_backup(tmp_path, _song(tmp_path, "Artist/Album/1.mp3"))
@@ -145,7 +145,7 @@ def test_startup_removes_a_link_and_its_note_when_the_original_exists(tmp_path: 
     assert _bak(tmp_path).is_dir()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("so that startup can tell whether the original still exists")
 def test_startup_keeps_a_link_whose_note_is_empty(tmp_path: Path) -> None:
     # A power cut can leave the note's file without its content: that says nothing about the original.
@@ -156,7 +156,7 @@ def test_startup_keeps_a_link_whose_note_is_empty(tmp_path: Path) -> None:
     assert link.exists()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("so that startup can tell whether the original still exists")
 def test_startup_keeps_both_when_the_original_is_missing_and_names_it(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -172,7 +172,7 @@ def test_startup_keeps_both_when_the_original_is_missing_and_names_it(
     assert str(song) in caplog.text
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("so that startup can tell whether the original still exists")
 def test_a_path_that_is_not_valid_utf8_round_trips_through_the_note(tmp_path: Path) -> None:
     song = _song(tmp_path, os.fsdecode(b"Art\xffist") + "/1.mp3")
@@ -183,7 +183,7 @@ def test_a_path_that_is_not_valid_utf8_round_trips_through_the_note(tmp_path: Pa
     assert not link.exists()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("written before the link and removed after it")
 def test_startup_removes_a_note_without_a_link(tmp_path: Path) -> None:
     link = link_backup(tmp_path, _song(tmp_path, "A/1.mp3"))
@@ -195,7 +195,7 @@ def test_startup_removes_a_note_without_a_link(tmp_path: Path) -> None:
     assert list(_bak(tmp_path).iterdir()) == []
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it")
 @pytest.mark.proves("A link without a note is kept.")
 def test_startup_keeps_a_link_without_a_note_and_reports_it(tmp_path: Path) -> None:
     old_layout = _bak(tmp_path) / "Artist" / "Album" / "1.mp3.cafe.nomarr-bak"

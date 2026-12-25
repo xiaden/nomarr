@@ -121,7 +121,7 @@ def test_a_search_that_asks_for_talk_in_words_leaves_nothing_out() -> None:
     assert not db.ml.search_similar_vectors.call_args.kwargs["leave_out"]
 
 
-@pytest.mark.spec(_WORDS_SPEC)
+@pytest.mark.spec("20261225-230804-a-search-asks-for-talk-by-its-words")
 @pytest.mark.proves(
     "Whether a search asks for talk is read from its words, not from its score: a joke can score as close to talk as a request for it does."
 )

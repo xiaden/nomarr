@@ -137,7 +137,7 @@ class TestGetTagSongs:
 class TestPendingWrites:
     """The pending count and the commit button see every file the write job would take."""
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-tags-waiting-to-be-written-can-always-be-seen")
     @pytest.mark.proves("What still waits to be written can always be seen.")
     @pytest.mark.unit
     @pytest.mark.mocked

@@ -94,7 +94,7 @@ def _candidate(song: Song, *, states: tuple[str, ...] = ("processed",)) -> SongS
 
 
 class TestListSongs:
-    @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+    @pytest.mark.spec("20261225-230648-a-filter-or-folder-listing-returns-exactly-what-was-asked-for")
     @pytest.mark.proves("A filter on artist or album matches the whole value.")
     @pytest.mark.unit
     def test_exact_derived_artist_and_album_filter(self) -> None:
@@ -202,7 +202,7 @@ class TestRecentAndTracks:
 
 
 class TestAggregatesAndResilience:
-    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.spec("20261225-230622-the-database-computes-counts-and-statistics")
     @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
     def test_get_library_stats_scoped(self) -> None:
@@ -223,7 +223,7 @@ class TestAggregatesAndResilience:
         db.library.list_songs.assert_not_called()
         db.library.list_song_tags_for_songs.assert_not_called()
 
-    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.spec("20261225-230622-the-database-computes-counts-and-statistics")
     @pytest.mark.proves("Counts and statistics are computed by the database")
     @pytest.mark.unit
     def test_get_library_counts(self) -> None:

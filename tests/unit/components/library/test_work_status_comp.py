@@ -51,7 +51,7 @@ def _make_library(**overrides: Any) -> LibraryDict:
 class TestComputeWorkStatus:
     """Tests for compute_work_status."""
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_pipeline_libraries_populated_from_pipeline_states(self) -> None:
@@ -69,7 +69,7 @@ class TestComputeWorkStatus:
         assert result.pipeline_libraries[0].library_id == "Rock Library"
         assert result.pipeline_libraries[0].state == "write_ready"
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_pipeline_state_defaults_to_idle(self) -> None:
@@ -86,7 +86,7 @@ class TestComputeWorkStatus:
         assert result.pipeline_libraries[0].state == "idle"
         assert result.pipeline_libraries[0].library_id == "Jazz Library"
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_scanning_library_identified(self) -> None:
@@ -132,7 +132,7 @@ class TestComputeWorkStatus:
         assert result.is_scanning is False
         assert result.scanning_libraries == []
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_velocity_calculation(self) -> None:
@@ -147,7 +147,7 @@ class TestComputeWorkStatus:
         assert result.files_per_minute == 4.0
         assert result.estimated_minutes_remaining == 20.0
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_no_files_per_minute_when_no_recently_tagged(self) -> None:
@@ -161,7 +161,7 @@ class TestComputeWorkStatus:
         assert result.files_per_minute == 0.0
         assert result.estimated_minutes_remaining is None
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_is_busy_when_scanning_or_processing(self) -> None:
@@ -177,7 +177,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_is_busy_when_ml_processing_active(self) -> None:
@@ -191,7 +191,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_is_busy_when_writing(self) -> None:
@@ -205,7 +205,7 @@ class TestComputeWorkStatus:
         )
         assert result.is_busy is True
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_is_busy_false_when_all_axes_terminal(self) -> None:

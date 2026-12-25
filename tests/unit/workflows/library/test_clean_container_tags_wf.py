@@ -134,7 +134,7 @@ def test_only_the_file_with_leftovers_is_rewritten_and_its_new_stat_stored(libra
     assert db.app.release_claim.call_count + db.app.remove_claim.call_count >= 1
 
 
-@pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+@pytest.mark.spec("20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan")
 @pytest.mark.proves("The write stops when the original changed since the caller read it.")
 def test_a_file_changed_since_the_scan_is_skipped(library_root: Path) -> None:
     dirty = _song(library_root, "Band/dirty.opus")
@@ -191,7 +191,7 @@ def test_the_rewrite_goes_through_the_safe_write(library_root: Path, monkeypatch
     assert not list((library_root / "Band").glob(".*"))  # no temp file left beside it
 
 
-@pytest.mark.spec("20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields")
+@pytest.mark.spec("20261225-230726-container-cleanup-keeps-itunes-gapless-data-and-leaves-mp4-files-alone")
 @pytest.mark.proves("MP4 files are left alone.")
 def test_m4a_files_are_not_opened(library_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m4a = library_root / "Band" / "song.m4a"

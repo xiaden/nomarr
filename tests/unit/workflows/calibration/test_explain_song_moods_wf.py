@@ -20,7 +20,7 @@ _STORE = "nomarr.components.ml.inference.ml_output_stream_store_comp"
     [[], [OutputStream(output_id="retired-output", output_index=0, values=[0.2])]],
     ids=["no stored outputs", "outputs of a retired head"],
 )
-@pytest.mark.spec("20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n")
+@pytest.mark.spec("20261225-230713-explaining-a-song-s-moods-is-read-only")
 @pytest.mark.proves("Reading why a song has its moods changes nothing.")
 def test_a_song_without_usable_outputs_is_not_available_and_keeps_its_state(records: list[OutputStream]) -> None:
     song = SongIdentity(library=LibraryIdentity(library_uuid="library-1"), normalized_path="a.flac")

@@ -131,7 +131,7 @@ def mock_library_service(temp_library):
 class TestLibraryEventHandler:
     """Test file event filtering."""
 
-    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.spec("20261225-230804-the-watcher-starts-a-scan-only-for-audio-playlist-and-image-files")
     @pytest.mark.proves("only audio, playlist and image files count")
     def test_filters_audio_files(self, temp_library):
         """Handler should accept audio files."""
@@ -163,7 +163,7 @@ class TestLibraryEventHandler:
         received_path = received_events[0][1].replace("\\", "/")
         assert received_path == "Rock/song.mp3"
 
-    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.spec("20261225-230804-the-watcher-starts-a-scan-only-for-audio-playlist-and-image-files")
     @pytest.mark.proves("only audio, playlist and image files count")
     def test_ignores_non_audio_files(self, temp_library):
         """Handler should ignore non-audio files."""
@@ -191,7 +191,7 @@ class TestLibraryEventHandler:
         # Should NOT receive event
         assert len(received_events) == 0
 
-    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.spec("20261225-230804-the-watcher-starts-a-scan-only-for-audio-playlist-and-image-files")
     @pytest.mark.proves("Hidden and temporary files start nothing")
     def test_ignores_temp_files(self, temp_library):
         """Handler should ignore temporary files."""
@@ -219,7 +219,7 @@ class TestLibraryEventHandler:
         # Should NOT receive event
         assert len(received_events) == 0
 
-    @pytest.mark.spec("20261224-131930-the-watcher-counts-a-rename-into-place-and-ignores-reads")
+    @pytest.mark.spec("20261225-230804-the-watcher-starts-a-scan-only-for-audio-playlist-and-image-files")
     @pytest.mark.proves("only audio, playlist and image files count")
     def test_ignores_directory_events(self, temp_library):
         """Handler should ignore directory events."""
@@ -571,7 +571,7 @@ class TestWatcherSelfRepair:
             db=MagicMock(), pipeline=MagicMock(), debounce_seconds=0.05, polling_interval_seconds=0.05
         )
 
-    @pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
+    @pytest.mark.spec("20261225-230658-a-file-watcher-that-is-not-running-is-started-again")
     @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_root_that_was_not_mounted_at_startup_is_watched_once_it_appears(
         self, monkeypatch: pytest.MonkeyPatch
@@ -607,7 +607,7 @@ class TestWatcherSelfRepair:
         finally:
             service.stop_all()
 
-    @pytest.mark.spec("20261224-111040-a-scan-the-file-watcher-is-refused-is-tried-again")
+    @pytest.mark.spec("20261225-230658-a-file-watcher-that-is-not-running-is-started-again")
     @pytest.mark.proves("A watcher that never started or that died is started again at the next periodic check")
     def test_a_watcher_that_died_is_replaced(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service = self._service(monkeypatch)
@@ -647,7 +647,7 @@ class TestWatcherSelfRepair:
 
         assert listing.call_count == calls
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
     def test_a_poll_loop_survives_a_database_error(self) -> None:
         service = FileWatcherService(db=MagicMock(), pipeline=MagicMock(), polling_interval_seconds=0.05)

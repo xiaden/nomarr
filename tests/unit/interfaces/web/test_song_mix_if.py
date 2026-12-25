@@ -92,7 +92,7 @@ def test_a_path_and_a_mix_answer_the_songs_in_order(client: TestClient, service:
     assert service.alchemy.call_args.args[1] == [(SONG, 1.0)]
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves("A request they cannot honour is refused with the reason")
 @pytest.mark.unit
 def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock) -> None:
@@ -104,7 +104,7 @@ def test_refusals_map_to_400_404_and_503(client: TestClient, service: MagicMock)
     assert client.post("/api/web/song-mix/alchemy", json=ALCHEMY).status_code == 503
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_out_of_range_input_is_rejected_before_the_facade(client: TestClient, service: MagicMock) -> None:

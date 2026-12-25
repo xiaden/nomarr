@@ -15,7 +15,7 @@ CUDNN_FULL = RuntimeError(
 CUDA_FULL = RuntimeError("CUDA failure 2: out of memory ; GPU=0")
 
 
-@pytest.mark.spec("20261222-034800-ml-workers-admit-models-against-a-promised-measured-or-conservative-vram")
+@pytest.mark.spec("20261225-230750-a-model-proves-its-need-by-running-its-largest-input-while-it-loads")
 @pytest.mark.proves(
     "A model that runs out during a song is loaded again with the same limit first, and the limit is raised only when a newly loaded model runs out."
 )

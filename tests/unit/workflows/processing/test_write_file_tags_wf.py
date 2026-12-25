@@ -333,7 +333,7 @@ class TestWriteFileTagsWorkflow:
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
 
-    @pytest.mark.spec("20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-")
+    @pytest.mark.spec("20261225-230745-a-file-whose-fingerprint-cannot-be-computed-keeps-waiting")
     @pytest.mark.proves("A fingerprint that cannot be computed leaves the file waiting.")
     def test_missing_persisted_fingerprint_still_attempts_exactly_once(
         self, workflow: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
@@ -512,7 +512,7 @@ class TestWriteFileTagsWorkflow:
         retry = workflow.writer_cls.return_value.write_safe.call_args_list[-1]
         assert retry.args[3] == 2000
 
-    @pytest.mark.spec("20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely")
+    @pytest.mark.spec("20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan")
     @pytest.mark.proves(
         "Changed means the same as for a scan: another modified time or another size, "
         "also on the second try after the audio was recognised as the same."

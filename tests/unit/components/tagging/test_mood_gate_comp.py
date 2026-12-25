@@ -24,7 +24,7 @@ def _db(outputs: list[ModelOutput], stem: str = "mood_party-msd-musicnn-1") -> M
     return db
 
 
-@pytest.mark.spec("20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr")
+@pytest.mark.spec("20261225-230613-a-mood-whose-head-has-no-registered-label-has-no-mix")
 @pytest.mark.proves("A mood whose head has no registered label has no mix.")
 @pytest.mark.unit
 def test_an_unregistered_head_has_no_label_and_no_gate() -> None:

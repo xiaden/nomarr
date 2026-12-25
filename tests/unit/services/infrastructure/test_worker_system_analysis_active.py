@@ -91,7 +91,7 @@ def test_a_restarted_worker_is_not_idle_until_it_reports_idle_itself(service: Wo
 PROMOTION = "nomarr.workflows.platform.idle_promotion_vectors_wf.idle_promotion_vectors_workflow"
 
 
-@pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+@pytest.mark.spec("20261225-230746-new-vectors-are-moved-every-few-minutes-during-analysis-and-once-more-wh")
 @pytest.mark.proves("While songs are analysed this happens every few minutes")
 @pytest.mark.unit
 def test_new_songs_join_the_index_while_no_worker_is_ever_idle(service: WorkerSystemService) -> None:
@@ -113,7 +113,7 @@ def test_new_songs_join_the_index_while_no_worker_is_ever_idle(service: WorkerSy
     run.assert_called_once()
 
 
-@pytest.mark.spec("20261222-023509-hot-vectors-are-promoted-to-the-cold-tier-in-bounded-chunks")
+@pytest.mark.spec("20261225-230746-new-vectors-are-moved-every-few-minutes-during-analysis-and-once-more-wh")
 @pytest.mark.proves("once more when the workers run out of songs")
 @pytest.mark.unit
 def test_going_idle_during_a_promotion_adds_one_more_round(service: WorkerSystemService) -> None:

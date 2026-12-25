@@ -50,7 +50,7 @@ def _snapshot(revision: int = 3) -> MapSnapshot:
     return MapSnapshot(revision=revision, songs=SONGS, places=places)
 
 
-@pytest.mark.spec("20261223-055500-map-colours-follow-the-genre-family-list-setting-and-the-strongest-mood-")
+@pytest.mark.spec("20261225-230754-by-genre-a-song-has-the-colour-of-the-first-of-its-genres-that-belongs-t")
 @pytest.mark.proves("By genre, a song has the colour of the first of its genres that belongs to a configured family")
 @pytest.mark.unit
 def test_a_song_takes_the_family_of_its_first_genre_in_the_list_and_others_are_other() -> None:
@@ -118,7 +118,7 @@ def test_a_song_s_strongest_mood_is_the_one_it_ranks_highest_in_not_the_highest_
     assert colours.strength[3] == 0
 
 
-@pytest.mark.spec("20261222-024154-a-cache-a-feature-needs-is-kept-current-by-nomarr-itself-and-can-be-rebu")
+@pytest.mark.spec("20261225-230638-a-stale-cache-keeps-answering-while-it-is-rebuilt-only-a-missing-cache-m")
 @pytest.mark.proves("While a stale cache is rebuilt it keeps answering")
 @pytest.mark.unit
 def test_a_changed_mood_tag_changes_the_colours_without_a_request_waiting_for_it(
@@ -156,7 +156,7 @@ def test_a_changed_mood_tag_changes_the_colours_without_a_request_waiting_for_it
     assert facade.mood_colours("Happy")[1].tiers.tolist() == [3, 0, 0, 0]
 
 
-@pytest.mark.spec("20261223-055500-the-map-s-points-are-served-as-compact-columnar-data-and-hover-and-click")
+@pytest.mark.spec("20261225-230757-details-of-a-map-point-are-sent-only-on-request-and-only-for-the-layout-")
 @pytest.mark.proves("an outdated layout is refused with 409 so the page reloads the points")
 @pytest.mark.unit
 def test_details_are_given_only_for_the_revision_that_was_drawn() -> None:
@@ -179,7 +179,7 @@ def test_details_are_given_only_for_the_revision_that_was_drawn() -> None:
         facade.songs("3-5", [1])  # the set of points changed since
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_details_refuse_too_many_points_and_points_outside_the_map() -> None:

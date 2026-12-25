@@ -112,7 +112,7 @@ def test_scan_raises_when_library_unknown() -> None:
 # ── record_scan_progress / complete_scan (typed writes, stale rejection) ───
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent")
 @pytest.mark.unit
 def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
@@ -128,7 +128,7 @@ def test_record_scan_progress_names_a_missing_scan_or_library() -> None:
         scans.record_scan_progress(_main_library(), heartbeat_at=3000)
 
 
-@pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
+@pytest.mark.spec("20261225-230648-a-late-write-of-an-older-scan-changes-nothing")
 @pytest.mark.proves("A late write of an older scan changes nothing.")
 @pytest.mark.unit
 def test_complete_scan_rejects_stale_write() -> None:

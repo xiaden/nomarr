@@ -52,7 +52,7 @@ def test_tag_preview_reports_the_file_name_and_field_name(monkeypatch: pytest.Mo
     assert result["nom:mood-strict"]["is_versioned"] is False
 
 
-@pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+@pytest.mark.spec("20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once")
 @pytest.mark.proves("standard Navidrome fields remain unprefixed")
 @pytest.mark.unit
 def test_standard_fields_stay_unprefixed_in_rules() -> None:
@@ -60,7 +60,7 @@ def test_standard_fields_stay_unprefixed_in_rules() -> None:
     assert nsp["all"] == [{"is": {"artist": "Daft Punk"}}, {"gt": {"year": 2000}}]
 
 
-@pytest.mark.spec("20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na")
+@pytest.mark.spec("20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once")
 @pytest.mark.proves("Unqualified keys receive the configured namespace exactly once")
 @pytest.mark.unit
 @pytest.mark.parametrize("key", ["nom_happy", "nom-happy"])

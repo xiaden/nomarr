@@ -48,7 +48,7 @@ def no_seeded_moods(db, seed_data) -> None:
         db.library.tags.replace_mood_tags(song, None, "0" * 32)
 
 
-@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.spec("20261225-230648-tags-come-back-in-a-fixed-order")
 @pytest.mark.proves("A song's own tags read back in the order they were written.")
 def test_single_and_batch_reads_keep_write_order(db, seed_data, pg_engine) -> None:
     # Spec: list_tags_for_song and list_song_tags_for_songs return each song's tags in the
@@ -69,7 +69,7 @@ def test_single_and_batch_reads_keep_write_order(db, seed_data, pg_engine) -> No
     assert read(batch[second]) == list(reversed(_WRITTEN))
 
 
-@pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
+@pytest.mark.spec("20261225-230648-tags-come-back-in-a-fixed-order")
 @pytest.mark.proves("A song's own tags read back in the order they were written.")
 def test_rewrite_takes_the_new_order(db, seed_data) -> None:
     # Spec: replacing a song's tags replaces their order too (the read follows the latest write).

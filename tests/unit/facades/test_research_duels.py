@@ -144,7 +144,7 @@ def test_revealing_early_ends_it_and_a_new_experiment_keeps_it_in_history() -> N
     assert state["experiment"]["votes"] == 0
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 @pytest.mark.parametrize("target", [19, 501])
@@ -180,7 +180,7 @@ def test_both_kinds_of_pick_are_used_and_stored_with_each_duel() -> None:
     assert {d["mode"] for d in store["doc"]["duels"]} == {"top", "outlier"}
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_the_old_single_tie_answer_is_refused() -> None:

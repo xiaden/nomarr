@@ -196,7 +196,7 @@ class TestGetWorkStatus:
             library_auto_write=False,
         )
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     @pytest.mark.parametrize(
@@ -245,7 +245,7 @@ class TestGetWorkStatus:
         assert result.pipeline_libraries[0].state == expected_state
         assert result.is_busy is True
 
-    @pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+    @pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
     @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
     @pytest.mark.unit
     def test_axis_in_progress_states_propagate(self) -> None:
@@ -311,7 +311,7 @@ class TestGetWorkStatusWriteOutcome:
             library_auto_write=False,
         )
 
-    @pytest.mark.spec("20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple")
+    @pytest.mark.spec("20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-")
     @pytest.mark.proves("A run that leaves files behind ends as partial, not complete")
     @pytest.mark.unit
     def test_get_work_status_forwards_write_status(self) -> None:

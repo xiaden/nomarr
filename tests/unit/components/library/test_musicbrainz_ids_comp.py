@@ -76,7 +76,7 @@ class TestReadMusicBrainzIds:
 
 
 class TestEntityTags:
-    @pytest.mark.spec("20261224-131634-a-song-s-musicbrainz-ids-come-from-its-own-file")
+    @pytest.mark.spec("20261225-230708-a-file-s-musicbrainz-ids-are-stored-as-ordinary-tags-of-the-song")
     @pytest.mark.proves("are stored as ordinary tags on the song, the same way artist, album and ISRC are")
     def test_ids_become_source_tags_beside_the_isrc(self) -> None:
         mapping = extract_entity_tag_mapping(
@@ -91,7 +91,7 @@ class TestEntityTags:
         assert mapping["isrc"] == ["USRC17607839"]
         assert not any(name.startswith("nom:") for name in mapping)
 
-    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.spec("20261225-230708-nomarr-stores-what-a-file-says-and-invents-nothing")
     @pytest.mark.proves("never makes up a value that is missing or malformed")
     def test_a_file_without_ids_adds_no_musicbrainz_tags(self) -> None:
         mapping = extract_entity_tag_mapping({"title": "Song", "musicbrainz": {}})

@@ -32,7 +32,7 @@ def reset_caches():
 class TestCheckNvidiaGpuCapability:
     """Tests for check_nvidia_gpu_capability()."""
 
-    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.spec("20261225-230750-without-an-answer-from-nvidia-smi-the-application-finds-no-usable-gpu")
     @pytest.mark.proves("A missing or unanswered nvidia-smi means there is no usable GPU.")
     def test_returns_true_when_nvidia_smi_succeeds(self):
         """GPU is capable when nvidia-smi returns GPU name."""
@@ -45,7 +45,7 @@ class TestCheckNvidiaGpuCapability:
 
         assert result is True
 
-    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.spec("20261225-230750-without-an-answer-from-nvidia-smi-the-application-finds-no-usable-gpu")
     @pytest.mark.proves("A missing or unanswered nvidia-smi means there is no usable GPU.")
     def test_returns_false_when_nvidia_smi_not_found(self):
         """GPU not capable when nvidia-smi binary is missing."""
@@ -54,7 +54,7 @@ class TestCheckNvidiaGpuCapability:
 
         assert result is False
 
-    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.spec("20261225-230750-without-an-answer-from-nvidia-smi-the-application-finds-no-usable-gpu")
     @pytest.mark.proves("A missing or unanswered nvidia-smi means there is no usable GPU.")
     def test_returns_false_when_nvidia_smi_times_out(self):
         """GPU not capable when nvidia-smi times out (driver wedged)."""
@@ -63,7 +63,7 @@ class TestCheckNvidiaGpuCapability:
 
         assert result is False
 
-    @pytest.mark.spec("20261222-034800-gpu-health-is-probed-by-a-separate-process-and-supervised-by-the-info-se")
+    @pytest.mark.spec("20261225-230750-without-an-answer-from-nvidia-smi-the-application-finds-no-usable-gpu")
     @pytest.mark.proves("A missing or unanswered nvidia-smi means there is no usable GPU.")
     def test_returns_false_when_nvidia_smi_fails(self):
         """GPU not capable when nvidia-smi returns error."""
@@ -99,7 +99,7 @@ class TestGetVramUsageMb:
 
         assert [part for part in run.call_args.args[0] if part.startswith("--id")] == asked_for
 
-    @pytest.mark.spec("20261221-073411-vram-telemetry-sums-all-gpus-and-reports-zero-with-an-error-string-on-fa")
+    @pytest.mark.spec("20261225-230741-a-failed-reading-of-gpu-memory-is-not-free-room")
     @pytest.mark.proves("A failed reading gives zeros with an error, and zero used must not be read as an empty card.")
     @pytest.mark.parametrize(
         "run",

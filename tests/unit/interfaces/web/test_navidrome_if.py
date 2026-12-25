@@ -75,7 +75,7 @@ class TestNavidromePushPlaylistEndpoint:
         assert data["songs"][0]["title"] == "Song A"
         assert data["songs"][0]["artist"] == "Artist A"
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_push_playlist_rejects_invalid_locator_token(
         self, client: TestClient, mock_navidrome_service: MagicMock

@@ -107,7 +107,7 @@ def test_a_files_isrc_hydrates_as_the_isrc_tag_and_its_nom_tags_are_not_read(mak
     assert extract_entity_tag_mapping(metadata)["isrc"] == [_ISRC]
 
 
-@pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+@pytest.mark.spec("20261225-230726-writing-nomarr-s-tags-touches-only-its-own-namespace-and-never-doubles-i")
 @pytest.mark.proves("Overwriting removes only existing tags in Nomarr's namespace.")
 @pytest.mark.parametrize("make", _MAKERS)
 def test_a_nom_write_clears_old_nom_isrc_and_never_touches_the_standard_isrc_field(make, tmp_path: Path) -> None:

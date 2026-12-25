@@ -89,7 +89,7 @@ class TestResolveLibraryPath:
         with pytest.raises(ValueError, match="Access denied"):
             resolve_library_path(library_root=tmp_path, user_path="valid\x00hidden")
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
     @pytest.mark.proves("with no library configured it is an error")
     def test_raises_when_library_root_is_empty(self):
         """Empty library root raises ValueError."""

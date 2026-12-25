@@ -23,7 +23,7 @@ from nomarr.components.navidrome.genre_family_comp import (
 FAMILIES = parse_families("Metal: metal | Hip Hop: hip hop, rap, trap | Rock: rock | Pop: pop")
 
 
-@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
+@pytest.mark.spec("20261225-230731-a-genre-tag-is-placed-by-keyword-in-the-first-configured-family-that-fit")
 @pytest.mark.proves("has a keyword starting one of the tag's whole words")
 @pytest.mark.unit
 def test_a_tag_joins_the_family_named_in_it() -> None:
@@ -33,7 +33,7 @@ def test_a_tag_joins_the_family_named_in_it() -> None:
     assert family_named_in("Strapped", FAMILIES) is None  # "rap" must start a word
 
 
-@pytest.mark.spec("20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically")
+@pytest.mark.spec("20261225-230731-a-genre-tag-is-placed-by-keyword-in-the-first-configured-family-that-fit")
 @pytest.mark.proves("A genre tag goes to the first configured family, in configured order")
 @pytest.mark.unit
 def test_the_first_family_in_the_list_wins() -> None:

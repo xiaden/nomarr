@@ -32,7 +32,7 @@ def _make_library(tmp_path: Path) -> Path:
 @pytest.mark.unit
 @pytest.mark.mocked
 class TestDiscoverLibraryFoldersUninspected:
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_walk_error_is_recorded_as_uninspected_while_folders_returned(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -58,7 +58,7 @@ class TestDiscoverLibraryFoldersUninspected:
         assert {f.rel_path for f in result.folders} == {"ok", "other"}
         assert result.uninspected_rel_paths == {"bad"}
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_measurement_oserror_is_recorded_and_folder_excluded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -85,7 +85,7 @@ class TestDiscoverLibraryFoldersUninspected:
         assert result.folders == []
         assert result.uninspected_rel_paths == {"bad"}
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     def test_enumeration_oserror_is_recorded_when_mtime_succeeds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -212,7 +212,7 @@ class TestEnumeratedEntriesAndMeasurement:
         assert emitted["failed"].failed_count > 0
         assert result.uninspected_rel_paths == set()
 
-    @pytest.mark.spec("20261221-073410-a-per-file-stat-failure-that-is-not-mount-level-is-isolated-to-that-file")
+    @pytest.mark.spec("20261225-230735-a-failing-mount-makes-the-folder-uninspected")
     @pytest.mark.proves("mark the whole folder uninspected, so its songs are not taken for gone")
     @pytest.mark.parametrize("error_number", [errno.EIO, errno.ESTALE, errno.ENOENT])
     def test_mount_level_per_file_failure_marks_folder_uninspected(

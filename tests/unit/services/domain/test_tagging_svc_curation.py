@@ -264,7 +264,7 @@ class TestRenameTag:
         mock_relink.assert_called_once_with(service.db, source, existing)
         service.db.library.find_songs_with_tag.assert_called_once_with(source, limit=None)
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("it is queued before a curation change lands")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -486,7 +486,7 @@ class TestSplitTag:
 class TestUpdateSongTags:
     """Tests for ``TaggingCurationMixin.update_song_tags``."""
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -570,7 +570,7 @@ class TestUpdateSongTags:
         mock_set.assert_called_once_with(service.db, si, "genre", ["rock", "blues"])
         mock_transition.assert_called_once()
 
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things")
     @pytest.mark.proves("unchanged (found already in the asked-for state, so nothing was done)")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -598,7 +598,7 @@ class TestUpdateSongTags:
             "missing_songs": 0,
         }
 
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things")
     @pytest.mark.proves("missing (asked for but not found)")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -651,7 +651,7 @@ class TestRemoveTag:
     """Tests for ``TaggingCurationMixin.remove_tag``."""
 
     # Spec: Curate's "remove" takes one genre value off songs and keeps their other genres.
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("A song whose tags change stays queued until its file holds them")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -683,7 +683,7 @@ class TestRemoveTag:
         mock_transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
 
     # Spec: songs that don't carry the value are left alone (not rewritten, not marked).
-    @pytest.mark.spec("20261221-173300-every-operation-that-changes-data-reports-what-it-changed")
+    @pytest.mark.spec("20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things")
     @pytest.mark.proves("missing (asked for but not found)")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -828,7 +828,7 @@ class TestArtistsFollowArtist:
 class TestCurationQueuesBeforeItChanges:
     """A failed tag change may leave an extra pending write, never an unwritten change."""
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file")
     @pytest.mark.proves("it is queued before a curation change lands")
     @pytest.mark.unit
     @pytest.mark.mocked
@@ -932,7 +932,7 @@ class TestCurationQueuesBeforeItChanges:
 
 
 @pytest.mark.unit
-@pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+@pytest.mark.spec("20261225-230741-curate-offers-edits-only-to-the-tags-that-go-back-into-files")
 @pytest.mark.proves("so Curate offers edits to these tags only")
 @pytest.mark.parametrize("name", ["album_artist", "composer", "label", "year"])
 def test_an_edit_to_a_tag_no_write_puts_into_the_file_is_refused(name: str) -> None:

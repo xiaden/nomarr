@@ -52,7 +52,7 @@ def test_essentia_is_only_imported_where_audio_is_decoded() -> None:
 
 
 @pytest.mark.code_smell
-@pytest.mark.spec("20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci")
+@pytest.mark.spec("20261225-230750-dead-code-is-found-by-vulture-as-a-ci-check")
 @pytest.mark.proves("Vulture runs as a CI check with the settings in pyproject.toml and must report nothing.")
 def test_no_dead_code() -> None:
     """Settings and allowlist: [tool.vulture], vulture_allowlist.py."""

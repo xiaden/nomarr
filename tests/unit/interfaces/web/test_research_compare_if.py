@@ -75,7 +75,7 @@ def test_state_includes_the_index_and_hides_the_result_until_finished(client: Te
     assert body["index"]["backbones"][0]["ready"] is True
 
 
-@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
+@pytest.mark.spec("20261225-230613-a-blind-trial-does-not-show-which-side-is-which-method")
 @pytest.mark.proves("Which side is which method is kept on the server.")
 @pytest.mark.unit
 def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) -> None:
@@ -86,7 +86,7 @@ def test_a_trial_carries_playable_songs(client: TestClient, service: MagicMock) 
     assert set(body) == {"id", "seed", "a", "b"}
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
@@ -98,7 +98,7 @@ def test_a_refused_vote_says_why(client: TestClient, service: MagicMock, error: 
     assert client.post("/api/web/research/compare/trial/t1/vote", json={"choice": "a"}).status_code == status
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_an_invalid_choice_never_reaches_the_service(client: TestClient, service: MagicMock) -> None:

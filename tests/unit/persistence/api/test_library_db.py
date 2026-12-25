@@ -439,7 +439,7 @@ def test_add_song_to_library_same_natural_path_inserts_then_updates() -> None:
     assert song_state_repo.initialize_song_states.call_count == 1
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_add_song_to_library_rejects_scanless_command() -> None:
@@ -551,7 +551,7 @@ def test_domain_tag_identities_hide_storage_ids() -> None:
 # ── Scan operations (LibraryScan domain) ──────────────────────────────────
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 def test_record_scan_progress_raises_when_scan_is_no_longer_current() -> None:
@@ -617,7 +617,7 @@ class TestMoveLibrarySong:
             scan=SongScanUpdate(**scan_defaults),  # type: ignore[arg-type]
         )
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing")
     def test_none_normalized_path_rejected_before_any_write(self) -> None:
         db, _, song_repo, *_ = _make_library_db()
@@ -627,7 +627,7 @@ class TestMoveLibrarySong:
 
         song_repo.move_song.assert_not_called()
 
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_no_two_call_surface_and_no_session_mechanics_exposed(self) -> None:
         """The retired path + scan-metadata two-call choreography is gone and the
@@ -892,7 +892,7 @@ class TestUnknownAndMalformedLibraryUuidRejection:
 # ── Atomic batch upsert (create-only / single transaction) ─────────────────
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 @pytest.mark.unit
 def test_add_songs_to_library_batch_commits_once_and_preserves_order() -> None:
@@ -936,7 +936,7 @@ def test_add_songs_to_library_batch_commits_once_and_preserves_order() -> None:
     db.songs._session.rollback.assert_not_called()
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 @pytest.mark.unit
 def test_add_songs_to_library_batch_rolls_back_on_state_init_failure() -> None:
@@ -981,7 +981,7 @@ def _two_library_batch() -> tuple[LibraryDb, MagicMock, MagicMock, list[SongUpse
     return db, song_repo, song_state_repo, commands
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 @pytest.mark.unit
 def test_a_batch_spanning_libraries_writes_each_library_in_one_transaction() -> None:
@@ -1003,7 +1003,7 @@ def test_a_batch_spanning_libraries_writes_each_library_in_one_transaction() -> 
     db.songs._session.commit.assert_called_once_with()
 
 
-@pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+@pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
 @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
 @pytest.mark.unit
 def test_a_failure_in_one_library_adds_nothing_from_any_library() -> None:

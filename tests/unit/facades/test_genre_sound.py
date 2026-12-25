@@ -289,7 +289,7 @@ def test_dismissed_fix_leaves_the_list_and_can_be_listed_again() -> None:
     assert app.kept == []
 
 
-@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
+@pytest.mark.spec("20261225-230618-a-genre-whose-article-cannot-be-fetched-is-not-an-answer-of-no-article")
 @pytest.mark.proves('When Wikipedia cannot be reached, that is not "no article": it is asked again later.')
 def test_about_caches_wikipedia_and_retries_an_unreachable_one(monkeypatch: pytest.MonkeyPatch) -> None:
     # Spec: the (i) popover explains a genre from Wikipedia, fetched once and cached; when
@@ -363,7 +363,7 @@ def test_preload_reads_the_library_once_before_the_first_open() -> None:
     assert library.reads == 1
 
 
-@pytest.mark.spec("20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta")
+@pytest.mark.spec("20261225-230726-curate-checks-the-songs-of-a-shown-page-against-the-tags-as-they-are-now")
 @pytest.mark.proves(
     "The songs of a page are checked against their current tags before it is shown, so a fix already made is not offered again."
 )

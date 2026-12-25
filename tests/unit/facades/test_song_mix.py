@@ -19,7 +19,7 @@ def _facade(*, names: list[str], indexed: set[str], cold: int = 5) -> tuple[Song
     return SongMixFacade(db=db, config_service=config), db
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves("A request they cannot honour is refused with the reason")
 @pytest.mark.unit
 def test_an_unknown_backbone_and_a_backbone_without_an_index_are_refused() -> None:
@@ -30,7 +30,7 @@ def test_an_unknown_backbone_and_a_backbone_without_an_index_are_refused() -> No
         facade.alchemy([(MagicMock(), 1.0)], [], 10, "musicnn")  # default backbone has no index
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves("A request they cannot honour is refused with the reason")
 @pytest.mark.unit
 def test_a_descriptor_that_resolves_to_no_song_is_refused() -> None:

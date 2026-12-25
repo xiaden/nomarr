@@ -210,7 +210,7 @@ def test_a_machine_without_a_gpu_has_no_cpu_time_limit() -> None:
         assert worker._work() == Final(FinalKind.FINISHED)
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230717-the-vibe-run-can-be-watched-and-controlled-on-home")
 @pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
 def test_a_stop_request_ends_the_work_with_the_stop_message() -> None:
@@ -259,7 +259,7 @@ def test_the_failure_message_sent_for_a_person_is_a_fixed_sentence() -> None:
     assert _messages(receive) == [Final(FinalKind.FAILED, VIBE_BACKFILL_FAILED)]
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 @pytest.mark.skipif(not hasattr(os, "nice"), reason="needs a Unix process")

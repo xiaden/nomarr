@@ -14,7 +14,7 @@ from nomarr.components.playlist_import.spotify_fetcher_comp import (
 )
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent")
 def test_rejected_client_credentials_raise_credentials_error() -> None:
     client = MagicMock()
@@ -23,7 +23,7 @@ def test_rejected_client_credentials_raise_credentials_error() -> None:
         fetch_spotify_playlist(client, "abc")
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent")
 def test_network_failure_raises_fetch_error() -> None:
     client = MagicMock()

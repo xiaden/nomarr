@@ -125,7 +125,7 @@ def comp_shims(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestFindSimilarTracksHappyPath:
     """Successful descriptor-based similarity flow on typed matches."""
 
-    @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+    @pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
     @pytest.mark.proves("The seed and its copies are left out of the result")
     @pytest.mark.unit
     def test_returns_portable_descriptors_excluding_seed(self) -> None:
@@ -166,7 +166,7 @@ class TestFindSimilarTracksHappyPath:
         assert result["nomarr_file_key"] == "2"
         assert result["score"] == 0.0
 
-    @pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+    @pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
     @pytest.mark.proves("The seed and its copies are left out of the result")
     @pytest.mark.unit
     def test_returns_one_copy_per_song_and_no_copy_of_the_seed(self) -> None:
@@ -268,7 +268,7 @@ class TestFindSimilarTracksSeasonalSongs:
         find_similar_tracks(SEED, count=10, backbone_id="effnet", db=db, **kwargs)  # type: ignore[arg-type]
         return seen["seasonal"]
 
-    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
     @pytest.mark.proves(
         "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
     )
@@ -280,7 +280,7 @@ class TestFindSimilarTracksSeasonalSongs:
             "exclude", ("christmas",)
         )
 
-    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
     @pytest.mark.proves(
         "leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them"
     )

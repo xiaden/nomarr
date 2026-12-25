@@ -57,7 +57,7 @@ def test_the_graph_matches_the_cpu_spectrogram(backbone: str) -> None:
     assert np.max(np.abs(actual - expected)) < 1e-3  # float32 rounding of a DFT; values reach ~7
 
 
-@pytest.mark.spec("20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front")
+@pytest.mark.spec("20261225-230613-a-song-too-short-for-one-patch-still-counts-as-analysed")
 @pytest.mark.proves("Audio too short to produce a patch yields no embedding")
 @pytest.mark.unit
 @pytest.mark.requires_essentia

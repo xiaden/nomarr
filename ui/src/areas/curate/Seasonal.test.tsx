@@ -54,7 +54,7 @@ const show = () =>
   );
 
 describe("Seasonal", () => {
-  // Spec: 20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac
+  // Spec: 20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi
   // Proves: For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile, or play all year too, because many holidays' songs are ordinary good songs the rest of the year.
   it("shows a switch per season and saves only the one that changed", async () => {
     show();

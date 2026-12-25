@@ -78,7 +78,7 @@ def _playlist_entry(*file_ids: str) -> dict[str, object]:
 class TestGeneratePlaylistsWorkflow:
     """Tests for the personal-playlist generation workflow."""
 
-    @pytest.mark.spec("20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-")
+    @pytest.mark.spec("20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size")
     @pytest.mark.proves("A playlist with fewer songs than asked for as a minimum is dropped")
     def test_warning_logged_when_all_playlists_filtered_by_min_songs(
         self,

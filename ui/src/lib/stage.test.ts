@@ -25,7 +25,7 @@ function scanning(files_found: number, files_processed: number): LibraryStatus {
 }
 
 describe("moods that could not be decided", () => {
-  // Spec: 20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed
+  // Spec: 20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried
   // Proves: A song that cannot be decided stays waiting, and Home shows that with the reason
   it("says the moods could not be updated and why instead of waiting for the next step", () => {
     const status = scanning(0, 0);

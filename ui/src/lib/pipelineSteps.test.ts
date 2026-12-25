@@ -129,7 +129,7 @@ describe("pipeline steps", () => {
     expect(all[3]).toMatchObject({ state: "waiting", text: "Waits for Analyse." });
   });
 
-  // Spec: 20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed
+  // Spec: 20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried
   // Proves: A song that cannot be decided stays waiting, and Home shows that with the reason
   it("shows the reason under Analyse when moods could not be decided", () => {
     const failed: StatusSnapshot = {
@@ -141,7 +141,7 @@ describe("pipeline steps", () => {
     expect(needsYou(all).map((step) => step.key)).toEqual(["analyse"]);
   });
 
-  // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-
+  // Spec: 20261225-230718-tags-waiting-to-be-written-can-always-be-seen
   // Proves: What still waits to be written can always be seen.
   it("says Curate edits are waiting without calling the step late", () => {
     const all = steps({}, { curateWaiting: 12 });

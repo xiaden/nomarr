@@ -62,7 +62,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestApplyCalibrationStatus:
     """``GET /calibration/apply/status`` nullable apply lifecycle snapshot."""
 
-    @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
+    @pytest.mark.spec("20261225-230658-songs-whose-moods-cannot-be-decided-are-reported-not-retried")
     @pytest.mark.proves("Home shows that with the reason")
     def test_failed_apply_projects_error_without_result(
         self,
@@ -92,7 +92,7 @@ class TestApplyCalibrationStatus:
 class TestCalibrationBackgroundStart:
     """``POST /calibration/apply/start``."""
 
-    @pytest.mark.spec("20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work")
+    @pytest.mark.spec("20261225-230618-only-one-run-of-a-background-job-goes-on-at-a-time")
     @pytest.mark.proves("only one run of it goes on at a time")
     def test_apply_start_returns_already_running(
         self,

@@ -43,7 +43,7 @@ def _claim(**kwargs: object) -> WorkerClaim:
 
 @pytest.mark.unit
 class TestClaimRemovalRequest:
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
     @pytest.mark.proves("A request refused for bad input changes nothing.")
     def test_requires_at_least_one_filter_or_flag(self) -> None:
         with pytest.raises(ValueError):

@@ -54,7 +54,7 @@ def test_a_vector_made_by_another_model_version_never_counts_as_talk(db, seed_da
         _cleanup(db)
 
 
-@pytest.mark.spec("20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-")
+@pytest.mark.spec("20261225-230804-talk-is-left-out-inside-the-vector-search")
 @pytest.mark.proves("Talk is left out inside the vector search, because filtering afterwards would return short lists.")
 def test_left_out_songs_are_dropped_before_the_limit_so_the_list_keeps_its_length(db, seed_data) -> None:
     """Spec: the nearest song is left out and the limit still returns as many songs as asked for."""

@@ -47,7 +47,7 @@ def _service(cache_dir: Path) -> SoundNeighbourService:
 
 # Spec: an index file from an older format logs one INFO line with no traceback, and the
 # service answers "no index" so it gets rebuilt.
-@pytest.mark.spec("20261222-024156-the-mood-mix-and-sound-neighbour-indexes-build-themselves-once-in-the-ba")
+@pytest.mark.spec("20261225-230750-an-index-in-an-older-format-is-rebuilt-without-being-logged-as-a-fault")
 @pytest.mark.proves("An index in an older format is rebuilt without being logged as a fault.")
 @pytest.mark.unit
 def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -63,7 +63,7 @@ def test_old_format_file_logs_one_line_without_traceback(tmp_path: Path, caplog:
 
 
 # Spec: a damaged file is still a real problem: WARNING with the traceback.
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 def test_damaged_file_still_warns_with_traceback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

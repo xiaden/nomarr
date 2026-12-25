@@ -18,13 +18,29 @@ Proven by:
 
 - `tests/unit/workflows/navidrome/test_filter_engine_wf.py`
 
+<a id="20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number"></a>
+
+## A comparison with a number reads the stored text as a number
+
+Specification `20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number`, version 1
+
+A comparison compares as text only when one side is not a number.
+
+Serves:
+
+- [Text a person types is taken literally and within bounds](playlists.md#20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_tag_query_comp.py`
+
 <a id="20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts"></a>
 
 ## A Deezer short link is followed by hand, and only through Deezer hosts
 
-Specification `20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts`, version 4
+Specification `20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts`, version 5
 
-A playlist link counts as a Deezer short link only when its host is exactly link.deezer.com; a URL that merely contains that text is refused. Resolving it follows each redirect by hand over HTTPS, and every hop must be deezer.com or a subdomain of it, with no credentials or port. An ordinary redirect-following request would go wherever the link says. A hop outside Deezer, more redirects than DEEZER_MAX_REDIRECTS, or an end URL without a numeric playlist id is refused.
+Resolving a Deezer short link follows each redirect by hand over HTTPS, and every hop must be deezer.com or a subdomain of it, with no credentials or port. An ordinary redirect-following request would go wherever the link says. A hop outside Deezer, more redirects than DEEZER_MAX_REDIRECTS, or an end URL without a numeric playlist id is refused.
 
 Serves:
 
@@ -33,15 +49,35 @@ Serves:
 Proven by:
 
 - `tests/unit/components/playlist_import/test_deezer_fetcher_hosts.py`
-- `tests/unit/components/playlist_import/test_url_parser_ssrf.py`
+
+<a id="20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed"></a>
+
+## A generated playlist or mix leaves out its seed
+
+Intent `20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed`, version 1
+
+The seed and its copies are left out of the result.
+
+Served by:
+
+- [Mood mixes compare what made each song sound like the mood, not the whole sound](playlists.md#20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr)
+- [A duel shows the songs the two methods disagree about most](research.md#20261221-073411-duel-picks-are-each-method-s-outlier-or-best-song-outside-the-other-s-to)
+
+Proven by:
+
+- `tests/characterization/test_song_mix_pg.py`
+- `tests/unit/components/ml/vectors/test_ml_song_path_comp.py`
+- `tests/unit/components/research/test_compare_comp.py`
+- `tests/unit/components/research/test_duel_comp.py`
+- `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 
 <a id="20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed"></a>
 
-## A generated playlist or mix lists each song once and leaves out its seed
+## A generated playlist or mix lists each song once
 
-Intent `20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed`, version 1
+Intent `20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed`, version 2
 
-Library copies of one song count as one and the best-ranked copy is listed. The seed and its copies are left out of the result.
+Library copies of one song count as one and the best-ranked copy is listed.
 
 Served by:
 
@@ -52,13 +88,8 @@ Served by:
 
 Proven by:
 
-- `tests/characterization/test_song_mix_pg.py`
-- `tests/unit/components/ml/vectors/test_ml_song_path_comp.py`
 - `tests/unit/components/navidrome/test_playlist_builder_comp.py`
-- `tests/unit/components/research/test_compare_comp.py`
-- `tests/unit/components/research/test_duel_comp.py`
 - `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
-- `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 - `tests/unit/workflows/navidrome/test_generate_static_playlist_wf.py`
 
 <a id="20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list"></a>
@@ -83,9 +114,25 @@ Proven by:
 
 ## A genre no keyword places joins the family its songs otherwise carry
 
-Specification `20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically`, version 5
+Specification `20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically`, version 6
 
-A genre tag goes to the first configured family, in configured order, that has a keyword starting one of the tag's whole words, so specific families can precede broad ones. A tag matching no keyword joins the family most often carried by the other tags on its songs, weighted by play counts; a tag with no such evidence stays its own family.
+A tag matching no keyword joins the family most often carried by the other tags on its songs, weighted by play counts; a tag with no such evidence stays its own family.
+
+Serves:
+
+- [Genre curation suggests fixes and changes genres only when the user accepts one](curate.md#20261222-034755-genre-curation-suggests-fixes-and-changes-genres-only-when-the-user-acce)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_genre_family_comp.py`
+
+<a id="20261225-230731-a-genre-tag-is-placed-by-keyword-in-the-first-configured-family-that-fit"></a>
+
+## A genre tag is placed by keyword in the first configured family that fits
+
+Specification `20261225-230731-a-genre-tag-is-placed-by-keyword-in-the-first-configured-family-that-fit`, version 1
+
+A genre tag goes to the first configured family, in configured order, that has a keyword starting one of the tag's whole words, so specific families can precede broad ones.
 
 Serves:
 
@@ -105,7 +152,7 @@ The user's plays of the season's confirmed songs are the starting point of the s
 
 Serves:
 
-- [A holiday's songs appear in that holiday's mix, and the user says for each holiday whether they stay out of everyday mixes](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
+- [A holiday's songs appear in that holiday's mix](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
 
 Proven by:
 
@@ -113,25 +160,40 @@ Proven by:
 
 <a id="20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac"></a>
 
-## A holiday's songs appear in that holiday's mix, and the user says for each holiday whether they stay out of everyday mixes
+## A holiday's songs appear in that holiday's mix
 
-Intent `20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac`, version 1
+Intent `20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac`, version 2
 
-Nomarr knows the holidays radio plays music for and builds a mix for each while it is on. For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile, or play all year too, because many holidays' songs are ordinary good songs the rest of the year. Christmas and Halloween start kept out; the others start in the pool. The user can change the dates.
+Nomarr knows the holidays radio plays music for and builds a mix for each while it is on. The user can change the dates.
 
 Served by:
 
-- [Kept-out holiday songs are left out inside the search, not filtered from its result](playlists.md#20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se)
-- [Season dates follow radio's holiday channels and may move with Easter](playlists.md#20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b)
+- [The default season dates follow radio's holiday channels](playlists.md#20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b)
 - [A holiday's mix is the user's taste within that holiday's songs](playlists.md#20261223-055921-the-seasonal-mix-is-built-from-the-user-s-own-taste-restricted-to-confir)
+- [A season date may move with Easter and a window may run over New Year](playlists.md#20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year)
+- [An unreadable season setting is refused when saved and falls back when stored](playlists.md#20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s)
 
 Proven by:
 
 - `tests/unit/facades/test_seasonal_facade.py`
 - `tests/unit/helpers/test_season_windows_helper.py`
 - `tests/unit/interfaces/v1/test_navidrome_seasonal.py`
-- `tests/unit/workflows/navidrome/test_seasonal_generation.py`
-- `ui/src/areas/curate/Seasonal.test.tsx`
+
+<a id="20261225-230746-a-link-is-a-deezer-short-link-only-when-its-host-is-exactly-link-deezer-"></a>
+
+## A link is a Deezer short link only when its host is exactly link.deezer.com
+
+Specification `20261225-230746-a-link-is-a-deezer-short-link-only-when-its-host-is-exactly-link-deezer-`, version 1
+
+A playlist link counts as a Deezer short link only when its host is exactly link.deezer.com; a URL that merely contains that text is refused.
+
+Serves:
+
+- [Nomarr only contacts fixed known hosts or the hosts the admin configured](requirements.md#20261222-014946-nomarr-only-contacts-fixed-known-hosts-or-the-hosts-the-admin-configured)
+
+Proven by:
+
+- `tests/unit/components/playlist_import/test_url_parser_ssrf.py`
 
 <a id="20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent"></a>
 
@@ -161,7 +223,7 @@ Without a seed the mix is a random draw from the songs in the mood's strict tier
 
 Serves:
 
-- [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
+- [A generated playlist or mix lists each song once](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
 - [A generated playlist spreads each artist across the list](playlists.md#20261222-034755-a-generated-playlist-spreads-each-artist-across-the-list)
 
 Proven by:
@@ -169,6 +231,35 @@ Proven by:
 - `tests/unit/interfaces/web/test_mood_mix_if.py`
 - `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
 - `ui/src/areas/playlists/MakeMix.test.tsx`
+
+<a id="20261225-230613-a-mood-whose-head-has-no-registered-label-has-no-mix"></a>
+
+## A mood whose head has no registered label has no mix
+
+Intent `20261225-230613-a-mood-whose-head-has-no-registered-label-has-no-mix`, version 1
+
+A mood whose head has no registered label has no mix.
+
+Proven by:
+
+- `tests/unit/components/tagging/test_mood_gate_comp.py`
+
+<a id="20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr"></a>
+
+## A person's decision about a season is never undone by Nomarr
+
+Intent `20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr`, version 1
+
+What a person decided stays: a rejected suggestion is not made again, a later scan does not erase a mark a person made, and the decision moves along when the file is replaced by another recording.
+
+Served by:
+
+- [Removing a duplicate passes its season decision to the kept song](playlists.md#20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_seasonal_pg.py`
+- `tests/characterization/pg_schema/test_song_reimport_scanned_pg.py`
 
 <a id="20261224-111123-a-person-s-season-decision-beats-other-sources-when-removed-copies-disag"></a>
 
@@ -196,7 +287,7 @@ Resolving the plays one at a time would outlast the limit on a large history. Th
 
 Serves:
 
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [Work over a library or a result page runs a fixed number of queries and holds one batch in memory](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
 - [Navidrome's data stays with its plugin; Nomarr only uses what a request brings](playlists.md#20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b)
 
 Proven by:
@@ -209,9 +300,25 @@ Proven by:
 
 ## A playlist file is saved only into a library root that exists and holds something
 
-Specification `20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or`, version 4
+Intent `20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or`, version 5
 
-An unmounted share looks like a missing or empty folder, and creating it would hide the mount. The output folder resolves inside that root, and the file is replaced atomically. Each save writes its own working file, so two saves of the same playlist at once leave one complete playlist, and a save that fails changes nothing.
+An unmounted share looks like a missing or empty folder, and creating it would hide the mount. The output folder resolves inside that root.
+
+Serves:
+
+- [Every library file access stays inside a configured library root, checked on the canonical path](requirements.md#20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_m3u_comp.py`
+
+<a id="20261225-230653-a-playlist-file-save-is-whole-or-not-at-all"></a>
+
+## A playlist file save is whole or not at all
+
+Intent `20261225-230653-a-playlist-file-save-is-whole-or-not-at-all`, version 1
+
+The file is replaced atomically. Each save writes its own working file, so two saves of the same playlist at once leave one complete playlist, and a save that fails changes nothing.
 
 Serves:
 
@@ -225,7 +332,7 @@ Proven by:
 
 ## A plugin signs in once with a short-lived single-use code and gets a credential of its own
 
-Specification `20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues`, version 5
+Specification `20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues`, version 6
 
 The code is stored hashed and ends after its first use or its lifetime. The plugin then holds its own credential, not the API key, so signing out one plugin leaves the others and the API key alone.
 
@@ -233,6 +340,7 @@ Serves:
 
 - [Sign-in secrets are stored only as verifiers](requirements.md#20261222-231257-sign-in-secrets-are-stored-only-as-verifiers)
 - [One code is all the Navidrome plugin needs to connect](playlists.md#20261224-131634-one-code-is-all-the-navidrome-plugin-needs-to-connect)
+- [Each Navidrome plugin can be signed out on its own](playlists.md#20261225-230718-each-navidrome-plugin-can-be-signed-out-on-its-own)
 
 Proven by:
 
@@ -240,6 +348,45 @@ Proven by:
 - `tests/unit/persistence/database/test_app_repo.py`
 - `tests/unit/services/infrastructure/test_navidrome_enrolment.py`
 - `ui/src/lib/expiry.test.ts`
+
+<a id="20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons"></a>
+
+## A request leaves out the songs of kept-out seasons
+
+Intent `20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons`, version 1
+
+A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them. Suggested and rejected marks never exclude anything.
+
+Serves:
+
+- [The user says for each holiday whether its songs stay out of everyday mixes](playlists.md#20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_seasonal_pg.py`
+- `tests/characterization/test_song_mix_requests_pg.py`
+- `tests/unit/interfaces/v1/test_navidrome_seasonal.py`
+- `tests/unit/services/domain/test_vector_search_svc.py`
+- `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
+- `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
+- `tests/unit/workflows/navidrome/test_seasonal_generation.py`
+- `ui/src/areas/playlists/MakeMix.test.tsx`
+
+<a id="20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year"></a>
+
+## A season date may move with Easter and a window may run over New Year
+
+Specification `20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year`, version 1
+
+A date may be written as days from Easter, because Mardi Gras moves with it, and a window whose end is before its start runs over New Year.
+
+Serves:
+
+- [A holiday's songs appear in that holiday's mix](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
+
+Proven by:
+
+- `tests/unit/helpers/test_season_windows_helper.py`
 
 <a id="20261223-055921-evidence-for-a-season-is-read-in-a-fixed-order-of-trust-and-only-ever-pr"></a>
 
@@ -262,9 +409,9 @@ Proven by:
 
 ## A song is seasonal only on the user's word
 
-Intent `20261224-131634-a-song-is-seasonal-only-on-the-user-s-word`, version 1
+Intent `20261224-131634-a-song-is-seasonal-only-on-the-user-s-word`, version 2
 
-Evidence Nomarr reads for itself produces suggestions, never marks, and a suggestion changes no mix until the user accepts it. Each suggestion shows its source and reason. What a person decided stays: a rejected suggestion is not made again, a later scan does not erase a mark a person made, and the decision moves along when the file is replaced by another recording. Accepting all accepts every suggestion, not only the ones already loaded.
+Evidence Nomarr reads for itself produces suggestions, never marks, and a suggestion changes no mix until the user accepts it. Each suggestion shows its source and reason.
 
 Served by:
 
@@ -274,8 +421,6 @@ Served by:
 Proven by:
 
 - `tests/characterization/pg_schema/test_seasonal_pg.py`
-- `tests/characterization/pg_schema/test_song_reimport_scanned_pg.py`
-- `tests/unit/facades/test_seasonal_facade.py`
 
 <a id="20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali"></a>
 
@@ -312,6 +457,18 @@ Proven by:
 
 - `tests/unit/components/navidrome/test_descriptor_match_comp.py`
 
+<a id="20261225-230703-accepting-all-suggestions-covers-those-not-yet-loaded"></a>
+
+## Accepting all suggestions covers those not yet loaded
+
+Intent `20261225-230703-accepting-all-suggestions-covers-those-not-yet-loaded`, version 1
+
+Accepting all accepts every suggestion, not only the ones already loaded.
+
+Proven by:
+
+- `tests/unit/facades/test_seasonal_facade.py`
+
 <a id="20261221-073412-artist-re-ranking-pushes-each-artist-s-next-song-back-by-a-step-in-rank"></a>
 
 ## An artist's next song is pushed back by a step in rank instead of being capped
@@ -331,6 +488,48 @@ Proven by:
 - `tests/unit/components/navidrome/test_artist_rerank_comp.py`
 - `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
 
+<a id="20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s"></a>
+
+## An unreadable season setting is refused when saved and falls back when stored
+
+Specification `20261225-230758-an-unreadable-season-setting-is-refused-when-saved-and-falls-back-when-s`, version 1
+
+Saving a value that cannot be read is refused with the reason; a stored value that cannot be read falls back to the defaults.
+
+Serves:
+
+- [A holiday's songs appear in that holiday's mix](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
+
+Proven by:
+
+- `tests/unit/facades/test_seasonal_facade.py`
+- `tests/unit/helpers/test_season_windows_helper.py`
+
+<a id="20261225-230643-doubtful-matches-of-an-imported-playlist-are-shown-for-review"></a>
+
+## Doubtful matches of an imported playlist are shown for review
+
+Intent `20261225-230643-doubtful-matches-of-an-imported-playlist-are-shown-for-review`, version 1
+
+Ambiguous and missing tracks stay visible for review and are never silently put into the playlist.
+
+Proven by:
+
+- `tests/unit/components/playlist_import/test_track_matcher_comp.py`
+- `tests/unit/workflows/playlist_import/test_convert_playlist_wf.py`
+
+<a id="20261225-230718-each-navidrome-plugin-can-be-signed-out-on-its-own"></a>
+
+## Each Navidrome plugin can be signed out on its own
+
+Intent `20261225-230718-each-navidrome-plugin-can-be-signed-out-on-its-own`, version 1
+
+Each plugin can be signed out on its own.
+
+Served by:
+
+- [A plugin signs in once with a short-lived single-use code and gets a credential of its own](playlists.md#20261221-061019-navidrome-plugin-enrolment-uses-a-short-lived-single-use-code-and-issues)
+
 <a id="20261224-131930-enrolment-hands-the-plugin-the-cloudflare-access-service-token-when-one-"></a>
 
 ## Enrolment hands the plugin the Cloudflare Access service token when one is set up
@@ -347,6 +546,22 @@ Proven by:
 
 - `tests/unit/services/infrastructure/test_navidrome_enrolment.py`
 
+<a id="20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep"></a>
+
+## Familiar, Discovery and Hidden Gems differ by which songs they keep
+
+Specification `20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep`, version 1
+
+Familiar keeps only songs the user has played, Discovery only unplayed ones. Hidden Gems drops songs by any artist the user has played and never repeats a song Discovery picked.
+
+Serves:
+
+- [Navidrome's data stays with its plugin; Nomarr only uses what a request brings](playlists.md#20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_playlist_builder_comp.py`
+
 <a id="20261223-194624-playlist-matching-cuts-featuring-credits-and-with-is-a-credit-only-in-br"></a>
 
 ## Featuring credits are cut before matching, and 'with' is a credit only in brackets
@@ -357,7 +572,7 @@ A title or artist is cut at the whole words feat., ft. or featuring, in brackets
 
 Serves:
 
-- [Imported playlists match library songs in any file format, and doubtful matches are shown for review](playlists.md#20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil)
+- [Imported playlists match library songs in any file format](playlists.md#20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil)
 
 Proven by:
 
@@ -365,11 +580,11 @@ Proven by:
 
 <a id="20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil"></a>
 
-## Imported playlists match library songs in any file format, and doubtful matches are shown for review
+## Imported playlists match library songs in any file format
 
-Intent `20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil`, version 2
+Intent `20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil`, version 3
 
-Source tracks match library songs on MusicBrainz recording ID, ISRC, then title and artist read into one form, so MP3, MP4 and Vorbis files match alike. The result keeps the source order. Ambiguous and missing tracks stay visible for review and are never silently put into the playlist.
+Source tracks match library songs on MusicBrainz recording ID, ISRC, then title and artist read into one form, so MP3, MP4 and Vorbis files match alike. The result keeps the source order.
 
 Served by:
 
@@ -381,31 +596,23 @@ Proven by:
 - `tests/unit/components/playlist_import/test_deezer_fetcher_comp.py`
 - `tests/unit/components/playlist_import/test_metadata_normalizer_comp.py`
 - `tests/unit/components/playlist_import/test_spotify_fetcher_comp.py`
-- `tests/unit/components/playlist_import/test_track_matcher_comp.py`
 - `tests/unit/workflows/playlist_import/test_convert_playlist_wf.py`
 
 <a id="20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se"></a>
 
 ## Kept-out holiday songs are left out inside the search, not filtered from its result
 
-Specification `20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se`, version 4
+Specification `20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se`, version 5
 
-Filtering afterwards would return short lists. The vector search takes a season filter: 'exclude' leaves out songs confirmed for a kept-out season; 'only' returns the songs confirmed for a season, ranked exactly. A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them. Suggested and rejected marks never exclude anything.
+Filtering afterwards would return short lists. The vector search takes a season filter: 'exclude' leaves out songs confirmed for a kept-out season; 'only' returns the songs confirmed for a season, ranked exactly.
 
 Serves:
 
-- [A holiday's songs appear in that holiday's mix, and the user says for each holiday whether they stay out of everyday mixes](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
+- [The user says for each holiday whether its songs stay out of everyday mixes](playlists.md#20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi)
 
 Proven by:
 
-- `tests/characterization/pg_schema/test_seasonal_pg.py`
-- `tests/characterization/test_song_mix_requests_pg.py`
-- `tests/unit/interfaces/v1/test_navidrome_seasonal.py`
-- `tests/unit/services/domain/test_vector_search_svc.py`
-- `tests/unit/workflows/mood_mix/test_find_mood_mix_wf.py`
-- `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 - `tests/unit/workflows/navidrome/test_seasonal_generation.py`
-- `ui/src/areas/playlists/MakeMix.test.tsx`
 
 <a id="20261223-055921-the-playlists-area-offers-song-path-and-song-alchemy-in-three-depths"></a>
 
@@ -429,14 +636,15 @@ Proven by:
 
 ## Mood mixes compare what made each song sound like the mood, not the whole sound
 
-Specification `20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr`, version 5
+Specification `20261221-061020-mood-mixes-rank-mood-carriers-by-the-similarity-of-their-mood-head-contr`, version 6
 
-A patch's contribution to a mood is its hidden-layer activation times the difference between the mood and not-mood output weights. A song is represented by the medoid of its audible patches' contributions, a patch that exists; embeddings or contribution vectors are never averaged. Candidates are the songs that carry the mood in the regular tier or stronger, ranked by cosine similarity to the seed. A mood whose head has no registered label has no mix.
+A patch's contribution to a mood is its hidden-layer activation times the difference between the mood and not-mood output weights. A song is represented by the medoid of its audible patches' contributions, a patch that exists; embeddings or contribution vectors are never averaged. Candidates are the songs that carry the mood in the regular tier or stronger, ranked by cosine similarity to the seed.
 
 Serves:
 
-- [A generated playlist or mix lists each song once and leaves out its seed](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [A generated playlist or mix lists each song once](playlists.md#20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [A generated playlist or mix leaves out its seed](playlists.md#20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed)
 
 Proven by:
 
@@ -456,9 +664,12 @@ Served by:
 
 - [A taste profile is a few weighted centres, one per genre, not one average](playlists.md#20261221-061020-a-personal-taste-profile-is-a-bounded-set-of-recency-weighted-l2-normali)
 - [A mood mix from play history starts from the song at the centre of recent plays](playlists.md#20261221-061020-history-based-mood-mixes-pick-their-seed-from-the-user-s-weighted-recent)
-- [Personal playlists search every taste cluster and differ by which songs they keep](playlists.md#20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-)
+- [Personal playlists search every taste cluster](playlists.md#20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-)
 - [A play history is resolved with one title query, because Navidrome ends a plugin call after 30 s](playlists.md#20261221-073412-a-play-history-request-resolves-all-its-descriptors-with-one-title-query)
 - [A track described by a plugin is found by title first, then narrowed in widening steps](playlists.md#20261221-073412-a-seed-descriptor-resolves-deterministically-to-one-library-song)
+- [Familiar, Discovery and Hidden Gems differ by which songs they keep](playlists.md#20261225-230731-familiar-discovery-and-hidden-gems-differ-by-which-songs-they-keep)
+- [Playlists are made per genre family and kept only above a minimum size](playlists.md#20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size)
+- [Universal playlists take a strided, shuffled sample of the whole pool](playlists.md#20261225-230731-universal-playlists-take-a-strided-shuffled-sample-of-the-whole-pool)
 
 Proven by:
 
@@ -472,9 +683,9 @@ Proven by:
 
 ## Nomarr signs in to Navidrome with an API key, sent in the body of the request
 
-Specification `20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req`, version 2
+Specification `20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req`, version 3
 
-API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors. The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none: a key without that right would otherwise look connected while every rescan failed.
+API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors.
 
 Serves:
 
@@ -488,9 +699,9 @@ Proven by:
 
 ## One code is all the Navidrome plugin needs to connect
 
-Intent `20261224-131634-one-code-is-all-the-navidrome-plugin-needs-to-connect`, version 1
+Intent `20261224-131634-one-code-is-all-the-navidrome-plugin-needs-to-connect`, version 2
 
-The user makes a code in Nomarr and enters it in the plugin; nothing else has to be copied, looked up or typed as an API request. Each plugin can be signed out on its own.
+The user makes a code in Nomarr and enters it in the plugin; nothing else has to be copied, looked up or typed as an API request.
 
 Served by:
 
@@ -499,11 +710,11 @@ Served by:
 
 <a id="20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-"></a>
 
-## Personal playlists search every taste cluster and differ by which songs they keep
+## Personal playlists search every taste cluster
 
-Specification `20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-`, version 5
+Specification `20261221-061020-personal-playlists-search-every-taste-cluster-and-interleave-results-by-`, version 6
 
-One nearest-neighbour search runs per cluster and the results are merged without duplicates. Familiar keeps only songs the user has played, Discovery only unplayed ones. Hidden Gems drops songs by any artist the user has played and never repeats a song Discovery picked. Universal re-ranks the whole pool, takes every stride-th song and shuffles the result. Genre playlists are one per genre family. A playlist with fewer songs than asked for as a minimum is dropped.
+One nearest-neighbour search runs per cluster and the results are merged without duplicates.
 
 Serves:
 
@@ -511,7 +722,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/navidrome/test_playlist_builder_comp.py`
 - `tests/unit/workflows/navidrome/test_generate_playlists_wf.py`
 
 <a id="20261223-054122-a-playlist-track-s-recording-id-matches-the-library-song-with-the-same-r"></a>
@@ -524,20 +734,37 @@ A track is matched by its MusicBrainz recording ID, then ISRC, then exact title 
 
 Serves:
 
-- [Imported playlists match library songs in any file format, and doubtful matches are shown for review](playlists.md#20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil)
+- [Imported playlists match library songs in any file format](playlists.md#20261222-034755-imported-playlists-match-library-songs-on-canonical-song-data-in-any-fil)
 
 Proven by:
 
 - `tests/unit/components/library/test_library_song_query_comp.py`
 - `tests/unit/components/playlist_import/test_track_matcher_comp.py`
 
+<a id="20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size"></a>
+
+## Playlists are made per genre family and kept only above a minimum size
+
+Specification `20261225-230731-playlists-are-made-per-genre-family-and-kept-only-above-a-minimum-size`, version 1
+
+Genre playlists are one per genre family. A playlist with fewer songs than asked for as a minimum is dropped.
+
+Serves:
+
+- [Navidrome's data stays with its plugin; Nomarr only uses what a request brings](playlists.md#20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_playlist_builder_comp.py`
+- `tests/unit/workflows/navidrome/test_generate_playlists_wf.py`
+
 <a id="20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na"></a>
 
 ## Preview, generation and the exported smart playlist read one parsed query
 
-Specification `20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na`, version 6
+Intent `20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na`, version 7
 
-A query is parsed once into nested AND and OR groups, and the preview, the generated list and Navidrome's .nsp file are all made from that, so they cannot disagree. A comparison with a number reads the stored text as a number, and compares as text only when one side is not a number. Unqualified keys receive the configured namespace exactly once, while standard Navidrome fields remain unprefixed.
+A query is parsed once into nested AND and OR groups, and the preview, the generated list and Navidrome's .nsp file are all made from that, so they cannot disagree.
 
 Serves:
 
@@ -545,23 +772,23 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/tagging/test_tag_query_comp.py`
 - `tests/unit/workflows/navidrome/test_filter_engine_wf.py`
-- `tests/unit/workflows/navidrome/test_generate_smart_playlist_wf.py`
 - `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`
 
 <a id="20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song"></a>
 
 ## Removing a duplicate passes its season decision to the kept song
 
-Intent `20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song`, version 2
+Intent `20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song`, version 3
 
 The kept song takes over the season decision of a removed copy unless it has one of its own. When passing it on fails, that is reported and no file is deleted.
 
 Serves:
 
 - [A song is seasonal only on the user's word](playlists.md#20261224-131634-a-song-is-seasonal-only-on-the-user-s-word)
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [A person's decision about a season is never undone by Nomarr](playlists.md#20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
 
 Served by:
 
@@ -572,23 +799,6 @@ Proven by:
 - `tests/characterization/pg_schema/test_seasonal_pg.py`
 - `tests/characterization/test_duplicates_pg.py`
 - `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`
-
-<a id="20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b"></a>
-
-## Season dates follow radio's holiday channels and may move with Easter
-
-Specification `20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b`, version 4
-
-The defaults follow the 2026 schedule of Music Choice's seasonal channel, with Christmas from measured listening. A date may be written as days from Easter, because Mardi Gras moves with it, and a window whose end is before its start runs over New Year. Saving a value that cannot be read is refused with the reason; a stored value that cannot be read falls back to the defaults.
-
-Serves:
-
-- [A holiday's songs appear in that holiday's mix, and the user says for each holiday whether they stay out of everyday mixes](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
-
-Proven by:
-
-- `tests/unit/facades/test_seasonal_facade.py`
-- `tests/unit/helpers/test_season_windows_helper.py`
 
 <a id="20261221-073412-navidrome-smart-playlist-tag-names-are-derived-from-nomarr-tag-keys"></a>
 
@@ -628,9 +838,9 @@ Proven by:
 
 ## Song path and song alchemy build playlists by moving through the sound space
 
-Intent `20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s`, version 1
+Intent `20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s`, version 2
 
-A user can ask for a playlist that walks smoothly from a start song to an end song, or for a mix steered toward some songs and away from others. Every analysed song can be used, indexed yet or not. Both answer on a library of tens of thousands of songs in well under a second. A request they cannot honour is refused with the reason, and never answered with a shorter or different list.
+A user can ask for a playlist that walks smoothly from a start song to an end song, or for a mix steered toward some songs and away from others. Every analysed song can be used, indexed yet or not.
 
 Served by:
 
@@ -640,8 +850,22 @@ Served by:
 Proven by:
 
 - `tests/characterization/test_song_mix_pg.py`
-- `tests/characterization/test_song_mix_requests_pg.py`
 - `tests/characterization/test_vibe_pipeline_pg.py`
+- `tests/unit/components/ml/vectors/test_song_mix_hot_seeds.py`
+- `tests/unit/interfaces/web/test_song_mix_if.py`
+
+<a id="20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do"></a>
+
+## Song path and song alchemy refuse what they cannot do
+
+Intent `20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do`, version 1
+
+A request they cannot honour is refused with the reason, and never answered with a shorter or different list.
+
+Proven by:
+
+- `tests/characterization/test_song_mix_pg.py`
+- `tests/characterization/test_song_mix_requests_pg.py`
 - `tests/unit/components/ml/vectors/test_ml_song_alchemy_comp.py`
 - `tests/unit/components/ml/vectors/test_song_mix_edge_cases.py`
 - `tests/unit/components/ml/vectors/test_song_mix_hot_seeds.py`
@@ -650,17 +874,50 @@ Proven by:
 - `tests/unit/interfaces/web/test_song_mix_if.py`
 - `ui/src/areas/playlists/MakeMix.test.tsx`
 
+<a id="20261225-230718-song-path-and-song-alchemy-stay-fast-on-a-large-library"></a>
+
+## Song path and song alchemy stay fast on a large library
+
+Intent `20261225-230718-song-path-and-song-alchemy-stay-fast-on-a-large-library`, version 1
+
+Song path and song alchemy both answer on a library of tens of thousands of songs in well under a second.
+
+Proven by:
+
+- `tests/characterization/test_song_mix_pg.py`
+- `tests/characterization/test_song_mix_requests_pg.py`
+
+<a id="20261225-230804-talk-is-left-out-inside-the-vector-search"></a>
+
+## Talk is left out inside the vector search
+
+Specification `20261225-230804-talk-is-left-out-inside-the-vector-search`, version 1
+
+Talk is left out inside the vector search, because filtering afterwards would return short lists.
+
+Serves:
+
+- [Talk is left out of every playlist, mix and search result Nomarr makes](playlists.md#20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes)
+- [Without the text search model nothing is taken for talk](explore.md#20261225-230721-without-the-text-search-model-nothing-is-taken-for-talk)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_talk_pg.py`
+- `tests/characterization/test_song_mix_requests_pg.py`
+
 <a id="20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes"></a>
 
 ## Talk is left out of every playlist, mix and search result Nomarr makes
 
-Intent `20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes`, version 1
+Intent `20261225-100102-talk-is-left-out-of-every-playlist-mix-and-search-result-nomarr-makes`, version 2
 
-Skits, voicemails, interviews and other recordings of people talking are not songs anyone wants in a playlist. Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste. A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words. Talk stays in the library, in search by name, in Curate and on the map, and no tag or file is changed for it. Without the text search model nothing is taken for talk.
+Skits, voicemails, interviews and other recordings of people talking are not songs anyone wants in a playlist. Nomarr leaves them out of personal playlists, mixes, similar songs, song paths and text search, and plays of them do not count toward a listener's taste. A starting track the person chose that is itself talk lifts this, and so does a text search that asks for talk in words.
 
 Served by:
 
 - [A track counts as talk when its sound is closer to descriptions of talk than to descriptions of music](explore.md#20261225-100103-a-track-counts-as-talk-when-its-sound-is-closer-to-descriptions-of-talk-)
+- [A search asks for talk by its words](explore.md#20261225-230804-a-search-asks-for-talk-by-its-words)
+- [Talk is left out inside the vector search](playlists.md#20261225-230804-talk-is-left-out-inside-the-vector-search)
 
 Proven by:
 
@@ -686,6 +943,8 @@ Served by:
 
 - [Preview, generation and the exported smart playlist read one parsed query](playlists.md#20261221-061019-smart-playlist-queries-are-bounded-typed-namespaced-filters-with-safe-na)
 - ["Is not" leaves out every song that carries the value](playlists.md#20261224-111040-is-not-leaves-out-every-song-that-carries-the-value)
+- [A comparison with a number reads the stored text as a number](playlists.md#20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number)
+- [Unqualified keys receive the configured namespace exactly once](playlists.md#20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once)
 
 Proven by:
 
@@ -698,3 +957,84 @@ Proven by:
 - `tests/unit/persistence/database/test_tag_repo.py`
 - `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`
 - `tests/unit/workflows/navidrome/test_preview_smart_playlist_wf.py`
+
+<a id="20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b"></a>
+
+## The default season dates follow radio's holiday channels
+
+Specification `20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b`, version 5
+
+The defaults follow the 2026 schedule of Music Choice's seasonal channel, with Christmas from measured listening.
+
+Serves:
+
+- [A holiday's songs appear in that holiday's mix](playlists.md#20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac)
+
+Proven by:
+
+- `tests/unit/helpers/test_season_windows_helper.py`
+
+<a id="20261225-230721-the-navidrome-connection-test-checks-the-right-to-start-a-rescan"></a>
+
+## The Navidrome connection test checks the right to start a rescan
+
+Intent `20261225-230721-the-navidrome-connection-test-checks-the-right-to-start-a-rescan`, version 1
+
+The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none: a key without that right would otherwise look connected while every rescan failed.
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_subsonic_client_comp.py`
+
+<a id="20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi"></a>
+
+## The user says for each holiday whether its songs stay out of everyday mixes
+
+Intent `20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi`, version 1
+
+For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile, or play all year too, because many holidays' songs are ordinary good songs the rest of the year. Christmas and Halloween start kept out; the others start in the pool.
+
+Served by:
+
+- [Kept-out holiday songs are left out inside the search, not filtered from its result](playlists.md#20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se)
+- [A request leaves out the songs of kept-out seasons](playlists.md#20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons)
+
+Proven by:
+
+- `tests/unit/facades/test_seasonal_facade.py`
+- `tests/unit/helpers/test_season_windows_helper.py`
+- `tests/unit/workflows/navidrome/test_seasonal_generation.py`
+- `ui/src/areas/curate/Seasonal.test.tsx`
+
+<a id="20261225-230731-universal-playlists-take-a-strided-shuffled-sample-of-the-whole-pool"></a>
+
+## Universal playlists take a strided, shuffled sample of the whole pool
+
+Specification `20261225-230731-universal-playlists-take-a-strided-shuffled-sample-of-the-whole-pool`, version 1
+
+Universal re-ranks the whole pool, takes every stride-th song and shuffles the result.
+
+Serves:
+
+- [Navidrome's data stays with its plugin; Nomarr only uses what a request brings](playlists.md#20261224-131634-navidrome-s-data-stays-with-its-plugin-nomarr-only-uses-what-a-request-b)
+
+Proven by:
+
+- `tests/unit/components/navidrome/test_playlist_builder_comp.py`
+
+<a id="20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once"></a>
+
+## Unqualified keys receive the configured namespace exactly once
+
+Specification `20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once`, version 1
+
+Standard Navidrome fields remain unprefixed, while unqualified keys receive the namespace.
+
+Serves:
+
+- [Text a person types is taken literally and within bounds](playlists.md#20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input)
+
+Proven by:
+
+- `tests/unit/workflows/navidrome/test_generate_smart_playlist_wf.py`
+- `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`

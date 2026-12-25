@@ -87,7 +87,7 @@ def test_a_new_model_version_works_the_set_out_again() -> None:
     assert service.embed_query.call_count == 20  # type: ignore[attr-defined]
 
 
-@pytest.mark.spec(_SPEC_CSR)
+@pytest.mark.spec("20261225-230721-without-the-text-search-model-nothing-is-taken-for-talk")
 @pytest.mark.proves(_NO_MODEL)
 @pytest.mark.unit
 def test_without_the_model_nothing_is_talk_and_the_encoder_is_not_loaded() -> None:
@@ -107,7 +107,7 @@ def test_without_vectors_the_set_is_empty_and_the_encoder_is_not_loaded() -> Non
     db.ml.talk_songs.assert_not_called()
 
 
-@pytest.mark.spec(_SPEC_CSR)
+@pytest.mark.spec("20261225-230721-without-the-text-search-model-nothing-is-taken-for-talk")
 @pytest.mark.proves(_NO_MODEL)
 @pytest.mark.unit
 def test_a_failing_model_gives_an_empty_set_with_a_traceback_in_the_log(caplog: pytest.LogCaptureFixture) -> None:

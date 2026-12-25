@@ -36,7 +36,7 @@ def _mock_response(json_data: dict, status_code: int = 200) -> MagicMock:
 class TestSubsonicErrorHandling:
     """Verify Subsonic error response handling."""
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     @patch.object(requests.Session, "post")
     def test_subsonic_error_raises_exception(self, mock_post: MagicMock) -> None:
@@ -50,7 +50,7 @@ class TestSubsonicErrorHandling:
         assert exc_info.value.code == 40
         assert "Wrong username or password" in exc_info.value.message
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     @patch.object(requests.Session, "post")
     def test_http_error_propagates(self, mock_post: MagicMock) -> None:
@@ -102,7 +102,7 @@ def test_the_api_key_is_sent_alone_and_is_not_in_the_address_or_in_the_text_of_a
     assert "nds_made-up" not in str(caught.value)
 
 
-@pytest.mark.spec("20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req")
+@pytest.mark.spec("20261225-230721-the-navidrome-connection-test-checks-the-right-to-start-a-rescan")
 @pytest.mark.proves(
     "The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none."
 )

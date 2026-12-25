@@ -50,7 +50,7 @@ def test_never_creates_a_missing_or_empty_root(tmp_path: Path) -> None:
     assert list(empty.iterdir()) == []
 
 
-@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.spec("20261225-230653-a-playlist-file-save-is-whole-or-not-at-all")
 @pytest.mark.proves(
     "Each save writes its own working file, so two saves of the same playlist at once leave one complete playlist"
 )
@@ -73,7 +73,7 @@ def test_overlapping_saves_leave_one_complete_playlist(root: Path, monkeypatch: 
     assert [p.name for p in Path(saved).parent.iterdir()] == ["Mix.m3u"]
 
 
-@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.spec("20261225-230653-a-playlist-file-save-is-whole-or-not-at-all")
 @pytest.mark.proves("a save that fails changes nothing")
 def test_failed_save_keeps_the_old_file_and_leaves_no_working_file(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     saved = Path(save_m3u(str(root), "Playlists", "Mix", "old\n"))
@@ -89,7 +89,7 @@ def test_failed_save_keeps_the_old_file_and_leaves_no_working_file(root: Path, m
     assert [p.name for p in saved.parent.iterdir()] == ["Mix.m3u"]
 
 
-@pytest.mark.spec("20261223-194624-a-playlist-file-is-saved-only-into-an-existing-library-root-and-whole-or")
+@pytest.mark.spec("20261225-230653-a-playlist-file-save-is-whole-or-not-at-all")
 @pytest.mark.proves("Each save writes its own working file")
 def test_working_file_name_fits_a_long_playlist_name(root: Path) -> None:
     saved = save_m3u(str(root), "Playlists", "x" * 250, "#EXTM3U\n")

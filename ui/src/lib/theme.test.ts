@@ -63,7 +63,7 @@ describe.each(THEMES.map((theme) => theme.id))("theme %s", (id) => {
 });
 
 describe("motion tokens", () => {
-  // Spec: 20261224-111040-the-ui-holds-still-for-people-who-ask-for-less-motion
+  // Spec: 20261225-230658-the-interface-holds-still-for-people-who-ask-for-less-motion
   // Proves: The durations of all interface animations come from shared values, which shrink to almost nothing when the system asks for reduced motion.
   it("define durations and easings, and shrink the durations for reduced motion", () => {
     for (const name of ["fast", "base", "slow"]) expect(css).toMatch(new RegExp(`--motion-${name}: \\d+ms;`));

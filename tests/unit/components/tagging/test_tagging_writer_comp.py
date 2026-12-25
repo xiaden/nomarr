@@ -198,8 +198,8 @@ class TestWriteSafeRealCallerPath:
         assert result.fs_fact.kind == "permission_denied"
         assert original.read_bytes() == b"headerless audio bytes"
 
-    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
-    @pytest.mark.proves("Backup and temporary files use names the scanner does not ingest")
+    @pytest.mark.spec("20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner")
+    @pytest.mark.proves("use names the scanner does not ingest")
     @pytest.mark.integration
     def test_real_callers_fallback_writes_through_nomarr_tmp(
         self,

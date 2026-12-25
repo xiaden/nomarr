@@ -17,7 +17,7 @@ _HOSTILE = [
 ]
 
 
-@pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
+@pytest.mark.spec("20261225-230746-a-link-is-a-deezer-short-link-only-when-its-host-is-exactly-link-deezer-")
 @pytest.mark.proves("a URL that merely contains that text is refused")
 @pytest.mark.parametrize("url", _HOSTILE)
 def test_hostile_urls_are_not_short_links(url: str) -> None:
@@ -26,7 +26,7 @@ def test_hostile_urls_are_not_short_links(url: str) -> None:
         parse_playlist_url(url)
 
 
-@pytest.mark.spec("20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts")
+@pytest.mark.spec("20261225-230746-a-link-is-a-deezer-short-link-only-when-its-host-is-exactly-link-deezer-")
 @pytest.mark.proves("only when its host is exactly link.deezer.com")
 @pytest.mark.parametrize("url", ["https://link.deezer.com/s/32pxbZMVkKIxZyRZwEBEN", "link.deezer.com/s/abc"])
 def test_real_short_links_still_parse(url: str) -> None:

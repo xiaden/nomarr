@@ -85,7 +85,7 @@ def test_a_song_unlike_every_fitted_song_is_pulled_to_the_edge_not_off_the_map()
         assert coordinates.max() <= 1.0
 
 
-@pytest.mark.spec("20261223-055500-the-library-map-layout-is-a-stored-cache-computed-from-one-backbone-s-co")
+@pytest.mark.spec("20261225-230754-the-extreme-tails-are-clipped-so-that-a-few-outliers-do-not-squash-the-r")
 @pytest.mark.proves("The extreme tails are clipped so that a few outliers do not squash the rest.")
 @pytest.mark.unit
 def test_a_few_outliers_do_not_squash_everyone_else_into_the_middle(monkeypatch: pytest.MonkeyPatch) -> None:

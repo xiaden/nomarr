@@ -136,7 +136,7 @@ class TestLibraryFilesEndpoints:
         assert response.json()["files"][0]["file_id"] == _REPLY_TOKEN
         mock_library_service.get_files_by_ids.assert_called_once_with([first, second])
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_get_files_by_ids_rejects_malformed_token(
         self,
@@ -152,7 +152,7 @@ class TestLibraryFilesEndpoints:
         assert response.status_code == 400
         mock_library_service.get_files_by_ids.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_get_files_by_ids_propagates_404_when_locator_unknown(
         self,
@@ -171,7 +171,7 @@ class TestLibraryFilesEndpoints:
         assert response.json() == {"detail": "Song not found"}
         mock_library_service.get_files_by_ids.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_get_file_tags_returns_404_when_missing(
         self,

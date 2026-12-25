@@ -57,7 +57,7 @@ def test_an_alchemy_seed_with_only_a_hot_vector_is_accepted() -> None:
     assert db.ml.get_song_vector.call_args.kwargs == {"include_hot": True}
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )

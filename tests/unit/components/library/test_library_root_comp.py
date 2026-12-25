@@ -231,7 +231,7 @@ def test_validate_library_root_generic_oserror_preserves_errno(
     assert exc_info.value.errno == errno.EIO
 
 
-@pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+@pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
 @pytest.mark.proves("with no library configured it is an error")
 def test_get_base_library_root_unconfigured_raises_plain_value_error() -> None:
     """An unconfigured base root is a plain config ``ValueError``, never a filesystem failure.

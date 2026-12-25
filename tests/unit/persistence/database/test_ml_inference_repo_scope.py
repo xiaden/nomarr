@@ -134,7 +134,7 @@ class TestResolveDbErrorMapping:
 
 @pytest.mark.unit
 class TestMutationBlockErrorRollsBackOuterSession:
-    @pytest.mark.spec("20261222-023508-callers-speak-domain-entities-persistence-internals-stay-hidden")
+    @pytest.mark.spec("20261225-230623-one-user-intent-is-one-persistence-call-that-completes-or-fails-as-a-who")
     @pytest.mark.proves("One user intent is one persistence call that completes or fails as a whole")
     def test_db_error_inside_mutation_rolls_back_outer_and_never_commits(self) -> None:
         # The real aggregate runs through self._session.execute for both the two

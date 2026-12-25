@@ -15,7 +15,7 @@ _MAIN = "11111111-1111-4111-8111-111111111111"
 _OTHER = "22222222-2222-4222-8222-222222222222"
 
 
-@pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
+@pytest.mark.spec("20261225-230718-a-library-that-writes-no-tags-is-not-converted")
 @pytest.mark.proves("A library that writes no tags is not converted.")
 @pytest.mark.unit
 @pytest.mark.mocked

@@ -52,7 +52,7 @@ def _reimport(db, old):
     )
 
 
-@pytest.mark.spec("20261224-131634-a-song-is-seasonal-only-on-the-user-s-word")
+@pytest.mark.spec("20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr")
 @pytest.mark.proves("the decision moves along when the file is replaced by another recording")
 def test_a_season_mark_the_user_decided_or_made_moves_to_the_replacement(db, seed_data) -> None:
     confirmed, rejected, own = seed_data["song_identities"]

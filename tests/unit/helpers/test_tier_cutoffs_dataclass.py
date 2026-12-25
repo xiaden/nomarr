@@ -9,7 +9,7 @@ from nomarr.helpers.dataclasses.tier_cutoffs_dataclass import TierCutoffs
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.parametrize(
     "values",

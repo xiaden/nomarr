@@ -36,7 +36,7 @@ def test_each_pick_is_the_top_song_the_other_method_ranks_lowest() -> None:
     assert (by_whole.song, by_whole.rank_by_other) == ("w2", None)
 
 
-@pytest.mark.spec("20261222-034755-a-generated-playlist-or-mix-lists-each-song-once-and-leaves-out-its-seed")
+@pytest.mark.spec("20261225-230638-a-generated-playlist-or-mix-leaves-out-its-seed")
 @pytest.mark.proves("The seed and its copies are left out of the result")
 @pytest.mark.unit
 def test_repeats_and_the_seeds_recording_are_never_picked_and_picks_differ() -> None:

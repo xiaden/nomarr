@@ -168,7 +168,7 @@ def test_no_more_than_the_decode_threads_plus_the_decoded_ahead_songs_are_held_a
     assert most[0] <= 3 + VIBE_BACKFILL_DECODED_AHEAD
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230717-the-vibe-run-can-be-watched-and-controlled-on-home")
 @pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
 def test_a_stop_starts_no_decode_cancels_the_queued_ones_and_does_not_wait_for_the_running_one() -> None:

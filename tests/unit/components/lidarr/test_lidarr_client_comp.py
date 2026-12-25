@@ -44,8 +44,8 @@ def test_an_unreachable_lidarr_is_a_lidarr_error_that_carries_no_secret() -> Non
     assert "unreachable-secret-key" not in str(caught.value)
 
 
-@pytest.mark.spec("20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on")
-@pytest.mark.proves("Its address must be a plain http or https URL without credentials; anything else is refused.")
+@pytest.mark.spec("20261225-230713-lidarr-s-address-must-be-a-plain-http-or-https-url-without-credentials")
+@pytest.mark.proves("address must be a plain http or https URL without credentials; anything else is refused")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "url", ["", "lidarr:8686", "ftp://lidarr", "http://", "http://user:pw@lidarr:8686", "javascript:alert(1)"]

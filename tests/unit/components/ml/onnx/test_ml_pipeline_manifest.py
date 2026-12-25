@@ -42,7 +42,7 @@ def _models(tmp_path: Path) -> Path:
     return tmp_path
 
 
-@pytest.mark.spec("20261221-073411-on-the-gpu-a-backbone-runs-through-a-fused-graph-only-if-its-manifest-li")
+@pytest.mark.spec("20261225-230741-a-fused-graph-runs-with-the-settings-its-manifest-names")
 @pytest.mark.proves("The CUDA options and the padding of the last block come from the graph's manifest")
 @pytest.mark.unit
 def test_a_graph_matching_the_installed_models_is_used_with_its_settings(tmp_path: Path) -> None:

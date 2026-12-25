@@ -39,7 +39,7 @@ def _make_ml_db() -> tuple[MlDb, MagicMock, MagicMock, MagicMock, MagicMock]:
     return db, vector_repo, model_repo, output_repo, embedding_stream_repo
 
 
-@pytest.mark.spec("20261222-034755-only-fully-configured-registered-ml-heads-tag-songs")
+@pytest.mark.spec("20261225-230644-registering-an-ml-model-again-keeps-what-was-configured-for-it")
 @pytest.mark.proves("Registering a model again keeps what was configured for it.")
 @pytest.mark.unit
 def test_register_model_preserves_existing_flags_for_idempotent_path_registration() -> None:

@@ -49,7 +49,7 @@ def _command(song: SongIdentity = SONG) -> MoodReplacementCommand:
 class TestMoodFacadeContractCharacterization:
     """Facade contract characterization only; executable persistence evidence belongs to the repository and real-DB suites."""
 
-    @pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+    @pytest.mark.spec("20261225-230622-page-batch-and-result-sizes-are-bounded-and-the-work-ends-inside-the-sta")
     @pytest.mark.proves("page, batch and result sizes have fixed upper bounds")
     def test_a_batch_over_the_bound_is_refused(self) -> None:
         # A 1,001-command batch is rejected before SQL by the owner.

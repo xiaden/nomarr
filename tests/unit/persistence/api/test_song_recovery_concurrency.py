@@ -71,7 +71,7 @@ def _repo_with_scalar_session(
     return repo, session
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
 @pytest.mark.unit
 @pytest.mark.parametrize("pgcode", ["40001", "40P01", "55P03"])
@@ -88,7 +88,7 @@ def test_retryable_sqlstates_dispose_poisoned_session(pgcode: str) -> None:
     session.commit.assert_not_called()
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 def test_unknown_commit_is_ambiguous_after_rollback_and_disposal() -> None:
@@ -128,7 +128,7 @@ def test_redaction_hides_locator_storage_and_connection_details(caplog: pytest.L
 # ── Direct repository comparison logic (mock session) ─────────────────────
 
 
-@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.spec("20261225-230639-a-writer-that-read-an-older-state-never-overwrites-a-newer-one")
 @pytest.mark.proves("A writer that read an older state never overwrites a newer one.")
 @pytest.mark.unit
 @pytest.mark.parametrize(
@@ -166,7 +166,7 @@ def test_monotonic_scalar_repository_comparison(
     session.rollback.assert_not_called()
 
 
-@pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+@pytest.mark.spec("20261225-230639-a-writer-that-read-an-older-state-never-overwrites-a-newer-one")
 @pytest.mark.proves("A writer that read an older state never overwrites a newer one.")
 @pytest.mark.unit
 @pytest.mark.parametrize(

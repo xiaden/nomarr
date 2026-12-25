@@ -239,7 +239,7 @@ def _fail_for_good(machine: _Machine, position: int) -> None:
         machine.service._handle_worker_death(worker.worker_id)
 
 
-@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
 @pytest.mark.proves(
     "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
 )
@@ -278,7 +278,7 @@ def test_the_pool_is_left_alone_while_there_is_nothing_to_analyse(machine: _Mach
     assert _check(machine) == 2
 
 
-@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
 @pytest.mark.proves(
     "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
 )
@@ -301,7 +301,7 @@ def test_a_new_limit_is_used_at_once_in_both_directions(machine: _Machine) -> No
     assert machine.service.get_worker_count() == 4  # what fits
 
 
-@pytest.mark.spec("20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha")
+@pytest.mark.spec("20261225-230708-workers-that-a-person-stopped-or-paused-are-not-started-again-by-themsel")
 @pytest.mark.proves(
     "Workers that a person stopped or paused, or that failed for good, are not started again by themselves."
 )

@@ -108,7 +108,7 @@ def test_reviewed_pairs_of_a_large_group_are_stored_in_several_statements(db, li
     assert len(db.library.duplicates.dismissed_pairs(everyone)) == 10
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230754-a-removal-deletes-the-file-first-and-then-its-record")
 @pytest.mark.proves("The file goes first and then its record")
 def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp_path: Path) -> None:
     _, _, songs = library
@@ -121,7 +121,7 @@ def test_removal_deletes_the_named_files_and_their_records_only(db, library, tmp
     assert db.library.get_song(songs["a.flac"]) is not None
 
 
-@pytest.mark.spec("20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t")
+@pytest.mark.spec("20261225-230754-a-removal-deletes-the-file-first-and-then-its-record")
 @pytest.mark.proves("so a file that cannot be deleted keeps its record")
 def test_a_file_already_gone_is_reported_and_its_record_stays_for_the_next_scan(db, library, tmp_path: Path) -> None:
     _, _, songs = library

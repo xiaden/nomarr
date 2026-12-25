@@ -120,7 +120,7 @@ def test_the_worker_goes_on_with_a_warning_when_the_backfill_does_not_leave(capl
     assert "still holds GPU memory" in caplog.text
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("Analysis comes first, for the GPU and for the song")
 @pytest.mark.parametrize("prefer_gpu", [True, False])
 def test_only_a_gpu_worker_waits_and_it_waits_before_loading_its_models(prefer_gpu: bool) -> None:

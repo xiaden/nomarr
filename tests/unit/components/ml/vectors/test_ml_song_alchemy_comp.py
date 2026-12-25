@@ -31,7 +31,7 @@ def test_a_higher_weight_pulls_the_target_harder_and_vector_length_does_not_matt
     assert np.allclose(alchemy_target([([5.0, 0.0, 0.0], 1.0)], []), _X)
 
 
-@pytest.mark.spec("20261224-131634-song-path-and-song-alchemy-build-playlists-by-moving-through-the-sound-s")
+@pytest.mark.spec("20261225-230718-song-path-and-song-alchemy-refuse-what-they-cannot-do")
 @pytest.mark.proves(
     "A request they cannot honour is refused with the reason, and never answered with a shorter or different list."
 )

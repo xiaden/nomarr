@@ -116,33 +116,33 @@ class TestRoundTrip:
 
 
 class TestRejectsMalformed:
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_wrong_version(self) -> None:
         handle = "t2." + _canonical_b64({"name": "g", "namespace": "default", "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_missing_prefix(self) -> None:
         handle = _canonical_b64({"name": "g", "namespace": "default", "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_non_string_handle(self) -> None:
         with pytest.raises(TagHandleError):
             decode_tag_handle(123)  # type: ignore[arg-type]
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_empty_payload(self) -> None:
         with pytest.raises(TagHandleError):
             decode_tag_handle(_PREFIX)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_non_base64(self) -> None:
         with pytest.raises(TagHandleError):
@@ -158,54 +158,54 @@ class TestRejectsMalformed:
         with pytest.raises(TagHandleError):
             decode_tag_handle(_PREFIX + std)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_invalid_json(self) -> None:
         with pytest.raises(TagHandleError):
             decode_tag_handle(_PREFIX + _raw_b64(b"{not json"))
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_non_object_json(self) -> None:
         with pytest.raises(TagHandleError):
             decode_tag_handle(_PREFIX + _raw_b64(b'["name"]'))
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_extra_field(self) -> None:
         handle = _PREFIX + _canonical_b64({"name": "g", "namespace": "default", "value": "rock", "id": 5})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_missing_field(self) -> None:
         handle = _PREFIX + _canonical_b64({"name": "g", "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_blank_name(self) -> None:
         handle = _PREFIX + _canonical_b64({"name": "   ", "namespace": "default", "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_non_string_name(self) -> None:
         handle = _PREFIX + _canonical_b64({"name": 5, "namespace": "default", "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_non_string_namespace(self) -> None:
         handle = _PREFIX + _canonical_b64({"name": "g", "namespace": 7, "value": "rock"})
         with pytest.raises(TagHandleError):
             decode_tag_handle(handle)
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_rejects_blank_namespace_as_non_canonical(self) -> None:
         # '' is normalised to 'default' by TagRef, so it is never canonical.
@@ -257,7 +257,7 @@ class TestRejectsNonCanonical:
 
 
 class TestRejectsOversized:
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_decode_rejects_oversized_payload(self) -> None:
         raw = json.dumps(

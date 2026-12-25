@@ -236,7 +236,7 @@ def _native_names(dest: Path, target: str) -> set[str]:
     return {k.upper() for k in audio.tags.keys()}  # noqa: SIM118
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 @pytest.mark.parametrize("target", list(_TARGETS))
 @pytest.mark.parametrize("fmt", list(_FORMATS))
@@ -257,7 +257,7 @@ def test_every_tag_and_value_survives_each_conversion(
     assert before["recording_id"] == [_REC]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_NAMES)
 @pytest.mark.parametrize(
     ("target", "present"),
@@ -293,7 +293,7 @@ def test_dates_and_identifiers_get_the_names_the_target_has_for_them(
     assert present <= _native_names(dest, target)
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves("under the names the new format has for them")
 def test_a_foreign_spelling_of_a_name_in_a_flac_is_renamed_unless_the_right_name_holds_another_value(
     blank: dict[str, Path], tmp_path: Path
@@ -327,7 +327,7 @@ def _delete_isrc(path: Path) -> None:
     audio.save()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_MISSING)
 @pytest.mark.parametrize("target", list(_TARGETS))
 def test_a_tag_that_disappears_in_the_finishing_step_fails_the_conversion(
@@ -347,7 +347,7 @@ def test_a_tag_that_disappears_in_the_finishing_step_fails_the_conversion(
     assert source.exists()
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_MISSING)
 def test_the_finishing_step_may_change_the_curated_fields(blank: dict[str, Path], tmp_path: Path) -> None:
     """Title, artist, artists, album and genre are the ones the caller writes on purpose."""
@@ -368,7 +368,7 @@ def test_the_finishing_step_may_change_the_curated_fields(blank: dict[str, Path]
     assert tags["GENRE"] == ["Jazz"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_numbers_and_flags_are_compared_by_meaning() -> None:
     expected = {
@@ -390,7 +390,7 @@ def test_numbers_and_flags_are_compared_by_meaning() -> None:
     assert missing_tags(expected, {k: v for k, v in found.items() if k != "TOTALTRACKS"}) == ["TRACKTOTAL"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_id3v23_dates_come_across_as_full_dates(blank: dict[str, Path], tmp_path: Path) -> None:
     """TYER, TDAT and TORY are v2.3; the dates must reach the new file whole."""
@@ -411,7 +411,7 @@ def test_id3v23_dates_come_across_as_full_dates(blank: dict[str, Path], tmp_path
     assert tags["ORIGINALDATE"] == ["1983"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_replaygain_becomes_opus_r128_gain_and_back(blank: dict[str, Path], tmp_path: Path) -> None:
     flac = tmp_path / "s.flac"
@@ -435,7 +435,7 @@ def test_replaygain_becomes_opus_r128_gain_and_back(blank: dict[str, Path], tmp_
         assert not [k for k in found if k.upper().startswith("R128")]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_an_opus_files_r128_gain_stays_in_an_opus_file(blank: dict[str, Path], tmp_path: Path) -> None:
     source = tmp_path / "s.opus"
@@ -452,7 +452,7 @@ def test_an_opus_files_r128_gain_stays_in_an_opus_file(blank: dict[str, Path], t
     assert tags["R128_TRACK_GAIN"] == ["-1500"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 @pytest.mark.parametrize("target", ["mp3", "flac", "aac"])
 def test_comments_and_lyrics_keep_their_descriptions_and_every_text(
@@ -483,7 +483,7 @@ def test_comments_and_lyrics_keep_their_descriptions_and_every_text(
         assert {"COMM::eng", "COMM:Note:eng", "USLT::eng", "USLT:Trans:eng"} <= set(ID3(str(dest)))
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_LEFT_OUT)
 def test_what_describes_the_old_encoding_is_left_out(blank: dict[str, Path], tmp_path: Path) -> None:
     source = tmp_path / "s.mp3"
@@ -510,7 +510,7 @@ def test_what_describes_the_old_encoding_is_left_out(blank: dict[str, Path], tmp
         assert ("comment:itunsmpb" in names) == (target == "mp3")
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 @pytest.mark.parametrize("target", list(_TARGETS))
 def test_a_file_without_tags_and_a_file_with_odd_ones_convert(
@@ -540,7 +540,7 @@ def test_a_file_without_tags_and_a_file_with_odd_ones_convert(
     assert found["COMMENT"] == ["x" * 100_000]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_an_mp3_without_an_id3_header_converts(blank: dict[str, Path], tmp_path: Path) -> None:
     source = tmp_path / "s.mp3"
@@ -554,7 +554,7 @@ def test_an_mp3_without_an_id3_header_converts(blank: dict[str, Path], tmp_path:
     assert not [k for k in read_tags(dest)[0] if k.upper() != "ENCODER"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 @pytest.mark.parametrize("target", ["opus", "flac"])
 def test_a_tag_name_vorbis_cannot_spell_is_kept_under_the_nearest_name(
@@ -573,7 +573,7 @@ def test_a_tag_name_vorbis_cannot_spell_is_kept_under_the_nearest_name(
     assert tags["COMMENT:_"] == ["w"]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_NAMES)
 def test_dates_as_itunes_and_older_vorbis_files_write_them_reach_the_date_of_an_mp3(
     blank: dict[str, Path], tmp_path: Path
@@ -598,7 +598,7 @@ def test_dates_as_itunes_and_older_vorbis_files_write_them_reach_the_date_of_an_
             assert id3["TXXX:DATE"].text == [value]
 
 
-@pytest.mark.spec(_SPEC)
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_KEPT)
 def test_numbers_an_mp4_atom_cannot_hold_are_kept_as_text(blank: dict[str, Path], tmp_path: Path) -> None:
     source = tmp_path / "s.flac"

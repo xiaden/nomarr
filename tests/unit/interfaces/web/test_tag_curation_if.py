@@ -83,7 +83,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestMergeTags:
     """Tests for POST /tag-curation/merge endpoint."""
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_merge_tags_value_error(
         self,
@@ -162,7 +162,7 @@ class TestListTagValues:
 class TestGetTagSongs:
     """Tests for GET /tag-curation/{tag_id}/song endpoint."""
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_get_tag_songs_malformed_handle_returns_400(
         self,
@@ -175,7 +175,7 @@ class TestGetTagSongs:
         assert response.status_code == 400
         mock_tagging_service.get_tag_songs.assert_not_called()
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     def test_get_tag_songs_missing_identity_returns_404(
         self,
@@ -291,7 +291,7 @@ class TestCommitPendingTags:
 class TestGetPendingCommitCount:
     """Tests for GET /tag-curation/pending-count endpoint."""
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-tags-waiting-to-be-written-can-always-be-seen")
     @pytest.mark.proves("What still waits to be written can always be seen.")
     def test_get_pending_count_success(
         self,
@@ -308,7 +308,7 @@ class TestGetPendingCommitCount:
         assert data["count"] == 10
         mock_tagging_service.get_pending_commit_count.assert_called_once()
 
-    @pytest.mark.spec("20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-")
+    @pytest.mark.spec("20261225-230718-tags-waiting-to-be-written-can-always-be-seen")
     @pytest.mark.proves("What still waits to be written can always be seen.")
     def test_pending_count_says_how_many_another_app_changed(
         self,
@@ -333,7 +333,7 @@ class TestUpdateFileTags:
     ``decode_song_locator_or_400``) after the pre-production hard cut.
     """
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("A malformed token is the caller's error (400) and changes nothing")
     def test_update_file_tags_rejects_malformed_token_and_forwards_valid(
         self,
@@ -470,7 +470,7 @@ class TestCurationResponsesCarryTheCounts:
 class TestStaleAndTypedHandles:
     """A token for a tag that no longer exists is 404; a numeric tag's token keeps its type."""
 
-    @pytest.mark.spec("20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-")
+    @pytest.mark.spec("20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404")
     @pytest.mark.proves("a well-formed token for a tag that no longer exists is 404")
     @pytest.mark.parametrize(
         ("path", "method", "body"),
@@ -525,7 +525,7 @@ class TestStaleAndTypedHandles:
 
 @pytest.mark.unit
 class TestCommitOverwriteInBodyOnly:
-    @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
+    @pytest.mark.spec("20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body")
     @pytest.mark.proves(
         "The decision is read only from the request body; one sent anywhere else is refused, not ignored."
     )

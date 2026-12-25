@@ -87,7 +87,7 @@ class TestNavidromeServiceDescriptorResolution:
             else None
         )
 
-    @pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+    @pytest.mark.spec("20261225-230618-no-failure-is-silent")
     @pytest.mark.proves("No failure is silent")
     def test_resolve_files_to_descriptors_propagates_descriptor_errors(self) -> None:
         service, _ = _make_service()

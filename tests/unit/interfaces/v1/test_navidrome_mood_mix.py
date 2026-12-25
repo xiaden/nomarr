@@ -78,7 +78,7 @@ def test_success_returns_descriptors_with_scores(client: TestClient, service: Ma
     assert args[1:] == ("happy", 7, "exclude")
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 @pytest.mark.parametrize("count", [0, 101])
@@ -103,7 +103,7 @@ def test_history_with_no_seed_answers_404(client: TestClient, service: MagicMock
     assert client.post(URL, json=HISTORY_BODY).status_code == 404
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 @pytest.mark.parametrize("body", [{"mood": "happy"}, {**HISTORY_BODY, **BODY}])

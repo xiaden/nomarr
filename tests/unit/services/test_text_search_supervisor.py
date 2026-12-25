@@ -124,7 +124,7 @@ def test_analysis_ends_the_process_the_run_waits_and_then_goes_on_with_its_progr
     assert service._backfill.running is False
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230714-analysis-has-priority-over-the-vibe-vector-run")
 @pytest.mark.proves("Analysis comes first, for the GPU and for the song")
 @pytest.mark.unit
 def test_a_run_that_starts_while_analysis_has_work_waits_before_starting_any_process() -> None:
@@ -238,7 +238,7 @@ def test_a_process_that_does_not_stop_in_time_is_killed_and_only_then_is_its_pro
     assert children.events == ["child started", "child ended", "released"]
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230717-the-vibe-run-can-be-watched-and-controlled-on-home")
 @pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
 def test_a_stop_ends_the_process_inside_its_grace_time_and_the_run_says_it_was_stopped(
@@ -303,7 +303,7 @@ def test_a_slow_promotion_does_not_stop_the_supervisor_from_giving_way_to_analys
     assert service._backfill.done == 6
 
 
-@pytest.mark.spec("20261222-034755-model-execution-stays-within-the-gpu-memory-measured-or-allowed-for-it")
+@pytest.mark.spec("20261225-230643-a-gpu-memory-promise-does-not-outlive-its-model-or-worker")
 @pytest.mark.proves("one that a crashed run left behind is released at startup")
 @pytest.mark.unit
 def test_startup_clears_the_promise_a_crashed_process_left_behind() -> None:

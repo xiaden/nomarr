@@ -79,7 +79,7 @@ def test_a_later_look_starts_a_run_for_songs_whose_analysis_skipped_the_vector()
     assert bts.start_task.call_count == 1
 
 
-@pytest.mark.spec("20261224-131634-the-pipeline-moves-on-by-itself-a-step-starts-when-the-step-before-it-is")
+@pytest.mark.spec("20261225-230718-nomarr-can-always-say-where-a-library-is-in-the-pipeline")
 @pytest.mark.proves("Nomarr can always say which step a library is at and how much is left.")
 @pytest.mark.unit
 def test_the_status_says_per_library_what_is_missing() -> None:
@@ -220,7 +220,7 @@ def test_a_failed_store_of_a_stop_keeps_the_stop_in_memory(caplog: pytest.LogCap
     bts.start_task.assert_not_called()
 
 
-@pytest.mark.spec("20261224-131634-nomarr-keeps-every-song-searchable-by-itself-without-getting-in-the-way-")
+@pytest.mark.spec("20261225-230717-the-vibe-run-can-be-watched-and-controlled-on-home")
 @pytest.mark.proves("can be stopped and continued there")
 @pytest.mark.unit
 def test_a_stop_reaches_the_running_work_before_the_database_write() -> None:

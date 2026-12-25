@@ -45,7 +45,7 @@ def _run(types: list[str], **kwargs: object) -> tuple[MagicMock, MagicMock]:
     return taste, builder
 
 
-@pytest.mark.spec("20261224-131634-a-holiday-s-songs-appear-in-that-holiday-s-mix-and-the-user-says-for-eac")
+@pytest.mark.spec("20261225-230702-the-user-says-for-each-holiday-whether-its-songs-stay-out-of-everyday-mi")
 @pytest.mark.proves(
     "For each holiday the user chooses whether its confirmed songs stay out of everyday mixes and the taste profile"
 )
@@ -56,7 +56,7 @@ def test_plays_of_seasonal_songs_do_not_shape_an_everyday_taste_profile() -> Non
     assert builder.call_args.args[1]["kept_out"] == ("christmas",)
 
 
-@pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+@pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
 @pytest.mark.proves("or the request asks to include them")
 @pytest.mark.unit
 def test_a_request_may_let_seasonal_songs_in() -> None:

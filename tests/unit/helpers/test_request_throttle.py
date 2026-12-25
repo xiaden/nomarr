@@ -20,7 +20,7 @@ class _Clock:
 
 
 # Spec: 5 failures per minute per client, then refused with a wait time until the window passes.
-@pytest.mark.spec("20261221-061019-unauthenticated-credential-attempts-are-throttled-using-trusted-proxy-at")
+@pytest.mark.spec("20261225-230730-the-refusal-429-ends-when-the-oldest-counted-failure-expires")
 @pytest.mark.proves("The refusal (429) ends when the oldest counted failure expires")
 def test_sixth_attempt_in_a_minute_is_refused_until_the_window_passes() -> None:
     clock = _Clock()

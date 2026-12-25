@@ -141,7 +141,7 @@ class TestStaleAndPartialProjection:
         assert projected[encode_song_locator(live_b)]["artist"] == "Artist B"
         assert projected[encode_song_locator(live_b)]["nomarr_file_key"] == encode_song_locator(live_b)
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404")
     def test_partial_projection_skips_stale_locator(self) -> None:
         db = _ProjectionDb([(_UUID_A, "live.mp3", "Live", "Artist", "Album")])
@@ -155,7 +155,7 @@ class TestStaleAndPartialProjection:
 
 
 class TestRenameDeleteRecreate:
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230735-a-malformed-song-token-is-answered-with-400-and-a-missing-song-with-404")
     @pytest.mark.proves("a well-formed token for a song that does not exist is 404.")
     def test_rename_changes_token_and_stales_old_locator(self) -> None:
         _ProjectionDb([(_UUID_A, "old.mp3", "Song", "Artist", "Album")])
@@ -170,7 +170,7 @@ class TestRenameDeleteRecreate:
         assert descriptor_for_locator(_production_db(after), old_locator) is None
         assert descriptor_for_locator(_production_db(after), new_locator) is not None
 
-    @pytest.mark.spec("20261221-073410-a-song-locator-s-wire-form-is-the-nom1-prefix-plus-unpadded-url-safe-bas")
+    @pytest.mark.spec("20261225-230613-a-song-added-again-after-removal-is-a-new-song")
     @pytest.mark.proves("A song added again after removal is a new song carrying nothing of the old one")
     def test_delete_and_recreate_mints_new_library_uuid_and_token(self) -> None:
         path = "song.mp3"

@@ -27,7 +27,7 @@ def _known_backbones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("nomarr.facades.vector_search.discover_backbones", lambda _models_dir: ["effnet"])
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_unknown_backbone_is_invalid_input_not_unavailable() -> None:
@@ -154,7 +154,7 @@ class TestSearchSimilarTracksSuccess:
 
         assert results == [_match("songs/a.mp3", 0.0, (0.0, 1.0))]
 
-    @pytest.mark.spec("20261223-055921-confirmed-seasonal-songs-are-left-out-of-every-list-that-is-not-their-se")
+    @pytest.mark.spec("20261225-230707-a-request-leaves-out-the-songs-of-kept-out-seasons")
     @pytest.mark.proves(
         "A request leaves them out unless a starting song is itself confirmed for such a season or the request asks to include them."
     )

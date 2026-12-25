@@ -215,7 +215,7 @@ class TestAnalyticsLibraryScoping:
 
 
 @pytest.mark.parametrize("axis", ["x", "y"])
-@pytest.mark.spec("20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded")
+@pytest.mark.spec("20261225-230622-page-batch-and-result-sizes-are-bounded-and-the-work-ends-inside-the-sta")
 @pytest.mark.proves("page, batch and result sizes have fixed upper bounds")
 def test_a_matrix_axis_over_the_limit_is_refused(
     client: TestClient, mock_analytics_service: MagicMock, axis: str

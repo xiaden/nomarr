@@ -119,10 +119,8 @@ def test_the_title_decides_when_a_release_or_the_edition_has_no_known_length() -
     assert _title(without_mp3 + deluxe, Edition("Infest", "Infest deluxe", None)) == "Papa Roach - Infest (Deluxe)"
 
 
-@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
-@pytest.mark.proves(
-    "The edition wanted is the one selected in Lidarr for the album. When MusicBrainz lacks its length, that of another edition with as many tracks is used"
-)
+@pytest.mark.spec("20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album")
+@pytest.mark.proves("The edition wanted is the one selected in Lidarr for the album")
 @pytest.mark.unit
 def test_the_edition_on_disk_is_the_one_selected_in_lidarr() -> None:
     album = {
@@ -136,10 +134,8 @@ def test_the_edition_on_disk_is_the_one_selected_in_lidarr() -> None:
     assert owned_edition(album) == Edition("Infest", "Infest deluxe", 3175.0)
 
 
-@pytest.mark.spec("20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-")
-@pytest.mark.proves(
-    "The edition wanted is the one selected in Lidarr for the album. When MusicBrainz lacks its length, that of another edition with as many tracks is used"
-)
+@pytest.mark.spec("20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album")
+@pytest.mark.proves("that of another edition with as many tracks is used")
 @pytest.mark.unit
 def test_an_edition_without_a_length_takes_that_of_one_with_as_many_tracks() -> None:
     album = {

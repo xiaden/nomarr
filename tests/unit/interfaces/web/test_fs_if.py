@@ -62,7 +62,7 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 class TestFileSystemList:
     """Tests for ``GET /file-system/list``."""
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
     @pytest.mark.proves("The web filesystem browser only lists, beneath the root, returns names relative to it")
     def test_lists_root_directory_entries(
         self,
@@ -89,7 +89,7 @@ class TestFileSystemList:
             {"name": "song.flac", "is_dir": False},
         ]
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
     @pytest.mark.proves("The web filesystem browser only lists, beneath the root, returns names relative to it")
     def test_lists_subdirectory_entries_with_relative_path(
         self,
@@ -112,7 +112,7 @@ class TestFileSystemList:
         assert payload["path"] == "album"
         assert {entry["name"] for entry in payload["entries"]} == {"track.flac", "artwork.jpg"}
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
     @pytest.mark.proves("with no library configured it is an error")
     def test_returns_503_when_library_root_not_configured(self, client: TestClient) -> None:
         """A missing ``library_root`` should surface as HTTP 503."""
@@ -121,7 +121,7 @@ class TestFileSystemList:
         assert response.status_code == 503
         assert "not configured" in response.json()["detail"]
 
-    @pytest.mark.spec("20261222-231257-every-library-file-access-stays-inside-a-configured-library-root-checked")
+    @pytest.mark.spec("20261225-230653-the-web-filesystem-browser-cannot-reach-outside-the-library-root")
     @pytest.mark.proves("refuses traversal and symlinks that escape")
     def test_rejects_path_traversal(
         self,

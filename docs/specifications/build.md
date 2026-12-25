@@ -18,6 +18,26 @@ Proven by:
 
 - `tests/unit/services/infrastructure/test_keys_svc.py`
 
+<a id="20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface"></a>
+
+## A person can change the password in the web interface
+
+Intent `20261225-080632-a-person-can-change-the-password-and-sign-out-in-the-web-interface`, version 2
+
+Changing the password takes the current one and ends every session from before.
+
+Proven by:
+
+- `tests/unit/services/infrastructure/test_keys_svc.py`
+
+<a id="20261225-230612-a-regression-strengthens-the-existing-test-and-tests-change-with-their-r"></a>
+
+## A regression strengthens the existing test, and tests change with their record
+
+Intent `20261225-230612-a-regression-strengthens-the-existing-test-and-tests-change-with-their-r`, version 1
+
+A regression does not get a new test: the existing test of that spec is strengthened to cover the missed case. When a record changes, the tests that evidence it change with it.
+
 <a id="20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record"></a>
 
 ## A test names its record and quotes the sentence it proves
@@ -34,24 +54,57 @@ Proven by:
 
 - `tests/unit/test_spec_check.py`
 
+<a id="20261225-230612-a-test-proves-both-sides-of-its-spec"></a>
+
+## A test proves both sides of its spec
+
+Intent `20261225-230612-a-test-proves-both-sides-of-its-spec`, version 1
+
+A test proves both sides of its spec: the inputs it must accept, and every way it must refuse (look-alike and wrong-type inputs, boundaries, hostile or destructive input).
+
+<a id="20261225-230750-dead-code-is-found-by-vulture-as-a-ci-check"></a>
+
+## Dead code is found by vulture as a CI check
+
+Specification `20261225-230750-dead-code-is-found-by-vulture-as-a-ci-check`, version 1
+
+Vulture runs as a CI check with the settings in pyproject.toml and must report nothing. Names only a framework reaches (route decorators, serialised fields, library callbacks) are covered by patterns, or listed in vulture_allowlist.py with one line saying who uses them. Modules that are only lists of fields (API types, database models, data transfer objects, settings) are left out of the check, because frameworks read those fields.
+
+Serves:
+
+- [Nomarr ships only code that something runs](requirements.md#20261222-063127-nomarr-ships-only-code-that-something-runs-checked-by-vulture-in-ci)
+
+Proven by:
+
+- `tests/test_architecture_qc.py`
+
 <a id="20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement"></a>
 
 ## Every Nomarr test proves a recorded spec or requirement
 
-Intent `20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement`, version 3
+Intent `20261221-011205-every-nomarr-test-proves-a-recorded-spec-or-requirement`, version 4
 
 Every Nomarr test exists to evidence a governance record in Large Luigi (a SPEC, ASR or CSR), or it does not exist.
 
 - A test without a spec where there should be one: the spec is discussed with the maintainer and settled first, then the test evidences it.
 - A test that only proves how the code happens to work (defined behaviour with no spec) has no reason to exist and is deleted.
-- A test proves both sides of its spec: the inputs it must accept, and every way it must refuse (look-alike and wrong-type inputs, boundaries, hostile or destructive input).
-- A regression does not get a new test: the existing test of that spec is strengthened to cover the missed case.
 - Temporary tests are allowed while they serve: refactor-safety tests are removed after the refactor; TDD tests stay only if they prove a spec.
-- When a record changes, the tests that evidence it change with it.
 
 Served by:
 
 - [A test names its record and quotes the sentence it proves](build.md#20261221-012943-the-test-run-fails-when-a-test-evidences-no-approved-record)
+
+<a id="20261225-230653-notice-lists-every-third-party-licence-in-the-image"></a>
+
+## NOTICE lists every third-party licence in the image
+
+Intent `20261225-230653-notice-lists-every-third-party-licence-in-the-image`, version 1
+
+NOTICE lists every third-party licence in the image.
+
+Serves:
+
+- [Nomarr is free software under AGPL-3.0-or-later, so whoever runs it as a service must share its source](requirements.md#20261223-034941-nomarr-is-free-software-under-agpl-3-0-or-later-so-whoever-runs-it-as-a-)
 
 <a id="20261223-011011-outbound-tls-offers-ml-kem-1024-first-then-hybrid-ml-kem-768-then-classi"></a>
 
@@ -80,3 +133,15 @@ The connection guard used by every database-backed test fixture refuses a databa
 Proven by:
 
 - `tests/characterization/test_db_guard.py`
+
+<a id="20261225-231107-the-application-build-uses-the-base-image-built-from-the-same-source-com"></a>
+
+## The application build uses the base image built from the same source commit
+
+Specification `20261225-231107-the-application-build-uses-the-base-image-built-from-the-same-source-com`, version 1
+
+The application build consumes the immutable base image produced from the same source commit.
+
+Serves:
+
+- [The production image holds only what runs and is built from pinned sources](requirements.md#20261222-023508-the-production-image-holds-only-what-runs-and-is-built-from-pinned-sourc)

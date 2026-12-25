@@ -112,7 +112,7 @@ def test_signal_stop_stops_the_run_without_waiting_and_stop_waits_a_bounded_time
     bts.cancel_and_join.assert_called_once_with(BACKFILL_TASK_ID, VIBE_BACKFILL_STOP_GRACE_SECONDS + 5.0)
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
 @pytest.mark.unit
 def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
@@ -128,7 +128,7 @@ def test_a_failing_process_is_retried_by_the_policy_not_at_once() -> None:
     assert service._retry.allowed() is False
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("No failure is silent.")
 @pytest.mark.unit
 @pytest.mark.parametrize(("exit_code", "words"), [(-9, "signal 9"), (3, "exit code 3")])
@@ -146,7 +146,7 @@ def test_a_process_that_ends_without_its_last_message_fails_the_run_in_words_a_p
     assert service._retry.failures == 1
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-no-failure-is-silent")
 @pytest.mark.proves("Database failures are Nomarr's to fix: it retries or repairs them.")
 @pytest.mark.spec("20261221-073411-errors-shown-to-users-or-clients-are-replaced-by-a-generic-message-and-t")
 @pytest.mark.proves(

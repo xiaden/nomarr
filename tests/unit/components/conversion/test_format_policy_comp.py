@@ -131,7 +131,7 @@ def test_the_dry_run_tells_alac_from_aac_by_bitrate() -> None:
     assert (aac.codec, aac.bitrate_kbps) == ("aac", 256)
 
 
-@pytest.mark.spec("20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c")
+@pytest.mark.spec("20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source")
 @pytest.mark.proves("it keeps the folder and the name of its source; only the extension changes")
 @pytest.mark.unit
 def test_the_converted_file_keeps_its_folder_and_name() -> None:

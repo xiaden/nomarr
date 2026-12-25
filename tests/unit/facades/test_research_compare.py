@@ -65,7 +65,7 @@ def _patch_hydration():
         yield
 
 
-@pytest.mark.spec("20261221-073411-a-blind-trial-offers-one-seed-and-two-playlists-whose-method-is-hidden")
+@pytest.mark.spec("20261225-230613-a-blind-trial-does-not-show-which-side-is-which-method")
 @pytest.mark.proves("Which side is which method is kept on the server")
 @pytest.mark.unit
 def test_both_playlists_follow_the_same_rules_and_hide_their_method() -> None:
@@ -121,7 +121,7 @@ def test_revealing_early_shows_the_result_and_ends_the_experiment() -> None:
         facade.vote("anything", "a")
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 @pytest.mark.parametrize("settings", [{"target_votes": 5}, {"length": 101}])
@@ -131,7 +131,7 @@ def test_settings_outside_their_limits_are_refused(settings: dict) -> None:
         facade.new_experiment(settings)
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing")
 @pytest.mark.unit
 def test_bad_votes_are_refused() -> None:

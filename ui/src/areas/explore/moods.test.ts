@@ -37,7 +37,7 @@ describe("the mood chart", () => {
     opposite,
   });
 
-  // Spec: 20261224-131634-mood-and-tag-charts-count-songs-not-tags
+  // Spec: 20261225-230713-the-mood-chart-shows-a-mood-and-its-opposite-in-one-row
   // Proves: The mood chart has one row for a mood and its opposite, in order of the mood's name whatever the counts
   it("puts a mood and its opposite in one row, by name", () => {
     const counts = [

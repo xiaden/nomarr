@@ -22,7 +22,7 @@ def _library_path(path: Path) -> MagicMock:
     return library_path
 
 
-@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.spec("20261225-230638-a-file-that-cannot-be-read-is-never-stored-as-a-song-with-no-tags")
 @pytest.mark.proves("A file that cannot be read is never stored as a song with no tags.")
 def test_a_read_error_is_raised_not_reported_as_a_song_without_tags(tmp_path: Path) -> None:
     flac = tmp_path / "song.flac"

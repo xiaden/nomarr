@@ -42,7 +42,7 @@ def test_a_folder_is_queued_once_and_the_queue_is_bounded(db) -> None:
     assert db.lidarr.count_queued_folders() == 3
 
 
-@pytest.mark.spec("20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-")
+@pytest.mark.spec("20261225-230757-a-folder-lidarr-did-not-take-is-retried-after-a-delay-that-doubles-up-to")
 @pytest.mark.proves(
     "A folder Lidarr did not take stays queued with its error and is retried after a delay that doubles up to one hour."
 )
@@ -90,7 +90,7 @@ def _next_try(db, folder: str) -> int:
 LIB = "11111111-1111-4111-8111-111111111111"
 
 
-@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.spec("20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l")
 @pytest.mark.proves("The list shows which albums were already sent and what came of them.")
 def test_a_request_is_replaced_by_its_latest_outcome_and_an_album_is_found_by_outcome(db) -> None:
     db.lidarr.save_requests([LidarrRequestRecord(LIB, "A/1.opus", None, "searching", None)])

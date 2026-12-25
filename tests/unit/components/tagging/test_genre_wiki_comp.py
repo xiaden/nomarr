@@ -110,7 +110,7 @@ def test_falls_back_to_name_music_then_to_no_article() -> None:
 
 
 # Spec: a rate limit or outage is not "no article": it raises so the caller can ask again later.
-@pytest.mark.spec("20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music")
+@pytest.mark.spec("20261225-230618-a-genre-whose-article-cannot-be-fetched-is-not-an-answer-of-no-article")
 @pytest.mark.proves("When Wikipedia cannot be reached")
 @pytest.mark.unit
 def test_rate_limit_raises_unavailable() -> None:

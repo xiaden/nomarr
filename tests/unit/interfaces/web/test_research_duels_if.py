@@ -93,7 +93,7 @@ def test_nothing_to_compare_or_a_finished_experiment_is_a_conflict(
     assert client.get("/api/web/research/duels/duel").status_code == status
 
 
-@pytest.mark.spec("20261221-101950-a-refused-or-failed-write-changes-nothing")
+@pytest.mark.spec("20261225-230618-a-request-refused-for-bad-input-changes-nothing")
 @pytest.mark.proves("A request refused for bad input changes nothing.")
 @pytest.mark.unit
 def test_bad_answers_and_unknown_duels_are_refused(client: TestClient, service: MagicMock) -> None:

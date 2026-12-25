@@ -70,7 +70,7 @@ class TestExtractCanonicalMetadata:
         out = extract_canonical_metadata([_assignment("artists", "Fallback Artist")])
         assert out["artist"] == "Fallback Artist"
 
-    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.spec("20261225-230708-nomarr-stores-what-a-file-says-and-invents-nothing")
     @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
     def test_artist_is_none_when_no_artist_or_artists(self) -> None:
@@ -95,7 +95,7 @@ class TestExtractCanonicalMetadata:
         out = extract_canonical_metadata([_assignment("artist", "Solo")])
         assert out["artists"] == ["Solo"]
 
-    @pytest.mark.spec("20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs")
+    @pytest.mark.spec("20261225-230735-the-album-artist-is-albumartist-when-present-otherwise-the-first-artist")
     @pytest.mark.proves("The album artist is ALBUMARTIST when present, otherwise the first artist.")
     @pytest.mark.unit
     def test_album_artist_is_albumartist_else_first_artist(self) -> None:
@@ -106,7 +106,7 @@ class TestExtractCanonicalMetadata:
         assert without["album_artist"] == "B"
         assert extract_canonical_metadata([_assignment("album", "X")])["album_artist"] is None
 
-    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.spec("20261225-230708-nomarr-stores-what-a-file-says-and-invents-nothing")
     @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
     def test_year_is_int_and_invalid_year_is_none(self) -> None:
@@ -121,7 +121,7 @@ class TestExtractCanonicalMetadata:
         assert out["artist"] == "123"
         assert out["year"] == 1999
 
-    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.spec("20261225-230708-nomarr-stores-what-a-file-says-and-invents-nothing")
     @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
     def test_empty_input_yields_all_none_keys(self) -> None:
@@ -136,7 +136,7 @@ class TestExtractCanonicalMetadata:
 
 
 class TestHydrateSongsWithMetadata:
-    @pytest.mark.spec("20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in")
+    @pytest.mark.spec("20261225-230708-nomarr-stores-what-a-file-says-and-invents-nothing")
     @pytest.mark.proves("never makes up a value that is missing or malformed")
     @pytest.mark.unit
     def test_no_tags_yields_empty_metadata_mapping(self, song_state_contract) -> None:

@@ -2,6 +2,42 @@
 
 [All specifications](README.md)
 
+<a id="20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can"></a>
+
+## A batch is written when full, when it has waited, or when nothing more can be claimed
+
+Specification `20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can`, version 1
+
+A batch is written when it is full, when it has waited long enough or when no more song can be claimed, so a single new song never waits. A stop or a pause takes effect only after the batch in hand is written, and while writes are refused one song at a time is read as a probe.
+
+Serves:
+
+- [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+
+Proven by:
+
+- `tests/unit/services/test_tag_extraction_batching.py`
+
+<a id="20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone"></a>
+
+## A batch leaves the same rows as hydrating each song alone
+
+Intent `20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone`, version 1
+
+A batch leaves the same rows as hydrating each song alone.
+
+Serves:
+
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+
+Served by:
+
+- [Songs are hydrated together, and one by one when the batch fails](curate.md#20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits)
+
+Proven by:
+
+- `tests/characterization/test_tag_batch_hydration_pg.py`
+
 <a id="20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import"></a>
 
 ## A changed file with other audio becomes a new song
@@ -39,9 +75,9 @@ Proven by:
 
 ## A conversion never turns a file into something worse or falsely better
 
-Intent `20261224-131634-a-conversion-never-turns-a-file-into-something-worse-or-falsely-better`, version 1
+Intent `20261224-131634-a-conversion-never-turns-a-file-into-something-worse-or-falsely-better`, version 2
 
-A file already in the target format is not encoded again, a lossy file is not converted to a lossless format, and the user's choices about lossy and low-bitrate files are followed. Nomarr's warnings about quality are advice and never block a conversion.
+A file already in the target format is not encoded again, a lossy file is not converted to a lossless format, and the user's choices about lossy and low-bitrate files are followed.
 
 Served by:
 
@@ -56,9 +92,9 @@ Proven by:
 
 ## A conversion writes the Nomarr tags into the new file itself
 
-Specification `20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself`, version 1
+Specification `20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself`, version 2
 
-The new file would otherwise be written a second time right after it was made. When the song's tags changed while it converted, the file holds old tags and is queued for a write instead. A library that writes no tags is not converted. The source's own nom: tags are not copied, because they may be older than the database.
+The new file would otherwise be written a second time right after it was made. When the song's tags changed while it converted, the file holds old tags and is queued for a write instead. The source's own nom: tags are not copied, because they may be older than the database.
 
 Serves:
 
@@ -68,25 +104,43 @@ Serves:
 Proven by:
 
 - `tests/unit/components/conversion/test_transcode_comp.py`
-- `tests/unit/facades/test_format_conversion_facade.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv"></a>
 
 ## A converted file is decoded in full before it replaces the original
 
-Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 12
+Specification `20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv`, version 13
 
-An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and its audio must decode without any ffmpeg error output. Only the audio is judged: a cover that ffmpeg cannot decode was already so in the source and does not stop the conversion, so ffmpeg is told not to look into the other streams while it opens the file. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full. When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.
+An encoder can end without an error and leave a broken file, and so can writing tags or cover art. The check runs on the finished file, after its tags and cover art are in it: it must have the expected codec, last as long as the source within a tolerance, and its audio must decode without any ffmpeg error output. Only the audio is judged: a cover that ffmpeg cannot decode was already so in the source and does not stop the conversion, so ffmpeg is told not to look into the other streams while it opens the file. One message is not an error: the duplicate-timestamp note ("non monotonically increasing dts to muxer"), which appears for files that decode in full.
 
 Serves:
 
 - [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+- [A converted file keeps the folder and the name of its source](curate.md#20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source)
 
 Proven by:
 
 - `tests/unit/components/conversion/test_transcode_comp.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
+<a id="20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source"></a>
+
+## A converted file keeps the folder and the name of its source
+
+Intent `20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source`, version 1
+
+When a file is converted, it keeps the folder and the name of its source; only the extension changes.
+
+Served by:
+
+- [A restarted conversion leaves out the songs an earlier run finished](curate.md#20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted)
+- [A converted file is decoded in full before it replaces the original](curate.md#20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv)
+- [The record moves before the file is replaced when the new file has its source's name](curate.md#20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_format_policy_comp.py`
 
 <a id="20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-"></a>
 
@@ -123,13 +177,31 @@ Proven by:
 
 - `ui/src/areas/curate/undo.test.tsx`
 
+<a id="20261225-230703-a-failed-lidarr-request-holds-up-no-other"></a>
+
+## A failed Lidarr request holds up no other
+
+Intent `20261225-230703-a-failed-lidarr-request-holds-up-no-other`, version 1
+
+A request that fails holds up no other.
+
+Served by:
+
+- [Songs wait for Lidarr in a stored line that stands still when Lidarr cannot answer properly](curate.md#20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-)
+- [A song whose file changed since the last scan is not sent to Lidarr](curate.md#20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr)
+- [An album Lidarr has dropped can be sent again](curate.md#20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
+
 <a id="20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o"></a>
 
 ## A file another app changed keeps that app's edits unless the user chooses otherwise
 
-Intent `20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o`, version 3
+Intent `20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o`, version 4
 
-Edits another app made to an audio file are kept unless the request's explicit overwrite decision (none, files or database) says otherwise; the default keeps the file. The screen says which side wins and asks before files are written over. The decision applies until the library is scanned: a scan takes the tags of every changed file, and Curate edits not yet written to it are dropped. That is the safest default without a rule per field; someone who edits tags in several apps keeps watching off and scans by hand. The decision is read only from the request body; one sent anywhere else is refused, not ignored.
+Edits another app made to an audio file are kept unless the request's explicit overwrite decision (none, files or database) says otherwise; the default keeps the file. The screen says which side wins and asks before files are written over. The decision applies until the library is scanned: a scan takes the tags of every changed file, and Curate edits not yet written to it are dropped. That is the safest default without a rule per field; someone who edits tags in several apps keeps watching off and scans by hand.
 
 Serves:
 
@@ -140,6 +212,8 @@ Served by:
 - [The audio of a file changed by another app is compared once per change](curate.md#20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-)
 - [A changed file with other audio becomes a new song](curate.md#20261221-073412-with-a-different-fingerprint-the-song-is-replaced-by-a-re-import)
 - [A changed file with the same audio only had its tags edited](curate.md#20261221-073412-with-the-same-fingerprint-none-does-nothing-files-rewrites-the-file-and-)
+- [A file whose fingerprint cannot be computed keeps waiting](curate.md#20261225-230745-a-file-whose-fingerprint-cannot-be-computed-keeps-waiting)
+- [The overwrite decision is read only from the request body](curate.md#20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body)
 
 Proven by:
 
@@ -148,25 +222,59 @@ Proven by:
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
 - `tests/unit/persistence/database/test_song_hydration_repo.py`
 
+<a id="20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan"></a>
+
+## A file counts as changed for a tag write the way it does for a scan
+
+Specification `20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan`, version 1
+
+The write stops when the original changed since the caller read it. Changed means the same as for a scan: another modified time or another size, also on the second try after the audio was recognised as the same.
+
+Serves:
+
+- [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_safe_write_comp.py`
+- `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
+
 <a id="20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple"></a>
 
 ## A file that cannot be written is tried a few times and then left for a later run
 
-Specification `20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple`, version 5
+Specification `20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple`, version 6
 
-Each file gets a bounded number of attempts per run, only for failures that can pass. The count belongs to the run, so a later run starts fresh. A run that leaves files behind ends as partial, not complete, and Navidrome is asked to rescan only after a full drain.
+Each file gets a bounded number of attempts per run, only for failures that can pass. The count belongs to the run, so a later run starts fresh.
 
 Serves:
 
-- [Writes are idempotent and no failure is silent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
-- [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
+- [A song with changed tags is always queued for its file](analysis.md#20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file)
 
 Proven by:
 
 - `tests/characterization/test_tag_write_terminal_failure.py`
-- `tests/unit/services/domain/test_library_svc_query.py`
-- `tests/unit/services/test_pipeline_jobs.py`
 - `tests/unit/workflows/processing/test_reconcile_library_tags_wf.py`
+
+<a id="20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence"></a>
+
+## A file that changed since the scan is not deleted on old evidence
+
+Intent `20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence`, version 1
+
+The evidence describes the files as they were scanned, so a file that changed since then proves nothing: a changed copy is not deleted, and when the kept file changed nothing is. Both are checked again right before each deletion.
+
+Serves:
+
+- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
+
+Proven by:
+
+- `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`
 
 <a id="20261224-131634-a-file-that-sounds-worse-than-its-format-suggests-is-recognised-and-flag"></a>
 
@@ -187,6 +295,23 @@ Proven by:
 - `tests/unit/components/conversion/test_format_policy_comp.py`
 - `tests/unit/components/conversion/test_transcode_comp.py`
 
+<a id="20261225-230745-a-file-whose-fingerprint-cannot-be-computed-keeps-waiting"></a>
+
+## A file whose fingerprint cannot be computed keeps waiting
+
+Specification `20261225-230745-a-file-whose-fingerprint-cannot-be-computed-keeps-waiting`, version 1
+
+A fingerprint that cannot be computed leaves the file waiting.
+
+Serves:
+
+- [A write changes only what differs](requirements.md#20261221-101950-a-write-changes-only-what-differs)
+- [A file another app changed keeps that app's edits unless the user chooses otherwise](curate.md#20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o)
+
+Proven by:
+
+- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
+
 <a id="20261222-030522-a-per-file-tag-write-reads-the-scan-state-without-taking-a-lock"></a>
 
 ## A file write checks for a scan without taking a lock
@@ -198,19 +323,31 @@ A lock on the library row for each file would make parallel writes queue on it. 
 Serves:
 
 - [Slow work never holds a database transaction open](requirements.md#20261222-030520-slow-work-never-holds-a-database-transaction-open)
-- [A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance](library.md#20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ)
+- [A library runs one lifecycle operation at a time: scan, hydration, tag write or destructive maintenance](requirements.md#20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ)
 
 Proven by:
 
 - `tests/characterization/test_write_guard_takes_no_lock_pg.py`
 
+<a id="20261225-230708-a-file-s-musicbrainz-ids-are-stored-as-ordinary-tags-of-the-song"></a>
+
+## A file's MusicBrainz IDs are stored as ordinary tags of the song
+
+Intent `20261225-230708-a-file-s-musicbrainz-ids-are-stored-as-ordinary-tags-of-the-song`, version 1
+
+The MusicBrainz identifiers a file already carries are stored as ordinary tags on the song, the same way artist, album and ISRC are.
+
+Proven by:
+
+- `tests/unit/components/library/test_musicbrainz_ids_comp.py`
+
 <a id="20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change"></a>
 
 ## A file's own field is rewritten only when its values differ from the database
 
-Specification `20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change`, version 6
+Specification `20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change`, version 7
 
-Splitting and joining a field that nobody edited would change it: strings such as "Rock; Artcore" or artists such as "Earth, Wind & Fire" stay as they are. Multi-valued fields compare in order. A field whose last value was removed is taken out of the file. Only genre, artist, artists, album and title go back into files, so Curate offers edits to these tags only.
+Splitting and joining a field that nobody edited would change it: strings such as "Rock; Artcore" or artists such as "Earth, Wind & Fire" stay as they are. Multi-valued fields compare in order. A field whose last value was removed is taken out of the file.
 
 Serves:
 
@@ -220,15 +357,31 @@ Serves:
 Proven by:
 
 - `tests/unit/components/tagging/test_standard_tags_comp.py`
-- `tests/unit/services/domain/test_tagging_svc_curation.py`
+
+<a id="20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close"></a>
+
+## A fingerprint ties two songs only when their lengths are known and close
+
+Specification `20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close`, version 1
+
+A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds.
+
+Serves:
+
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+
+Proven by:
+
+- `tests/unit/components/library/test_duplicate_groups_comp.py`
+- `tests/unit/facades/test_duplicates_facade.py`
 
 <a id="20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album"></a>
 
 ## A fix that songs of an album share is offered once for the album
 
-Specification `20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album`, version 4
+Specification `20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album`, version 5
 
-Fixes two or more songs of an album share are offered once for the album, and the songs keep only fixes they alone have. Songs without an album tag never share a fix. Albums rank by the mean per song, not by the number of songs, so large albums do not always come first.
+Fixes two or more songs of an album share are offered once for the album, and the songs keep only fixes they alone have. Songs without an album tag never share a fix.
 
 Serves:
 
@@ -238,13 +391,30 @@ Proven by:
 
 - `tests/unit/components/tagging/test_genre_sound_comp.py`
 
-<a id="20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music"></a>
+<a id="20261225-230757-a-folder-lidarr-did-not-take-is-retried-after-a-delay-that-doubles-up-to"></a>
 
-## A genre's article is the first Wikidata result described as music
+## A folder Lidarr did not take is retried after a delay that doubles up to one hour
 
-Specification `20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music`, version 4
+Specification `20261225-230757-a-folder-lidarr-did-not-take-is-retried-after-a-delay-that-doubles-up-to`, version 1
 
-The first result for "Rock" is the stone. If the bare name finds nothing musical the lookup asks again for "<name> music"; with still nothing the answer is no article. An answer is cached. When Wikipedia cannot be reached, that is not "no article": it is asked again later.
+A folder Lidarr did not take stays queued with its error and is retried after a delay that doubles up to one hour.
+
+Serves:
+
+- [Lidarr hears about every file a conversion or a removal of duplicates changes](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
+- [An outage of Lidarr holds nothing up](curate.md#20261225-230713-an-outage-of-lidarr-holds-nothing-up)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_lidarr_pg.py`
+
+<a id="20261225-230618-a-genre-whose-article-cannot-be-fetched-is-not-an-answer-of-no-article"></a>
+
+## A genre whose article cannot be fetched is not an answer of no article
+
+Intent `20261225-230618-a-genre-whose-article-cannot-be-fetched-is-not-an-answer-of-no-article`, version 1
+
+When Wikipedia cannot be reached, that is not "no article": it is asked again later.
 
 Serves:
 
@@ -255,18 +425,66 @@ Proven by:
 - `tests/unit/components/tagging/test_genre_wiki_comp.py`
 - `tests/unit/facades/test_genre_sound.py`
 
+<a id="20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music"></a>
+
+## A genre's article is the first Wikidata result described as music
+
+Specification `20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music`, version 5
+
+The first result for "Rock" is the stone. If the bare name finds nothing musical the lookup asks again for "<name> music"; with still nothing the answer is no article. An answer is cached.
+
+Serves:
+
+- [Genre curation suggests fixes and changes genres only when the user accepts one](curate.md#20261222-034755-genre-curation-suggests-fixes-and-changes-genres-only-when-the-user-acce)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_genre_wiki_comp.py`
+
+<a id="20261225-230658-a-guess-is-not-confirmed-when-confirming-would-switch-the-edition-of-fil"></a>
+
+## A guess is not confirmed when confirming would switch the edition of files Lidarr has
+
+Intent `20261225-230658-a-guess-is-not-confirmed-when-confirming-would-switch-the-edition-of-fil`, version 1
+
+A guess is not confirmed when Lidarr has files of that album from another edition, because confirming would switch the edition.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261225-230658-a-guess-that-lidarr-did-not-keep-is-not-confirmed-again-until-the-song-i"></a>
+
+## A guess that Lidarr did not keep is not confirmed again until the song is sent again
+
+Intent `20261225-230658-a-guess-that-lidarr-did-not-keep-is-not-confirmed-again-until-the-song-i`, version 1
+
+A guess that Lidarr did not keep is not confirmed again until the song is sent again.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
+
 <a id="20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit"></a>
 
 ## A head output without calibration gets no score tag and no mood
 
-Specification `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 5
+Intent `20261222-043633-a-head-score-is-the-head-output-s-calibrated-score-and-a-head-output-wit`, version 6
 
 Raw model output looks like a score but means something else for every head, so it never reaches a file. The score tag is the head output's pooled raw stream rescaled with the calibration Nomarr ships for it; a head Nomarr ships none for gets no score tag and no mood.
 
 Serves:
 
 - [Nomarr's file tags use short names that other music apps can show and filter on](curate.md#20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi)
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 
@@ -310,6 +528,22 @@ Proven by:
 
 - `tests/unit/facades/test_genre_sound.py`
 
+<a id="20261225-230718-a-library-that-writes-no-tags-is-not-converted"></a>
+
+## A library that writes no tags is not converted
+
+Intent `20261225-230718-a-library-that-writes-no-tags-is-not-converted`, version 1
+
+A library that writes no tags is not converted.
+
+Serves:
+
+- [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+
+Proven by:
+
+- `tests/unit/facades/test_format_conversion_facade.py`
+
 <a id="20261224-131930-a-lossy-origin-shows-as-a-wall-in-the-spectrum-not-as-missing-treble"></a>
 
 ## A lossy origin shows as a wall in the spectrum, not as missing treble
@@ -326,13 +560,48 @@ Proven by:
 
 - `tests/unit/components/conversion/test_transcode_comp.py`
 
+<a id="20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404"></a>
+
+## A malformed tag token is answered with 400 and a vanished tag with 404
+
+Specification `20261225-230735-a-malformed-tag-token-is-answered-with-400-and-a-vanished-tag-with-404`, version 1
+
+A malformed token is the caller's error (400) and changes nothing; a well-formed token for a tag that no longer exists is 404.
+
+Serves:
+
+- [A request naming a missing entity fails closed](requirements.md#20261221-101950-a-request-naming-a-missing-entity-fails-closed)
+- [Storage identifiers never leave persistence](requirements.md#20261221-101950-storage-identifiers-never-leave-persistence)
+
+Proven by:
+
+- `tests/characterization/tag_curation_lifecycle/test_tag_curation_persistence_lifecycle.py`
+- `tests/unit/helpers/test_tag_handle_codec.py`
+- `tests/unit/interfaces/web/test_tag_curation_if.py`
+
+<a id="20261225-230754-a-member-unlike-the-suggested-copy-is-flagged-as-possibly-a-different-re"></a>
+
+## A member unlike the suggested copy is flagged as possibly a different recording
+
+Specification `20261225-230754-a-member-unlike-the-suggested-copy-is-flagged-as-possibly-a-different-re`, version 1
+
+A member below 0.95 similarity to it is flagged as possibly a different recording.
+
+Serves:
+
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
+
+Proven by:
+
+- `tests/unit/components/library/test_duplicate_groups_comp.py`
+
 <a id="20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e"></a>
 
 ## A missing artist is added to Lidarr only on one exact name match, and unmonitored
 
-Specification `20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e`, version 5
+Specification `20261224-024428-sending-a-song-to-lidarr-can-add-its-missing-artist-unmonitored-on-one-e`, version 6
 
-This is off by default. The artist is the one the song's top folder is named after, compared without regard to case or look-alike punctuation. It is added only when Lidarr's lookup gives exactly one artist of that name, Lidarr does not have that artist in another folder, and the folder is not shared by many artists. It is added unmonitored, with no search for missing albums, so that sending one song does not make Lidarr fetch a discography. Songs of a new artist, also of one added by hand, wait until Lidarr has scanned the artist's folder.
+The artist is the one the song's top folder is named after, compared without regard to case or look-alike punctuation. It is added only when Lidarr's lookup gives exactly one artist of that name, Lidarr does not have that artist in another folder, and the folder is not shared by many artists. It is added unmonitored, with no search for missing albums, so that sending one song does not make Lidarr fetch a discography.
 
 Serves:
 
@@ -342,30 +611,44 @@ Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
 
-<a id="20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t"></a>
+<a id="20261225-230754-a-removal-deletes-the-file-first-and-then-its-record"></a>
 
-## A removal is checked again against the group as it is at that moment
+## A removal deletes the file first and then its record
 
-Specification `20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t`, version 6
+Specification `20261225-230754-a-removal-deletes-the-file-first-and-then-its-record`, version 1
 
-The list on the screen can be old. The kept song and the removed ones must still be in one duplicate group, and each removed song must match the kept one itself and not only through a third copy, or the removal is refused. It is also refused while the library scans or writes tags, and in a library that is set not to change files. The file goes first and then its record, so a file that cannot be deleted keeps its record. The evidence describes the files as they were scanned, so a file that changed since then proves nothing: a changed copy is not deleted, and when the kept file changed nothing is. Both are checked again right before each deletion.
+The file goes first and then its record, so a file that cannot be deleted keeps its record.
 
 Serves:
 
-- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
 
 Proven by:
 
 - `tests/characterization/test_duplicates_pg.py`
+
+<a id="20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t"></a>
+
+## A removal is checked again against the group as it is at that moment
+
+Intent `20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t`, version 7
+
+The list on the screen can be old. The kept song and the removed ones must still be in one duplicate group, and each removed song must match the kept one itself and not only through a third copy, or the removal is refused. It is also refused while the library scans or writes tags, and in a library that is set not to change files.
+
+Serves:
+
+- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
+
+Proven by:
+
 - `tests/unit/facades/test_duplicates_facade.py`
-- `tests/unit/workflows/library/test_remove_duplicate_songs_wf.py`
 
 <a id="20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin"></a>
 
 ## A respelling of a genre the song already has is never offered as a new genre
 
-Specification `20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin`, version 5
+Intent `20261221-073412-add-fixes-are-genres-the-voters-tell-that-the-song-lacks-never-respellin`, version 6
 
 Hip Hop and Hip-Hop are one genre to a listener and two tags to a computer.
 
@@ -381,17 +664,38 @@ Proven by:
 
 ## A restarted conversion leaves out the songs an earlier run finished
 
-Specification `20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted`, version 5
+Specification `20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted`, version 6
 
 They are recognised from their record, before any file is opened. A file that is in the target format but was never assessed is still looked at once. When the target is AAC, a song recorded as ALAC is looked at again as well: both lie in .m4a files, and the record names the source, so it cannot tell an ALAC file that was left as it was from one that became AAC.
 
 Serves:
 
 - [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+- [A converted file keeps the folder and the name of its source](curate.md#20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source)
 
 Proven by:
 
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
+<a id="20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-"></a>
+
+## A run that leaves files behind ends as partial and delays the Navidrome rescan
+
+Specification `20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-`, version 1
+
+A run that leaves files behind ends as partial, not complete, and Navidrome is asked to rescan only after a full drain.
+
+Serves:
+
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
+- [A song with changed tags is always queued for its file](analysis.md#20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file)
+
+Proven by:
+
+- `tests/characterization/test_tag_write_terminal_failure.py`
+- `tests/unit/services/domain/test_library_svc_query.py`
+- `tests/unit/services/test_pipeline_jobs.py`
 
 <a id="20261224-131930-a-sample-rate-too-low-to-hold-the-top-end-counts-as-a-lossy-source"></a>
 
@@ -451,7 +755,7 @@ When both labels of an opposing pair of one known head would be written for a so
 
 Serves:
 
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Served by:
 
@@ -468,7 +772,7 @@ Lidarr knows files by path, and tags of a bad copy are often wrong too. The song
 Serves:
 
 - [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
-- [Lidarr hears about every file a conversion or a removal of duplicates changes, and an outage of Lidarr holds nothing up](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
+- [Lidarr hears about every file a conversion or a removal of duplicates changes](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
 
 Proven by:
 
@@ -477,16 +781,17 @@ Proven by:
 
 <a id="20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-"></a>
 
-## A song is worked on by one background worker at a time, and pending work survives restarts
+## A song is worked on by one background worker at a time
 
-Intent `20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-`, version 2
+Intent `20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-`, version 3
 
-A song's claim is held by one worker, released on success and failure, and left for a later run when busy. Pending work stays discoverable after a restart. A claim whose worker died or whose lease ran out is taken over, and a live worker's claim never is.
+A song's claim is held by one worker, released on success and failure, and left for a later run when busy. A claim whose worker died or whose lease ran out is taken over, and a live worker's claim never is.
 
 Served by:
 
 - [A lock is taken over only when it has expired, and only the lock that was read](explore.md#20261221-073411-distributed-locks-are-exclusive-expire-and-stale-promotion-locks-are-rea)
 - [Cleaning up claims leaves the claims of reconcile work alone](workers.md#20261222-034800-workers-take-deterministic-unique-claims-with-a-filtered-release)
+- [A lock is released only by its holder](explore.md#20261225-230613-a-lock-is-released-only-by-its-holder)
 
 Proven by:
 
@@ -498,6 +803,39 @@ Proven by:
 - `tests/unit/services/test_tag_extraction_batching.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
+<a id="20261225-230658-a-song-of-a-new-artist-waits-for-lidarr-s-scan-of-the-artist-s-folder"></a>
+
+## A song of a new artist waits for Lidarr's scan of the artist's folder
+
+Intent `20261225-230658-a-song-of-a-new-artist-waits-for-lidarr-s-scan-of-the-artist-s-folder`, version 1
+
+Songs of a new artist, also of one added by hand, wait until Lidarr has scanned the artist's folder.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr"></a>
+
+## A song whose file changed since the last scan is not sent to Lidarr
+
+Specification `20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr`, version 1
+
+A song whose file is gone or changed since the last scan is not sent.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [A failed Lidarr request holds up no other](curate.md#20261225-230703-a-failed-lidarr-request-holds-up-no-other)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
 
 <a id="20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat"></a>
 
@@ -520,9 +858,9 @@ Proven by:
 
 ## A song's artists come from ARTISTS, its display artist from ARTIST
 
-Specification `20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs`, version 6
+Specification `20261221-061057-canonical-hydrated-tags-provide-deterministic-metadata-inputs`, version 7
 
-Files often carry both: ARTISTS as a list and ARTIST as one string such as "A feat. B". A song's artists are every value of its ARTISTS field, or its single ARTIST value when it has no ARTISTS field; grouping, matching and playlists use all of them. The display artist is the ARTIST string as the file has it, or the first of ARTISTS when there is none. The album artist is ALBUMARTIST when present, otherwise the first artist.
+Files often carry both: ARTISTS as a list and ARTIST as one string such as "A feat. B". A song's artists are every value of its ARTISTS field, or its single ARTIST value when it has no ARTISTS field; grouping, matching and playlists use all of them. The display artist is the ARTIST string as the file has it, or the first of ARTISTS when there is none.
 
 Serves:
 
@@ -551,17 +889,34 @@ Proven by:
 - `tests/unit/persistence/api/test_mood_contract.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
 
+<a id="20261225-230713-a-song-s-moods-and-the-scores-they-came-from-are-replaced-together"></a>
+
+## A song's moods and the scores they came from are replaced together
+
+Intent `20261225-230713-a-song-s-moods-and-the-scores-they-came-from-are-replaced-together`, version 1
+
+Analysing a song again replaces its moods together with the scores they came from.
+
+Served by:
+
+- [A song's moods carry the calibration they were made with](curate.md#20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-)
+
+Proven by:
+
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
+
 <a id="20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-"></a>
 
 ## A song's moods carry the calibration they were made with
 
-Specification `20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-`, version 7
+Specification `20261221-073410-a-mood-replacement-carries-a-calibration-marker-that-is-uncalibrated-or-`, version 8
 
 A song with no record is unproven, never assumed calibrated. The record is written together with the moods, also when no mood applies to the song.
 
 Serves:
 
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [A song's moods and the scores they came from are replaced together](curate.md#20261225-230713-a-song-s-moods-and-the-scores-they-came-from-are-replaced-together)
 
 Proven by:
 
@@ -573,30 +928,26 @@ Proven by:
 
 ## A song's MusicBrainz IDs come from its own file
 
-Intent `20261224-131634-a-song-s-musicbrainz-ids-come-from-its-own-file`, version 1
+Intent `20261224-131634-a-song-s-musicbrainz-ids-come-from-its-own-file`, version 2
 
-The MusicBrainz identifiers a file already carries are stored as ordinary tags on the song, the same way artist, album and ISRC are. They identify the song to other tools. Nomarr never looks them up, creates or rewrites them.
+The identifiers identify the song to other tools. Nomarr never looks them up, creates or rewrites them.
 
 Served by:
 
 - [MusicBrainz IDs are read from the places Picard writes them, and only real IDs count](library.md#20261223-054122-a-file-s-musicbrainz-ids-are-read-from-every-container-into-five-canonic)
 
-Proven by:
-
-- `tests/unit/components/library/test_musicbrainz_ids_comp.py`
-
 <a id="20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type"></a>
 
 ## A song's year is the year it first came out, whatever the file type
 
-Specification `20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type`, version 1
+Specification `20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type`, version 2
 
 The year is read from the original year or original date in the file, under the names each container and tagger uses for them, and from the release date only when there is no original one. The date of a compilation or a remaster says when that release came out, not when the song did. A year before 1000 is no year: Lidarr writes 0001-01-01 when it does not know a date. The next source is used then, and a song without a real one has no year.
 
 Serves:
 
 - [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
-- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+- [Conversion keeps the cover art and every text tag of the source](curate.md#20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source)
 
 Proven by:
 
@@ -620,13 +971,14 @@ Proven by:
 
 ## A tag exists only while a song carries it
 
-Intent `20261222-034755-a-curation-edit-queues-every-affected-song-s-file-for-rewrite-before-the`, version 2
+Intent `20261222-034755-a-curation-edit-queues-every-affected-song-s-file-for-rewrite-before-the`, version 3
 
 A curation change that takes a tag off its last song removes the tag; tags left without songs in any other way go when a scan cleans up. A definition any song still carries is never deleted.
 
 Serves:
 
 - [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+- [A song with changed tags is always queued for its file](analysis.md#20261225-230718-a-song-with-changed-tags-is-always-queued-for-its-file)
 
 Proven by:
 
@@ -638,9 +990,9 @@ Proven by:
 
 ## A tag is addressed by a token of its namespace, name and value, value type included
 
-Specification `20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-`, version 4
+Specification `20261221-073410-a-handle-drives-lookup-rename-merge-and-split-a-malformed-handle-is-400-`, version 5
 
-The text '120' and the number 120 are different tags, so the type is part of the token. The same tag always gets the same token and different tags get different tokens. A malformed token is the caller's error (400) and changes nothing; a well-formed token for a tag that no longer exists is 404.
+The text '120' and the number 120 are different tags, so the type is part of the token. The same tag always gets the same token and different tags get different tokens.
 
 Serves:
 
@@ -658,9 +1010,9 @@ Proven by:
 
 ## A tag write goes to a temporary copy that is probed before it replaces the original
 
-Specification `20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely`, version 6
+Specification `20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely`, version 7
 
-The tag library can report success on a broken file. The copy is probed for duration within one second, sample rate and channel count, and swapped in with an atomic rename. The write stops when the original changed since the caller read it. A backup or temporary file that already exists is never overwritten; the write fails instead. Changed means the same as for a scan: another modified time or another size, also on the second try after the audio was recognised as the same.
+The tag library can report success on a broken file. The copy is probed for duration within one second, sample rate and channel count, and swapped in with an atomic rename. A backup or temporary file that already exists is never overwritten; the write fails instead.
 
 Serves:
 
@@ -671,25 +1023,28 @@ Proven by:
 - `tests/unit/components/tagging/test_safe_write_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
-- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original"></a>
 
 ## A tag write replaces the audio file whole or keeps the original
 
-Intent `20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original`, version 2
+Intent `20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original`, version 3
 
-A failed or refused tag write leaves the original file intact and reports the failure, and a file that changed since it was read is left as it is. Backup and temporary files use names the scanner does not ingest, and existing ones are kept.
+A failed or refused tag write leaves the original file intact and reports the failure, and a file that changed since it was read is left as it is.
 
 Serves:
 
-- [Writes are idempotent and no failure is silent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
+- [Writes are idempotent](requirements.md#20261221-101950-a-refused-or-failed-write-changes-nothing)
 - [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
 
 Served by:
 
 - [A tag write goes to a temporary copy that is probed before it replaces the original](curate.md#20261221-061056-audio-tag-writes-preserve-audio-content-and-replace-files-safely)
 - [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
+- [A file counts as changed for a tag write the way it does for a scan](curate.md#20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan)
+- [Backup links of tag writes lie flat in one folder, each with a note of its original](curate.md#20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it)
 
 Proven by:
 
@@ -714,6 +1069,42 @@ Proven by:
 - `tests/characterization/pg_schema/test_tag_write_size_pg.py`
 - `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
+<a id="20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner"></a>
+
+## A tag write's backup and temporary files are not ingested by the scanner
+
+Intent `20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner`, version 1
+
+Backup and temporary files of a tag write use names the scanner does not ingest, and existing ones are kept.
+
+Serves:
+
+- [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+- [A filesystem change comes before the database change that depends on it](requirements.md#20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it)
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
+
+Served by:
+
+- [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
+- [Backup links of tag writes lie flat in one folder, each with a note of its original](curate.md#20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_safe_write_comp.py`
+- `tests/unit/components/tagging/test_tagging_writer_comp.py`
+
+<a id="20261225-230657-adding-a-missing-artist-to-lidarr-is-off-by-default"></a>
+
+## Adding a missing artist to Lidarr is off by default
+
+Intent `20261225-230657-adding-a-missing-artist-to-lidarr-is-off-by-default`, version 1
+
+Adding missing artists is off by default.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
 <a id="20261224-131930-album-searches-are-15-seconds-apart-also-across-jobs"></a>
 
 ## Album searches are 15 seconds apart, also across jobs
@@ -730,13 +1121,29 @@ Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
 
+<a id="20261225-230741-albums-of-shared-fixes-are-ranked-by-the-mean-per-song"></a>
+
+## Albums of shared fixes are ranked by the mean per song
+
+Specification `20261225-230741-albums-of-shared-fixes-are-ranked-by-the-mean-per-song`, version 1
+
+Albums rank by the mean per song, not by the number of songs, so large albums do not always come first.
+
+Serves:
+
+- [Genre curation suggests fixes and changes genres only when the user accepts one](curate.md#20261222-034755-genre-curation-suggests-fixes-and-changes-genres-only-when-the-user-acce)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_genre_sound_comp.py`
+
 <a id="20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-"></a>
 
 ## Among fitting releases the one with the closest title is taken, then the smaller download
 
-Specification `20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-`, version 1
+Specification `20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-`, version 2
 
-The edition wanted is the one selected in Lidarr for the album. When MusicBrainz lacks its length, that of another edition with as many tracks is used, because the playing time is what tells editions apart.
+Among fitting releases the one with the closest title is taken, then the smaller download.
 
 Serves:
 
@@ -746,11 +1153,28 @@ Proven by:
 
 - `tests/unit/components/lidarr/test_lidarr_release_comp.py`
 
+<a id="20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again"></a>
+
+## An album Lidarr has dropped can be sent again
+
+Specification `20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again`, version 1
+
+A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again; it is not sent again by itself.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [A failed Lidarr request holds up no other](curate.md#20261225-230703-a-failed-lidarr-request-holds-up-no-other)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
+
 <a id="20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe"></a>
 
 ## An album that is already downloading or was grabbed before is not grabbed again
 
-Specification `20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe`, version 1
+Intent `20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe`, version 2
 
 A second grab would download the same album twice.
 
@@ -766,9 +1190,9 @@ Proven by:
 
 ## An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles
 
-Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 4
+Intent `20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with`, version 5
 
-Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. The list shows which albums were already sent and what came of them. Lidarr's quality profiles are left as they are. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. A request that fails holds up no other. A song that lies directly in the library's folder is an album of its own. Every count of what was sent is in albums, as Lidarr downloads them. When Lidarr has replaced a sent song's file, the list says that the new file is here and that a scan takes it in.
+Lidarr downloads whole albums, so Curate's re-acquire list shows the flagged songs by album, and an album is sent to Lidarr to fetch a better copy, one album or a whole list at a time. Sending an album covers every flagged song in it, whatever each was flagged for. Lidarr's quality profiles are left as they are. A song that lies directly in the library's folder is an album of its own. Every count of what was sent is in albums, as Lidarr downloads them.
 
 Served by:
 
@@ -780,6 +1204,13 @@ Served by:
 - [Album searches are 15 seconds apart, also across jobs](curate.md#20261224-131930-album-searches-are-15-seconds-apart-also-across-jobs)
 - [Among fitting releases the one with the closest title is taken, then the smaller download](curate.md#20261224-131930-among-fitting-releases-the-one-with-the-closest-title-is-taken-then-the-)
 - [An album that is already downloading or was grabbed before is not grabbed again](curate.md#20261224-131930-an-album-that-is-already-downloading-or-was-grabbed-before-is-not-grabbe)
+- [A guess is not confirmed when confirming would switch the edition of files Lidarr has](curate.md#20261225-230658-a-guess-is-not-confirmed-when-confirming-would-switch-the-edition-of-fil)
+- [A guess that Lidarr did not keep is not confirmed again until the song is sent again](curate.md#20261225-230658-a-guess-that-lidarr-did-not-keep-is-not-confirmed-again-until-the-song-i)
+- [A song of a new artist waits for Lidarr's scan of the artist's folder](curate.md#20261225-230658-a-song-of-a-new-artist-waits-for-lidarr-s-scan-of-the-artist-s-folder)
+- [A song whose file changed since the last scan is not sent to Lidarr](curate.md#20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr)
+- [An album Lidarr has dropped can be sent again](curate.md#20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again)
+- [The edition wanted is the one selected in Lidarr for the album](curate.md#20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album)
+- [Adding a missing artist to Lidarr is off by default](curate.md#20261225-230657-adding-a-missing-artist-to-lidarr-is-off-by-default)
 
 Proven by:
 
@@ -787,15 +1218,13 @@ Proven by:
 - `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
 - `tests/unit/facades/test_format_conversion_facade.py`
 - `tests/unit/facades/test_lidarr.py`
-- `tests/unit/services/test_lidarr_svc.py`
 - `ui/src/areas/curate/Lidarr.test.tsx`
-- `ui/src/areas/curate/reacquireOutcome.test.ts`
 
 <a id="20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-"></a>
 
 ## An artist edit in Curate changes the same value in artists too
 
-Specification `20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-`, version 3
+Intent `20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-`, version 4
 
 A file carries both artist and artists. Changing only one would let the next read of the file put the old name back.
 
@@ -824,18 +1253,54 @@ Proven by:
 
 - `tests/unit/components/conversion/test_format_policy_comp.py`
 
+<a id="20261225-230713-an-outage-of-lidarr-holds-nothing-up"></a>
+
+## An outage of Lidarr holds nothing up
+
+Intent `20261225-230713-an-outage-of-lidarr-holds-nothing-up`, version 1
+
+No conversion or removal waits for Lidarr or fails because of it.
+
+Served by:
+
+- [Changed folders wait in a stored queue and are sent to Lidarr in the background](curate.md#20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-)
+- [A folder Lidarr did not take is retried after a delay that doubles up to one hour](curate.md#20261225-230757-a-folder-lidarr-did-not-take-is-retried-after-a-delay-that-doubles-up-to)
+
+Proven by:
+
+- `tests/unit/components/lidarr/test_lidarr_notice_comp.py`
+
+<a id="20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it"></a>
+
+## Backup links of tag writes lie flat in one folder, each with a note of its original
+
+Specification `20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it`, version 1
+
+Backup links lie side by side in one folder that stays, under names made for that write. Next to each link lies a small note with the library path of its original, written before the link and removed after it, so that startup can tell whether the original still exists. A link without a note is kept.
+
+Serves:
+
+- [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
+- [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
+- [A tag write's backup and temporary files are not ingested by the scanner](curate.md#20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner)
+
+Proven by:
+
+- `tests/unit/components/library/test_work_dir_backup_notes.py`
+
 <a id="20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-"></a>
 
 ## Changed folders wait in a stored queue and are sent to Lidarr in the background
 
-Specification `20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-`, version 4
+Specification `20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-`, version 5
 
-A conversion adds its folder to a durable queue, one entry per folder, and goes on. A background pass sends due folders as rescan commands, only for folders inside an artist folder Lidarr manages. A folder Lidarr did not take stays queued with its error and is retried after a delay that doubles up to one hour.
+A conversion adds its folder to a durable queue, one entry per folder, and goes on. A background pass sends due folders as rescan commands, only for folders inside an artist folder Lidarr manages.
 
 Serves:
 
 - [Slow work never holds a database transaction open](requirements.md#20261222-030520-slow-work-never-holds-a-database-transaction-open)
-- [Lidarr hears about every file a conversion or a removal of duplicates changes, and an outage of Lidarr holds nothing up](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
+- [Lidarr hears about every file a conversion or a removal of duplicates changes](curate.md#20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch)
+- [An outage of Lidarr holds nothing up](curate.md#20261225-230713-an-outage-of-lidarr-holds-nothing-up)
 
 Proven by:
 
@@ -847,7 +1312,7 @@ Proven by:
 
 ## Cleaning Nomarr's tags drops only what Nomarr no longer writes
 
-Specification `20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate`, version 7
+Intent `20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate`, version 8
 
 The maintenance action removes tags in the nom namespace that Nomarr does not write itself, such as keys left by older versions, keeps the mood tiers and head scores, and queues each affected song's file.
 
@@ -859,13 +1324,30 @@ Proven by:
 
 - `tests/characterization/pg_schema/test_clean_nom_tags_pg.py`
 
+<a id="20261225-230726-container-cleanup-keeps-itunes-gapless-data-and-leaves-mp4-files-alone"></a>
+
+## Container cleanup keeps iTunes' gapless data and leaves MP4 files alone
+
+Specification `20261225-230726-container-cleanup-keeps-itunes-gapless-data-and-leaves-mp4-files-alone`, version 1
+
+iTunes' own gapless data stays and only the copies ffmpeg makes of it go. MP4 files are left alone.
+
+Serves:
+
+- [A write changes only what differs](requirements.md#20261221-101950-a-write-changes-only-what-differs)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_container_tags_comp.py`
+- `tests/unit/workflows/library/test_clean_container_tags_wf.py`
+
 <a id="20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields"></a>
 
 ## Container cleanup renames MusicBrainz tags to the file's own format instead of dropping them
 
-Specification `20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields`, version 7
+Specification `20261221-061019-container-metadata-cleanup-removes-only-known-foreign-container-fields`, version 8
 
-Converters copy MP4 and ID3 fields into Vorbis comments under names no other program reads. Known foreign container fields are removed; MusicBrainz, AcoustID and original-release tags get the names Picard's tag mapping gives them in that format. A tag whose right name already holds a different value keeps its old name, so that no value is lost. iTunes' own gapless data stays and only the copies ffmpeg makes of it go. MP4 files are left alone.
+Converters copy MP4 and ID3 fields into Vorbis comments under names no other program reads. Known foreign container fields are removed; MusicBrainz, AcoustID and original-release tags get the names Picard's tag mapping gives them in that format. A tag whose right name already holds a different value keeps its old name, so that no value is lost.
 
 Serves:
 
@@ -877,36 +1359,69 @@ Proven by:
 - `tests/unit/components/conversion/test_transcode_comp.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
 
+<a id="20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source"></a>
+
+## Conversion keeps the cover art and every text tag of the source
+
+Intent `20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source`, version 1
+
+Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.
+
+Served by:
+
+- [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_tag_carry.py`
+- `tests/unit/components/conversion/test_transcode_comp.py`
+
 <a id="20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c"></a>
 
 ## Converting or relocating audio keeps each file and its database record consistent
 
-Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 4
+Intent `20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c`, version 5
 
-A converted output is complete before the library path changes, and it keeps the folder and the name of its source; only the extension changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back. Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.
+A converted output is complete before the library path changes. A path collision, a file changed during conversion or any failed step leaves the original in place and no temporary file behind, and a failed database update is reported. A file that takes the place of the original while the database is updated is kept as well: the original is checked again right before it is replaced or deleted, and the record goes back.
 
 Served by:
 
 - [A restarted conversion leaves out the songs an earlier run finished](curate.md#20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted)
 - [A converted file is decoded in full before it replaces the original](curate.md#20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv)
-- [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
+- [The record moves before the file is replaced when the new file has its source's name](curate.md#20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s)
 
 Proven by:
 
 - `tests/characterization/test_song_move_atomic_intent.py`
-- `tests/unit/components/conversion/test_format_policy_comp.py`
 - `tests/unit/components/conversion/test_tag_carry.py`
 - `tests/unit/components/conversion/test_transcode_comp.py`
 - `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
+<a id="20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things"></a>
+
+## Counts are named outcome_thing, from a fixed list of outcomes and things
+
+Specification `20261225-230745-counts-are-named-outcome-thing-from-a-fixed-list-of-outcomes-and-things`, version 1
+
+Each count is named outcome_thing, where the outcome is one of: added, changed, removed, missing (asked for but not found), unchanged (found already in the asked-for state, so nothing was done), refused (found but declined by a rule, such as a busy file or a lossy-to-lossy conversion) and failed (tried and went wrong), and the thing is a plural noun with one meaning everywhere: songs (library rows), files (audio files on disk), tags (name and value pairs), song_tags (a song carrying a tag), libraries, vectors, playlists. For example removed_song_tags, missing_files, failed_files.
+
+Serves:
+
+- [Every operation that changes data reports what it changed](requirements.md#20261221-173300-every-operation-that-changes-data-reports-what-it-changed)
+
+Proven by:
+
+- `tests/characterization/test_mood_owner_pg.py`
+- `tests/unit/services/domain/test_tagging_svc_curation.py`
+
 <a id="20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta"></a>
 
-## Curate answers from its last reading and checks the shown page against the tags as they are now
+## Curate answers from its last reading, which is refreshed in the background
 
-Specification `20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta`, version 4
+Specification `20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta`, version 5
 
-Reading the whole library takes seconds and tags change all the time. Changes are read in the background, one read at a time and at most one every few minutes; a changed family setting is read at once. The songs of a page are checked against their current tags before it is shown, so a fix already made is not offered again.
+Reading the whole library takes seconds and tags change all the time. Changes are read in the background, one read at a time and at most one every few minutes; a changed family setting is read at once.
 
 Serves:
 
@@ -917,26 +1432,82 @@ Proven by:
 
 - `tests/unit/facades/test_genre_sound.py`
 
-<a id="20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c"></a>
+<a id="20261225-230726-curate-checks-the-songs-of-a-shown-page-against-the-tags-as-they-are-now"></a>
 
-## Duplicate songs are found from evidence and removed only by the user's choice
+## Curate checks the songs of a shown page against the tags as they are now
 
-Intent `20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c`, version 1
+Specification `20261225-230726-curate-checks-the-songs-of-a-shown-page-against-the-tags-as-they-are-now`, version 1
 
-Nomarr finds songs that are the same recording held more than once, from evidence it can show. It never removes, hides or merges a song because it looks like a duplicate: the user sees the group, the evidence and the differences between its files, and chooses which file to keep.
+The songs of a page are checked against their current tags before it is shown, so a fix already made is not offered again.
 
-Served by:
+Serves:
 
-- [The suggested copy to keep is the FLAC one, then the higher bitrate](curate.md#20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-)
-- [Two songs are duplicates by recording ID, by fingerprint, or by near-identical sound, and sound alone is not enough](curate.md#20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show)
-- [Keeping both copies is remembered per pair, so a third copy brings the group back](curate.md#20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro)
-- [A removal is checked again against the group as it is at that moment](curate.md#20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t)
-- [Removing a duplicate passes its season decision to the kept song](playlists.md#20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song)
-- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
+- [Genre curation suggests fixes and changes genres only when the user accepts one](curate.md#20261222-034755-genre-curation-suggests-fixes-and-changes-genres-only-when-the-user-acce)
 
 Proven by:
 
-- `ui/src/areas/curate/Duplicates.test.tsx`
+- `tests/unit/facades/test_genre_sound.py`
+
+<a id="20261225-230741-curate-offers-edits-only-to-the-tags-that-go-back-into-files"></a>
+
+## Curate offers edits only to the tags that go back into files
+
+Specification `20261225-230741-curate-offers-edits-only-to-the-tags-that-go-back-into-files`, version 1
+
+Only genre, artist, artists, album and title go back into files, so Curate offers edits to these tags only.
+
+Serves:
+
+- [Writing tags into files is a step of its own that the user controls per library](analysis.md#20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-)
+
+Proven by:
+
+- `tests/unit/services/domain/test_tagging_svc_curation.py`
+
+<a id="20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first"></a>
+
+## Duplicate groups tied by the most trusted evidence come first
+
+Specification `20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first`, version 1
+
+Groups tied by the most trusted evidence come first.
+
+Serves:
+
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+
+Proven by:
+
+- `tests/unit/components/library/test_duplicate_groups_comp.py`
+
+<a id="20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c"></a>
+
+## Duplicate songs are found from evidence Nomarr can show
+
+Intent `20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c`, version 2
+
+Nomarr finds songs that are the same recording held more than once, from evidence it can show.
+
+Served by:
+
+- [Two songs are duplicates by recording ID, by fingerprint, or by near-identical sound, and sound alone is not enough](curate.md#20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show)
+- [Removing a duplicate passes its season decision to the kept song](playlists.md#20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song)
+- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
+- [A fingerprint ties two songs only when their lengths are known and close](curate.md#20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close)
+- [Duplicate groups tied by the most trusted evidence come first](curate.md#20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first)
+- [Songs tied through others form one group](curate.md#20261225-230754-songs-tied-through-others-form-one-group)
+
+<a id="20261225-230713-explaining-a-song-s-moods-is-read-only"></a>
+
+## Explaining a song's moods is read-only
+
+Intent `20261225-230713-explaining-a-song-s-moods-is-read-only`, version 1
+
+Reading why a song has its moods changes nothing.
+
+Proven by:
+
+- `tests/unit/workflows/calibration/test_explain_song_moods_wf.py`
 
 <a id="20261222-034755-genre-curation-suggests-fixes-and-changes-genres-only-when-the-user-acce"></a>
 
@@ -949,7 +1520,7 @@ Accepted fixes go through the normal tag-write path.
 Served by:
 
 - [Unanimous fixes come first](curate.md#20261221-012441-genre-curation-lists-unanimous-fixes-first-with-60-voters-on-both-sides)
-- [Curate answers from its last reading and checks the shown page against the tags as they are now](curate.md#20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta)
+- [Curate answers from its last reading, which is refreshed in the background](curate.md#20261221-042037-curate-answers-from-its-last-reading-and-checks-each-page-against-the-ta)
 - [A genre no keyword places joins the family its songs otherwise carry](playlists.md#20261221-061020-genre-tags-are-grouped-into-configured-families-deterministically)
 - [Songs that sound alike vote on each other's genres, ranked by surprise](curate.md#20261221-061020-sound-based-genre-curation-derives-ranked-suggestions-from-stored-neighb)
 - [A genre's article is the first Wikidata result described as music](curate.md#20261221-073412-a-genre-s-article-is-the-first-wikidata-result-described-as-music)
@@ -958,18 +1529,22 @@ Served by:
 - [A fix that songs of an album share is offered once for the album](curate.md#20261221-073412-fixes-shared-by-songs-of-an-album-are-offered-once-for-the-album)
 - [A kept genre is remembered for a family, a value or a song, and can be undone](curate.md#20261221-073412-keep-is-stored-per-family-value-or-song-and-is-reversible)
 - [Small genres are listed fewest songs first, each with what its songs' neighbours carry](curate.md#20261221-073412-the-genre-sound-check-lists-small-genres-fewest-songs-first-with-the-gen)
+- [A genre whose article cannot be fetched is not an answer of no article](curate.md#20261225-230618-a-genre-whose-article-cannot-be-fetched-is-not-an-answer-of-no-article)
+- [Curate checks the songs of a shown page against the tags as they are now](curate.md#20261225-230726-curate-checks-the-songs-of-a-shown-page-against-the-tags-as-they-are-now)
+- [A genre tag is placed by keyword in the first configured family that fits](playlists.md#20261225-230731-a-genre-tag-is-placed-by-keyword-in-the-first-configured-family-that-fit)
+- [Albums of shared fixes are ranked by the mean per song](curate.md#20261225-230741-albums-of-shared-fixes-are-ranked-by-the-mean-per-song)
 
 <a id="20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro"></a>
 
 ## Keeping both copies is remembered per pair, so a third copy brings the group back
 
-Specification `20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro`, version 3
+Specification `20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro`, version 4
 
 Every pair of the group is stored as reviewed. A song added to the group has unreviewed pairs, so the group is listed again. A very large group shows only its first songs; keeping it then covers the songs that are not shown too, because nobody could mark those.
 
 Serves:
 
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
 
 Proven by:
 
@@ -979,16 +1554,17 @@ Proven by:
 
 <a id="20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch"></a>
 
-## Lidarr hears about every file a conversion or a removal of duplicates changes, and an outage of Lidarr holds nothing up
+## Lidarr hears about every file a conversion or a removal of duplicates changes
 
-Intent `20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch`, version 1
+Intent `20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch`, version 2
 
-When the connection is on, every file a conversion puts in place and every duplicate removed under a folder Lidarr manages is reported, so that Lidarr does not find files missing and fetch them again. A report that cannot be delivered is kept and retried, also across a restart; a folder changed again while its report is being sent stays queued. No conversion or removal waits for Lidarr or fails because of it.
+When the connection is on, every file a conversion puts in place and every duplicate removed under a folder Lidarr manages is reported, so that Lidarr does not find files missing and fetch them again. A report that cannot be delivered is kept and retried, also across a restart; a folder changed again while its report is being sent stays queued.
 
 Served by:
 
 - [Changed folders wait in a stored queue and are sent to Lidarr in the background](curate.md#20261223-055551-conversions-queue-the-folders-they-changed-and-lidarr-is-told-to-rescan-)
 - [A song is found in Lidarr by its path, not by its tags](curate.md#20261223-060516-a-song-is-matched-to-its-lidarr-album-by-path-through-the-path-map-or-li)
+- [A folder Lidarr did not take is retried after a delay that doubles up to one hour](curate.md#20261225-230757-a-folder-lidarr-did-not-take-is-retried-after-a-delay-that-doubles-up-to)
 
 Proven by:
 
@@ -1000,25 +1576,36 @@ Proven by:
 
 ## Lidarr is an optional connection that is off until the user turns it on
 
-Intent `20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on`, version 1
+Intent `20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on`, version 2
 
-With the connection off Nomarr opens no connection to Lidarr, queues nothing for it, and the UI mentions Lidarr only on the Settings card where it is turned on. Lidarr's own settings (quality profiles, cutoffs, indexers) are never changed by Nomarr. Its address must be a plain http or https URL without credentials; anything else is refused.
+With the connection off Nomarr opens no connection to Lidarr, queues nothing for it, and the UI mentions Lidarr only on the Settings card where it is turned on.
 
 Proven by:
 
-- `tests/unit/components/lidarr/test_lidarr_client_comp.py`
 - `tests/unit/components/lidarr/test_lidarr_notice_comp.py`
 - `tests/unit/facades/test_lidarr.py`
 - `ui/src/areas/curate/Lidarr.test.tsx`
 - `ui/src/areas/settings/Lidarr.test.tsx`
 
+<a id="20261225-230713-lidarr-s-address-must-be-a-plain-http-or-https-url-without-credentials"></a>
+
+## Lidarr's address must be a plain http or https URL without credentials
+
+Intent `20261225-230713-lidarr-s-address-must-be-a-plain-http-or-https-url-without-credentials`, version 1
+
+Lidarr's address must be a plain http or https URL without credentials; anything else is refused.
+
+Proven by:
+
+- `tests/unit/components/lidarr/test_lidarr_client_comp.py`
+
 <a id="20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t"></a>
 
 ## Lidarr's own guess for an unmatched file is confirmed only when title and length agree
 
-Specification `20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t`, version 3
+Specification `20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t`, version 4
 
-When Lidarr has no track file for the song, Nomarr asks Lidarr's manual import what it takes the file for. The guess is confirmed when it names a song of the folder's artist that has no file yet, with the same title (brackets, guests and text after a spaced dash left out) and a length within 5 seconds; when either length is unknown the whole titles have to agree. The album may differ from the tags: a wrong album costs an extra download, a wrong song would replace the file with something else. A guess is not confirmed when Lidarr has files of that album from another edition, because confirming would switch the edition. A guess that Lidarr did not keep is not confirmed again until the song is sent again.
+When Lidarr has no track file for the song, Nomarr asks Lidarr's manual import what it takes the file for. The guess is confirmed when it names a song of the folder's artist that has no file yet, with the same title (brackets, guests and text after a spaced dash left out) and a length within 5 seconds; when either length is unknown the whole titles have to agree. The album may differ from the tags: a wrong album costs an extra download, a wrong song would replace the file with something else.
 
 Serves:
 
@@ -1028,13 +1615,21 @@ Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
 
+<a id="20261225-230713-lidarr-s-own-settings-are-never-changed-by-nomarr"></a>
+
+## Lidarr's own settings are never changed by Nomarr
+
+Intent `20261225-230713-lidarr-s-own-settings-are-never-changed-by-nomarr`, version 1
+
+Lidarr's own settings (quality profiles, cutoffs, indexers) are never changed by Nomarr.
+
 <a id="20261224-131634-mood-and-tag-charts-count-songs-not-tags"></a>
 
 ## Mood and tag charts count songs, not tags
 
-Intent `20261224-131634-mood-and-tag-charts-count-songs-not-tags`, version 2
+Intent `20261224-131634-mood-and-tag-charts-count-songs-not-tags`, version 3
 
-Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them. The mood chart has one row for a mood and its opposite, in order of the mood's name whatever the counts, and each row is as wide as the library: the opposite on the left, the mood on the right, and the songs that are neither in between. Ranked by count, moods that have nothing to do with each other read as a contest, and a common one looks over-labelled.
+Every count, share and pairing in the charts is a number of songs, and a song counts once however often or in however many tiers it carries a value. A tag value matches as a whole: 'happy' does not count songs tagged 'not happy'. Nothing is left out silently, so an empty cell means no song has both. The charts can be limited to one library, and then count only its songs. A value that holds several moods counts for each of them.
 
 Proven by:
 
@@ -1055,7 +1650,7 @@ A high-tier output goes into strict, regular and loose; a medium-tier output int
 
 Serves:
 
-- [Moods are always derived from the stored raw scores, and raw scores are never replaced](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
+- [Moods are always derived from the stored raw scores, and deciding moods never replaces the scores](curate.md#20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n)
 
 Proven by:
 
@@ -1064,11 +1659,11 @@ Proven by:
 
 <a id="20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n"></a>
 
-## Moods are always derived from the stored raw scores, and raw scores are never replaced
+## Moods are always derived from the stored raw scores, and deciding moods never replaces the scores
 
-Intent `20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n`, version 2
+Intent `20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n`, version 3
 
-Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated. Analysing a song again replaces its moods together with the scores they came from. Reading why a song has its moods changes nothing.
+Mood tiers and scores come from the raw per-patch output scores stored in the database, so a change to calibration or to a head's thresholds re-decides every affected song without loading models or audio. A song whose moods were not computed against the current calibration counts as outdated.
 
 Served by:
 
@@ -1089,8 +1684,6 @@ Served by:
 Proven by:
 
 - `tests/unit/facades/test_calibration_thresholds.py`
-- `tests/unit/services/test_discovery_worker_private_helpers.py`
-- `tests/unit/workflows/calibration/test_explain_song_moods_wf.py`
 
 <a id="20261223-055551-re-acquire-asks-lidarr-for-the-song-s-album-grabs-one-lossless-release-a"></a>
 
@@ -1108,6 +1701,29 @@ Proven by:
 
 - `tests/unit/components/lidarr/test_lidarr_release_comp.py`
 - `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice"></a>
+
+## Nomarr removes, hides or merges a song only by the user's choice
+
+Intent `20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice`, version 1
+
+Nomarr never removes, hides or merges a song because it looks like a duplicate: the user sees the group, the evidence and the differences between its files, and chooses which file to keep.
+
+Served by:
+
+- [The suggested copy to keep is the FLAC one, then the higher bitrate](curate.md#20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-)
+- [Keeping both copies is remembered per pair, so a third copy brings the group back](curate.md#20261223-054122-keeping-both-copies-is-remembered-per-pair-and-a-new-copy-brings-the-gro)
+- [A removal is checked again against the group as it is at that moment](curate.md#20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t)
+- [Removing a duplicate passes its season decision to the kept song](playlists.md#20261224-111039-removing-a-duplicate-passes-its-season-decision-to-the-kept-song)
+- [Removing duplicates never deletes the last copy](curate.md#20261224-111039-removing-duplicates-never-deletes-the-last-copy)
+- [A file that changed since the scan is not deleted on old evidence](curate.md#20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence)
+- [A member unlike the suggested copy is flagged as possibly a different recording](curate.md#20261225-230754-a-member-unlike-the-suggested-copy-is-flagged-as-possibly-a-different-re)
+- [A removal deletes the file first and then its record](curate.md#20261225-230754-a-removal-deletes-the-file-first-and-then-its-record)
+
+Proven by:
+
+- `ui/src/areas/curate/Duplicates.test.tsx`
 
 <a id="20261222-040328-nomarr-s-file-tags-use-short-names-that-other-music-apps-can-show-and-fi"></a>
 
@@ -1139,9 +1755,9 @@ Proven by:
 
 ## Nomarr's tags use each format's native way to hold several values
 
-Specification `20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain`, version 4
+Specification `20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain`, version 5
 
-MP3 uses ID3 text frames, MP4 freeform atoms, and FLAC, OGG and Opus Vorbis comments, so other programs can read them. Overwriting removes only existing tags in Nomarr's namespace. A key that already carries the namespace does not receive it twice. A value that is not a list of texts is written as one JSON text, so that its type survives.
+MP3 uses ID3 text frames, MP4 freeform atoms, and FLAC, OGG and Opus Vorbis comments, so other programs can read them. A value that is not a list of texts is written as one JSON text, so that its type survives.
 
 Serves:
 
@@ -1150,7 +1766,6 @@ Serves:
 
 Proven by:
 
-- `tests/unit/components/tagging/test_isrc_source_metadata.py`
 - `tests/unit/components/tagging/test_tagging_reader_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/workflows/library/test_file_tags_io_wf.py`
@@ -1159,7 +1774,7 @@ Proven by:
 
 ## Nothing is read back from a file's Nomarr tags
 
-Specification `20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-`, version 4
+Intent `20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-`, version 5
 
 Mood tiers and scores in a file are copies of what the database says and may be old. Reading a file imports its other tags and leaves the moods and scores in the database in place.
 
@@ -1190,6 +1805,14 @@ Proven by:
 
 - `tests/unit/components/ml/onnx/test_ml_known_models_comp.py`
 
+<a id="20261225-230639-pending-work-stays-discoverable-after-a-restart"></a>
+
+## Pending work stays discoverable after a restart
+
+Intent `20261225-230639-pending-work-stays-discoverable-after-a-restart`, version 1
+
+Pending work stays discoverable after a restart.
+
 <a id="20261221-073410-a-mood-replacement-owns-only-the-three-mood-tiers-and-the-share-tags"></a>
 
 ## Publishing moods replaces the head scores as well
@@ -1206,6 +1829,14 @@ Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
+
+<a id="20261225-230658-quality-warnings-are-advice-and-never-block-a-conversion"></a>
+
+## Quality warnings are advice and never block a conversion
+
+Intent `20261225-230658-quality-warnings-are-advice-and-never-block-a-conversion`, version 1
+
+Nomarr's warnings about quality are advice and never block a conversion.
 
 <a id="20261221-073412-a-song-whose-voters-lack-a-genre-family-gets-every-genre-of-that-family-"></a>
 
@@ -1227,17 +1858,19 @@ Proven by:
 
 ## Removing duplicates never deletes the last copy
 
-Intent `20261224-111039-removing-duplicates-never-deletes-the-last-copy`, version 2
+Intent `20261224-111039-removing-duplicates-never-deletes-the-last-copy`, version 3
 
 A duplicate is deleted only while the kept file still exists; this is checked again before each deletion. Removals run one at a time, so two opposite choices can never each delete the copy the other keeps.
 
 Serves:
 
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
 
 Served by:
 
 - [A removal is checked again against the group as it is at that moment](curate.md#20261223-054122-removing-duplicates-deletes-only-the-files-the-user-named-from-a-group-t)
+- [A file that changed since the scan is not deleted on old evidence](curate.md#20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence)
 
 Proven by:
 
@@ -1264,14 +1897,15 @@ Proven by:
 
 ## Songs are hydrated together, and one by one when the batch fails
 
-Specification `20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits`, version 6
+Specification `20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits`, version 7
 
-One transaction per song is slow on a first scan, and one bad song must not hold back its batch. A batch leaves the same rows as hydrating each song alone. A batch is written when it is full, when it has waited long enough or when no more song can be claimed, so a single new song never waits. A stop or a pause takes effect only after the batch in hand is written, and while writes are refused one song at a time is read as a probe. When a batch does not commit, its songs are written one at a time and only those that still fail are marked errored.
+One transaction per song is slow on a first scan, and one bad song must not hold back its batch. When a batch does not commit, its songs are written one at a time and only those that still fail are marked errored.
 
 Serves:
 
 - [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
 - [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+- [A batch leaves the same rows as hydrating each song alone](curate.md#20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone)
 
 Proven by:
 
@@ -1297,18 +1931,35 @@ Proven by:
 - `tests/unit/components/ml/vectors/test_ml_sound_neighbour_comp.py`
 - `tests/unit/components/tagging/test_genre_sound_comp.py`
 
+<a id="20261225-230754-songs-tied-through-others-form-one-group"></a>
+
+## Songs tied through others form one group
+
+Specification `20261225-230754-songs-tied-through-others-form-one-group`, version 1
+
+Songs tied through others form one group.
+
+Serves:
+
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+
+Proven by:
+
+- `tests/unit/components/library/test_duplicate_groups_comp.py`
+
 <a id="20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-"></a>
 
 ## Songs wait for Lidarr in a stored line that stands still when Lidarr cannot answer properly
 
-Specification `20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-`, version 6
+Specification `20261224-032104-songs-sent-to-lidarr-wait-in-a-stored-line-that-is-worked-off-one-album-`, version 7
 
-The line survives a restart and is worked off one album folder at a time, songs sent by hand first. It stands still, with the reason shown, while the connection is off or unusable, Lidarr has too many albums in its download queue, or its indexers are paused. A song whose file is gone or changed since the last scan is not sent. When a search finds nothing though no pause is reported, albums that should be found are searched too; when none of them is found either, the line waits, because the indexers are the problem and not the song. A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again; it is not sent again by itself.
+The line survives a restart and is worked off one album folder at a time, songs sent by hand first. It stands still, with the reason shown, while the connection is off or unusable, Lidarr has too many albums in its download queue, or its indexers are paused. When a search finds nothing though no pause is reported, albums that should be found are searched too; when none of them is found either, the line waits, because the indexers are the problem and not the song.
 
 Serves:
 
 - [Every background job can be stopped, and a stopped job ends as cancelled and starts no further work](requirements.md#20261221-101950-a-stopped-background-job-ends-as-cancelled-and-starts-no-further-work)
 - [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+- [A failed Lidarr request holds up no other](curate.md#20261225-230703-a-failed-lidarr-request-holds-up-no-other)
 
 Proven by:
 
@@ -1320,13 +1971,18 @@ Proven by:
 
 ## Tag writes make and remove no folders in the library, so programs that watch it are not disturbed
 
-Specification `20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt`, version 3
+Intent `20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt`, version 4
 
-Other programs watch the library's folders. One of them, Lidarr, stops watching the whole library when a folder disappears while it is being added to its watch, so a tag write makes and removes no folders. Backup links lie side by side in one folder that stays, under names made for that write. Next to each link lies a small note with the library path of its original, written before the link and removed after it, so that startup can tell whether the original still exists. A link without a note is kept.
+Other programs watch the library's folders. One of them, Lidarr, stops watching the whole library when a folder disappears while it is being added to its watch, so a tag write makes and removes no folders.
 
 Serves:
 
 - [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
+- [A tag write's backup and temporary files are not ingested by the scanner](curate.md#20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner)
+
+Served by:
+
+- [Backup links of tag writes lie flat in one folder, each with a note of its original](curate.md#20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it)
 
 Proven by:
 
@@ -1336,14 +1992,14 @@ Proven by:
 
 ## Tags are looked up with one condition per tag name
 
-Specification `20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe`, version 2
+Specification `20261222-084702-a-batch-of-tag-identities-is-resolved-in-one-query-with-one-condition-pe`, version 3
 
 PostgreSQL plans a list of (namespace, name, value) triples badly. Conditions grouped by namespace and name, each with its list of values, let a full calibration chunk of about 22,000 tags resolve inside the 30 s statement timeout.
 
 Serves:
 
-- [Work over a library or a result page is set-based and bounded](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
-- [No database operation overloads the database: 1 s per statement, 1 s per row lock](requirements.md#20261221-192532-no-database-operation-overloads-the-database-1-s-per-statement-1-s-per-r)
+- [Work over a library or a result page runs a fixed number of queries and holds one batch in memory](requirements.md#20261221-101950-work-over-a-library-or-a-result-page-is-set-based-and-bounded)
+- [A query lists at most 4,000 composite keys](requirements.md#20261225-230622-a-query-lists-at-most-4-000-composite-keys)
 
 Proven by:
 
@@ -1366,13 +2022,29 @@ Proven by:
 - `tests/unit/components/library/test_folder_analysis_comp.py`
 - `tests/unit/components/library/test_work_dir_comp.py`
 
+<a id="20261225-230735-the-album-artist-is-albumartist-when-present-otherwise-the-first-artist"></a>
+
+## The album artist is ALBUMARTIST when present, otherwise the first artist
+
+Specification `20261225-230735-the-album-artist-is-albumartist-when-present-otherwise-the-first-artist`, version 1
+
+The album artist is ALBUMARTIST when present, otherwise the first artist.
+
+Serves:
+
+- [A song reads the same whatever file format it is stored in](library.md#20261224-131634-a-song-reads-the-same-whatever-file-format-it-is-stored-in)
+
+Proven by:
+
+- `tests/unit/components/library/test_tag_hydration_comp.py`
+
 <a id="20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-"></a>
 
 ## The audio of a file changed by another app is compared once per change
 
-Specification `20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-`, version 4
+Specification `20261221-073412-the-audio-fingerprint-of-a-file-changed-by-another-app-is-compared-once-`, version 5
 
-Comparing means decoding the file, and the file stays changed until someone decides. The verdict is kept, and an unchanged external change is not decoded again. A fingerprint that cannot be computed leaves the file waiting.
+Comparing means decoding the file, and the file stays changed until someone decides. The verdict is kept, and an unchanged external change is not decoded again.
 
 Serves:
 
@@ -1399,17 +2071,90 @@ Proven by:
 
 - `tests/unit/components/conversion/test_format_policy_comp.py`
 
+<a id="20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album"></a>
+
+## The edition wanted is the one selected in Lidarr for the album
+
+Specification `20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album`, version 1
+
+When MusicBrainz lacks its length, that of another edition with as many tracks is used, because the playing time is what tells editions apart.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
+Proven by:
+
+- `tests/unit/components/lidarr/test_lidarr_release_comp.py`
+
+<a id="20261225-230713-the-mood-chart-shows-a-mood-and-its-opposite-in-one-row"></a>
+
+## The mood chart shows a mood and its opposite in one row
+
+Intent `20261225-230713-the-mood-chart-shows-a-mood-and-its-opposite-in-one-row`, version 1
+
+The mood chart has one row for a mood and its opposite, in order of the mood's name whatever the counts, and each row is as wide as the library: the opposite on the left, the mood on the right, and the songs that are neither in between. Ranked by count, moods that have nothing to do with each other read as a contest, and a common one looks over-labelled.
+
+Proven by:
+
+- `ui/src/areas/explore/moods.test.ts`
+
+<a id="20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body"></a>
+
+## The overwrite decision is read only from the request body
+
+Specification `20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body`, version 1
+
+The decision is read only from the request body; one sent anywhere else is refused, not ignored.
+
+Serves:
+
+- [A file another app changed keeps that app's edits unless the user chooses otherwise](curate.md#20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o)
+
+Proven by:
+
+- `tests/unit/interfaces/web/test_library_scan_if.py`
+- `tests/unit/interfaces/web/test_tag_curation_if.py`
+
+<a id="20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l"></a>
+
+## The re-acquire list shows what came of each sent album and when a song leaves it
+
+Intent `20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l`, version 1
+
+The list shows which albums were already sent and what came of them. A song leaves the list when its file is replaced and rescanned, or when it is dismissed, alone or with its album, not when it is sent. When Lidarr has replaced a sent song's file, the list says that the new file is here and that a scan takes it in.
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_lidarr_pg.py`
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `ui/src/areas/curate/Lidarr.test.tsx`
+- `ui/src/areas/curate/reacquireOutcome.test.ts`
+
+<a id="20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s"></a>
+
+## The record moves before the file is replaced when the new file has its source's name
+
+Specification `20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s`, version 1
+
+When the new file has the name of its source (ALAC to AAC, both .m4a), the song's record is updated first and the file is replaced after it, so a failed database update leaves the original.
+
+Serves:
+
+- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+- [A converted file keeps the folder and the name of its source](curate.md#20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source)
+
 <a id="20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-"></a>
 
 ## The suggested copy to keep is the FLAC one, then the higher bitrate
 
-Specification `20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-`, version 2
+Specification `20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-`, version 3
 
-One member of a group is marked as the suggested copy to keep: FLAC before anything else, then higher bitrate, larger file, then path. A member below 0.95 similarity to it is flagged as possibly a different recording.
+One member of a group is marked as the suggested copy to keep: FLAC before anything else, then higher bitrate, larger file, then path.
 
 Serves:
 
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Nomarr removes, hides or merges a song only by the user's choice](curate.md#20261225-230708-nomarr-removes-hides-or-merges-a-song-only-by-the-user-s-choice)
 
 Proven by:
 
@@ -1419,13 +2164,13 @@ Proven by:
 
 ## Two songs are duplicates by recording ID, by fingerprint, or by near-identical sound, and sound alone is not enough
 
-Specification `20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show`, version 4
+Specification `20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show`, version 5
 
-Sound vectors do not hear language or lyrics, so a match by vectors (cosine similarity of at least 0.995) also needs the same title. A fingerprint covers only the first minute, which a radio edit and an extended mix can share, so it counts only when both lengths are known and differ by at most 2 seconds. Songs tied through others form one group, and groups tied by the most trusted evidence come first.
+Sound vectors do not hear language or lyrics, so a match by vectors (cosine similarity of at least 0.995) also needs the same title.
 
 Serves:
 
-- [Duplicate songs are found from evidence and removed only by the user's choice](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
+- [Duplicate songs are found from evidence Nomarr can show](curate.md#20261224-131634-duplicate-songs-are-found-from-evidence-and-removed-only-by-the-user-s-c)
 
 Proven by:
 
@@ -1466,3 +2211,19 @@ Proven by:
 - `tests/characterization/test_mood_owner_pg.py`
 - `tests/characterization/test_read_transactions_close_pg.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
+
+<a id="20261225-230726-writing-nomarr-s-tags-touches-only-its-own-namespace-and-never-doubles-i"></a>
+
+## Writing Nomarr's tags touches only its own namespace and never doubles it
+
+Specification `20261225-230726-writing-nomarr-s-tags-touches-only-its-own-namespace-and-never-doubles-i`, version 1
+
+Overwriting removes only existing tags in Nomarr's namespace. A key that already carries the namespace does not receive it twice.
+
+Serves:
+
+- [Tags in the nom namespace belong to Nomarr and are not user-editable](requirements.md#20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_isrc_source_metadata.py`

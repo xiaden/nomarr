@@ -42,7 +42,7 @@ def test_a_signed_link_plays_only_its_own_song_until_it_expires() -> None:
         asyncio.run(verify_play_link("song-a", old_expires, old_signature))
 
 
-@pytest.mark.spec("20261221-073410-song-play-links-are-signed-per-song-and-expire")
+@pytest.mark.spec("20261225-230736-a-play-link-ends-soon-after-its-song")
 @pytest.mark.proves("A link works for the length of its song and a quarter of an hour more.")
 def test_a_link_lasts_as_long_as_its_song_and_a_little_longer(tmp_path) -> None:
     service = MagicMock()
