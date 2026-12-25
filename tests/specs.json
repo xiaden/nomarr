@@ -1692,10 +1692,10 @@
   "version": "1"
  },
  "20261225-080710-nomarr-signs-in-to-navidrome-with-an-api-key-sent-in-the-body-of-the-req": {
-  "content": "API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors.",
+  "content": "API keys came with Navidrome 0.65.0, so that is the oldest version Nomarr works with. The older Subsonic sign-in is an MD5 of the password that keeps working until the password changes, and is not supported. The key goes in the body of the request, never in the address: an address ends up in proxy logs and in the text of connection errors. The connection test succeeds only when the key's account may start a rescan, which takes an admin, and it starts none: a key without that right would otherwise look connected while every rescan failed.",
   "kind": "SPEC",
   "title": "Nomarr signs in to Navidrome with an API key, sent in the body of the request",
-  "version": "1"
+  "version": "2"
  },
  "20261225-080749-a-browser-runs-only-nomarr-s-own-scripts-on-nomarr-s-pages": {
   "content": "Every response tells the browser what it may do. The web interface may load and run only files Nomarr itself serves, an API answer opened as a page may do nothing, and content is never read as another type than the one declared. The API reference page is the one exception: its script comes from outside, in one fixed version whose content the browser checks. Why: the session token is kept in the browser, where any script running on the page could read it, and titles, tags and genre texts come from files and sites Nomarr does not control.",

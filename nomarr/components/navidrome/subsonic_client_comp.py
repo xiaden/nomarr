@@ -77,13 +77,18 @@ class SubsonicClient:
 
         return subsonic_response
 
-    def ping(self) -> bool:
-        """Test the connection to the Subsonic server."""
-        try:
-            self._request("ping.view")
-        except SubsonicApiError, requests.RequestException:
-            return False
-        return True
+    def check_admin(self) -> None:
+        """Ask for something only an admin gets, the user list, and drop the answer.
+
+        Navidrome puts the same condition on ``startScan``, so this proves a rescan would be allowed
+        without starting one.
+
+        Raises:
+            SubsonicApiError: The key is refused, or (code ``SUBSONIC_NOT_AUTHORIZED``) its account is no admin.
+            requests.RequestException: Navidrome did not answer.
+
+        """
+        self._request("getUsers.view")
 
     def start_scan(self, full_scan: bool = False) -> dict[str, Any]:
         """Trigger a Navidrome library scan.

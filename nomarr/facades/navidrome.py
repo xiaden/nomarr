@@ -10,6 +10,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
 
+import requests
+
 from nomarr.components.navidrome.artist_rerank_comp import DEFAULT_ARTIST_REPEAT_STEP
 from nomarr.components.navidrome.descriptor_match_comp import (
     descriptors_for_locators,
@@ -21,7 +23,11 @@ from nomarr.components.navidrome.templates_comp import generate_template_files, 
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
 from nomarr.components.tagging.tag_stats_comp import get_tag_value_counts
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
-from nomarr.helpers.constants.navidrome_limits import GENRE_PLAYLISTS_DEFAULT, GENRE_PLAYLISTS_MAX
+from nomarr.helpers.constants.navidrome_limits import (
+    GENRE_PLAYLISTS_DEFAULT,
+    GENRE_PLAYLISTS_MAX,
+    SUBSONIC_NOT_AUTHORIZED,
+)
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto import NavidromeGeneratePlaylistsResult
 from nomarr.helpers.dto.navidrome_dto import (
@@ -33,6 +39,7 @@ from nomarr.helpers.dto.navidrome_dto import (
     TemplateSummaryItem,
     TrackPlayData,
 )
+from nomarr.helpers.exceptions import SubsonicApiError
 from nomarr.helpers.season_windows_helper import kept_out_seasons
 from nomarr.helpers.song_locator_codec import SongLocatorFormatError, decode_song_locator
 from nomarr.workflows.navidrome import (
@@ -330,21 +337,27 @@ class NavidromeFacade:
             return False
 
     def ping(self) -> tuple[bool, str]:
-        """Test connectivity to the Navidrome server.
+        """Test that Navidrome answers, takes the API key, and would let it start a rescan.
 
-        Reads credentials live from ConfigService and constructs a fresh
-        SubsonicClient.  Returns (ok, error_message).
+        Returns ``(ok, error)``, the error being a sentence for the user.
         """
         try:
             client = self._get_client()
-            if not client.ping():
-                return (
-                    False,
-                    "Navidrome did not accept the API key (check it and the address; it needs 0.65.0 or newer)",
-                )
-            return True, ""
         except ValueError as e:
             return False, str(e)
+        try:
+            client.check_admin()
+            return True, ""
+        except SubsonicApiError as e:
+            if e.code == SUBSONIC_NOT_AUTHORIZED:
+                return False, (
+                    "This API key belongs to an account that is not an admin, and only an admin can start a rescan. "
+                    "Make the key while signed in to Navidrome as an admin"
+                )
+            return False, "Navidrome did not accept the API key (check it; Navidrome must be 0.65.0 or newer)"
+        except requests.RequestException:
+            logger.warning("Navidrome did not answer the connection test", exc_info=True)
+            return False, "Navidrome did not answer at this address"
         except Exception:
             logger.exception("Navidrome ping failed unexpectedly")
             return False, "The connection test failed; Nomarr's log has the details"

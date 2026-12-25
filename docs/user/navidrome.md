@@ -39,7 +39,7 @@ Connecting lets Nomarr trigger a Navidrome rescan after tags are written.
     - **Navidrome address** - the base URL, with scheme and port (e.g., `http://navidrome:4533` or `https://music.example.org`)
     - **API key** - in Navidrome, signed in as an admin, open **Players & API keys**, add a player for Nomarr (or pick one), choose **Generate API key**, copy the key and save. You can revoke it there at any time
 3. Click **Save**. Nomarr tests the connection right away.
-4. Click **Test connection** at any time. A green "Connected" means Nomarr can reach Navidrome; otherwise the error is shown next to the button.
+4. Click **Test connection** at any time. It checks the key and that its account is an admin, because only an admin may start a rescan. A green "Connected" means Nomarr can reach Navidrome; otherwise the error is shown next to the button.
 
 !!! tip
     If Navidrome and Nomarr both run in Docker, use the Navidrome container name and internal port (e.g., `http://navidrome:4533`). They must share a Docker network.
