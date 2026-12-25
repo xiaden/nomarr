@@ -11,16 +11,14 @@ import hashlib
 import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 from nomarr.components.library import playback_audio_comp as pac
 from nomarr.components.library.playback_audio_comp import audio_codec, playable_file
 from nomarr.helpers.time_helper import now_s
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg and ffprobe")
 
@@ -91,12 +89,15 @@ def test_the_cache_keeps_the_most_recently_played_files_within_its_size(tmp_path
 @pytest.mark.spec("20261221-061019-browser-playback-transcodes-alac-copies-without-changing-library-audio")
 @pytest.mark.proves("a failed conversion is reported")
 @pytest.mark.unit
-def test_a_failed_conversion_is_an_error_and_leaves_no_partial_file(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("partial", [False, True], ids=["no-file", "partial-file"])
+def test_a_failed_conversion_is_an_error_and_leaves_no_partial_file(tmp_path: Path, monkeypatch, partial: bool) -> None:
     song = _song(tmp_path, "lossless.m4a", "alac")
     real_run = subprocess.run
 
     def failing(command, **kwargs):
         if command[0] == "ffmpeg":
+            if partial:  # it wrote the start of the copy before it failed
+                Path(command[-1]).write_bytes(b"half a song")
             return subprocess.CompletedProcess(command, 1, "", "boom")
         return real_run(command, **kwargs)
 

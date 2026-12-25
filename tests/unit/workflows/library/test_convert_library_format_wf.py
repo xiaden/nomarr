@@ -388,7 +388,7 @@ def test_a_file_that_no_longer_resolves_inside_the_root_is_not_touched(
     monkeypatch.setattr(
         wf,
         "build_library_path_from_db",
-        lambda stored_path, _db, library_id=None: LibraryPath(
+        lambda *, stored_path, db, library_id: LibraryPath(  # noqa: ARG005 - the caller's own keywords
             relative=stored_path,
             absolute=Path(stored_path),
             library_id=library_id,

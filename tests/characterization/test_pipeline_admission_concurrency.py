@@ -71,6 +71,20 @@ class TestFirstUsePipelineAdmission:
         return db.library.create_library(Library(name=f"Admission-{suffix}", root_path=f"/tmp/admission-{suffix}"))
 
     @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+    @pytest.mark.proves("A library runs one lifecycle operation at a time")
+    @pytest.mark.parametrize("running", ["scan", "write"])
+    @pytest.mark.parametrize("asked", ["scan", "write"])
+    def test_nothing_starts_while_a_scan_or_a_tag_write_runs(self, db: Database, running: str, asked: str) -> None:
+        library = self._new_library(db)
+        admit = {"scan": db.library.admit_scan, "write": db.library.admit_tag_write}
+        try:
+            admit[running](library)
+            with pytest.raises(LibraryOperationConflict):
+                admit[asked](library)
+        finally:
+            db.library.remove_library(library)
+
+    @pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
     @pytest.mark.proves("This holds when two requests arrive at once.")
     def test_first_use_scan_and_write_share_parent_lock(self, db: Database, pg_engine, test_db_url: str) -> None:
         library = self._new_library(db)
