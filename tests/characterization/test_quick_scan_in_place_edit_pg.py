@@ -119,6 +119,11 @@ def test_quick_scan_rereads_a_file_rewritten_in_place_then_skips_the_folder_agai
     assert third["folders_scanned"] == 0
     assert third["folders_skipped"] == 1
 
+    # Only the folder's own modified time moved, as when a file Nomarr does not know was swapped.
+    _stamp(album, 60)
+    fourth = _scan(db, library)
+    assert fourth["folders_scanned"] == 1
+
 
 @pytest.mark.spec("20261222-071505-a-folder-that-only-nomarr-s-own-tag-writes-changed-keeps-its-quick-scan-")
 @pytest.mark.proves("A folder that only Nomarr's own tag writes changed keeps its quick-scan cache")

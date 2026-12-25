@@ -62,6 +62,12 @@ class TestGrouping:
         assert groups[0].strength == "recording"
         assert groups[0].evidence == ("recording", "fingerprint")
 
+        # Two groups that both have evidence of their own become one when something ties them.
+        pairs = [EvidenceGroup("recording", (song("a"), song("b"))), EvidenceGroup("recording", (song("c"), song("d")))]
+        tie = EvidenceGroup("fingerprint", (song("b"), song("c")))
+        groups, _ = build_groups([*pairs, tie], [], table("a", "b", "c", "d"), set())
+        assert [{m.song.path for m in g.members} for g in groups] == [{"/music/a", "/music/b", "/music/c", "/music/d"}]
+
     @pytest.mark.spec("20261223-054122-duplicate-groups-are-tied-by-evidence-in-a-fixed-order-of-trust-and-show")
     @pytest.mark.proves("groups tied by the most trusted evidence come first")
     def test_groups_are_listed_strongest_evidence_first(self) -> None:
@@ -140,6 +146,11 @@ class TestSuggestion:
         mp3 = facts("x.mp3", size=8_000_000)
         assert min([opus, mp3, flac], key=copy_rank_key) is flac
         assert min([opus, mp3], key=copy_rank_key) is mp3
+        # Same format and bitrate (320 kbps): the larger file, then the first path.
+        shorter = facts("a.mp3", size=8_000_000, seconds=200.0)
+        longer = facts("b.mp3", size=8_080_000, seconds=202.0)
+        assert min([shorter, longer], key=copy_rank_key) is longer
+        assert min([facts("d.mp3"), facts("c.mp3")], key=copy_rank_key).path == "/music/c.mp3"
 
     @pytest.mark.spec("20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-")
     @pytest.mark.proves("FLAC before anything else, then higher bitrate, larger file, then path")
@@ -209,7 +220,7 @@ class TestReviewed:
 def test_sound_pairs_come_from_the_index_once_each() -> None:
     songs = tuple(song(n) for n in ("a", "b", "c"))
     neighbours = np.array([[1, 2], [0, 2], [1, 0]], dtype=np.int32)
-    similarity = np.array([[0.999, 0.5], [0.999, 0.4], [0.4, 0.5]], dtype=np.float16)
+    similarity = np.array([[0.999, 0.99], [0.999, 0.4], [0.4, 0.99]], dtype=np.float16)
     index = SoundNeighbourIndex(
         backbone="effnet",
         songs=songs,
@@ -219,7 +230,10 @@ def test_sound_pairs_come_from_the_index_once_each() -> None:
         built_at_ms=0,
     )
     pairs = sound_pairs(index)
-    assert [(p.a.normalized_path, p.b.normalized_path) for p in pairs] == [("a", "b")]
+    assert [(p.a.normalized_path, p.b.normalized_path) for p in pairs] == [("a", "b")]  # 0.99 is not enough
+    exactly = float(np.float16(0.99))
+    at_the_bar = sound_pairs(index, min_similarity=exactly)
+    assert {(p.a.normalized_path, p.b.normalized_path) for p in at_the_bar} == {("a", "b"), ("a", "c")}
     lookup = sound_similarity_lookup(index)
     assert lookup(song("b"), song("c")) == pytest.approx(0.4, abs=1e-3)
     assert lookup(song("a"), song("zzz")) is None
