@@ -8,6 +8,11 @@ import pytest
 
 from nomarr.facades.format_conversion import FormatConversionFacade
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+from nomarr.helpers.dto.format_conversion_dto import FlaggedSong
+
+_MAIN = "11111111-1111-4111-8111-111111111111"
+_OTHER = "22222222-2222-4222-8222-222222222222"
 
 
 @pytest.mark.spec("20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself")
@@ -24,3 +29,53 @@ def test_a_library_set_not_to_change_files_is_refused(method: str) -> None:
 
     pipeline.start_format_conversion.assert_not_called()
     pipeline.start_container_tag_clean.assert_not_called()
+
+
+def _flagged(library: str, path: str, folder: str) -> FlaggedSong:
+    return FlaggedSong(
+        song=SongIdentity(LibraryIdentity(library), path),
+        path=f"/music/{path}",
+        reason="mp3 under 224k",
+        source="mp3 128k",
+        folder=folder,
+        title=path,
+        artist="Abba",
+        album="",
+        total_albums=5,
+        total_songs=5,
+        sendable_albums=5,
+        sendable_songs=5,
+        outcome=None,
+        detail=None,
+    )
+
+
+@pytest.mark.spec("20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with")
+@pytest.mark.proves("A song that lies directly in the library's folder is an album of its own.")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_each_root_song_is_an_album_with_a_key_unique_per_library_and_folder() -> None:
+    rows = [
+        _flagged(_MAIN, "one.mp3", "one.mp3"),
+        _flagged(_MAIN, "two.mp3", "two.mp3"),
+        _flagged(_MAIN, "three.mp3", "three.mp3"),
+        _flagged(_MAIN, "Gold/a.mp3", "Gold"),
+        _flagged(_MAIN, "Gold/b.mp3", "Gold"),
+        _flagged(_MAIN, "Gold/c.mp3", "Gold"),
+        _flagged(_OTHER, "Gold/a.mp3", "Gold"),
+    ]
+    db = MagicMock()
+    db.library.list_reacquire.return_value = rows
+    facade = FormatConversionFacade(db, MagicMock(), MagicMock())
+
+    (group,) = facade.reacquire()
+
+    assert [len(a.songs) for a in group.albums] == [1, 1, 1, 3, 1]
+    assert [a.folder_key for a in group.albums] == [
+        f"{_MAIN}:one.mp3",
+        f"{_MAIN}:two.mp3",
+        f"{_MAIN}:three.mp3",
+        f"{_MAIN}:Gold",
+        f"{_OTHER}:Gold",
+    ]
+    assert len({a.folder_key for a in group.albums}) == len(group.albums)

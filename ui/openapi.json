@@ -6497,6 +6497,10 @@
       "title": "Artist",
       "type": "string"
      },
+     "folder_key": {
+      "title": "Folder Key",
+      "type": "string"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -6511,6 +6515,7 @@
     },
     "required": [
      "album_id",
+     "folder_key",
      "name",
      "artist",
      "songs"

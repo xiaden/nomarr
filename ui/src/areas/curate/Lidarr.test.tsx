@@ -15,8 +15,9 @@ const song = (id: string, title: string) => ({
   detail: null as string | null,
 });
 
-const album = (id: string, name: string, songs: ReturnType<typeof song>[]) => ({
+const album = (id: string, name: string, songs: ReturnType<typeof song>[], folderKey = `lib:${name}`) => ({
   album_id: id,
+  folder_key: folderKey,
   name,
   artist: "Abba",
   songs: songs.map((s) => ({ ...s, album: name, path: `/music/Abba/${name}/${s.title}.opus` })),
@@ -42,6 +43,7 @@ const sent: unknown[] = [];
 const dismissed: { path: string; body: unknown }[] = [];
 const stops: string[] = [];
 const searches: string[] = [];
+const later: { albums: ReturnType<typeof album>[] } = { albums: [] };
 
 const group = (albums: ReturnType<typeof album>[], totals?: Partial<Record<string, number>>) => ({
   reason: "mp3 under 224k",
@@ -56,12 +58,13 @@ const group = (albums: ReturnType<typeof album>[], totals?: Partial<Record<strin
 vi.mock("@/ui/PlayButton", () => ({ PlayButton: () => null }));
 vi.mock("@/lib/api", () => ({
   api: {
-    GET: async (path: string, init?: { params?: { query?: { search?: string } } }) => {
+    GET: async (path: string, init?: { params?: { query?: { search?: string; offset?: number } } }) => {
       if (path === "/api/web/lidarr/status") return { data: state.status };
       if (path === "/api/web/lidarr/line") return { data: state.line };
       if (path === "/api/web/format-conversion/reacquire") {
         const search = init?.params?.query?.search ?? "";
         searches.push(search);
+        if (init?.params?.query?.offset) return { data: { groups: [group(later.albums)] } };
         if (search === "nobody") return { data: { groups: [] } };
         if (search === "money") return { data: { groups: [group([album("al-gold", "Gold", [GOLD])])] } };
         return {
@@ -97,6 +100,7 @@ beforeEach(() => {
   sent.length = 0;
   dismissed.length = 0;
   searches.length = 0;
+  later.albums = [];
 });
 afterEach(cleanup);
 
@@ -126,6 +130,42 @@ describe("Curate Re-acquire by album", () => {
     expect(songs.getByText("Dancing Queen")).toBeTruthy();
     expect(songs.getAllByText("mp3 128k")).toHaveLength(2);
     expect(songs.getByRole("button", { name: "Dismiss Knowing Me" })).toBeTruthy();
+  });
+
+  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Proves: A song that lies directly in the library's folder is an album of its own.
+  it("shows every song that lies directly in the library's folder, each with its actions", async () => {
+    lidarrOn();
+    const root = (id: string, title: string) => {
+      const made = album(id, "", [song(id, title)], `lib:${title}.opus`);
+      return { ...made, songs: made.songs.map((s) => ({ ...s, path: `/music/${title}.opus` })) };
+    };
+    state.albums = [root("r1", "One"), root("r2", "Two"), root("r3", "Three")];
+    mount();
+    for (const title of ["One", "Two", "Three"]) {
+      await screen.findByText(title);
+      expect(screen.getByRole("button", { name: `Dismiss ${title}` })).toBeTruthy();
+      expect(screen.getByRole("button", { name: `Send to Lidarr: ${title}` })).toBeTruthy();
+    }
+    expect(screen.getAllByRole("button", { name: /^Dismiss / })).toHaveLength(3);
+  });
+
+  // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with
+  // Proves: Curate's re-acquire list shows the flagged songs by album
+  it("shows an album once when two pages hold it, also after its first song was dismissed in between", async () => {
+    state.albums = [album("al-arrival", "Arrival", ARRIVAL), album("al-gold", "Gold", [GOLD])];
+    // Gold's first song went; its id now names the next song, its folder key is the same.
+    later.albums = [
+      album("al-gold-2", "Gold", [song("d", "Voulez-Vous")]),
+      album("al-abba", "Abba", [song("e", "SOS")]),
+    ];
+    mount();
+    await screen.findByText("Arrival");
+    fireEvent.click(await screen.findByRole("button", { name: /Show \d+ more album/ }));
+    await screen.findByText("SOS");
+    expect(screen.getAllByText("Money")).toHaveLength(1);
+    expect(screen.queryByText("Voulez-Vous")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Dismiss / })).toHaveLength(3);
   });
 
   // Spec: 20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with

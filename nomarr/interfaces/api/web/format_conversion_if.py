@@ -148,6 +148,7 @@ class ReacquireSongResponse(BaseModel):
 
 class ReacquireAlbumResponse(BaseModel):
     album_id: str  # nom1 SongLocator token naming the album: send it to Lidarr, or dismiss it, with this
+    folder_key: str  # unique per library and folder, and the same when the album's first song is dismissed: lists key albums by it
     name: str
     artist: str
     songs: list[ReacquireSongResponse]  # the album's songs flagged for the group's reason

@@ -143,11 +143,6 @@ export function Reacquire() {
   );
 }
 
-/** The album's folder: unlike its id, this stays the same when its first song is dismissed. */
-function folderOf(album: Album): string {
-  return album.songs[0].path.replace(/\/[^/]*$/, "");
-}
-
 /** What each song of an album came to: the line's latest outcome when it has one, else what the list read. */
 function songOutcomes(album: Album, lidarr: LidarrControls | undefined): SongOutcome[] {
   return album.songs.map((song) => {
@@ -192,10 +187,10 @@ function ReacquireGroupCard({
       last.length < REACQUIRE_PAGE ? undefined : REACQUIRE_PAGE + pages.length * REACQUIRE_PAGE,
   });
   // A dismiss shifts every later album up one place while the pages refetch, so an album can briefly
-  // sit in two pages; it is shown once.
+  // sit in two pages; it is shown once, by the key the server grouped it by (its id changes with its first song).
   const seen = new Set<string>();
   const albums = [...group.albums, ...(wantMore ? (more.data?.pages.flat() ?? []) : [])].filter(
-    (album) => !seen.has(folderOf(album)) && seen.add(folderOf(album)),
+    (album) => !seen.has(album.folder_key) && seen.add(album.folder_key),
   );
 
   return (
@@ -228,7 +223,7 @@ function ReacquireGroupCard({
       <ul className="divide-y divide-line">
         {albums.map((album) => (
           <AlbumRow
-            key={folderOf(album)}
+            key={album.folder_key}
             album={album}
             dismissing={dismissing}
             onDismissSong={onDismissSong}

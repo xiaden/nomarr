@@ -125,6 +125,7 @@ class ReacquireSong:
 @dataclass(frozen=True)
 class ReacquireAlbum:
     album_id: str  # nom1 SongLocator token of the album's first song; names the album when sending or dismissing it
+    folder_key: str  # library and folder the album was grouped by; stays when its first song is dismissed
     name: str  # from the songs' album tags, else the folder's name
     artist: str  # from the songs' artist tags, else empty
     songs: list[ReacquireSong]  # the album's songs flagged for the group's reason, by path
