@@ -12,7 +12,6 @@ from nomarr.interfaces.api.id_codec import resolve_optional_library
 from nomarr.interfaces.api.types.analytics_types import (
     CollectionOverviewResponse,
     MoodAnalysisResponse,
-    MoodDistributionResponse,
     MoodTierCountsResponse,
     TagCoOccurrenceRequest,
     TagCoOccurrencesResponse,
@@ -45,28 +44,6 @@ async def web_analytics_tag_frequencies(
         ) from e
 
 
-@router.get("/mood-distribution", dependencies=[Depends(verify_session)])
-async def web_analytics_mood_distribution(
-    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
-    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
-    library_id: str | None = None,
-) -> MoodDistributionResponse:
-    """Get mood tag distribution.
-
-    Optionally filtered by library name.
-    """
-    library = await resolve_optional_library(library_service, library_id)
-    try:
-        result = await asyncio.to_thread(analytics_service.get_mood_distribution_with_result, library=library)
-        return MoodDistributionResponse.from_dto(result)
-    except Exception as e:
-        logger.exception("[Web API] Error getting mood distribution")
-        raise HTTPException(
-            status_code=500,
-            detail=sanitize_exception_message(e, "Failed to get mood distribution"),
-        ) from e
-
-
 @router.get("/mood-tier-counts", dependencies=[Depends(verify_session)])
 async def web_analytics_mood_tier_counts(
     analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
@@ -91,14 +68,18 @@ async def web_analytics_mood_tier_counts(
 
 @router.get("/tag-correlations", dependencies=[Depends(verify_session)])
 async def web_analytics_tag_correlations(
-    analytics_service: AnalyticsFacade = Depends(get_analytics_service),
+    analytics_service: Annotated[AnalyticsFacade, Depends(get_analytics_service)],
+    library_service: Annotated[LibraryFacade, Depends(get_library_service)],
+    library_id: str | None = None,
 ) -> TagCorrelationsResponse:
     """Get VALUE-based correlation matrix for mood values, genres, and attributes.
 
-    Returns mood-to-mood, mood-to-genre, and mood-to-tier correlations.
+    Returns mood-to-mood and mood-to-tier correlations.
+    Optionally filtered by library.
     """
+    library = await resolve_optional_library(library_service, library_id)
     try:
-        result_dto = await asyncio.to_thread(analytics_service.get_tag_correlation_matrix)
+        result_dto = await asyncio.to_thread(analytics_service.get_tag_correlation_matrix, library=library)
         return TagCorrelationsResponse.from_dto(result_dto)
     except Exception as e:
         logger.exception("[Web API] Error getting tag correlations")

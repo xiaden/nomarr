@@ -28,16 +28,6 @@ class TagCorrelationData:
 
 
 @dataclass
-class MoodDistributionData:
-    """Domain result for mood distribution analysis."""
-
-    mood_strict: dict[str, int]
-    mood_regular: dict[str, int]
-    mood_loose: dict[str, int]
-    top_moods: list[tuple[str, int]]
-
-
-@dataclass
 class TagSpec:
     """Tag specification for co-occurrence queries."""
 
@@ -110,15 +100,6 @@ class TagFrequencyItem:
 
 
 @dataclass
-class MoodDistributionItem:
-    """Single mood distribution item from analytics_svc.get_mood_distribution."""
-
-    mood: str
-    count: int
-    percentage: float
-
-
-@dataclass
 class MoodTierCountItem:
     """How many songs carry one mood in each tier (tiers are inclusive: strict songs are also regular and loose)."""
 
@@ -142,13 +123,6 @@ class TagFrequenciesResult:
     """Wrapper result from analytics_svc.get_tag_frequencies_with_result."""
 
     tag_frequencies: list[TagFrequencyItem]
-
-
-@dataclass
-class MoodDistributionResult:
-    """Wrapper result from analytics_svc.get_mood_distribution_with_result."""
-
-    mood_distribution: list[MoodDistributionItem]
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -131,13 +131,13 @@ def _top_pairs(incidence: TagIncidence, grid: NDArray[np.bool_], mood_tier: str,
 # ---------------------------------------------------------------------------
 
 
-def get_mood_correlations(db: Database, namespace: str) -> TagCorrelationData:
-    """Mood-to-mood and mood-to-tier correlations over the whole collection.
+def get_mood_correlations(db: Database, namespace: str, library: Library | None = None) -> TagCorrelationData:
+    """Mood-to-mood and mood-to-tier correlations over the whole collection, or over one library.
 
     Tier tags are every tag name ending in ``_tier``, in name order.
     """
     tier_tag_keys = sorted(name for name in db.library.list_all_tag_names(limit=None) if name.endswith("_tier"))
-    incidence = db.library.tag_incidence((*_MOOD_TAG_NAMES, *tier_tag_keys))
+    incidence = db.library.tag_incidence((*_MOOD_TAG_NAMES, *tier_tag_keys), library=_scope(library))
     return compute_tag_correlation_matrix(
         ComputeTagCorrelationMatrixParams(
             namespace=namespace,

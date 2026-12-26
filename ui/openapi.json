@@ -5091,48 +5091,6 @@
     "title": "MoodCoverageTierResponse",
     "type": "object"
    },
-   "MoodDistributionItemResponse": {
-    "description": "Pydantic model for MoodDistributionItem DTO.",
-    "properties": {
-     "count": {
-      "description": "Number of tracks with this mood",
-      "title": "Count",
-      "type": "integer"
-     },
-     "mood": {
-      "description": "Mood tag value",
-      "title": "Mood",
-      "type": "string"
-     },
-     "percentage": {
-      "description": "Percentage of total tracks",
-      "title": "Percentage",
-      "type": "number"
-     }
-    },
-    "required": [
-     "mood",
-     "count",
-     "percentage"
-    ],
-    "title": "MoodDistributionItemResponse",
-    "type": "object"
-   },
-   "MoodDistributionResponse": {
-    "description": "Response for mood distribution endpoint.",
-    "properties": {
-     "mood_distribution": {
-      "description": "Mood distribution statistics",
-      "items": {
-       "$ref": "#/components/schemas/MoodDistributionItemResponse"
-      },
-      "title": "Mood Distribution",
-      "type": "array"
-     }
-    },
-    "title": "MoodDistributionResponse",
-    "type": "object"
-   },
    "MoodDuel": {
     "properties": {
      "a": {
@@ -11145,61 +11103,6 @@
     ]
    }
   },
-  "/api/web/analytics/mood-distribution": {
-   "get": {
-    "description": "Get mood tag distribution.\n\nOptionally filtered by library name.",
-    "operationId": "web_analytics_mood_distribution_api_web_analytics_mood_distribution_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "library_id",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Library Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/MoodDistributionResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Web Analytics Mood Distribution",
-    "tags": [
-     "Analytics"
-    ]
-   }
-  },
   "/api/web/analytics/mood-tier-counts": {
    "get": {
     "description": "Get how many songs carry each mood in each tier (strict, regular, loose).\n\nOptionally filtered by library.",
@@ -11322,8 +11225,26 @@
   },
   "/api/web/analytics/tag-correlations": {
    "get": {
-    "description": "Get VALUE-based correlation matrix for mood values, genres, and attributes.\n\nReturns mood-to-mood, mood-to-genre, and mood-to-tier correlations.",
+    "description": "Get VALUE-based correlation matrix for mood values, genres, and attributes.\n\nReturns mood-to-mood and mood-to-tier correlations.\nOptionally filtered by library.",
     "operationId": "web_analytics_tag_correlations_api_web_analytics_tag_correlations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "library_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Library Id"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -11334,6 +11255,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "security": [

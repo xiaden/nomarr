@@ -6,8 +6,6 @@ define the wire format for all REST API endpoints.
 """
 
 from .analytics_types import (
-    MoodDistributionItemResponse,
-    MoodDistributionResponse,
     TagCoOccurrenceRequest,
     TagCoOccurrencesResponse,
     TagCorrelationsResponse,
@@ -85,8 +83,6 @@ __all__ = [
     "LibraryStatsResponse",
     "ListLibrariesResponse",
     "ModelsInfoResponse",
-    "MoodDistributionItemResponse",
-    "MoodDistributionResponse",
     "NavidromeConfigResponse",
     "PlaylistGenerateRequest",
     "PlaylistPreviewRequest",

@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from nomarr.helpers.constants.analytics_limits import TAG_MATRIX_MAX_AXIS_SPECS
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dto.analytics_dto import TagCorrelationData
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.web.analytics_if import router as analytics_router
 from nomarr.interfaces.api.web.dependencies import get_analytics_service, get_library_service
@@ -86,7 +87,7 @@ class TestAnalyticsLibraryScoping:
 
     @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
     @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
-    def test_mood_distribution_scopes_to_library_by_name(
+    def test_tag_correlations_scopes_to_library_by_name(
         self,
         client: TestClient,
         mock_library_service: MagicMock,
@@ -95,18 +96,18 @@ class TestAnalyticsLibraryScoping:
         """A ``library_id`` query param should be decoded and forwarded as the domain Library."""
         library = make_library()
         mock_library_service.get_library_by_name.return_value = library
-        mock_analytics_service.get_mood_distribution_with_result.return_value = SimpleNamespace(
-            mood_distribution=[SimpleNamespace(mood="happy", count=5, percentage=20.0)]
+        mock_analytics_service.get_tag_correlation_matrix.return_value = TagCorrelationData(
+            mood_correlations={"happy": {"happy": 1.0}}, mood_tier_correlations={"happy": {}}
         )
 
-        response = client.get("/api/web/analytics/mood-distribution", params={"library_id": "Test%20Library"})
+        response = client.get("/api/web/analytics/tag-correlations", params={"library_id": "Test%20Library"})
 
         assert response.status_code == 200
-        assert response.json() == {"mood_distribution": [{"mood": "happy", "count": 5, "percentage": 20.0}]}
+        assert response.json()["mood_correlations"] == {"happy": {"happy": 1.0}}
         # Mechanism A: the wire identity is the decoded natural name, never an int PK.
         mock_library_service.get_library_by_name.assert_called_once_with("Test Library")
         assert isinstance(mock_library_service.get_library_by_name.call_args.args[0], str)
-        mock_analytics_service.get_mood_distribution_with_result.assert_called_once_with(library=library)
+        mock_analytics_service.get_tag_correlation_matrix.assert_called_once_with(library=library)
 
     @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
     @pytest.mark.proves("A read over songs or tags is scoped to the requested library")
@@ -133,23 +134,22 @@ class TestAnalyticsLibraryScoping:
 
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.proves("it is refused or returns nothing")
-    def test_mood_distribution_rejects_unknown_library(
+    def test_mood_tier_counts_rejects_unknown_library(
         self,
         client: TestClient,
         mock_library_service: MagicMock,
         mock_analytics_service: MagicMock,
     ) -> None:
         mock_library_service.get_library_by_name.return_value = None
-        mock_analytics_service.get_mood_distribution_with_result.return_value = SimpleNamespace(mood_distribution=[])
 
         response = client.get(
-            "/api/web/analytics/mood-distribution",
+            "/api/web/analytics/mood-tier-counts",
             params={"library_id": "Missing%20Library"},
         )
 
         assert response.status_code == 404
         mock_library_service.get_library_by_name.assert_called_once_with("Missing Library")
-        mock_analytics_service.get_mood_distribution_with_result.assert_not_called()
+        mock_analytics_service.get_mood_tier_counts_with_result.assert_not_called()
 
     @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
     @pytest.mark.proves("A read over songs or tags is scoped to the requested library")

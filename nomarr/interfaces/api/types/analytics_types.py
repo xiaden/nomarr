@@ -19,8 +19,6 @@ from nomarr.helpers.constants.analytics_limits import TAG_MATRIX_MAX_AXIS_SPECS
 
 if TYPE_CHECKING:
     from nomarr.helpers.dto.analytics_dto import (
-        MoodDistributionItem,
-        MoodDistributionResult,
         MoodTierCountItem,
         MoodTierCountsResult,
         TagCoOccurrenceData,
@@ -63,37 +61,6 @@ class TagFrequenciesResponse(BaseModel):
     def from_dto(cls, dto: TagFrequenciesResult) -> TagFrequenciesResponse:
         """Convert TagFrequenciesResult DTO to Pydantic response model."""
         return cls(tag_frequencies=[TagFrequencyItemResponse.from_dto(item) for item in dto.tag_frequencies])
-
-
-class MoodDistributionItemResponse(BaseModel):
-    """Pydantic model for MoodDistributionItem DTO."""
-
-    mood: str = Field(..., description="Mood tag value")
-    count: int = Field(..., description="Number of tracks with this mood")
-    percentage: float = Field(..., description="Percentage of total tracks")
-
-    @classmethod
-    def from_dto(cls, dto: MoodDistributionItem) -> MoodDistributionItemResponse:
-        """Convert MoodDistributionItem DTO to Pydantic response model."""
-        return cls(
-            mood=dto.mood,
-            count=dto.count,
-            percentage=dto.percentage,
-        )
-
-
-class MoodDistributionResponse(BaseModel):
-    """Response for mood distribution endpoint."""
-
-    mood_distribution: list[MoodDistributionItemResponse] = Field(
-        default_factory=list,
-        description="Mood distribution statistics",
-    )
-
-    @classmethod
-    def from_dto(cls, dto: MoodDistributionResult) -> MoodDistributionResponse:
-        """Convert MoodDistributionResult DTO to Pydantic response model."""
-        return cls(mood_distribution=[MoodDistributionItemResponse.from_dto(item) for item in dto.mood_distribution])
 
 
 class MoodTierCountItemResponse(BaseModel):

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pytest
 
+from nomarr.components.analytics.mood_analysis_comp import get_mood_correlations
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity
 from nomarr.helpers.dataclasses.song_tag_dataclass import (
     MoodAssignments,
@@ -65,6 +66,18 @@ class TestTagIncidence:
         assert _tags_per_song(second) == [frozenset({happy})]
         assert unknown.song_count == 0
         assert len(unknown.song_index) == 0
+
+    @pytest.mark.spec("20261224-131634-mood-and-tag-charts-count-songs-not-tags")
+    @pytest.mark.proves("The charts can be limited to one library, and then count only its songs.")
+    def test_mood_pairs_of_a_library_leave_out_other_libraries(self, db, seed_data) -> None:
+        lib1, lib2 = _libraries(seed_data)
+        moods = (("happy",), ("happy", "calm"), ("happy", "calm"))
+        for song, carried in zip(seed_data["song_identities"], moods, strict=True):
+            db.library.tags.replace_mood_tags(song, MoodAssignments(regular=carried), "0" * 32)
+
+        assert get_mood_correlations(db, "nom").mood_correlations["happy"]["calm"] == pytest.approx(0.667)
+        assert get_mood_correlations(db, "nom", lib1).mood_correlations["happy"]["calm"] == 0.5
+        assert get_mood_correlations(db, "nom", lib2).mood_correlations["happy"]["calm"] == 1.0
 
 
 class TestSongTotals:
