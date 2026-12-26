@@ -79,3 +79,29 @@ def test_each_root_song_is_an_album_with_a_key_unique_per_library_and_folder() -
         f"{_OTHER}:Gold",
     ]
     assert len({a.folder_key for a in group.albums}) == len(group.albums)
+
+
+@pytest.mark.spec("20261226-024250-dismissing-a-song-marks-it-dismissed-in-its-note")
+@pytest.mark.proves("The song's file is queued for a tag write, so the mark reaches the file.")
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.parametrize("album", [False, True])
+def test_dismissing_through_the_facade_marks_the_record_and_reports_the_songs_changed(
+    monkeypatch: pytest.MonkeyPatch, album: bool
+) -> None:
+    from nomarr.facades import format_conversion
+    from nomarr.helpers.song_locator_codec import encode_song_locator
+
+    song = SongIdentity(LibraryIdentity(_MAIN, name="music", root_path="/music"), "a.mp3")
+    db = MagicMock()
+    db.library.get_library_by_uuid.return_value = Library(name="music", root_path="/music", library_uuid=_MAIN)
+    called: list[SongIdentity] = []
+    monkeypatch.setattr(format_conversion, "dismiss", lambda _db, s: called.append(s) or 1)
+    monkeypatch.setattr(format_conversion, "dismiss_album", lambda _db, s: called.append(s) or 3)
+    facade = FormatConversionFacade(db, MagicMock(), MagicMock())
+    token = encode_song_locator(song)
+
+    changed = facade.dismiss_reacquire_album(token) if album else facade.dismiss_reacquire(token)
+
+    assert changed == (3 if album else 1)
+    assert [s.normalized_path for s in called] == ["a.mp3"]

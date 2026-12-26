@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.conversion.audio_probe_comp import cutoff_from_samples
 from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
 
 if TYPE_CHECKING:
@@ -103,12 +104,19 @@ def load_audio_mono(path: LibraryPath | str, target_sr: int = 16000) -> LoadAudi
         raise AudioLoadCrashError(f"Failed to decode audio: {path_str}") from exc
 
 
-def load_audio_mono_rates(path: LibraryPath | str, target_rates: Sequence[int]) -> dict[int, LoadAudioMonoResult]:
+def load_audio_mono_rates(
+    path: LibraryPath | str, target_rates: Sequence[int], *, measure_cutoff: bool = False
+) -> dict[int, LoadAudioMonoResult]:
     """Decode a file once and give its mono waveform at each of target_rates.
 
     Does what MonoLoader does inside (AudioLoader, MonoMixer, Resample at quality 4), but runs the
     decode and the mix once for all rates, so the result for a rate is the same as ``load_audio_mono``
     gives for it. A rate the file already has is not resampled.
+
+    With *measure_cutoff* the file's own lowpass is measured on the mix at the file's own rate, before any
+    resampling, and carried on every result (``source_cutoff_hz``): no second decode, and the mix is not kept
+    longer than the rates need it. A measurement that fails leaves ``source_cutoff_measured`` false and never
+    fails the song.
 
     The first rate is the one the caller cannot do without. If resampling to a later rate fails, that rate is
     left out of the result and the caller does without it, so a fault on an extra rate never fails the song.
@@ -127,6 +135,13 @@ def load_audio_mono_rates(path: LibraryPath | str, target_rates: Sequence[int]) 
         source_rate = int(source_rate)
         mono: np.ndarray = _estd.MonoMixer(type="mix")(stereo, channels)
         del stereo  # the largest buffer (two channels); the rates only need the mix
+        measured, cutoff = False, None
+        if measure_cutoff:
+            try:
+                cutoff = cutoff_from_samples(mono, source_rate)
+                measured = True
+            except Exception:  # advisory: the song is analysed either way
+                logger.warning("[audio] Could not measure the lowpass of %s", path_str, exc_info=True)
         results: dict[int, LoadAudioMonoResult] = {}
         for rate in dict.fromkeys(int(r) for r in target_rates):
             try:
@@ -141,7 +156,13 @@ def load_audio_mono_rates(path: LibraryPath | str, target_rates: Sequence[int]) 
                 logger.warning("[audio] Could not resample %s to %d Hz; going on without that rate", path_str, rate)
                 continue
             duration = float(len(audio)) / float(rate) if rate > 0 else 0.0
-            results[rate] = LoadAudioMonoResult(waveform=audio, sample_rate=rate, duration=duration)
+            results[rate] = LoadAudioMonoResult(
+                waveform=audio,
+                sample_rate=rate,
+                duration=duration,
+                source_cutoff_measured=measured,
+                source_cutoff_hz=cutoff,
+            )
         return results
 
     except AudioLoadShutdownError, ValueError:

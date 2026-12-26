@@ -47,6 +47,7 @@ from nomarr.helpers.time_helper import internal_s
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.helpers.dto.hydration_dto import HydrateSongInput
     from nomarr.persistence.db import Database
@@ -69,6 +70,7 @@ def _extract_hydrate_input(db: Database, song: SongIdentity) -> HydrateSongInput
     2. Extract audio metadata (mutagen via extract_metadata)
     3. Derive entity tags (including the file's ISRC, as ``isrc``) and metadata-cache
        fields in the metadata components; nothing is read from the file's ``nom:`` tags
+       except its conversion note, the song's source record where the database has none
 
     Args:
         db: Database instance
@@ -102,11 +104,51 @@ def _extract_hydrate_input(db: Database, song: SongIdentity) -> HydrateSongInput
     metadata_cache = compute_metadata_cache_fields(metadata)
 
     duration = metadata.get("duration")
+    note = metadata.get("conversion_note")
     return HydrateSongInput(
         entity_tags=entity_tags,
         metadata_cache=metadata_cache,
         duration_seconds=float(duration) if duration is not None else None,
+        conversion_source=note,
+        reacquire_reason=_REASONS.of(db, note),
     )
+
+
+_POLICY_TTL_S = 10.0
+
+
+class _ReacquireReasons:
+    """Re-acquire reasons of conversion notes under the settings now.
+
+    The settings are read from the database at most every ``_POLICY_TTL_S`` seconds: a scan of a cleared
+    library reads one note per song, and saving the settings recomputes every song itself.
+    """
+
+    def __init__(self) -> None:
+        self._read_at = 0.0
+        self._policy: FormatPolicy | None = None
+        self._read_from: Database | None = None
+
+    def of(self, db: Database, note: str | None) -> str | None:
+        """The reason for *note*; ``None`` for no note, a dismissed one, or settings that are not valid."""
+        if note is None:
+            return None
+        from nomarr.components.conversion.format_policy_comp import reacquire_reason_of_label
+        from nomarr.components.conversion.format_settings_comp import policy_from_database
+
+        now = internal_s().value
+        try:
+            if self._policy is None or db is not self._read_from or now - self._read_at > _POLICY_TTL_S:
+                self._policy, self._read_at, self._read_from = policy_from_database(db), now, db
+        except ValueError:
+            logger.warning(
+                "The conversion settings are invalid; a conversion note is stored without a re-acquire reason"
+            )
+            return None
+        return reacquire_reason_of_label(note, self._policy)
+
+
+_REASONS = _ReacquireReasons()
 
 
 def _hydrate_batch(

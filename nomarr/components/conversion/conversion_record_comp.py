@@ -1,17 +1,37 @@
-"""The conversion record on a song: what its file was before Nomarr converted it, and why it is
-worth re-acquiring.
+"""The conversion record on a song: what its file was before it was converted (or what analysis measured
+of it), and why it is worth re-acquiring.
 
-Two columns on the song row (``conversion_source``, ``reacquire_reason``), not tags: they are
-Nomarr's own bookkeeping, never written into the file. The source is recorded once, the first time
-a file is assessed, and never overwritten: after a conversion it is the only record of what the
-original was. The record follows the song when it is converted or moved.
+Two columns on the song row (``conversion_source``, ``reacquire_reason``), not tags. The source is
+recorded once, the first time a file is assessed, and never overwritten: after a conversion it is the
+only record of what the original was. The record follows the song when it is converted or moved.
+
+The record also lives in the file, as its conversion note (``nom:conversionnote``, the source text
+itself), but only for a song that was converted or dismissed: any other file can be measured again.
+That is what lets a cleared library get its records back from the files.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nomarr.components.conversion.format_policy_comp import (
+    estimate_source,
+    parse_source_label,
+    reacquire_reason_of_label,
+)
+from nomarr.components.conversion.format_settings_comp import policy_from_database
+from nomarr.components.library.library_song_state_comp import transition_song_state
+from nomarr.helpers.constants.file_states import (
+    STATE_NOT_WRITTEN,
+    STATE_TAGS_CURRENT,
+    STATE_TAGS_NOT_FRESH,
+    STATE_WRITTEN,
+)
+
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
     from nomarr.persistence.db import Database
 
@@ -27,11 +47,68 @@ def record_conversion(db: Database, song: SongIdentity, *, source: str, reacquir
     db.library.set_conversion(song, source=source, reacquire=reacquire)
 
 
-def clear_reacquire(db: Database, song: SongIdentity) -> bool:
-    """Take the re-acquire flag off one song; ``False`` when it had none."""
-    return db.library.clear_reacquire(song)
+def record_first_assessment(db: Database, song: SongIdentity, *, source: str) -> bool:
+    """Store what analysis measured of a song's file, unless the song already has a source record.
+
+    The re-acquire reason is the one the source has under the rules as stored; with rules that cannot be
+    read there is none yet, and the next save of the rules works it out.
+    """
+    try:
+        reason = reacquire_reason_of_label(source, policy_from_database(db))
+    except ValueError:
+        reason = None
+    return db.library.set_conversion_if_unset(song, source=source, reacquire=reason)
 
 
-def clear_album_reacquire(db: Database, song: SongIdentity) -> int:
-    """Take the re-acquire flag off every flagged song in the folder of *song*; returns how many."""
-    return db.library.clear_reacquire_album(song)
+def note_for_file(
+    db: Database, song: SongIdentity, *, file_size: int, duration_seconds: float | None
+) -> tuple[str | None, bool]:
+    """The conversion note a tag write puts in the song's file, and whether the database has a record of it.
+
+    The note is the recorded source text, written only when the song was converted (the file's present codec,
+    read as the dry run reads it, is not the codec recorded) or dismissed. A song never converted and never
+    dismissed gets none, because its file can be measured again.
+    """
+    record = db.library.get_conversion(song)
+    source = record[0] if record is not None else None
+    if source is None:
+        return None, False
+    parsed = parse_source_label(source)
+    if parsed is None:
+        return None, True
+    present = estimate_source(song.normalized_path, file_size, duration_seconds)
+    return (source if parsed.dismissed or parsed.source.family != present.family else None), True
+
+
+def dismiss(db: Database, song: SongIdentity) -> int:
+    """Dismiss one flagged song: its record gets the dismissed mark, it leaves the list, and its file is queued for the note."""
+    return _queue_note_writes(db, db.library.dismiss_reacquire(song))
+
+
+def dismiss_album(db: Database, song: SongIdentity) -> int:
+    """Dismiss every flagged song in the folder of *song*; returns how many."""
+    return _queue_note_writes(db, db.library.dismiss_reacquire_album(song))
+
+
+def _queue_note_writes(db: Database, songs: Sequence[SongIdentity]) -> int:
+    if not songs:
+        return 0
+    transition_song_state(db, songs, STATE_WRITTEN, STATE_NOT_WRITTEN)
+    memberships = db.app.song_state_memberships(list(songs))
+    current = [song for song in songs if STATE_TAGS_CURRENT in memberships.get(song, set())]
+    if current:
+        transition_song_state(db, current, STATE_TAGS_CURRENT, STATE_TAGS_NOT_FRESH)
+    return len(songs)
+
+
+def refresh_reacquire(db: Database, policy: FormatPolicy) -> int:
+    """Give every song the re-acquire reason its source record has under *policy*; returns the songs changed.
+
+    Works per distinct source record, not per song, so a library of any size takes a handful of statements.
+    """
+    wanted: dict[str, str | None] = {}
+    for source, current in db.library.list_conversion_groups():
+        reason = reacquire_reason_of_label(source, policy)
+        if reason != current:
+            wanted[source] = reason
+    return db.library.apply_reacquire_reasons(wanted) if wanted else 0

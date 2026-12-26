@@ -72,7 +72,7 @@ def _recording_writer(*, attempts: list[str]) -> type:
             self.namespace = namespace
 
         def write_safe(
-            self, path, tags, library_root, expected_mtime_ms, expected_size, standard=None
+            self, path, tags, library_root, expected_mtime_ms, expected_size, standard=None, keep_conversion_note=False
         ) -> SimpleNamespace:  # type: ignore[no-untyped-def]
             attempts.append(path.relative)
             if path.relative == _FAILING_RELATIVE:

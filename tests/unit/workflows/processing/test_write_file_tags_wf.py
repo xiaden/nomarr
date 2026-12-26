@@ -55,7 +55,7 @@ class TestFilterTagsForMode:
         return {tag.name for tag in tags.items} if tags is not None else set()
 
     @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
-    @pytest.mark.proves("Write mode none removes the Nomarr namespace from files")
+    @pytest.mark.proves("Write mode none removes Nomarr's moods and scores from files")
     def test_none_mode_returns_none(self) -> None:
         assert _filter_tags_for_mode(self._assignments(), FileTagNames(), "none") is None
 
@@ -155,6 +155,7 @@ def workflow(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(f"{_MODULE}.TagWriter", writer_cls)
 
     db.library.list_tags_for_song.return_value = ()
+    db.library.get_conversion.return_value = None  # never assessed: no conversion note
     return SimpleNamespace(
         db=db,
         identity=_identity(),

@@ -14,9 +14,10 @@ from mutagen.mp4 import MP4, MP4FreeForm
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from nomarr.components.conversion.conversion_note_comp import read_conversion_note
 from nomarr.components.tagging.safe_write_comp import SafeWriteResult, safe_write_tags
 from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
-from nomarr.helpers.constants.file_tags import ITUNES_FREEFORM_PREFIX
+from nomarr.helpers.constants.file_tags import CONVERSION_NOTE_NAME, ITUNES_FREEFORM_PREFIX
 from nomarr.helpers.fs_contract import FsFact
 from nomarr.helpers.tag_key_mapping import vorbis_key
 
@@ -284,6 +285,17 @@ class _VorbisWriter:
             raise RuntimeError(msg) from e
 
 
+def _file_conversion_note(path: str, ext: str) -> str | None:
+    """The conversion note the file carries now; ``None`` when it has none or cannot be read."""
+    try:
+        if ext == "mp3":
+            return read_conversion_note(ID3(path))
+        audio = mutagen.File(path)  # pyright: ignore[reportPrivateImportUsage]
+        return read_conversion_note(audio.tags) if audio is not None else None
+    except Exception:  # an unreadable note is no note; the write itself reports a broken file
+        return None
+
+
 class TagWriter:
     """Format-aware tag writer with namespace support and safe-write capability."""
 
@@ -301,9 +313,18 @@ class TagWriter:
         *,
         source_ext: str,
         standard: Mapping[str, Sequence[str]] | None = None,
+        keep_conversion_note: bool = False,
     ) -> None:
-        """Write tags to a temp path, dispatching on ``source_ext`` (never the temp suffix)."""
+        """Write tags to a temp path, dispatching on ``source_ext`` (never the temp suffix).
+
+        The namespace is cleared first; with *keep_conversion_note* a note the file carries (and *tags* do
+        not replace) is written back, for a song the database has no record of.
+        """
         ext = source_ext.lower()
+        if keep_conversion_note and CONVERSION_NOTE_NAME not in tags:
+            kept = _file_conversion_note(path_str, ext)
+            if kept is not None:
+                tags = {**tags, CONVERSION_NOTE_NAME: kept}
         # Standard fields ride along only when there are some to write.
         extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
         if ext == "mp3":
@@ -323,15 +344,28 @@ class TagWriter:
         *,
         ext: str,
         standard: Mapping[str, Sequence[str]] | None = None,
+        keep_conversion_note: bool = False,
     ) -> None:
         """Write tags into a file that is not in the library yet (a converter's temp file).
 
         *ext* names the audio format, since the temp file's own suffix does not. ``tags``
         ``None`` clears the namespace, as in :meth:`write`.
         """
-        self._write_to_path(str(path), tags.to_dict() if tags is not None else {}, source_ext=ext, standard=standard)
+        self._write_to_path(
+            str(path),
+            tags.to_dict() if tags is not None else {},
+            source_ext=ext,
+            standard=standard,
+            keep_conversion_note=keep_conversion_note,
+        )
 
-    def write(self, path: LibraryPath, tags: Tags | None, standard: Mapping[str, Sequence[str]] | None = None) -> None:
+    def write(
+        self,
+        path: LibraryPath,
+        tags: Tags | None,
+        standard: Mapping[str, Sequence[str]] | None = None,
+        keep_conversion_note: bool = False,
+    ) -> None:
         """Write tags directly to file (no safety verification).
 
         ``tags`` may be ``None`` (the strict empty state): the namespace is
@@ -342,19 +376,13 @@ class TagWriter:
             msg = f"Cannot write tags to invalid path ({path.status}): {path.absolute} - {path.reason}"
             raise ValueError(msg)
 
-        tags_dict = tags.to_dict() if tags is not None else {}
-
-        source_ext = str(path.absolute).lower().rsplit(".", 1)[-1]
-        extra: dict[str, Mapping[str, Sequence[str]]] = {"standard": standard} if standard else {}
-        if source_ext == "mp3":
-            self._mp3.write(path.absolute, tags_dict, **extra)
-        elif source_ext in ("m4a", "mp4"):
-            self._mp4.write(path.absolute, tags_dict, **extra)
-        elif source_ext in ("flac", "ogg", "opus"):
-            self._vorbis.write(path.absolute, tags_dict, source_ext=source_ext, **extra)
-        else:
-            msg = f"Unsupported file type for writing: .{source_ext}"
-            raise RuntimeError(msg)
+        self._write_to_path(
+            str(path.absolute),
+            tags.to_dict() if tags is not None else {},
+            source_ext=str(path.absolute).lower().rsplit(".", 1)[-1],
+            standard=standard,
+            keep_conversion_note=keep_conversion_note,
+        )
 
     def write_safe(
         self,
@@ -364,12 +392,14 @@ class TagWriter:
         expected_mtime_ms: int,
         expected_size: int,
         standard: Mapping[str, Sequence[str]] | None = None,
+        keep_conversion_note: bool = False,
     ) -> SafeWriteResult:
         """Write tags using atomic copy-modify-verify-replace to prevent corruption.
 
         ``tags`` may be ``None`` (the strict empty state): the namespace is
         cleared and no tags are written. *standard* fields (see
-        ``standard_tags_comp``) are written in the same atomic write.
+        ``standard_tags_comp``) are written in the same atomic write. A conversion note the file
+        carries survives the clearing when *keep_conversion_note* is set and *tags* hold no note.
         """
         if not path.is_valid():
             if path.library_id is None:
@@ -391,6 +421,12 @@ class TagWriter:
         source_ext = str(path.absolute).lower().rsplit(".", 1)[-1]
 
         def write_fn(temp_path: Path) -> None:
-            self._write_to_path(str(temp_path), tags_dict, source_ext=source_ext, standard=standard)
+            self._write_to_path(
+                str(temp_path),
+                tags_dict,
+                source_ext=source_ext,
+                standard=standard,
+                keep_conversion_note=keep_conversion_note,
+            )
 
         return safe_write_tags(path, library_root, write_fn, expected_mtime_ms, expected_size)

@@ -49,7 +49,7 @@ from nomarr.persistence.mappers.song_mapper import song_row_to_domain
 from nomarr.persistence.sql.song_id_pin import pinned_id, pinned_library_id, remember, remember_library
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from sqlalchemy.orm import Session, scoped_session
 
@@ -203,19 +203,38 @@ class LibrarySongsDb:
             return False
         return self._song_repo.set_conversion(library_id, identity.normalized_path, source=source, reacquire=reacquire)
 
-    def clear_reacquire(self, identity: SongIdentity) -> bool:
-        """Take a song's re-acquire flag off; ``False`` when it had none or no longer resolves."""
+    def set_conversion_if_unset(self, identity: SongIdentity, *, source: str, reacquire: str | None) -> bool:
+        """Record a first assessment; ``False`` when the song already has a source record or no longer resolves."""
         library_id = self._try_resolve_library_identity(identity.library)
         if library_id is None:
             return False
-        return self._song_repo.clear_reacquire(library_id, identity.normalized_path)
+        return self._song_repo.set_conversion_if_unset(
+            library_id, identity.normalized_path, source=source, reacquire=reacquire
+        )
 
-    def clear_reacquire_album(self, identity: SongIdentity) -> int:
-        """Take the re-acquire flag off every flagged song in the folder of *identity*; returns how many."""
+    def dismiss_reacquire(self, identity: SongIdentity) -> list[SongIdentity]:
+        """Mark a flagged song dismissed; the song if it changed, none when it had no flag or no longer resolves."""
         library_id = self._try_resolve_library_identity(identity.library)
         if library_id is None:
-            return 0
-        return self._song_repo.clear_reacquire_album(library_id, identity.normalized_path)
+            return []
+        paths = self._song_repo.dismiss_reacquire(library_id, identity.normalized_path)
+        return [SongIdentity(library=identity.library, normalized_path=path) for path in paths]
+
+    def dismiss_reacquire_album(self, identity: SongIdentity) -> list[SongIdentity]:
+        """Mark every flagged song in the folder of *identity* dismissed; the songs changed."""
+        library_id = self._try_resolve_library_identity(identity.library)
+        if library_id is None:
+            return []
+        paths = self._song_repo.dismiss_reacquire_album(library_id, identity.normalized_path)
+        return [SongIdentity(library=identity.library, normalized_path=path) for path in paths]
+
+    def list_conversion_groups(self) -> list[tuple[str, str | None]]:
+        """Every distinct ``(source record, re-acquire reason)`` pair held by songs."""
+        return self._song_repo.list_conversion_groups()
+
+    def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
+        """Set the reason of every song whose source record is a key of *reasons*; returns the songs changed."""
+        return self._song_repo.apply_reacquire_reasons(reasons)
 
     def list_reacquire(
         self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""

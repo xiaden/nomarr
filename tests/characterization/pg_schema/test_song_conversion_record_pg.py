@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.requires_database, pytest.mark.characterization]
 @pytest.mark.spec("20261221-061057-conversion-records-preserve-original-source-and-explicit-re-acquisition-")
 @pytest.mark.proves("The first source's description is stored once and stays through later conversions")
 def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
-    # Spec: set, read, list by reason and clear the record without touching the song's tags.
+    # Spec: set, read, list by reason and dismiss the record without touching the song's tags.
     first, second = seed_data["song_identities"][:2]
     db.library.set_conversion(first, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k")
     db.library.set_conversion(second, source="flac 16-bit 44.1kHz", reacquire=None)
@@ -45,9 +45,9 @@ def test_record_is_stored_listed_and_cleared_on_the_song(db, seed_data) -> None:
     )
     assert not [t for t in db.library.list_tags_for_song(first) if "source" in t.name or "reacquire" in t.name]
 
-    assert db.library.clear_reacquire(first) is True
-    assert db.library.clear_reacquire(first) is False
-    assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz", None)
+    assert db.library.dismiss_reacquire(first) == [first]
+    assert db.library.dismiss_reacquire(first) == []  # no flag any more, so nothing to dismiss
+    assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz; dismissed", None)
 
 
 @pytest.mark.spec("20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked")
@@ -95,3 +95,60 @@ def test_reacquire_list_can_be_searched_by_words_in_the_path_or_the_shown_tags(d
     assert found("%") == []  # typed characters are matched as they are
     assert found(Path(unflagged.normalized_path).stem) == []
     assert len(found("  ")) == 2
+
+
+@pytest.mark.spec("20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file")
+@pytest.mark.proves("A record the database already has is kept, because the file's note may be older.")
+def test_a_first_record_is_stored_only_where_there_is_none(db, seed_data) -> None:
+    first, second = seed_data["song_identities"][:2]
+    db.library.set_conversion(second, source="flac 16-bit 44.1kHz", reacquire=None)
+
+    assert db.library.set_conversion_if_unset(first, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k") is True
+    assert db.library.set_conversion_if_unset(first, source="aac 96k 44.1kHz", reacquire="aac under 192k") is False
+    assert db.library.set_conversion_if_unset(second, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k") is False
+
+    assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz", "mp3 under 224k")
+    assert db.library.get_conversion(second) == ("flac 16-bit 44.1kHz", None)
+
+
+@pytest.mark.spec("20261226-024246-changing-a-re-acquire-bar-changes-the-list-at-once")
+@pytest.mark.proves(
+    "After one is changed, the list holds the songs that fall short of the new bars, without a scan, an analysis or a conversion."
+)
+def test_new_reasons_reach_every_song_of_a_source_and_only_those(db, seed_data) -> None:
+    a, b, c = seed_data["song_identities"][:3]
+    db.library.set_conversion(a, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k")
+    db.library.set_conversion(b, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k")
+    db.library.set_conversion(c, source="mp3 128k 44.1kHz; dismissed", reacquire=None)
+
+    assert sorted(db.library.list_conversion_groups()) == [
+        ("mp3 128k 44.1kHz", "mp3 under 224k"),
+        ("mp3 128k 44.1kHz; dismissed", None),
+    ]
+    assert db.library.apply_reacquire_reasons({"mp3 128k 44.1kHz": None}) == 2
+    assert db.library.apply_reacquire_reasons({"mp3 128k 44.1kHz": None}) == 0  # already so
+    assert [db.library.get_conversion(s) for s in (a, b, c)] == [
+        ("mp3 128k 44.1kHz", None),
+        ("mp3 128k 44.1kHz", None),
+        ("mp3 128k 44.1kHz; dismissed", None),
+    ]
+    assert db.library.apply_reacquire_reasons({"mp3 128k 44.1kHz": "mp3 under 320k"}) == 2
+    assert db.library.get_conversion(a) == ("mp3 128k 44.1kHz", "mp3 under 320k")
+    assert {row.song.normalized_path for row in db.library.list_reacquire(limit_albums=10)} == {
+        a.normalized_path,
+        b.normalized_path,
+    }
+
+
+@pytest.mark.spec("20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea")
+@pytest.mark.proves("Scanning and analysing the same file again does not put it back on the list.")
+def test_a_dismissed_song_stays_off_the_list_when_the_bars_are_applied_again(db, seed_data) -> None:
+    first = seed_data["song_identities"][0]
+    db.library.set_conversion(first, source="mp3 128k 44.1kHz", reacquire="mp3 under 224k")
+    db.library.dismiss_reacquire(first)
+
+    ((source, reason),) = db.library.list_conversion_groups()
+    db.library.apply_reacquire_reasons({source: reason})
+
+    assert db.library.list_reacquire(limit_albums=10) == []
+    assert db.library.get_conversion(first) == ("mp3 128k 44.1kHz; dismissed", None)

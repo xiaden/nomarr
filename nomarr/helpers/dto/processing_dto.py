@@ -119,6 +119,7 @@ class DeferredFileWrites:
                                            (only if 1-2 succeeded)
     5. ``transition_song_state`` to vectors-extracted
                                            (only if step 4 succeeded)
+    The source record of a song that had none (``conversion_source``) is stored with step 4.
     6. ``release_claim``                  (always, even on error)
 
     ``song`` is the semantic :class:`SongIdentity` of the processed file; the
@@ -139,6 +140,8 @@ class DeferredFileWrites:
     # What the raw streams above mean, and the cut-offs it was decided with; None when it could not be decided.
     moods: SongMoods | None = None
     cutoffs: Mapping[tuple[str, int], TierCutoffs] = field(default_factory=dict)
+    # What the song's file sounds like, as a source record, when it had none; stored like a first assessment.
+    conversion_source: str | None = None
 
 
 @dataclass

@@ -22,12 +22,13 @@ Rules (agreed in the format-normalization design):
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Literal
 
 from nomarr.helpers.config_schema import DEFAULT_REACQUIRE_KBPS
-from nomarr.helpers.constants.format_conversion import VBR_LOWEST_SHARE
+from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX, VBR_LOWEST_SHARE
 
 # ffprobe codec names. PCM variants (pcm_s16le, pcm_f32be, ...) are matched by prefix.
 _LOSSLESS_CODECS = frozenset({"flac", "alac", "wavpack", "ape", "tak", "tta", "mlp", "truehd"})
@@ -206,6 +207,64 @@ def source_label(source: SourceAudio, cutoff_hz: int | None) -> str:
     if cutoff_hz is not None:
         label += f", lowpass {cutoff_hz / 1000:.1f}kHz"
     return label
+
+
+_LABEL_HEAD = re.compile(
+    r"^(?P<codec>[a-z0-9_-]+)(?: (?:(?P<bits>\d+)-bit|(?P<kbps>\d+)k))?(?: (?P<khz>\d+(?:\.\d+)?)kHz)?$"
+)
+_LABEL_CHANNELS = re.compile(r"^(?P<channels>\d+)ch$")
+_LABEL_LOWPASS = re.compile(r"^lowpass (?P<khz>\d+(?:\.\d+)?)kHz$")
+
+
+@dataclass(frozen=True)
+class ParsedSource:
+    """What a source label says: the audio, its lowpass, and whether the song was dismissed."""
+
+    source: SourceAudio
+    cutoff_hz: int | None
+    dismissed: bool
+
+
+def visible_label(label: str) -> str:
+    """*label* as people see it: without the dismissed mark."""
+    return label.removesuffix(DISMISSED_SUFFIX)
+
+
+def parse_source_label(text: str) -> ParsedSource | None:
+    """Read back what ``source_label`` wrote (and the dismiss added); ``None`` when *text* is not one.
+
+    A note in a file may be anything, so this never raises: text that is not a label is ignored.
+    """
+    dismissed = text.endswith(DISMISSED_SUFFIX)
+    parts = visible_label(text).split(", ")
+    head = _LABEL_HEAD.match(parts[0])
+    if head is None:
+        return None
+    channels: int | None = None
+    cutoff_hz: int | None = None
+    for part in parts[1:]:
+        if (match := _LABEL_CHANNELS.match(part)) and channels is None:
+            channels = int(match["channels"])
+        elif (match := _LABEL_LOWPASS.match(part)) and cutoff_hz is None:
+            cutoff_hz = round(float(match["khz"]) * 1000)
+        else:
+            return None
+    source = SourceAudio(
+        codec=head["codec"],
+        bitrate_kbps=int(head["kbps"]) if head["kbps"] else None,
+        sample_rate=round(float(head["khz"]) * 1000) if head["khz"] else None,
+        channels=channels,
+        bits_per_sample=int(head["bits"]) if head["bits"] else None,
+    )
+    return ParsedSource(source, cutoff_hz, dismissed)
+
+
+def reacquire_reason_of_label(text: str, policy: FormatPolicy) -> str | None:
+    """The re-acquire reason of a recorded source label under *policy*; ``None`` for a dismissed or unreadable one."""
+    parsed = parse_source_label(text)
+    if parsed is None or parsed.dismissed:
+        return None
+    return reacquire_reason(parsed.source, parsed.cutoff_hz, policy)
 
 
 # ── Dry-run estimate (database facts only: extension, size, duration) ──────────

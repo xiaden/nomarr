@@ -180,6 +180,9 @@ class SongHydrationRepository:
             if input.duration_seconds is not None:
                 self._song_repo.set_duration_if_unset(song_id, input.duration_seconds)
 
+            if input.conversion_source is not None:
+                self._song_repo.set_conversions_if_unset({song_id: (input.conversion_source, input.reacquire_reason)})
+
             # State transition is the LAST write (commit point).
             self._song_state_repo.transition_to_hydrated([song_id])
 
@@ -331,6 +334,15 @@ class SongHydrationRepository:
                 if input.duration_seconds is not None:
                     durations.setdefault(song_id, input.duration_seconds)
             self._song_repo.set_durations_if_unset(durations)
+
+            # A file's conversion note becomes the song's source record only where the database has none.
+            self._song_repo.set_conversions_if_unset(
+                {
+                    song_id: (input.conversion_source, input.reacquire_reason)
+                    for song_id, (_, input) in zip(song_ids, inputs, strict=True)
+                    if input.conversion_source is not None
+                }
+            )
 
             # State transition is the LAST write (commit point).
             self._song_state_repo.transition_to_hydrated(song_ids)

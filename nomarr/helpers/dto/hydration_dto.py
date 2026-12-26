@@ -41,6 +41,9 @@ class HydrateSongInput:
             plus bpm/key/title/tracknumber/discnumber).
         duration_seconds: Optional duration to store. Persistence treats this
             as one-shot: it must not overwrite an already-present duration.
+        conversion_source: The source record the file's own conversion note holds (see
+            ``format_policy_comp.source_label``), with ``reacquire_reason`` derived from it by the
+            extraction layer. Persistence stores them only for a song that has no source record.
 
     Song identity is supplied separately by the locator-addressed
     persistence intent; this payload contains only parsed values.
@@ -52,3 +55,5 @@ class HydrateSongInput:
     entity_tags: Mapping[str, Sequence[str | int | float]]
     metadata_cache: Mapping[str, str | int | float | list[str] | None]
     duration_seconds: float | None = None
+    conversion_source: str | None = None
+    reacquire_reason: str | None = None

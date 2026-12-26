@@ -106,6 +106,23 @@ Proven by:
 - `tests/unit/components/conversion/test_transcode_comp.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
+<a id="20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from"></a>
+
+## A converted file carries a note of what it was made from
+
+Specification `20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from`, version 1
+
+Converting to Opus fills the range above the cut with made-up sound, so a converted file no longer shows for certain that its source was poor. The conversion writes the source's description into the new file as nom:conversionnote.
+
+Serves:
+
+- [The re-acquire list is rebuilt from the files themselves](curate.md#20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_source_note.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv"></a>
 
 ## A converted file is decoded in full before it replaces the original
@@ -176,6 +193,40 @@ Serves:
 Proven by:
 
 - `ui/src/areas/curate/undo.test.tsx`
+
+<a id="20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea"></a>
+
+## A dismissed song stays off the re-acquire list after the library is cleared
+
+Intent `20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea`, version 1
+
+Dismissing says that this copy is fine as it is, and that is a decision about the file. Scanning and analysing the same file again does not put it back on the list.
+
+Served by:
+
+- [Dismissing a song marks it dismissed in its note](curate.md#20261226-024250-dismissing-a-song-marks-it-dismissed-in-its-note)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_song_conversion_record_pg.py`
+- `tests/unit/components/conversion/test_source_note.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
+<a id="20261226-024250-a-drop-of-12-db-between-15-5-and-19-khz-counts-as-a-lost-top-end"></a>
+
+## A drop of 12 dB between 15.5 and 19 kHz counts as a lost top end
+
+Specification `20261226-024250-a-drop-of-12-db-between-15-5-and-19-khz-counts-as-a-lost-top-end`, version 2
+
+The sharp wall an encoder leaves is gone after a conversion to Opus, but most of the drop is not. The level just below a frequency is compared with the level just above it. Among converted songs whose source is known, 12 dB found 427 of 430 made from a source that was cut and 4 of 500 made from a lossless one. Lo-fi music that is muffled on purpose may be flagged as well.
+
+Serves:
+
+- [A file that sounds worse than its format suggests is recognised and flagged for a better copy](curate.md#20261224-131634-a-file-that-sounds-worse-than-its-format-suggests-is-recognised-and-flag)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_audio_probe_comp.py`
 
 <a id="20261225-230703-a-failed-lidarr-request-holds-up-no-other"></a>
 
@@ -289,6 +340,7 @@ Served by:
 - [A lossy origin shows as a wall in the spectrum, not as missing treble](curate.md#20261224-131930-a-lossy-origin-shows-as-a-wall-in-the-spectrum-not-as-missing-treble)
 - [A sample rate too low to hold the top end counts as a lossy source](curate.md#20261224-131930-a-sample-rate-too-low-to-hold-the-top-end-counts-as-a-lossy-source)
 - [An Opus file is flagged by bitrate only when it averages well under the target](curate.md#20261224-131930-an-opus-file-is-flagged-by-bitrate-only-when-it-averages-well-under-the-)
+- [A drop of 12 dB between 15.5 and 19 kHz counts as a lost top end](curate.md#20261226-024250-a-drop-of-12-db-between-15-5-and-19-khz-counts-as-a-lost-top-end)
 
 Proven by:
 
@@ -712,6 +764,25 @@ Serves:
 Proven by:
 
 - `tests/unit/components/conversion/test_format_policy_comp.py`
+
+<a id="20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file"></a>
+
+## A scan takes a song's source record from the note in its file
+
+Specification `20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file`, version 1
+
+When the database has no source record for a song, the scan reads nom:conversionnote. A record the database already has is kept, because the file's note may be older.
+
+Serves:
+
+- [The re-acquire list is rebuilt from the files themselves](curate.md#20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_song_conversion_record_pg.py`
+- `tests/integration/test_song_hydration_pg.py`
+- `tests/unit/components/conversion/test_source_note.py`
+- `tests/unit/services/test_tag_extraction_worker.py`
 
 <a id="20261224-131930-a-search-by-number-lists-the-closest-values-first-and-each-song-once"></a>
 
@@ -1308,6 +1379,20 @@ Proven by:
 - `tests/unit/components/lidarr/test_lidarr_notice_comp.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
+<a id="20261226-024246-changing-a-re-acquire-bar-changes-the-list-at-once"></a>
+
+## Changing a re-acquire bar changes the list at once
+
+Intent `20261226-024246-changing-a-re-acquire-bar-changes-the-list-at-once`, version 1
+
+The bars are the user's idea of good enough. After one is changed, the list holds the songs that fall short of the new bars, without a scan, an analysis or a conversion.
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_song_conversion_record_pg.py`
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/interfaces/web/test_config_if.py`
+
 <a id="20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate"></a>
 
 ## Cleaning Nomarr's tags drops only what Nomarr no longer writes
@@ -1463,6 +1548,23 @@ Serves:
 Proven by:
 
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
+
+<a id="20261226-024250-dismissing-a-song-marks-it-dismissed-in-its-note"></a>
+
+## Dismissing a song marks it dismissed in its note
+
+Specification `20261226-024250-dismissing-a-song-marks-it-dismissed-in-its-note`, version 1
+
+Removing the note would let the next analysis flag the song again by its sound. The song's file is queued for a tag write, so the mark reaches the file.
+
+Serves:
+
+- [A dismissed song stays off the re-acquire list after the library is cleared](curate.md#20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/facades/test_format_conversion_facade.py`
 
 <a id="20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first"></a>
 
@@ -1657,6 +1759,25 @@ Proven by:
 - `tests/unit/components/tagging/test_tagging_aggregation_comp.py`
 - `tests/unit/facades/test_library_map.py`
 
+<a id="20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-"></a>
+
+## Moods and scores are never read back from a file
+
+Intent `20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-`, version 6
+
+Mood tiers and scores in a file are copies of what the database says and may be old. Reading a file imports its other tags and leaves the moods and scores in the database in place.
+
+Serves:
+
+- [Tags in the nom namespace belong to Nomarr and are not user-editable](requirements.md#20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable)
+
+Proven by:
+
+- `tests/integration/test_song_hydration_pg.py`
+- `tests/unit/persistence/database/test_song_hydration_repo.py`
+- `tests/unit/services/test_tag_extraction_worker.py`
+- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
+
 <a id="20261224-131634-moods-are-always-derived-from-the-stored-raw-scores-and-raw-scores-are-n"></a>
 
 ## Moods are always derived from the stored raw scores, and deciding moods never replaces the scores
@@ -1769,25 +1890,6 @@ Proven by:
 - `tests/unit/components/tagging/test_tagging_reader_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
 - `tests/unit/workflows/library/test_file_tags_io_wf.py`
-
-<a id="20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-"></a>
-
-## Nothing is read back from a file's Nomarr tags
-
-Intent `20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-`, version 5
-
-Mood tiers and scores in a file are copies of what the database says and may be old. Reading a file imports its other tags and leaves the moods and scores in the database in place.
-
-Serves:
-
-- [Tags in the nom namespace belong to Nomarr and are not user-editable](requirements.md#20261221-101950-tags-in-the-nom-namespace-belong-to-nomarr-and-are-not-user-editable)
-
-Proven by:
-
-- `tests/integration/test_song_hydration_pg.py`
-- `tests/unit/persistence/database/test_song_hydration_repo.py`
-- `tests/unit/services/test_tag_extraction_worker.py`
-- `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
 <a id="20261221-073410-opposing-mood-labels-are-derived-from-the-known-models-table"></a>
 
@@ -2116,6 +2218,25 @@ Proven by:
 - `tests/unit/interfaces/web/test_library_scan_if.py`
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
 
+<a id="20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves"></a>
+
+## The re-acquire list is rebuilt from the files themselves
+
+Intent `20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves`, version 1
+
+A song belongs on the list because of what its file is, so nobody should have to keep or restore the list by hand. After the library is cleared and scanned and analysed again, the songs that were on it are on it again.
+
+Served by:
+
+- [A converted file carries a note of what it was made from](curate.md#20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from)
+- [A scan takes a song's source record from the note in its file](curate.md#20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file)
+- [Analysis measures the sound of every file that has no source record](analysis.md#20261226-024250-analysis-measures-the-sound-of-every-file-that-has-no-source-record)
+- [Writing tags never removes the conversion note](curate.md#20261226-024250-writing-tags-never-removes-the-conversion-note)
+
+Proven by:
+
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261225-230703-the-re-acquire-list-shows-what-came-of-each-sent-album-and-when-a-song-l"></a>
 
 ## The re-acquire list shows what came of each sent album and when a song leaves it
@@ -2227,3 +2348,19 @@ Serves:
 Proven by:
 
 - `tests/unit/components/tagging/test_isrc_source_metadata.py`
+
+<a id="20261226-024250-writing-tags-never-removes-the-conversion-note"></a>
+
+## Writing tags never removes the conversion note
+
+Specification `20261226-024250-writing-tags-never-removes-the-conversion-note`, version 1
+
+A tag write clears Nomarr's namespace in the file first, and the note is the only copy of its facts once the database is gone. It is written back in every write mode, none included.
+
+Serves:
+
+- [The re-acquire list is rebuilt from the files themselves](curate.md#20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_conversion_note_write.py`

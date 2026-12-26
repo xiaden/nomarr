@@ -109,6 +109,7 @@ def _make_input(
     entity_tags: Mapping[str, Sequence[str | int | float]] | None = None,
     metadata_cache: Mapping[str, str | int | float | list[str] | None] | None = None,
     duration_seconds: float | None = None,
+    conversion: tuple[str, str | None] | None = None,
 ) -> HydrateSongInput:
     """Build a HydrateSongInput payload, overriding fields as needed."""
     return HydrateSongInput(
@@ -122,7 +123,14 @@ def _make_input(
         },
         metadata_cache=metadata_cache if metadata_cache is not None else {"artist": "The Test"},
         duration_seconds=duration_seconds,
+        conversion_source=conversion[0] if conversion else None,
+        reacquire_reason=conversion[1] if conversion else None,
     )
+
+
+def _conversion_of(session, song_id: int) -> tuple[str | None, str | None]:
+    cols = Song.__table__.c
+    return tuple(session.execute(select(cols.conversion_source, cols.reacquire_reason).where(cols.id == song_id)).one())  # type: ignore[return-value]
 
 
 def _build_repo(session) -> SongHydrationRepository:
@@ -173,11 +181,11 @@ def _song_tag_edges(session, song_id: int) -> set[tuple[str, str, str, float, st
     return {(r[0], r[1], r[2], float(r[3]), str(r[4])) for r in session.execute(stmt)}
 
 
-def _pending_song(session) -> int:
+def _pending_song(session, path: str | None = None) -> int:
     """Create a not_hydrated+processed song with no tags yet."""
     state_repo = SongStateRepository(session)
     state_repo.bootstrap_states([])
-    _, song_id = _create_library_and_song(session)
+    _, song_id = _create_library_and_song(session, path=path) if path else _create_library_and_song(session)
     state_repo.assign_state(song_id, STATE_PROCESSED)
     state_repo.assign_state(song_id, STATE_NOT_HYDRATED)
     return song_id
@@ -244,6 +252,31 @@ class TestHydrateSongPgAtomicity:
         )
 
         assert _song_tag_rows(pg_session, song_id) == {("default", "genre", "Rock")}
+
+    @pytest.mark.spec("20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file")
+    @pytest.mark.proves("A record the database already has is kept, because the file's note may be older.")
+    @pytest.mark.parametrize("batch", [False, True])
+    def test_a_files_source_record_is_taken_only_where_the_database_has_none(self, pg_session, batch: bool) -> None:
+        """The note's record fills an empty song; a song with a record keeps it, whichever hydration path runs."""
+        empty = _pending_song(pg_session, "/pgint/lib/empty.mp3")
+        known = _pending_song(pg_session, "/pgint/lib/known.mp3")
+        pg_session.execute(
+            update(Song.__table__)
+            .where(Song.__table__.c.id == known)
+            .values(conversion_source="flac 16-bit 44.1kHz", reacquire_reason=None)
+        )
+        note = ("mp3 128k 44.1kHz", "mp3 under 224k")
+        repo = _build_repo(pg_session)
+        pairs = [(_locator(pg_session, song_id), _make_input(conversion=note)) for song_id in (empty, known)]
+
+        if batch:
+            repo.hydrate_songs_batch(pairs, chunk_size=2)
+        else:
+            for locator, payload in pairs:
+                repo.hydrate_song(locator, payload)
+
+        assert _conversion_of(pg_session, empty) == note
+        assert _conversion_of(pg_session, known) == ("flac 16-bit 44.1kHz", None)
 
     @pytest.mark.spec("20261222-034755-a-file-another-app-changed-keeps-that-app-s-edits-unless-the-request-s-o")
     @pytest.mark.proves(

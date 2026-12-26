@@ -50,6 +50,8 @@ class LoadAudioMonoResult:
     waveform: Any  # np.ndarray, but we can't import numpy here
     sample_rate: int
     duration: float
+    source_cutoff_measured: bool = False  # the file's own lowpass was measured while decoding it
+    source_cutoff_hz: int | None = None  # ... and this is it (``None``: the file has no lowpass)
 
 
 @dataclass

@@ -160,6 +160,9 @@ def test_a_song_is_dismissed_alone_or_with_every_flagged_song_of_its_album(db, a
     assert db.library.get_conversion(albums[ARRIVAL[1]]) == ("mp3 128k", LOWPASS)  # its album mates stay
 
     assert facade.dismiss_reacquire_album(token[ARRIVAL[2]]) == 2  # both flagged songs left, whatever their reason
-    assert db.library.get_conversion(albums[ARRIVAL[1]]) == ("mp3 128k", None)
+    assert db.library.get_conversion(albums[ARRIVAL[1]]) == (
+        "mp3 128k; dismissed",
+        None,
+    )  # kept as dismissed, not erased
     assert db.library.get_conversion(albums[GOLD]) == ("mp3 128k", LOWPASS)  # another folder is untouched
     assert facade.dismiss_reacquire_album(token[ARRIVAL[2]]) == 0

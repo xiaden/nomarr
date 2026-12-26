@@ -10,6 +10,9 @@ NOM_PREFIX: Final = "nom:"
 KNOWN_BACKBONES: Final = ("effnet", "musicnn", "yamnet", "vggish")
 """Embedding backbones whose name a versioned head tag key carries (``happy_musicnn_mood_happy-msd-musicnn-1``)."""
 
+CONVERSION_NOTE_NAME: Final = "nom:conversionnote"
+"""The file-only note of what a converted (or dismissed) file was made from. Bookkeeping, not a tag: never in the database's tags."""
+
 ITUNES_FREEFORM_PREFIX: Final = "----:com.apple.iTunes:"
 """Prefix of an MP4 freeform atom name."""
 
