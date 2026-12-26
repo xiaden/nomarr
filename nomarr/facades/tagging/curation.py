@@ -344,10 +344,12 @@ class TaggingCurationMixin:
         self._mark_songs_write_pending(removed)
         set_song_tags_batch(self.db, entries)
         # The value is gone from songs that carried it last (orphan-tag invariant).
-        cleanup = self.db.library.admin_cleanup_orphaned_tags()
+        touched = [tag]
+        if tag.name == "artist" and tag.namespace == "default":
+            touched.append(TagRef(name="artists", value=tag.value))
         return RemoveResult(
             removed_song_tags=len(removed),
-            removed_tags=cleanup.deleted,
+            removed_tags=self.db.library.delete_unused_tags(touched),
             missing_songs=missing_songs,
             missing_song_tags=missing_song_tags,
         )
@@ -431,7 +433,9 @@ class TaggingCurationMixin:
             self._mark_song_write_pending(song)
             set_song_tags(self.db, song, name, list(values))
         # Values this edit took off the song's last carrier stop existing (orphan-tag invariant).
-        cleanup = self.db.library.admin_cleanup_orphaned_tags()
+        removed_tags = self.db.library.delete_unused_tags(
+            [TagRef(name=name, value=value, namespace=namespace) for namespace, value in sorted(before - after)]
+        )
         assignments = self.db.library.list_tags_for_song(song)
         matching = [assignment for assignment in assignments if assignment.name == name]
         tags = assignments_to_tags(matching) if matching else None
@@ -455,6 +459,6 @@ class TaggingCurationMixin:
             "added_song_tags": len(after - before),
             "removed_song_tags": len(before - after),
             "added_tags": added_tags,
-            "removed_tags": cleanup.deleted,
+            "removed_tags": removed_tags,
             "missing_songs": 0,
         }

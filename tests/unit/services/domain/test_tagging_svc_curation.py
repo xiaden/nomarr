@@ -16,7 +16,7 @@ from nomarr.helpers.constants.file_states import (
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dataclasses.song_dataclass import Song
-from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagCleanupResult, TagRef
+from nomarr.helpers.dataclasses.song_tag_dataclass import RelinkResult, SongTagAssignment, TagRef
 from nomarr.helpers.dto.tag_curation_dto import AddResult, MergeResult, RemoveResult, RenameResult, SplitResult
 from nomarr.helpers.song_locator_codec import encode_song_locator
 
@@ -499,7 +499,7 @@ class TestUpdateSongTags:
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
         service.db.library.list_song_tags_for_songs = MagicMock(return_value={si: ()})
         service.db.library.get_tag = MagicMock(return_value=None)
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         service.db.app.song_state_memberships = MagicMock(
             side_effect=lambda songs: {s: {STATE_WRITTEN, STATE_TAGS_CURRENT} for s in songs}
         )
@@ -537,7 +537,7 @@ class TestUpdateSongTags:
         service.db.library.get_tag = MagicMock(
             side_effect=lambda ref: None if ref.value == "blues" else ref,
         )
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=1, orphaned=1))
+        service.db.library.delete_unused_tags = MagicMock(return_value=1)
         service.db.library.list_tags_for_song = MagicMock(
             return_value=[
                 SongTagAssignment(name="genre", value="rock", namespace="default"),
@@ -582,7 +582,7 @@ class TestUpdateSongTags:
             return_value={_song_identity(1): (SongTagAssignment(name="genre", value="rock"),)}
         )
         service.db.library.get_tag = MagicMock(side_effect=lambda ref: ref)
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags"),
@@ -670,7 +670,7 @@ class TestRemoveTag:
                 )
             }
         )
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
@@ -679,7 +679,7 @@ class TestRemoveTag:
 
         assert result == RemoveResult(removed_song_tags=1, removed_tags=0, missing_songs=0, missing_song_tags=0)
         mock_set.assert_called_once_with(service.db, [{"song": song, "name": "genre", "values": ["Electronic"]}])
-        service.db.library.admin_cleanup_orphaned_tags.assert_called_once()
+        service.db.library.delete_unused_tags.assert_called_once_with([artcore])
         mock_transition.assert_any_call(service.db, [song], STATE_WRITTEN, STATE_NOT_WRITTEN)
 
     # Spec: songs that don't carry the value are left alone (not rewritten, not marked).
@@ -695,7 +695,7 @@ class TestRemoveTag:
         service.db.library.list_song_tags_for_songs = MagicMock(
             return_value={_song_identity(10): (SongTagAssignment(name="genre", value="Rock"),)}
         )
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as mock_transition,
@@ -812,7 +812,7 @@ class TestArtistsFollowArtist:
                 )
             }
         )
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state"),
@@ -842,7 +842,7 @@ class TestCurationQueuesBeforeItChanges:
         service.db.library.list_song_tags_for_songs = MagicMock(
             return_value={song: (SongTagAssignment(name="genre", value="Rock"),)}
         )
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock()
+        service.db.library.delete_unused_tags = MagicMock()
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags_batch", side_effect=RuntimeError("db down")),
             patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
@@ -919,7 +919,7 @@ class TestCurationQueuesBeforeItChanges:
             return_value={_song_identity(1): (SongTagAssignment(name="genre", value="rock"),)}
         )
         service.db.library.get_tag = MagicMock(side_effect=lambda ref: ref)
-        service.db.library.admin_cleanup_orphaned_tags = MagicMock(return_value=TagCleanupResult(deleted=0, orphaned=0))
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
         with (
             patch("nomarr.facades.tagging.curation.set_song_tags") as mock_set,

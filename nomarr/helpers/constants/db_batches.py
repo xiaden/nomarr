@@ -46,3 +46,8 @@ TAG_READ_SONG_BATCH = 1000
 #: Reviewed pairs ("keep both") inserted per statement: three bound values each, so well under the
 #: driver's limit of bound values per statement even for a group of hundreds of songs.
 DISMISSAL_INSERT_BATCH = 5000
+
+#: Unused tag definitions deleted per statement and transaction. A rescoring can leave hundreds of
+#: thousands (902,857 on the production library, which one statement could not delete in 30 s).
+#: Timed on a copy with 900,000 unused tags: 2,000 took 220 ms, 5,000 took 630 ms.
+TAG_DELETE_BATCH = 2000

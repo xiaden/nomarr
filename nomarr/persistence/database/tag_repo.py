@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from nomarr.helpers.constants.db_batches import TAG_DELETE_BATCH
 from nomarr.helpers.dto.repo_dto import TagRow
 from nomarr.helpers.like_pattern_helper import escape_like
 from nomarr.persistence.models.song_tag import SongTag
@@ -249,23 +250,27 @@ class TagRepository:
     def cleanup_orphaned_tags(self) -> int:
         """Delete tags with no song assignments; return the count deleted."""
         with map_persistence_exceptions(self._session):
-            return self._delete_unreferenced(None)
+            return self._delete_unreferenced(self.get_orphaned_tag_ids())
 
-    def _delete_unreferenced(self, tag_ids: list[int] | None) -> int:
-        """Delete tags (all, or only *tag_ids*) that no song carries, deciding inside the DELETE.
+    def _delete_unreferenced(self, tag_ids: list[int]) -> int:
+        """Delete those of *tag_ids* that no song carries, in committed batches, deciding inside each DELETE.
 
         A tag found unused earlier may have been given to a song since; deleting it would
         cascade away that new assignment. The check therefore runs in the same statement,
         and SKIP LOCKED leaves out a tag a concurrent assignment is in the middle of using.
         """
-        unused = select(_T.c.id).where(~exists().where(_FT.c.tag_id == _T.c.id))
-        if tag_ids is not None:
-            unused = unused.where(_T.c.id.in_(tag_ids))
-        stmt = delete(_T).where(_T.c.id.in_(unused.with_for_update(skip_locked=True)))
-        with self._session.begin_nested():
-            result = self._session.execute(stmt)
-        self._session.commit()
-        return int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+        deleted = 0
+        for start in range(0, len(tag_ids), TAG_DELETE_BATCH):
+            unused = select(_T.c.id).where(
+                _T.c.id.in_(tag_ids[start : start + TAG_DELETE_BATCH]),
+                ~exists().where(_FT.c.tag_id == _T.c.id),
+            )
+            stmt = delete(_T).where(_T.c.id.in_(unused.with_for_update(skip_locked=True)))
+            with self._session.begin_nested():
+                result = self._session.execute(stmt)
+            self._session.commit()
+            deleted += int(result.rowcount)  # type: ignore[attr-defined]  # CursorResult vs Result — mypy sees Result but .rowcount exists at runtime
+        return deleted
 
     # ── tag listing ─────────────────────────────────────────────
 
