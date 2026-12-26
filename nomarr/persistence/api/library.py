@@ -621,6 +621,9 @@ class LibraryDb:
     ) -> tuple[Song, ...]:
         return self._tags.find_songs_with_tag(identity, limit=limit, offset=offset)
 
+    def find_songs_with_tags(self, identities: Sequence[TagRef]) -> tuple[Song, ...]:
+        return self._tags.find_songs_with_tags(identities)
+
     def find_songs_with_tag_contains(
         self,
         identity: TagRef,

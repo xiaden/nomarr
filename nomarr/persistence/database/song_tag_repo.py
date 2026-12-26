@@ -12,7 +12,21 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import ARRAY, BigInteger, Float, Integer, case, cast, delete, exists, func, literal, select, update
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Float,
+    Integer,
+    Text,
+    case,
+    cast,
+    delete,
+    exists,
+    func,
+    literal,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -729,6 +743,37 @@ class SongTagRepository:
                 stmt = stmt.limit(limit)
             result = self._session.execute(stmt)
             return [_row_to_dto(r) for r in result.all()]
+
+    def search_songs_by_tag_identities(self, identities: Sequence[tuple[str, str, str]]) -> list[SongRow]:
+        """Return songs carrying any of the ``(namespace, name, value)`` tags, in one statement, in no set order.
+
+        The natural keys travel as three parallel array parameters joined through
+        ``unnest``, so the statement size does not grow with the number of tags.
+        """
+        if not identities:
+            return []
+        with map_persistence_exceptions(self._session):
+            wanted = (
+                func.unnest(
+                    cast(literal([i[0] for i in identities]), ARRAY(Text)),
+                    cast(literal([i[1] for i in identities]), ARRAY(Text)),
+                    cast(literal([i[2] for i in identities]), ARRAY(Text)),
+                )
+                .table_valued("namespace", "name", "value")
+                .render_derived(name="wanted")
+            )
+            song_ids = (
+                select(_ST.c.song_id)
+                .join(_T, _T.c.id == _ST.c.tag_id)
+                .join(
+                    wanted,
+                    (wanted.c.namespace == _T.c.namespace)
+                    & (wanted.c.name == _T.c.name)
+                    & (wanted.c.value == _T.c.value),
+                )
+            )
+            stmt = select(_S).where(_S.c.id.in_(song_ids))
+            return [_row_to_dto(r) for r in self._session.execute(stmt).all()]
 
     def count_tag_co_occurrence(
         self,

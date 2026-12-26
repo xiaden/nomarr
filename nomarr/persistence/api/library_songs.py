@@ -557,12 +557,13 @@ class LibrarySongsDb:
         exclude_claimed: bool = False,
         library: LibraryIdentity | None = None,
     ) -> SongStateCandidate | None:
-        """The first candidate ``list_songs_with_state(state)`` would return, in one query.
+        """The oldest-scanned song in *state* (lowest song id), in one query.
 
         Songs also in any of *excluding_states*, and (with ``exclude_claimed``)
-        songs any worker has claimed, are skipped. Order is the same as
-        ``list_songs_with_state`` without ``order_by_activity``. ``None`` when
-        nothing qualifies or *library* does not resolve.
+        songs any worker has claimed, are skipped. The id order, not the path
+        order of ``list_songs_with_state``, keeps the cost of a claim independent
+        of the queue length. ``None`` when nothing qualifies or *library* does
+        not resolve.
         """
         if not isinstance(state, str) or not state.strip():
             return None

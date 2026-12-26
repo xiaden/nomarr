@@ -199,6 +199,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_song_state_assignments_song_id", "song_state_assignments", ["song_id"])
     op.create_index("ix_song_state_assignments_state_id", "song_state_assignments", ["state_id"])
+    op.create_index("ix_song_state_assignments_state_song", "song_state_assignments", ["state_id", "song_id"])
 
     # pipeline_states
     op.create_table(
@@ -532,6 +533,7 @@ def downgrade() -> None:
     op.drop_table("library_scans")
     op.drop_index("ix_pipeline_states_library_id", table_name="pipeline_states")
     op.drop_table("pipeline_states")
+    op.drop_index("ix_song_state_assignments_state_song", table_name="song_state_assignments")
     op.drop_index("ix_song_state_assignments_state_id", table_name="song_state_assignments")
     op.drop_index("ix_song_state_assignments_song_id", table_name="song_state_assignments")
     op.drop_table("song_state_assignments")

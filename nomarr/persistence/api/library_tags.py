@@ -345,6 +345,15 @@ class LibraryTagsDb:
             )
         )
 
+    def find_songs_with_tags(self, identities: Sequence[TagRef]) -> tuple[Song, ...]:
+        """Search for domain songs carrying any of the exact tag key/value matches, in one statement."""
+        return tuple(
+            song_from_row(row)
+            for row in self._song_tag_repo.search_songs_by_tag_identities(
+                [(_ordinary_namespace(i.namespace), i.name, str(i.value)) for i in identities]
+            )
+        )
+
     def find_songs_with_tag_contains(
         self,
         identity: TagRef,
