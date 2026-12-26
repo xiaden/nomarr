@@ -143,6 +143,7 @@ export function FullRescanControl({ library }: { library: Library }) {
       >
         Full rescan…
       </ConfirmButton>
+      <Failure error={actions.scan.error} />
     </Control>
   );
 }

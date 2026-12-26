@@ -120,6 +120,10 @@ Intent `20261225-230648-a-filter-or-folder-listing-returns-exactly-what-was-aske
 
 A filter on artist or album matches the whole value. A folder lists its own songs, or those of its subfolders too when asked.
 
+Served by:
+
+- [In the search box a: and al: take one word, or several in quotes](interface.md#20261226-060352-in-the-search-box-a-and-al-take-one-word-or-several-in-quotes)
+
 Proven by:
 
 - `tests/unit/components/library/test_library_song_query_comp.py`
@@ -349,6 +353,23 @@ Proven by:
 - `tests/unit/components/library/test_library_scan_file_ops_folder_record.py`
 - `tests/unit/workflows/library/test_quick_scan_skip_decision.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
+
+<a id="20261226-060350-a-request-refused-because-the-library-is-busy-says-so-in-a-plain-sentenc"></a>
+
+## A request refused because the library is busy says so in a plain sentence
+
+Intent `20261226-060350-a-request-refused-because-the-library-is-busy-says-so-in-a-plain-sentenc`, version 1
+
+The user can only wait for the scan or tag write to end, so the page says that instead of an error number.
+
+Serves:
+
+- [No failure is silent](requirements.md#20261225-230618-no-failure-is-silent)
+
+Proven by:
+
+- `ui/src/areas/home/FullRescan.test.tsx`
+- `ui/src/lib/api.test.ts`
 
 <a id="20261221-061020-rescanning-a-library-never-resets-the-processing-state-of-songs-it-alrea"></a>
 
@@ -748,6 +769,7 @@ Serves:
 Served by:
 
 - [A search by number lists the closest values first and each song once](curate.md#20261224-131930-a-search-by-number-lists-the-closest-values-first-and-each-song-once)
+- [A list that got shorter than the page shown goes back to its last page](interface.md#20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page)
 
 Proven by:
 

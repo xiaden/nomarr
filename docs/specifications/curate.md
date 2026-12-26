@@ -190,6 +190,10 @@ Serves:
 
 - [Each area of the UI has one job, and Home runs the whole pipeline](requirements.md#20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline)
 
+Served by:
+
+- [A row that comes back to its list after its change was sent is shown again](curate.md#20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga)
+
 Proven by:
 
 - `ui/src/areas/curate/undo.test.tsx`
@@ -729,6 +733,22 @@ Proven by:
 
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
+<a id="20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga"></a>
+
+## A row that comes back to its list after its change was sent is shown again
+
+Specification `20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga`, version 1
+
+A song that was rejected and then put back to review belongs in the list it left. Its row stays hidden only until the lists have been read again.
+
+Serves:
+
+- [A destructive Curate change is sent only when its undo window closes](curate.md#20261224-111040-a-destructive-curate-change-is-sent-only-when-its-undo-window-closes)
+
+Proven by:
+
+- `ui/src/areas/curate/undo.test.tsx`
+
 <a id="20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-"></a>
 
 ## A run that leaves files behind ends as partial and delays the Navidrome rescan
@@ -870,6 +890,7 @@ Proven by:
 - `tests/characterization/test_tag_batch_hydration_pg.py`
 - `tests/unit/components/workers/test_worker_discovery_comp.py`
 - `tests/unit/persistence/database/test_app_repo.py`
+- `tests/unit/services/infrastructure/test_worker_system_svc_restart.py`
 - `tests/unit/services/test_discovery_worker_private_helpers.py`
 - `tests/unit/services/test_tag_extraction_batching.py`
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`

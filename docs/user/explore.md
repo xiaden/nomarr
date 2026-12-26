@@ -46,6 +46,7 @@ Each row shows the title (the file name if there is no title), artist and album,
 - `a:` narrows to an artist and `al:` to an album.
 - `a:ajr al:neotheater` finds that album.
 - `a:ajr old` finds AJR songs with "old" in the title.
+- An artist or album of several words goes in quotes: `a:"two words"`.
 
 #### The song panel
 

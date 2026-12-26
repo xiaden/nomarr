@@ -44,6 +44,22 @@ Proven by:
 
 - `ui/src/lib/settingsSearch.test.ts`
 
+<a id="20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page"></a>
+
+## A list that got shorter than the page shown goes back to its last page
+
+Specification `20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page`, version 1
+
+Removing the last songs of the last page would otherwise leave an empty page that says nothing is left.
+
+Serves:
+
+- [Song and tag listings return every match from the library asked for, in a stable order](library.md#20261222-034755-song-listings-and-tag-searches-return-every-match-from-the-library-asked)
+
+Proven by:
+
+- `ui/src/lib/paging.test.tsx`
+
 <a id="20261225-230548-a-person-can-sign-out-in-the-web-interface"></a>
 
 ## A person can sign out in the web interface
@@ -109,6 +125,22 @@ Proven by:
 - `ui/src/areas/home/Home.test.tsx`
 - `ui/src/lib/pipelineSteps.test.ts`
 - `ui/src/lib/textSearch.test.ts`
+
+<a id="20261226-060352-in-the-search-box-a-and-al-take-one-word-or-several-in-quotes"></a>
+
+## In the search box a: and al: take one word, or several in quotes
+
+Specification `20261226-060352-in-the-search-box-a-and-al-take-one-word-or-several-in-quotes`, version 1
+
+Everything else typed is searched for as text. A quote that is not closed yet counts to the end, because the search runs while the user types.
+
+Serves:
+
+- [A filter or folder listing returns exactly what was asked for](library.md#20261225-230648-a-filter-or-folder-listing-returns-exactly-what-was-asked-for)
+
+Proven by:
+
+- `ui/src/lib/songs.test.ts`
 
 <a id="20261225-230801-new-songs-reach-the-home-map-without-moving-the-dots-already-there"></a>
 

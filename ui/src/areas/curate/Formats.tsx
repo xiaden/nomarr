@@ -39,14 +39,6 @@ function bytes(count: number): string {
   return `${value.toFixed(unit >= 3 ? 1 : 0)} ${units[unit]}`;
 }
 
-function errorText(error: unknown, response: Response): string {
-  const detail = (error as { detail?: unknown } | undefined)?.detail;
-  if (typeof detail === "string") return detail;
-  if ((detail as { code?: string } | undefined)?.code === "LIBRARY_OPERATION_CONFLICT")
-    return "This library is busy: a scan or tag write is running or unfinished. Try again once it's done.";
-  return `Request failed (${response.status})`;
-}
-
 // ---------------------------------------------------------------------------
 // Policy
 // ---------------------------------------------------------------------------
@@ -437,9 +429,7 @@ export function Formats() {
       const result = await api.POST("/api/web/format-conversion/start", {
         body: { library: libraryKey, folder: deferredFolder || undefined },
       });
-      if (result.error !== undefined || result.data === undefined)
-        throw new Error(errorText(result.error, result.response));
-      return result.data;
+      return unwrap(result);
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
   });
@@ -448,9 +438,7 @@ export function Formats() {
       const result = await api.POST("/api/web/format-conversion/clean-tags", {
         body: { library: libraryKey, folder: deferredFolder || undefined },
       });
-      if (result.error !== undefined || result.data === undefined)
-        throw new Error(errorText(result.error, result.response));
-      return result.data;
+      return unwrap(result);
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["formats", "status", libraryKey] }),
   });

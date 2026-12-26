@@ -2644,5 +2644,29 @@
   "kind": "SPEC",
   "title": "Writing tags never removes the conversion note",
   "version": "1"
+ },
+ "20261226-060350-a-request-refused-because-the-library-is-busy-says-so-in-a-plain-sentenc": {
+  "content": "The user can only wait for the scan or tag write to end, so the page says that instead of an error number.",
+  "kind": "CSR",
+  "title": "A request refused because the library is busy says so in a plain sentence",
+  "version": "1"
+ },
+ "20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page": {
+  "content": "Removing the last songs of the last page would otherwise leave an empty page that says nothing is left.",
+  "kind": "SPEC",
+  "title": "A list that got shorter than the page shown goes back to its last page",
+  "version": "1"
+ },
+ "20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga": {
+  "content": "A song that was rejected and then put back to review belongs in the list it left. Its row stays hidden only until the lists have been read again.",
+  "kind": "SPEC",
+  "title": "A row that comes back to its list after its change was sent is shown again",
+  "version": "1"
+ },
+ "20261226-060352-in-the-search-box-a-and-al-take-one-word-or-several-in-quotes": {
+  "content": "Everything else typed is searched for as text. A quote that is not closed yet counts to the end, because the search runs while the user types.",
+  "kind": "SPEC",
+  "title": "In the search box a: and al: take one word, or several in quotes",
+  "version": "1"
  }
 }

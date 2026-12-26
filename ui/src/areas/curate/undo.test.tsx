@@ -75,4 +75,30 @@ describe("Curate undo window", () => {
     expect(screen.getByText("Remove")).toBeTruthy();
     expect(screen.getByText(/Server said no/)).toBeTruthy();
   });
+
+  // Spec: 20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga
+  // Proves: Its row stays hidden only until the lists have been read again.
+  it("shows a row again that comes back after its request, but not while the lists refresh", async () => {
+    let finish: () => void = () => undefined;
+    const slow = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    function Again() {
+      const undo = useUndo();
+      if (undo.isGone("row")) return <p>gone</p>;
+      return (
+        <button type="button" onClick={() => undo.schedule("row", "Rejected", slow, true)}>
+          Remove
+        </button>
+      );
+    }
+    render(
+      <UndoProvider>
+        <Again />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByText("Remove"));
+    await act(async () => void vi.advanceTimersByTime(UNDO_WINDOW_MS + 1));
+    expect(screen.getByText("gone")).toBeTruthy();
+    await act(async () => finish());
+    expect(screen.getByText("Remove")).toBeTruthy();
+  });
 });
