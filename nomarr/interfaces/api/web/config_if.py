@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from nomarr.helpers.config_schema import WEB_EDITABLE_KEYS
+from nomarr.helpers.constants.format_conversion import REACQUIRE_POLICY_KEYS
 from nomarr.helpers.logging_helper import sanitize_exception_message
 from nomarr.interfaces.api.auth import verify_session
 from nomarr.interfaces.api.types.config_types import ConfigResponse, ConfigUpdateRequest, ConfigUpdateResponse
-from nomarr.interfaces.api.web.dependencies import get_config_service
+from nomarr.interfaces.api.web.dependencies import get_config_service, get_format_conversion_service
 
 logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -47,7 +48,14 @@ async def update_config(
                 status_code=400,
                 detail=f"Config key '{key}' cannot be edited via Web UI (set via config file or environment)",
             )
-        await asyncio.to_thread(config_service.set, key, value)
+        if key in REACQUIRE_POLICY_KEYS:
+            # The list follows the bars at once: every song's flag is recomputed before the request ends.
+            formats = get_format_conversion_service()
+            formats.check_rule(key, value)
+            await asyncio.to_thread(config_service.set, key, value)
+            await asyncio.to_thread(formats.refresh_reacquire)
+        else:
+            await asyncio.to_thread(config_service.set, key, value)
         return ConfigUpdateResponse(status="success", message=f"Config '{key}' updated successfully.")
     except HTTPException:
         raise

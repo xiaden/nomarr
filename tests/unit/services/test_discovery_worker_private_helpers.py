@@ -509,6 +509,24 @@ class TestExecuteDeferredWrites:
             f"state:{STATE_VECTORS_EXTRACTED}",
         ]
 
+    @pytest.mark.spec("20261226-024250-analysis-measures-the-sound-of-every-file-that-has-no-source-record")
+    @pytest.mark.proves("Files that are never converted would otherwise never be checked.")
+    @pytest.mark.parametrize("fails", [False, True])
+    def test_what_analysis_measured_is_stored_as_the_first_record_and_its_failure_costs_nothing(
+        self, fails: bool
+    ) -> None:
+        """A song whose record cannot be stored is analysed all the same; the next analysis measures it again."""
+        writes = replace(self._writes(), conversion_source="mp3 128k 44.1kHz, lowpass 16.0kHz")
+        record = "nomarr.components.conversion.conversion_record_comp.record_first_assessment"
+        db = MagicMock()
+
+        with patch(record, side_effect=RuntimeError("db gone") if fails else None) as stored:
+            _transition, mock_release = self._call(db, writes)
+
+        stored.assert_called_once_with(db, writes.song, source="mp3 128k 44.1kHz, lowpass 16.0kHz")
+        db.ml.replace_song_analysis_results.assert_called_once()  # the results are stored whatever happened
+        mock_release.assert_called_once()
+
     @pytest.mark.spec("20261225-230713-a-song-s-moods-and-the-scores-they-came-from-are-replaced-together")
     @pytest.mark.proves("Analysing a song again replaces its moods together with the scores they came from.")
     @pytest.mark.parametrize("with_outputs", [True, False])

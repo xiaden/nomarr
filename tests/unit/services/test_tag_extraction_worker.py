@@ -58,7 +58,7 @@ def _valid_path_mock() -> MagicMock:
 
 
 @pytest.mark.spec("20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-")
-@pytest.mark.proves("Nothing is read back from a file's Nomarr tags")
+@pytest.mark.proves("Reading a file imports its other tags and leaves the moods and scores in the database in place.")
 def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
     """A file's ISRC hydrates as ``isrc``; its head scores, mood tiers and version tag are not read."""
     db = _make_db()
@@ -74,6 +74,36 @@ def test_hydration_submits_the_files_isrc_and_no_nom_tags() -> None:
 
     assert dict(submitted.entity_tags) == {"isrc": ["GBAAA0000001"]}
     assert not hasattr(submitted, "parsed_nom_tags")
+
+
+@pytest.mark.spec("20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file")
+@pytest.mark.proves("When the database has no source record for a song, the scan reads nom:conversionnote.")
+@pytest.mark.parametrize(
+    ("note", "source", "reason"),
+    [
+        ("mp3 128k 44.1kHz", "mp3 128k 44.1kHz", "mp3 under 224k"),
+        ("mp3 320k 44.1kHz", "mp3 320k 44.1kHz", None),
+        ("mp3 128k 44.1kHz; dismissed", "mp3 128k 44.1kHz; dismissed", None),
+        (None, None, None),
+    ],
+)
+def test_hydration_takes_the_source_record_from_the_files_note_and_the_reason_from_the_rules_now(
+    note: str | None, source: str | None, reason: str | None
+) -> None:
+    db = _make_db()
+    db.app.get_config_option.return_value = None  # every rule at its default
+    metadata = {"duration": 1.0, "conversion_note": note}
+
+    with (
+        patch(
+            "nomarr.components.infrastructure.path_comp.build_library_path_for_song", return_value=_valid_path_mock()
+        ),
+        patch("nomarr.components.library.metadata_extraction_comp.extract_metadata", return_value=metadata),
+    ):
+        submitted = _extract_hydrate_input(db, _locator())
+
+    assert (submitted.conversion_source, submitted.reacquire_reason) == (source, reason)
+    assert dict(submitted.entity_tags) == {}  # the note is bookkeeping, never a tag
 
 
 # Spec: while a lifecycle operation (a tag write) holds the library, hydration is refused. The

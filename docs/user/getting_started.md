@@ -232,7 +232,7 @@ Copy files into the library folder. With watching on, they are found and analyse
 
 **Curate** has tabs for **Genres** (songs that don't sound like their genre, probable genres), **Small genres**, **All values** (rename, merge, split, remove), **Edit one song**, **Seasonal** (songs for Christmas, Halloween and other holidays), **Formats**, **Duplicates** and **Re-acquire**.
 
-- **Formats** converts the whole library to one format and bitrate (for example Opus 160k). **Originals are deleted** once their conversion checks out, and players that track songs by file path will lose them. Songs worth replacing with a better source (for example a 128k MP3) are flagged and listed on **Re-acquire**. Back up first.
+- **Formats** converts the whole library to one format and bitrate (for example Opus 160k). **Originals are deleted** once their conversion checks out, and players that track songs by file path will lose them. Songs worth replacing with a better source (for example a 128k MP3) are flagged and listed on **Re-acquire**, which is rebuilt from your files if the library data is ever cleared. Back up first.
 - Curate edits change Nomarr's record immediately; a banner on the Curate page (**Write them now**) puts them into the files.
 
 ### Explore and Research

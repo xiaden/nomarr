@@ -37,7 +37,7 @@ def test_library_update_rejects_invalid_file_write_mode() -> None:
 
 @pytest.mark.spec("20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e")
 @pytest.mark.proves(
-    "Write mode none removes the Nomarr namespace from files, minimal writes only the mood tiers, full writes all available Nomarr tags and is the default."
+    "Write mode none removes Nomarr's moods and scores from files, minimal writes only the mood tiers, full writes all available Nomarr tags and is the default."
 )
 @pytest.mark.unit
 def test_library_update_accepts_valid_watch_and_write_modes() -> None:

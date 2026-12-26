@@ -10,7 +10,7 @@ the finished file is caught by the one check); a file
 changed on disk since the last scan is skipped; a song another worker holds is left for the next run;
 and every claim taken is released. The converter writes the song's ``nom:`` tags into the new file
 itself and marks it written, so a converted song needs no second tag write; the source and
-re-acquire reason go on the song row, never into the file.
+re-acquire reason go on the song row, and, for a converted or dismissed song, in the file as its conversion note.
 """
 
 from __future__ import annotations
@@ -843,3 +843,81 @@ def test_when_the_record_cannot_be_put_back_the_replacement_is_still_kept_and_th
     assert path.read_bytes() == _REPLACEMENT_BYTES
     assert (alac_root / "Band/a.opus").exists() is (rel == "Band/a.flac")
     assert _no_temp_files(alac_root)
+
+
+def _converted_b_opus(root: Path, db: MagicMock | None = None) -> tuple[Path, str]:
+    """Convert the 128k MP3 and return the new file with the source text recorded for it."""
+    db = db or _db([_song(root, "Band/b.mp3")])
+    _run(db, root)
+    return root / "Band/b.opus", _recorded(db)["Band/b.opus"][0]
+
+
+def _scan_of(new_file: Path) -> Any:
+    """What a scan of a cleared library takes from *new_file*: the hydration payload of its song."""
+    from unittest.mock import patch
+
+    from nomarr.helpers.dto.path_dto import LibraryPath
+    from nomarr.services.workers.tag_extraction_worker import _extract_hydrate_input
+
+    cleared = MagicMock()  # a database that has never heard of the song or the settings
+    cleared.app.get_config_option.return_value = None
+    cleared.library.get_song.return_value = _song(new_file.parent.parent, f"Band/{new_file.name}")
+    locator = MagicMock()
+    path = LibraryPath(relative=new_file.name, absolute=new_file, library_id=None, status="valid", reason=None)
+    with patch("nomarr.components.infrastructure.path_comp.build_library_path_for_song", return_value=path):
+        return _extract_hydrate_input(cleared, locator)
+
+
+@pytest.mark.spec("20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from")
+@pytest.mark.proves("The conversion writes the source's description into the new file as nom:conversionnote.")
+def test_the_converted_file_carries_a_note_of_what_it_was_made_from(library_root: Path) -> None:
+    new_file, source = _converted_b_opus(library_root)
+
+    from nomarr.components.conversion.conversion_note_comp import read_conversion_note
+
+    assert read_conversion_note(mutagen.File(new_file).tags) == source
+    assert source.startswith("mp3 128k")
+
+
+@pytest.mark.spec("20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from")
+@pytest.mark.proves("The conversion writes the source's description into the new file as nom:conversionnote.")
+def test_a_song_assessed_earlier_keeps_its_first_record_in_the_note_of_the_new_file(library_root: Path) -> None:
+    db = _db([_song(library_root, "Band/a.flac")])
+    db.library.get_conversion.return_value = ("mp3 128k 44.1kHz", "mp3 under 224k")
+
+    _run(db, library_root)
+
+    assert _scan_of(library_root / "Band/a.opus").conversion_source == "mp3 128k 44.1kHz"
+
+
+@pytest.mark.spec("20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves")
+@pytest.mark.proves(
+    "After the library is cleared and scanned and analysed again, the songs that were on it are on it again."
+)
+def test_a_converted_song_is_on_the_re_acquire_list_again_after_the_library_is_cleared_and_scanned(
+    library_root: Path,
+) -> None:
+    new_file, source = _converted_b_opus(library_root)
+
+    hydrated = _scan_of(new_file)  # the cleared database holds nothing: the file is all there is
+
+    assert hydrated.conversion_source == source
+    assert hydrated.reacquire_reason == "mp3 under 224k"
+
+
+@pytest.mark.spec("20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea")
+@pytest.mark.proves("Scanning and analysing the same file again does not put it back on the list.")
+def test_a_dismissed_song_is_not_on_the_list_again_after_the_library_is_cleared_and_scanned(
+    library_root: Path,
+) -> None:
+    from nomarr.components.tagging.tag_write_plan_comp import with_conversion_note
+    from nomarr.components.tagging.tagging_writer_comp import TagWriter
+    from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX
+
+    new_file, source = _converted_b_opus(library_root)
+    TagWriter().write_unplaced(new_file, with_conversion_note(None, source + DISMISSED_SUFFIX), ext="opus")
+
+    hydrated = _scan_of(new_file)
+
+    assert hydrated.conversion_source == source + DISMISSED_SUFFIX
+    assert hydrated.reacquire_reason is None

@@ -13,6 +13,7 @@ from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
+from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX
 from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE, REQUESTS_SENT
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, SOURCE_USER
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
@@ -32,6 +33,8 @@ from nomarr.persistence.sql.primitives import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session, scoped_session
 
@@ -40,6 +43,7 @@ _TAGS = cast("Table", Tag.__table__)
 _SONG_TAGS = cast("Table", SongTag.__table__)
 _LIBRARIES = cast("Table", Library.__table__)
 _REQUESTS = cast("Table", LidarrRequest.__table__)
+_SOURCES_PER_STATEMENT = 500  # recorded sources one reason update names
 # Columns an upsert of an existing song never overwrites: its key, when Nomarr first saw
 # it, its audio fingerprint and the time it was last tagged. A rescan of a modified file
 # re-reads only its tags, so the stored fingerprint still describes its audio;
@@ -142,16 +146,18 @@ class SongRepository:
             self._session.commit()
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
-    def clear_reacquire(self, library_id: int, normalized_path: str) -> bool:
-        """Take one song's re-acquire flag off; ``False`` when it had none."""
+    def set_conversion_if_unset(
+        self, library_id: int, normalized_path: str, *, source: str, reacquire: str | None
+    ) -> bool:
+        """Store a first assessment; ``False`` when the song is unknown or already has a source record."""
         stmt = (
             update(_T)
             .where(
                 _T.c.library_id == library_id,
                 _T.c.normalized_path == normalized_path,
-                _T.c.reacquire_reason.is_not(None),
+                _T.c.conversion_source.is_(None),
             )
-            .values(reacquire_reason=None)
+            .values(conversion_source=source, reacquire_reason=reacquire)
         )
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
@@ -159,22 +165,81 @@ class SongRepository:
             self._session.commit()
             return bool(result.rowcount)  # type: ignore[attr-defined]
 
-    def clear_reacquire_album(self, library_id: int, normalized_path: str) -> int:
-        """Take the re-acquire flag off every flagged song in the folder of *normalized_path*; returns how many."""
+    def set_conversions_if_unset(self, records: dict[int, tuple[str, str | None]]) -> None:
+        """Store first assessments for many songs in ONE statement (``song_id -> (source, reason)``).
+
+        Songs that already have a source record keep it. UoW-safe: never commits internally.
+        """
+        if not records:
+            return
         stmt = (
             update(_T)
-            .where(
-                _T.c.library_id == library_id,
-                _T.c.reacquire_reason.is_not(None),
-                folder_of(_T.c.normalized_path) == folder_of(literal(normalized_path)),
+            .where(_T.c.id.in_(list(records)), _T.c.conversion_source.is_(None))
+            .values(
+                conversion_source=case({song_id: record[0] for song_id, record in records.items()}, value=_T.c.id),
+                reacquire_reason=case({song_id: record[1] for song_id, record in records.items()}, value=_T.c.id),
             )
-            .values(reacquire_reason=None)
+        )
+        self._session.execute(stmt)
+
+    def dismiss_reacquire(self, library_id: int, normalized_path: str) -> list[str]:
+        """Mark one flagged song dismissed (its source record ends in the dismissed mark, no reason); its path if changed."""
+        return self._dismiss(_T.c.library_id == library_id, _T.c.normalized_path == normalized_path)
+
+    def dismiss_reacquire_album(self, library_id: int, normalized_path: str) -> list[str]:
+        """Mark every flagged song in the folder of *normalized_path* dismissed; the paths of the songs changed."""
+        return self._dismiss(
+            _T.c.library_id == library_id,
+            folder_of(_T.c.normalized_path) == folder_of(literal(normalized_path)),
+        )
+
+    def _dismiss(self, *where: Any) -> list[str]:
+        stmt = (
+            update(_T)
+            .where(*where, _T.c.reacquire_reason.is_not(None))
+            .values(conversion_source=_T.c.conversion_source + DISMISSED_SUFFIX, reacquire_reason=None)
+            .returning(_T.c.normalized_path)
         )
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
-                result = self._session.execute(stmt)
+                paths = list(self._session.execute(stmt).scalars())
             self._session.commit()
-            return int(result.rowcount)  # type: ignore[attr-defined]
+            return paths
+
+    def list_conversion_groups(self) -> list[tuple[str, str | None]]:
+        """Every distinct ``(conversion_source, reacquire_reason)`` pair that songs hold, one row each."""
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(_T.c.conversion_source, _T.c.reacquire_reason)
+                .where(_T.c.conversion_source.is_not(None))
+                .group_by(_T.c.conversion_source, _T.c.reacquire_reason)
+            )
+            return [(row[0], row[1]) for row in self._session.execute(stmt)]
+
+    def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
+        """Give every song whose source record is a key of *reasons* that reason; returns the songs changed.
+
+        One statement per reason (and per ``_SOURCES_PER_STATEMENT`` sources), in one transaction.
+        """
+        by_reason: dict[str | None, list[str]] = {}
+        for source, reason in reasons.items():
+            by_reason.setdefault(reason, []).append(source)
+        changed = 0
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                for reason, sources in by_reason.items():
+                    for start in range(0, len(sources), _SOURCES_PER_STATEMENT):
+                        stmt = (
+                            update(_T)
+                            .where(
+                                _T.c.conversion_source.in_(sources[start : start + _SOURCES_PER_STATEMENT]),
+                                _T.c.reacquire_reason.is_distinct_from(reason),
+                            )
+                            .values(reacquire_reason=reason)
+                        )
+                        changed += int(self._session.execute(stmt).rowcount)  # type: ignore[attr-defined]
+            self._session.commit()
+        return changed
 
     def list_reacquire(
         self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""

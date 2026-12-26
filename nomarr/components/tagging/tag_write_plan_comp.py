@@ -2,7 +2,8 @@
 curated standard fields the file no longer holds.
 
 Shared by the tag-write job and the format converter, which writes the same tags into each new
-file before it goes into place, so a converted song does not need a second write.
+file before it goes into place, so a converted song does not need a second write. The conversion
+note rides along in every write (``with_conversion_note``): it is bookkeeping, not a tag.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 
 from nomarr.components.tagging.standard_tags_comp import STANDARD_TAG_NAMES, standard_tag_changes
 from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
+from nomarr.helpers.constants.file_tags import CONVERSION_NOTE_NAME
 from nomarr.helpers.dataclasses.song_tag_dataclass import MOOD_TIER_NAMES
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 
@@ -68,6 +70,18 @@ def filter_tags_for_mode(
             continue
         kept.append(assignment)
     return nom_tags(kept, names)
+
+
+def with_conversion_note(tags: Tags | None, note: str | None) -> Tags | None:
+    """*tags* with the file's conversion note added, whatever the write mode left of them.
+
+    The writer clears the whole ``nom`` namespace first, so a note that is to stay in the file is part of
+    every write, including one that otherwise writes no tags (``tags`` is ``None``).
+    """
+    if note is None:
+        return tags
+    items = (*(tags.items if tags is not None else ()), Tag(name=CONVERSION_NOTE_NAME, values=(note,)))
+    return Tags(items=items)
 
 
 def standard_changes(assignments: Sequence[SongTagAssignment], library_path: LibraryPath) -> dict[str, list[str]]:

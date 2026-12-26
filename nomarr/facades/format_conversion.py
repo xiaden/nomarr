@@ -3,7 +3,9 @@
 The rules come from settings (``format_*`` keys). The dry run works from the
 database alone; the job runs in the library pipeline. Songs whose source was
 worse than the target carries are flagged for re-acquiring (a reason on the song
-row, never in the file); this facade lists them by reason and album and lets a flag be dismissed, alone or with its album.
+row, worked out from the song's source record and the rules); this facade lists them by reason and album,
+lets a flag be dismissed (alone or with its album: the source record is marked, and the file's conversion note
+with it), and recomputes every flag when a rule changes.
 """
 
 from __future__ import annotations
@@ -12,9 +14,9 @@ from collections import Counter
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.conversion.conversion_record_comp import clear_album_reacquire, clear_reacquire
+from nomarr.components.conversion.conversion_record_comp import dismiss, dismiss_album, refresh_reacquire
 from nomarr.components.conversion.format_plan_comp import plan_conversion
-from nomarr.components.conversion.format_policy_comp import FormatPolicy, parse_reacquire_kbps
+from nomarr.components.conversion.format_settings_comp import policy_from_settings
 from nomarr.helpers.config_schema import DynamicConfig
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.format_conversion_dto import ReacquireAlbum, ReacquireGroup, ReacquireSong
@@ -23,6 +25,7 @@ from nomarr.helpers.song_locator_codec import decode_song_locator, encode_song_l
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.library_dataclass import Library
     from nomarr.helpers.dto.format_conversion_dto import FlaggedSong, FormatPlan
     from nomarr.persistence.db import Database
@@ -56,17 +59,25 @@ class FormatConversionFacade:
                 unreadable re-acquire bars).
 
         """
-        get = self._config.get
-        return FormatPolicy(
-            target=str(get("format_target", _DEFAULTS.format_target)).strip().lower(),
-            target_kbps=int(get("format_target_kbps", _DEFAULTS.format_target_kbps)),
-            convert_lossless=bool(get("format_convert_lossless", _DEFAULTS.format_convert_lossless)),
-            convert_lossy=bool(get("format_convert_lossy", _DEFAULTS.format_convert_lossy)),
-            skip_lossy_below_kbps=max(0, int(get("format_skip_lossy_below_kbps", 0) or 0)),
-            downmix_stereo=bool(get("format_downmix_stereo", _DEFAULTS.format_downmix_stereo)),
-            reacquire_kbps=parse_reacquire_kbps(str(get("format_reacquire_kbps", _DEFAULTS.format_reacquire_kbps))),
-            reacquire_cutoff_hz=max(0, round(float(get("format_reacquire_cutoff_khz", 19.0) or 0) * 1000)),
-        )
+        return policy_from_settings(self._config.get)
+
+    def check_rule(self, key: str, value: Any) -> None:
+        """Check that the rules are still valid with setting *key* at *value*, before it is saved.
+
+        Raises:
+            ValueError: They would not be; the message says why.
+
+        """
+        policy_from_settings(lambda name, default: value if name == key else self._config.get(name, default))
+
+    def refresh_reacquire(self) -> int:
+        """Recompute every song's re-acquire flag under the rules as set now; returns the songs changed.
+
+        Raises:
+            ValueError: A setting is invalid; the flags are left as they are.
+
+        """
+        return refresh_reacquire(self._db, self.policy())
 
     def plan(self, library: Library, folder: str | None = None) -> FormatPlan:
         """Dry run for *library* (or *folder* in it) under the current rules."""
@@ -152,16 +163,16 @@ class FormatConversionFacade:
         return sorted(groups.values(), key=lambda g: (-g.total_albums, g.reason))
 
     def dismiss_reacquire(self, song_token: str) -> int:
-        """Keep a flagged song as it is: take its flag off; returns the songs changed (1, or 0 when it had none).
+        """Keep a flagged song as it is: dismiss it; returns the songs changed (1, or 0 when it had no flag).
 
         Raises:
             ValueError: The token is malformed or names an unknown library.
 
         """
-        return int(clear_reacquire(self._db, self._song_identity(song_token)))
+        return dismiss(self._db, self._song_identity(song_token))
 
     def dismiss_reacquire_album(self, song_token: str) -> int:
-        """Keep a flagged album as it is: take the flag off every flagged song in the folder of the named song.
+        """Keep a flagged album as it is: dismiss every flagged song in the folder of the named song.
 
         Returns the songs changed. The named song need not be flagged itself.
 
@@ -169,7 +180,7 @@ class FormatConversionFacade:
             ValueError: The token is malformed or names an unknown library.
 
         """
-        return clear_album_reacquire(self._db, self._song_identity(song_token))
+        return dismiss_album(self._db, self._song_identity(song_token))
 
     def _song_identity(self, song_token: str) -> SongIdentity:
         payload = decode_song_locator(song_token)

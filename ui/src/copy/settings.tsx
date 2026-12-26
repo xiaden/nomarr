@@ -192,9 +192,9 @@ export const CLEAN_NOM_HOW: ReactNode = (
 export const CLEAR_LIBRARY_HOW: ReactNode = (
   <>
     Removes every song, tag, vector and scan from Nomarr, for a full re-import. Your libraries and settings stay, and so
-    do research votes and the genres you chose to keep. Season marks, duplicates you kept and re-acquire flags go with
-    the songs. Nothing is deleted from your music files. Running work stops first; the next scan starts again from
-    scratch. This can't be undone.
+    do research votes and the genres you chose to keep. Season marks and duplicates you kept go with the songs; the
+    re-acquire list is rebuilt from your files when they are scanned and analysed again. Nothing is deleted from your
+    music files. Running work stops first; the next scan starts again from scratch. This can't be undone.
   </>
 );
 
@@ -335,7 +335,7 @@ export const LIBRARY_COPY = {
     help: "Forgets the songs and their analysis. Your files stay.",
     confirmTitle: (name: string) => `Remove ${name}?`,
     confirmBody:
-      "Nomarr forgets this library, its analysis, and its season marks, kept duplicates and re-acquire flags. Your music files are not touched.",
+      "Nomarr forgets this library, its analysis, and its season marks and kept duplicates. Your music files are not touched.",
   },
   add: { title: "Add a library", help: "Another music folder." },
 } as const;

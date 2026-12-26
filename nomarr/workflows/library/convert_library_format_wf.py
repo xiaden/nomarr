@@ -6,7 +6,8 @@ Per song, in this order, so a failure at any step leaves the original in place:
 2. Probe the file, decide (convert or skip), and assess the source: its format
    and, the first time only, whether it is worth re-acquiring.
 3. Encode into a temp file in the library's work folder (``work_dir_comp``), copy the cover art,
-   write the song's ``nom:`` tags and curated fields into it, as the tag-write job
+   write the song's ``nom:`` tags, curated fields and conversion note (what the file was made
+   from: the song's first source record, or this assessment) into it, as the tag-write job
    would, in the new format's own style, and only then check the finished file: it decodes
    end to end, has the target codec and the original's length.
 4. Put the file in place (same folder, new extension) and move the song's database record
@@ -41,7 +42,7 @@ from nomarr.components.conversion.conversion_record_comp import conversion_sourc
 from nomarr.components.conversion.format_plan_comp import songs_in_scope, split_done
 from nomarr.components.conversion.format_policy_comp import (
     decide,
-    reacquire_reason,
+    reacquire_reason_of_label,
     source_label,
     target_paths,
 )
@@ -55,7 +56,7 @@ from nomarr.components.library.move_detection_comp import relocate_song, song_id
 from nomarr.components.library.work_dir_comp import temp_path_for
 from nomarr.components.lidarr.lidarr_notice_comp import note_converted_file
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
-from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes
+from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, standard_changes, with_conversion_note
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT, UNREADABLE_FILE_TEXT
@@ -92,7 +93,7 @@ _MAX_LISTED_FAILURES = 200
 class _Item:
     song: Song
     identity: SongIdentity
-    assessed: bool  # source already recorded: never re-assess
+    recorded_source: str | None  # the source record when claimed (the first assessment is never redone)
     assignments: tuple[SongTagAssignment, ...]  # the song's tags when claimed
     tags: Tags | None  # the nom: tags to write, for the library's write mode
     library_path: LibraryPath | None  # the original, to compare curated fields against; ``None``: not inside the root
@@ -211,7 +212,7 @@ def _prepare(
     if not claim_file(db, identity, worker_id):
         return None
     try:
-        assessed = conversion_source(db, identity) is not None
+        recorded_source = conversion_source(db, identity)
         assignments = tuple(db.library.list_tags_for_song(identity))
         try:
             library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
@@ -223,7 +224,7 @@ def _prepare(
     return _Item(
         song=song,
         identity=identity,
-        assessed=assessed,
+        recorded_source=recorded_source,
         assignments=assignments,
         tags=filter_tags_for_mode(assignments, file_names, write_mode),
         library_path=library_path if library_path is not None and library_path.is_valid() else None,
@@ -259,10 +260,10 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
         return _Work("fail", reason=UNREADABLE_FILE_TEXT)
 
     source = reacquire = None
-    if not item.assessed:
+    if item.recorded_source is None:
         cutoff = measure_cutoff_hz(source_path, audio) if policy.reacquire_cutoff_hz else None
         source = source_label(audio, cutoff)
-        reacquire = reacquire_reason(audio, cutoff, policy)
+        reacquire = reacquire_reason_of_label(source, policy)
 
     decision = decide(audio, policy)
     if decision.action == "skip":
@@ -281,7 +282,9 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
         standard = standard_changes(item.assignments, item.library_path)
 
         def write_tags(path: Path) -> None:
-            TagWriter(overwrite=True).write_unplaced(path, item.tags, ext=dest.suffix.lstrip("."), standard=standard)
+            # The new file says what it was made from: the song's first record, or this assessment's.
+            tags = with_conversion_note(item.tags, item.recorded_source or source)
+            TagWriter(overwrite=True).write_unplaced(path, tags, ext=dest.suffix.lstrip("."), standard=standard)
 
         converted = transcode(source_path, temp, audio, policy, soxr=soxr, finish=write_tags)
     except TranscodeError as exc:

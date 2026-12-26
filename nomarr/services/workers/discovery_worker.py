@@ -242,6 +242,7 @@ def _execute_deferred_writes(
     ``record`` receives how long the whole write took (stage ``"write"``, ms).
     """
     started = internal_ms().value
+    from nomarr.components.conversion.conversion_record_comp import record_first_assessment
     from nomarr.components.library.library_song_mutation_comp import set_chromaprint
     from nomarr.components.library.library_song_state_comp import transition_song_state
     from nomarr.components.workers.worker_discovery_comp import release_claim
@@ -253,6 +254,11 @@ def _execute_deferred_writes(
         try:
             if writes.chromaprint:
                 set_chromaprint(db, writes.song, writes.chromaprint)
+            if writes.conversion_source is not None:
+                try:
+                    record_first_assessment(db, writes.song, source=writes.conversion_source)
+                except Exception:  # advisory: the song's analysis counts without it, and the next one measures again
+                    logger.warning("The source record of %s was not stored", writes.path, exc_info=True)
             if writes.raw_output_streams or writes.backbone_vectors:
                 # Streams once, every backbone's vectors and embedding stream, one transaction.
                 db.ml.replace_song_analysis_results(
@@ -712,7 +718,7 @@ class DiscoveryWorker(multiprocessing.Process):
         from nomarr.components.library.library_song_query_comp import stored_chromaprint
         from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono_rates
         from nomarr.components.workers.worker_discovery_comp import discover_and_claim_file, release_claim
-        from nomarr.workflows.processing.process_file_wf import song_needs_vibe_vector
+        from nomarr.workflows.processing.process_file_wf import song_needs_source_record, song_needs_vibe_vector
 
         if onnx_cache is None or self._stop_event.is_set():
             return None
@@ -728,10 +734,13 @@ class DiscoveryWorker(multiprocessing.Process):
         if song_needs_vibe_vector(db, song, onnx_cache, fingerprint_stored=bool(stored_chromaprint(db, song))):
             rates.append(VIBE_SAMPLE_RATE)
 
+        # A song with no source record has its file's lowpass measured in the same decode.
+        measure = song_needs_source_record(db, song)
+
         def timed_decode() -> dict[int, LoadAudioMonoResult]:
             started = internal_ms().value
             try:
-                return load_audio_mono_rates(song_value.path, rates)
+                return load_audio_mono_rates(song_value.path, rates, measure_cutoff=measure)
             finally:
                 self._record_time("decode", internal_ms().value - started)
 

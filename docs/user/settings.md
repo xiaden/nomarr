@@ -88,5 +88,5 @@ Under **More controls**:
 **Danger zone** (folded). These are rarely needed and hard to take back. Each asks you to confirm.
 
 - **Restart Nomarr**: restarts the server. Running jobs stop and resume afterwards. The page reconnects by itself.
-- **Clear library data**: removes every song, tag, vector and scan from Nomarr, for a full re-import. Your libraries and settings stay, and so do research votes and the genres you chose to keep in Curate. Season marks, duplicates you kept and re-acquire flags go with the songs. Nothing is deleted from your music files. Running work stops first. The next scan starts again from scratch. It cannot be undone.
+- **Clear library data**: removes every song, tag, vector and scan from Nomarr, for a full re-import. Your libraries and settings stay, and so do research votes and the genres you chose to keep in Curate. Season marks and duplicates you kept go with the songs. The re-acquire list is rebuilt from your files when they are scanned and analysed again: converted and dismissed songs carry a note of it. Nothing is deleted from your music files. Running work stops first. The next scan starts again from scratch. It cannot be undone.
 - **Clear research data**: deletes every Compare, Duels and Moods experiment: votes, results and history. Your library, its tags and Curate's kept results are not touched. It cannot be undone.

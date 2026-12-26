@@ -14,9 +14,9 @@ they mention belong to requirements that these replaced.
 | [Requirements](requirements.md) | 66 |
 | [Playlists and Navidrome](playlists.md) | 59 |
 | [Research](research.md) | 11 |
-| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 128 |
+| [Curate: tags, formats, duplicates, Lidarr](curate.md) | 136 |
 | [Search, similarity and the library map](explore.md) | 50 |
-| [Analysis and calibration](analysis.md) | 50 |
+| [Analysis and calibration](analysis.md) | 51 |
 | [Library, scans and files](library.md) | 49 |
 | [Workers and background jobs](workers.md) | 20 |
 | [The web pages](interface.md) | 13 |

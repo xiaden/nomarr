@@ -19,6 +19,7 @@ from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from nomarr.components.conversion.conversion_note_comp import read_conversion_note
 from nomarr.components.library.musicbrainz_ids_comp import read_musicbrainz_ids
 from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
 from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
@@ -193,7 +194,8 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
 
     Handles format-specific tag extraction based on file extension.
     Extracts the file's own source metadata (artist, album, ISRC, etc.). Nomarr's
-    ``nom:`` tags are not read back: they are projections of database truth.
+    ``nom:`` tags are not read back: they are projections of database truth. The one exception is the
+    conversion note, which is the only record of what a converted file was made from.
 
     Args:
         file_path: LibraryPath to audio file (must be valid)
@@ -210,6 +212,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
         - all_tags: dict[str, str] (all tags as strings)
         - isrc: str | None (the file's ISRC field)
         - musicbrainz: dict[str, list[str]] (canonical tag name -> MusicBrainz IDs the file carries)
+        - conversion_note: str | None (the file's ``nom:conversionnote``, bookkeeping and not a tag)
 
     Raises:
         ValueError: If path is invalid
@@ -237,6 +240,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
         "all_tags": {},
         "isrc": None,
         "musicbrainz": {},
+        "conversion_note": None,
     }
     file_ext = os.path.splitext(path_str)[1].lower()
     try:
@@ -313,6 +317,7 @@ def _extract_mp4_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     if not isinstance(audio, MP4) or not audio.tags:
         return
     metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
+    metadata["conversion_note"] = read_conversion_note(audio.tags)
     metadata["all_tags"] = normalize_mp4_tags(audio.tags)
     _apply_common_tag_fields(metadata)
 
@@ -322,6 +327,7 @@ def _extract_flac_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     if not isinstance(audio, FLAC):
         return
     metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
+    metadata["conversion_note"] = read_conversion_note(audio.tags)
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio))
     _apply_common_tag_fields(metadata)
 
@@ -331,6 +337,7 @@ def _extract_ogg_metadata(audio: Any, metadata: dict[str, Any]) -> None:
     if not isinstance(audio, OggOpus | OggVorbis) or not audio.tags:
         return
     metadata["musicbrainz"] = read_musicbrainz_ids(audio.tags)
+    metadata["conversion_note"] = read_conversion_note(audio.tags)
     metadata["all_tags"] = normalize_vorbis_tags(dict(audio.tags))
     _apply_common_tag_fields(metadata)
 
@@ -342,6 +349,7 @@ def _extract_mp3_metadata(file_path: LibraryPath, metadata: dict[str, Any]) -> N
     except ID3NoHeaderError:
         return  # No ID3 header: no tags, but the duration read from the stream stays.
     metadata["musicbrainz"] = read_musicbrainz_ids(id3)
+    metadata["conversion_note"] = read_conversion_note(id3)
     metadata["all_tags"] = normalize_id3_tags(dict(id3))
     _apply_common_tag_fields(metadata)
 

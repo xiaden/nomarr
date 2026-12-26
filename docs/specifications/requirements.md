@@ -927,9 +927,9 @@ Proven by:
 
 ## Removing or clearing library data leaves nothing built from the removed songs
 
-Requirement `20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-`, version 3
+Requirement `20261221-145102-removing-or-clearing-library-data-leaves-nothing-built-from-the-removed-`, version 4
 
-Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks, duplicates kept and re-acquire flags belong to the songs and go with them.
+Removing a library and adding it back, or clearing library data, never leaves Nomarr producing incorrect information: nothing computed from the removed songs (indexes, remembered verdicts or job results) is served afterwards. Research votes and the genres kept in Curate are not derived data and are kept. Season marks and duplicates kept belong to the songs and go with them. A re-acquire flag goes too, and comes back only from the file itself.
 
 Proven by:
 
@@ -1070,7 +1070,7 @@ Served by:
 
 - [Nomarr's tags use each format's native way to hold several values](curate.md#20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain)
 - [Cleaning Nomarr's tags drops only what Nomarr no longer writes](curate.md#20261221-073411-cleaning-nomarr-namespace-tags-removes-only-tags-nomarr-did-not-generate)
-- [Nothing is read back from a file's Nomarr tags](curate.md#20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-)
+- [Moods and scores are never read back from a file](curate.md#20261222-044505-hydration-takes-only-source-metadata-from-a-file-s-nomarr-namespace-and-)
 - [Writing Nomarr's tags touches only its own namespace and never doubles it](curate.md#20261225-230726-writing-nomarr-s-tags-touches-only-its-own-namespace-and-never-doubles-i)
 
 Proven by:

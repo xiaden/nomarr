@@ -524,7 +524,7 @@ def test_a_new_song_gets_a_vibe_vector_and_a_vibe_failure_never_fails_the_analys
     vibe_command = BackboneVectorWrite(vector=(0.5, 0.5), model_suite_hash="vibe:t", num_segments=2)
     sample_rates: list[int] = []
 
-    def load(_path: object, rates: list[int]) -> dict[int, LoadAudioMonoResult]:
+    def load(_path: object, rates: list[int], *, measure_cutoff: bool = False) -> dict[int, LoadAudioMonoResult]:
         sample_rates.extend(rates)
         return {r: LoadAudioMonoResult(waveform=MagicMock(), sample_rate=r, duration=120.0) for r in rates}
 

@@ -69,3 +69,46 @@ class TestConfigEndpoints:
 
         assert response.status_code == 400
         assert "cannot be edited" in response.json()["detail"]
+
+
+@pytest.mark.unit
+@pytest.mark.mocked
+class TestReacquireBars:
+    """Saving a re-acquire bar recomputes the list in the same request."""
+
+    @pytest.mark.spec("20261226-024246-changing-a-re-acquire-bar-changes-the-list-at-once")
+    @pytest.mark.proves(
+        "After one is changed, the list holds the songs that fall short of the new bars, without a scan, an analysis or a conversion."
+    )
+    @pytest.mark.parametrize(
+        ("key", "recomputed"),
+        [("format_reacquire_kbps", True), ("format_target", True), ("scan_interval", False)],
+    )
+    def test_saving_a_bar_recomputes_every_songs_flag_before_the_request_ends(
+        self, client: TestClient, mock_config_service: MagicMock, key: str, recomputed: bool
+    ) -> None:
+        formats = MagicMock()
+        with (
+            patch.object(config_if, "WEB_EDITABLE_KEYS", frozenset({key})),
+            patch.object(config_if, "get_format_conversion_service", return_value=formats),
+        ):
+            response = client.post("/config", json={"key": key, "value": "192"})
+
+        assert response.status_code == 200
+        mock_config_service.set.assert_called_once()
+        assert formats.refresh_reacquire.called is recomputed
+
+    @pytest.mark.spec("20261226-024246-changing-a-re-acquire-bar-changes-the-list-at-once")
+    @pytest.mark.proves("After one is changed, the list holds the songs that fall short of the new bars")
+    def test_a_bar_that_cannot_be_read_is_refused_and_not_saved(
+        self, client: TestClient, mock_config_service: MagicMock
+    ) -> None:
+        formats = MagicMock()
+        formats.check_rule.side_effect = ValueError("Re-acquire bar 'mp3' is not codec:kbps (e.g. mp3:224)")
+        with patch.object(config_if, "get_format_conversion_service", return_value=formats):
+            response = client.post("/config", json={"key": "format_reacquire_kbps", "value": "mp3"})
+
+        assert response.status_code == 400
+        assert "codec:kbps" in response.json()["detail"]
+        mock_config_service.set.assert_not_called()
+        formats.refresh_reacquire.assert_not_called()

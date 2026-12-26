@@ -11,6 +11,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.conversion.audio_probe_comp import ProbeError, probe_audio
+from nomarr.components.conversion.conversion_record_comp import conversion_source
+from nomarr.components.conversion.format_policy_comp import source_label
 from nomarr.components.infrastructure.path_comp import build_library_path_for_song
 from nomarr.components.library.library_song_query_comp import stored_chromaprint
 from nomarr.components.ml.audio.ml_audio_comp import (
@@ -54,6 +57,7 @@ if TYPE_CHECKING:
     from nomarr.helpers.dataclasses.song_tag_dataclass import SongMoods
     from nomarr.helpers.dataclasses.vector_dataclass import BackboneVectorWrite
     from nomarr.helpers.dto.ml_dto import LoadAudioMonoResult
+    from nomarr.helpers.dto.path_dto import LibraryPath
     from nomarr.persistence.db import Database
 
 
@@ -80,6 +84,22 @@ def song_needs_vibe_vector(
     if song is None or cache.vibe is None or not _vibe_model_usable(cache):
         return False
     return not (fingerprint_stored and db.ml.has_song_vector(VIBE_BACKBONE, song, cache.vibe.tag))
+
+
+def song_needs_source_record(db: Database, song: SongIdentity | None) -> bool:
+    """Whether the song has no source record yet, so the decode of its file also measures its sound."""
+    return song is not None and conversion_source(db, song) is None
+
+
+def _source_record(library_path: LibraryPath, cutoff_hz: int | None) -> str | None:
+    """The source text of a file from its header and the lowpass measured while decoding; ``None`` when it cannot be probed."""
+    try:
+        return source_label(probe_audio(library_path.absolute), cutoff_hz)
+    except ProbeError as exc:
+        logger.warning(
+            "[processor] Could not read the format of %s for its source record: %s", library_path.absolute, exc
+        )
+        return None
 
 
 def process_file_workflow(
@@ -165,7 +185,9 @@ def process_file_workflow(
         wanted = [target_sr, VIBE_SAMPLE_RATE] if needs_vibe else [target_sr]
         missing = [rate for rate in wanted if rate not in decoded]
         if missing:
-            decoded.update(load_audio_mono_rates(library_path, missing))
+            # A decode made here (no prefetch) measures the file's lowpass in the same pass, for a song with no source record.
+            measure = audio is None and song_needs_source_record(db, song)
+            decoded.update(load_audio_mono_rates(library_path, missing, measure_cutoff=measure))
         shared_audio = decoded[target_sr]
     except AudioLoadShutdownError:
         raise
@@ -182,6 +204,11 @@ def process_file_workflow(
             tags_written=0,
             head_results={"_crash": {"status": "crash", "reason": str(e)}},
         )
+    source_text = (
+        _source_record(library_path, shared_audio.source_cutoff_hz)
+        if song is not None and shared_audio.source_cutoff_measured
+        else None
+    )
     shared_chromaprint = (
         None if fingerprint_stored else compute_chromaprint(shared_audio.waveform, shared_audio.sample_rate)
     )
@@ -379,6 +406,7 @@ def process_file_workflow(
             failed_backbones=dict(embed_result.errors),
             moods=moods,
             cutoffs=cutoffs,
+            conversion_source=source_text,
         )
     elapsed_ms = internal_ms().value - start_all.value
     elapsed = round(elapsed_ms / 1000, 2)

@@ -25,13 +25,19 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from nomarr.components.conversion.conversion_record_comp import note_for_file
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
 from nomarr.components.library.library_records_comp import find_library_containing_path
 from nomarr.components.library.reconciliation_comp import release_claim, set_file_written
 from nomarr.components.processing.file_write_comp import resolve_library_root
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
 from nomarr.components.tagging.file_tag_names_comp import load_file_tag_names
-from nomarr.components.tagging.tag_write_plan_comp import filter_tags_for_mode, nom_tags, standard_changes
+from nomarr.components.tagging.tag_write_plan_comp import (
+    filter_tags_for_mode,
+    nom_tags,
+    standard_changes,
+    with_conversion_note,
+)
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.fs_contract import FsFact
@@ -316,9 +322,20 @@ def write_file_tags_workflow(
         # Create tag writer with overwrite=True to clear namespace first
         tag_writer = TagWriter(overwrite=True, namespace=namespace)
 
+        # The note of a converted or dismissed song goes back in whatever the mode: the clearing above
+        # removes it with the rest of the namespace. A note the database has no record of stays as it is.
+        note, recorded = note_for_file(db, file_key, file_size=song.file_size, duration_seconds=song.duration_seconds)
+        file_tags = with_conversion_note(tags_to_write, note)
+
         # Write tags using atomic safe write
         result = tag_writer.write_safe(
-            library_path, tags_to_write, library_root, expected_mtime_ms, expected_size, standard
+            library_path,
+            file_tags,
+            library_root,
+            expected_mtime_ms,
+            expected_size,
+            standard,
+            keep_conversion_note=not recorded,
         )
         evidence_class: RecoveryEvidence | None = None
         terminal_outcome: RecoveryTerminalOutcome | None = None
@@ -363,7 +380,13 @@ def write_file_tags_workflow(
                     # after the state was taken, so the guard covers what is read.
                     standard = standard_changes(assignments, library_path)
                     result = tag_writer.write_safe(
-                        library_path, tags_to_write, library_root, file_state[0], file_state[1], standard
+                        library_path,
+                        file_tags,
+                        library_root,
+                        file_state[0],
+                        file_state[1],
+                        standard,
+                        keep_conversion_note=not recorded,
                     )
                     terminal_outcome = cast("RecoveryTerminalOutcome", "rebaselined" if result.success else "raced")
                 except OSError, ValueError:

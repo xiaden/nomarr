@@ -177,9 +177,9 @@ Proven by:
 
 ## A library writes no Nomarr tags, only moods, or everything
 
-Specification `20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e`, version 8
+Specification `20261221-061019-library-tag-files-are-projections-reconciled-from-database-truth-by-an-e`, version 9
 
-Write mode none removes the Nomarr namespace from files, minimal writes only the mood tiers, full writes all available Nomarr tags and is the default.
+Write mode none removes Nomarr's moods and scores from files, minimal writes only the mood tiers, full writes all available Nomarr tags and is the default.
 
 Serves:
 
@@ -368,6 +368,25 @@ Proven by:
 - `tests/integration/test_vram_concurrent_release.py`
 - `tests/unit/components/ml/onnx/test_ml_base.py`
 - `tests/unit/persistence/database/test_app_repo.py`
+
+<a id="20261226-024250-analysis-measures-the-sound-of-every-file-that-has-no-source-record"></a>
+
+## Analysis measures the sound of every file that has no source record
+
+Specification `20261226-024250-analysis-measures-the-sound-of-every-file-that-has-no-source-record`, version 1
+
+Files that are never converted would otherwise never be checked. The analysis has already decoded the file at its own sample rate, so the measurement uses that audio and does not open the file again.
+
+Serves:
+
+- [The re-acquire list is rebuilt from the files themselves](curate.md#20261226-024246-the-re-acquire-list-is-rebuilt-from-the-files-themselves)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/components/ml/audio/test_ml_audio_comp_source_cutoff.py`
+- `tests/unit/services/test_discovery_worker_private_helpers.py`
+- `tests/unit/workflows/processing/test_process_file_source_record.py`
 
 <a id="20261225-230718-changing-a-library-s-write-mode-is-confirmed-first"></a>
 

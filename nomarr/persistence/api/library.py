@@ -239,11 +239,20 @@ class LibraryDb:
     def set_conversion(self, identity: SongIdentity, *, source: str | None, reacquire: str | None) -> bool:
         return self._songs.set_conversion(identity, source=source, reacquire=reacquire)
 
-    def clear_reacquire(self, identity: SongIdentity) -> bool:
-        return self._songs.clear_reacquire(identity)
+    def set_conversion_if_unset(self, identity: SongIdentity, *, source: str, reacquire: str | None) -> bool:
+        return self._songs.set_conversion_if_unset(identity, source=source, reacquire=reacquire)
 
-    def clear_reacquire_album(self, identity: SongIdentity) -> int:
-        return self._songs.clear_reacquire_album(identity)
+    def dismiss_reacquire(self, identity: SongIdentity) -> list[SongIdentity]:
+        return self._songs.dismiss_reacquire(identity)
+
+    def dismiss_reacquire_album(self, identity: SongIdentity) -> list[SongIdentity]:
+        return self._songs.dismiss_reacquire_album(identity)
+
+    def list_conversion_groups(self) -> list[tuple[str, str | None]]:
+        return self._songs.list_conversion_groups()
+
+    def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
+        return self._songs.apply_reacquire_reasons(reasons)
 
     def list_reacquire(
         self, limit_albums: int, *, offset: int = 0, reason: str | None = None, search: str = ""
