@@ -28,7 +28,6 @@ from nomarr.helpers.dto.analytics_dto import (
     ComputeTagCorrelationMatrixParams,
     ComputeTagFrequenciesParams,
     ComputeTagFrequenciesResult,
-    MoodDistributionData,
     MoodTierCountItem,
     TagCorrelationData,
 )
@@ -162,45 +161,6 @@ def compute_tag_correlation_matrix(params: ComputeTagCorrelationMatrixParams) ->
                 tier_correlations[correlation_key] = round(count / size, 3)
         mood_tier_correlations[mood] = dict(sorted(tier_correlations.items(), key=lambda x: x[1], reverse=True))
     return TagCorrelationData(mood_correlations=mood_correlations, mood_tier_correlations=mood_tier_correlations)
-
-
-def compute_mood_distribution(mood_counts: Mapping[tuple[str, str], int]) -> MoodDistributionData:
-    """Compute mood distribution from how many songs carry each mood tag value.
-
-    Tag values are single moods (legacy JSON-array strings are also accepted).
-
-    Args:
-        mood_counts: ``{(mood_type, tag_value): songs}``, e.g. ``("nom:mood-strict", "Happy")``
-
-    Returns:
-        MoodDistributionData with mood tier distributions and top moods
-
-    """
-    logger.info("[analytics] Computing mood distribution")
-    mood_strict_counts: Counter = Counter()
-    mood_regular_counts: Counter = Counter()
-    mood_loose_counts: Counter = Counter()
-    counter_map = {
-        "mood-strict": mood_strict_counts,
-        "mood-regular": mood_regular_counts,
-        "mood-loose": mood_loose_counts,
-    }
-    for (mood_type, tag_value), count in mood_counts.items():
-        counter = counter_map.get(_tier_name(mood_type))
-        if counter is None:
-            continue
-        for mood in _tag_values(tag_value):
-            counter[mood] += count
-    all_moods: Counter = Counter()
-    all_moods.update(mood_strict_counts)
-    all_moods.update(mood_regular_counts)
-    all_moods.update(mood_loose_counts)
-    return MoodDistributionData(
-        mood_strict=dict(mood_strict_counts.most_common()),
-        mood_regular=dict(mood_regular_counts.most_common()),
-        mood_loose=dict(mood_loose_counts.most_common()),
-        top_moods=all_moods.most_common(),
-    )
 
 
 def compute_mood_tier_counts(mood_counts: Mapping[tuple[str, str], int]) -> list[MoodTierCountItem]:

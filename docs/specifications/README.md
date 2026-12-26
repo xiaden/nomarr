@@ -21,5 +21,5 @@ they mention belong to requirements that these replaced.
 | [Workers and background jobs](workers.md) | 20 |
 | [The web pages](interface.md) | 15 |
 | [API, sign-in and settings](api.md) | 17 |
-| [Storage](storage.md) | 9 |
+| [Storage](storage.md) | 10 |
 | [Build, release and tests](build.md) | 10 |

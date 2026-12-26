@@ -2,6 +2,22 @@
 
 [All specifications](README.md)
 
+<a id="20261226-115950-a-changed-file-s-length-is-taken-from-the-file-as-it-is-now"></a>
+
+## A changed file's length is taken from the file as it is now
+
+Specification `20261226-115950-a-changed-file-s-length-is-taken-from-the-file-as-it-is-now`, version 1
+
+The stored length belongs to the file it was read from. A scan that finds another size or modified time drops it unless it measured the new file itself, and reading the tags fills it in again. A file scanned while it was still being copied would otherwise keep the length of the first part. An unchanged file keeps its length.
+
+Serves:
+
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+
+Proven by:
+
+- `tests/unit/persistence/database/test_song_repo.py`
+
 <a id="20261225-230745-a-database-limit-is-timed-on-a-production-size-copy-never-on-production"></a>
 
 ## A database limit is timed on a production-size copy, never on production

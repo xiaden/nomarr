@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from nomarr.components.analytics.analytics_comp import (
-    compute_mood_distribution,
     compute_mood_tier_counts,
     compute_tag_frequencies,
 )
@@ -32,8 +31,6 @@ from nomarr.components.tagging.tag_stats_comp import get_tag_frequencies
 from nomarr.helpers.dto import TagSpec
 from nomarr.helpers.dto.analytics_dto import (
     ComputeTagFrequenciesParams,
-    MoodDistributionItem,
-    MoodDistributionResult,
     MoodTierCountsResult,
     TagCoOccurrenceData,
     TagCorrelationData,
@@ -134,50 +131,14 @@ class AnalyticsFacade:
         tag_frequencies = self.get_tag_frequencies(limit=limit)
         return TagFrequenciesResult(tag_frequencies=tag_frequencies)
 
-    def get_tag_correlation_matrix(self) -> TagCorrelationData:
-        """Compute VALUE-based correlation matrix for mood tags: every mood against every mood and tier value."""
-        return get_mood_correlations(self._db, self.cfg.namespace)
-
-    def get_mood_distribution(self, library: Library | None = None) -> list[MoodDistributionItem]:
-        """Get mood distribution across all tiers.
+    def get_tag_correlation_matrix(self, library: Library | None = None) -> TagCorrelationData:
+        """Compute VALUE-based correlation matrix for mood tags: every mood against every mood and tier value.
 
         Args:
             library: Optional domain ``Library`` (natural identity) to filter by.
 
-        Returns:
-            List of MoodDistributionItem DTOs
-
         """
-        result = compute_mood_distribution(get_mood_value_counts(self._db, library))
-
-        # Transform to list format with percentages
-        top_moods = result.top_moods
-        total_moods = sum(count for _, count in top_moods)
-
-        return [
-            MoodDistributionItem(
-                mood=mood,
-                count=count,
-                percentage=round((count / total_moods * 100), 2) if total_moods > 0 else 0,
-            )
-            for mood, count in top_moods
-        ]
-
-    def get_mood_distribution_with_result(self, library: Library | None = None) -> MoodDistributionResult:
-        """Get mood distribution with wrapper DTO.
-
-        Same data as ``get_mood_distribution`` but wrapped in a
-        ``MoodDistributionResult`` DTO suitable for API responses.
-
-        Args:
-            library: Optional domain ``Library`` (natural identity) to filter by.
-
-        Returns:
-            MoodDistributionResult DTO with mood_distribution list.
-
-        """
-        mood_distribution = self.get_mood_distribution(library=library)
-        return MoodDistributionResult(mood_distribution=mood_distribution)
+        return get_mood_correlations(self._db, self.cfg.namespace, library)
 
     def get_mood_tier_counts_with_result(self, library: Library | None = None) -> MoodTierCountsResult:
         """Songs per mood in each of the strict, regular and loose tiers.

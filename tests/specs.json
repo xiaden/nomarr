@@ -2716,5 +2716,11 @@
   "kind": "SPEC",
   "title": "In the search box a: and al: take one word, or several in quotes",
   "version": "1"
+ },
+ "20261226-115950-a-changed-file-s-length-is-taken-from-the-file-as-it-is-now": {
+  "content": "The stored length belongs to the file it was read from. A scan that finds another size or modified time drops it unless it measured the new file itself, and reading the tags fills it in again. A file scanned while it was still being copied would otherwise keep the length of the first part. An unchanged file keeps its length.",
+  "kind": "SPEC",
+  "title": "A changed file's length is taken from the file as it is now",
+  "version": "1"
  }
 }

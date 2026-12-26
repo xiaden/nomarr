@@ -402,9 +402,17 @@ class SongRepository:
                     col: insert_stmt.excluded[col] for col in columns if col not in _KEEP_ON_RESCAN
                 }
                 if "duration_seconds" in set_clause:
-                    # A scan reads no audio, so its entry has no duration; keep the stored one.
-                    set_clause["duration_seconds"] = func.coalesce(
-                        insert_stmt.excluded.duration_seconds, _T.c.duration_seconds
+                    # Most scan entries have no duration. An unchanged file keeps the stored one; a changed
+                    # file's is of the old file, so it goes and reading the tags fills in the new one.
+                    set_clause["duration_seconds"] = case(
+                        (
+                            and_(
+                                insert_stmt.excluded.file_size == _T.c.file_size,
+                                insert_stmt.excluded.modified_time == _T.c.modified_time,
+                            ),
+                            func.coalesce(insert_stmt.excluded.duration_seconds, _T.c.duration_seconds),
+                        ),
+                        else_=insert_stmt.excluded.duration_seconds,
                     )
                 stmt = insert_stmt.on_conflict_do_update(
                     constraint="uq_songs_library_path",

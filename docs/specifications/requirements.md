@@ -288,6 +288,7 @@ Served by:
 - [A conversion writes the Nomarr tags into the new file itself](curate.md#20261224-131930-a-conversion-writes-the-nomarr-tags-into-the-new-file-itself)
 - [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
 - [A batch leaves the same rows as hydrating each song alone](curate.md#20261225-230613-a-batch-leaves-the-same-rows-as-hydrating-each-song-alone)
+- [A changed file's length is taken from the file as it is now](storage.md#20261226-115950-a-changed-file-s-length-is-taken-from-the-file-as-it-is-now)
 
 Proven by:
 

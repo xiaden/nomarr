@@ -19,7 +19,7 @@ Rules for DTO modules:
 
 Dataclass Classification:
 - Category A (Cross-layer DTOs): Moved to helpers/dto/<domain>_dto.py
-  * Analytics: TagCorrelationData, MoodDistributionData, MoodCoOccurrenceData
+  * Analytics: TagCorrelationData, MoodCoOccurrenceData
   * Navidrome: PlaylistPreviewResult, SmartPlaylistFilter, TagCondition
   * Processing: ProcessorConfig, TagWriteProfile
 
@@ -35,7 +35,6 @@ from __future__ import annotations
 
 from nomarr.helpers.dataclasses.tags_dataclass import Tag, Tags, TagValue
 from nomarr.helpers.dto.analytics_dto import (
-    MoodDistributionData,
     TagCoOccurrenceData,
     TagCorrelationData,
     TagSpec,
@@ -106,7 +105,6 @@ __all__ = [
     "LoadAudioMonoResult",
     "MatchResult",
     "MergeResult",
-    "MoodDistributionData",
     "NavidromeGeneratePlaylistsResult",
     "NavidromePersonalPlaylistContext",
     "NavidromePersonalPlaylistEntry",

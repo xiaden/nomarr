@@ -269,8 +269,8 @@ class TestSongRepository:
 
     @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
     @pytest.mark.proves("a rescan keeps what Nomarr already computed")
-    def test_rescan_upsert_keeps_tag_time_and_duration(self, pg_session) -> None:
-        """A scan entry carries neither a tag time nor a duration; the rescan must not blank them."""
+    def test_rescan_upsert_keeps_tag_time(self, pg_session) -> None:
+        """A scan entry carries no tag time; the rescan must not blank it."""
         lib_id = _create_library(pg_session)
         song_id = _create_song(pg_session, lib_id, "/music/known.mp3", "known.mp3")
         repo = SongRepository(pg_session)
@@ -295,7 +295,56 @@ class TestSongRepository:
         assert song["file_size"] == 2048
         assert song["modified_time"] == 2000
         assert song["last_tagged_at"] == 5000
-        assert song["duration_seconds"] == 180
+
+    @pytest.mark.spec("20261226-115950-a-changed-file-s-length-is-taken-from-the-file-as-it-is-now")
+    @pytest.mark.proves(
+        "A scan that finds another size or modified time drops it unless it measured the new file itself, "
+        "and reading the tags fills it in again."
+    )
+    @pytest.mark.parametrize(
+        ("size_change", "time_change", "measured", "after_scan", "after_reading_tags"),
+        [
+            (0, 0, None, 180, 180),  # an unchanged file keeps its length
+            (1, 0, None, None, 240),
+            (0, 1, None, None, 240),
+            (1, 1, 239.5, 239.5, 239.5),
+        ],
+    )
+    def test_rescan_takes_the_length_of_a_changed_file_again(
+        self,
+        pg_session,
+        size_change: int,
+        time_change: int,
+        measured: float | None,
+        after_scan: float | None,
+        after_reading_tags: float,
+    ) -> None:
+        lib_id = _create_library(pg_session)
+        song_id = _create_song(pg_session, lib_id, "/music/known.mp3", "known.mp3")
+        repo = SongRepository(pg_session)
+        before = repo.get_song_by_path_unscoped("/music/known.mp3")
+        assert before is not None
+
+        repo.upsert_songs_for_library(
+            lib_id,
+            [
+                {
+                    "path": "/music/known.mp3",
+                    "normalized_path": "known.mp3",
+                    "file_size": before["file_size"] + size_change,
+                    "modified_time": before["modified_time"] + time_change,
+                    "duration_seconds": measured,
+                }
+            ],
+        )
+
+        scanned = repo.get_song_by_path_unscoped("/music/known.mp3")
+        assert scanned is not None
+        assert scanned["duration_seconds"] == after_scan
+        repo.set_duration_if_unset(song_id, 240)
+        read = repo.get_song_by_path_unscoped("/music/known.mp3")
+        assert read is not None
+        assert read["duration_seconds"] == after_reading_tags
 
 
 def _move_payload(
