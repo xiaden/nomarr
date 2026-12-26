@@ -1338,7 +1338,7 @@ wheels = [
 
 [[package]]
 name = "nomarr"
-version = "1.0.0rc5"
+version = "1.0.0rc6"
 source = { editable = "." }
 default-groups = ["cpu", "dev"]
 dependencies = [
