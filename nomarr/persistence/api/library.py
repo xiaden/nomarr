@@ -705,6 +705,9 @@ class LibraryDb:
     def admin_cleanup_orphaned_tags(self) -> TagCleanupResult:
         return self._tags.admin_cleanup_orphaned_tags()
 
+    def delete_unused_tags(self, tags: Sequence[TagRef]) -> int:
+        return self._tags.delete_unused_tags(tags)
+
     def admin_truncate_tags(self) -> None:
         return self._tags.admin_truncate_tags()
 

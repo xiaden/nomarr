@@ -710,6 +710,17 @@ class LibraryTagsDb:
         deleted = self._tag_repo.delete_tags_by_ids(orphaned_ids) if orphaned_ids else 0
         return TagCleanupResult(deleted=deleted, orphaned=len(orphaned_ids))
 
+    def delete_unused_tags(self, tags: Sequence[TagRef]) -> int:
+        """Delete those of *tags* that no song carries (any more); returns how many.
+
+        For an edit, which can only have left its own values unused: looking through every
+        definition takes seconds on a large library.
+        """
+        ids = self._tag_repo.get_tag_ids_by_identities(
+            [{"namespace": _ordinary_namespace(t.namespace), "name": t.name, "value": str(t.value)} for t in tags]
+        )
+        return self._tag_repo.delete_tags_by_ids(list(ids.values())) if ids else 0
+
     def count_unowned_namespace_tags(self, namespace: str, keep: Callable[[str], bool]) -> tuple[int, int]:
         """Preview: ``(assignments, songs)`` that ``remove_unowned_namespace_tags`` would touch."""
         return self._song_tag_repo.count_namespace_assignments_except(namespace, keep)

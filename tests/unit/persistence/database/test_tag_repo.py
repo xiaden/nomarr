@@ -5,8 +5,9 @@ from __future__ import annotations
 from itertools import count
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import event, func, insert, select
 
+from nomarr.persistence.database import tag_repo as tag_repo_module
 from nomarr.persistence.database.song_tag_repo import SongTagRepository
 from nomarr.persistence.database.tag_repo import TagRepository
 from nomarr.persistence.models.library import Library
@@ -120,6 +121,33 @@ class TestTagRepository:
         assert deleted == 1
         assert tag_repo.get_tag(tag_id1) is not None
         assert tag_repo.get_tag(tag_id2) is None
+
+    @pytest.mark.spec("20261225-230622-page-batch-and-result-sizes-are-bounded-and-the-work-ends-inside-the-sta")
+    @pytest.mark.proves("Page, batch and result sizes have fixed upper bounds.")
+    def test_unused_tags_are_deleted_in_batches_of_a_fixed_size(self, pg_session, monkeypatch) -> None:
+        """One statement for 900,000 of them ran into the statement timeout, so none was ever deleted."""
+        monkeypatch.setattr(tag_repo_module, "TAG_DELETE_BATCH", 2)
+        for number in range(5):
+            _create_tag(pg_session, name="score", value=f"0.{number}", namespace="nom")
+        used = _create_tag(pg_session, name="score", value="0.9", namespace="nom")
+        _, song_id = _create_library_and_song(pg_session)
+        SongTagRepository(pg_session).assign_tag_to_song(song_id, used)
+        sizes: list[int] = []
+        connection = pg_session.connection()
+
+        def note(_conn, cursor, statement, *_rest) -> None:
+            if statement.startswith("DELETE FROM tags"):
+                sizes.append(cursor.rowcount)
+
+        event.listen(connection.engine, "after_cursor_execute", note)
+        try:
+            deleted = TagRepository(pg_session).cleanup_orphaned_tags()
+        finally:
+            event.remove(connection.engine, "after_cursor_execute", note)
+
+        assert deleted == 5
+        assert sorted(sizes) == [1, 2, 2]
+        assert TagRepository(pg_session).get_tag(used) is not None
 
     # ── search ──────────────────────────────────────────────────
 
