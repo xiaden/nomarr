@@ -58,38 +58,39 @@ def record_conversion(db: Database, song: SongIdentity, *, source: str, reacquir
 
 
 def lidarr_delivered_to_folder(db: Database, song: SongIdentity) -> bool:
-    """Whether an album download Lidarr was asked for reached the folder of *song* (see ``first_assessment_label``)."""
-    return db.lidarr.folder_request_delivered(song.library.library_uuid, song.normalized_path)
+    """Whether the file of *song*, not measured yet, is the copy of an album Lidarr was asked for.
+
+    Lidarr may convert what it brought before Nomarr sees it, so a lossy file can be that copy too, but only
+    once the download is known to have arrived. Until then only a lossless file is, since that is what was asked for.
+    """
+    lossless = estimate_source(song.normalized_path, 0, None).lossless
+    return db.lidarr.folder_request_delivered(song.library.library_uuid, song.normalized_path, or_on_its_way=lossless)
 
 
 def record_first_assessment(db: Database, song: SongIdentity, *, source: str) -> bool:
     """Store what analysis measured of a song's file, unless the song already has a source record.
 
     The re-acquire reason is the one the source has under the rules as stored; with rules that cannot be
-    read there is none yet, and the next save of the rules works it out. A lossless source that still falls
-    short after a Lidarr download is stored marked "no better copy".
+    read there is none yet, and the next save of the rules works it out. A copy Lidarr brought that still
+    falls short is stored marked "no better copy".
     """
     try:
         policy = policy_from_database(db)
     except ValueError:
         return db.library.set_conversion_if_unset(song, source=source, reacquire=None)
-    source = first_assessment_label(source, policy, sent=lidarr_delivered_to_folder(db, song))
+    source = first_assessment_label(source, policy, delivered=lidarr_delivered_to_folder(db, song))
     return db.library.set_conversion_if_unset(song, source=source, reacquire=reacquire_reason_of_label(source, policy))
 
 
 def mark_no_better_copy(db: Database, song: SongIdentity) -> bool:
-    """Mark a flagged song whose own Lidarr download arrived with the same sound as it had before.
+    """Mark a song that is still flagged after a scan took in the file Lidarr replaced: it sounds as it did before.
 
-    The file was replaced by a lossless copy that is no better, so its record gets the "no better copy" mark and
-    the verdict under the rules as stored; the file is queued for the note. Returns whether the record changed.
+    Its record gets the "no better copy" mark and the verdict under the rules as stored; the file is queued for
+    the note. Returns whether the record changed.
     """
     source = conversion_source(db, song)
     parsed = parse_source_label(source) if source is not None else None
-    if source is None or parsed is None or parsed.no_better or parsed.dismissed or not parsed.source.lossless:
-        return False
-    if not estimate_source(song.normalized_path, 0, None).lossless:  # a lossy file there is not the copy that came
-        return False
-    if not db.lidarr.song_request_arrived(song.library.library_uuid, song.normalized_path):
+    if source is None or parsed is None or parsed.no_better or parsed.dismissed:
         return False
     try:
         policy = policy_from_database(db)

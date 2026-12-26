@@ -13,7 +13,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.conversion.conversion_record_comp import mark_no_better_copy
 from nomarr.components.conversion.format_policy_comp import parse_source_label
 from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.move_detection_comp import fingerprint_new_files, song_identity_for
@@ -49,10 +48,9 @@ def reimport_replaced_songs(
 
     Call it before the changed entries are stored: once a song's new modified time is stored, no
     later scan looks at the file again. A song keeps its flag when its fingerprint is the same
-    (only its tags changed), unless Lidarr's lossless download for it arrived: then the same sound
-    is all there is to get, and the song is marked "no better copy". Returns the paths of flagged
-    songs whose file could not be fingerprinted: the caller must not store their new size and time,
-    so the next scan compares them again.
+    (only its tags changed; the Lidarr connection settles the ones it replaced). Returns the paths of
+    flagged songs whose file could not be fingerprinted: the caller must not store their new size and
+    time, so the next scan compares them again.
     """
     flagged = [
         (entry, stored)
@@ -67,10 +65,9 @@ def reimport_replaced_songs(
         if fingerprint is None:
             unreadable.add(entry["path"])
             continue
-        song = song_identity_for(library, entry["normalized_path"])
         if fingerprint == stored:
-            mark_no_better_copy(db, song)
             continue
+        song = song_identity_for(library, entry["normalized_path"])
         db.library.replace_song_for_reimport(
             song,
             SongReplacementInput(

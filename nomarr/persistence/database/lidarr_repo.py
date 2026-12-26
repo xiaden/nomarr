@@ -36,6 +36,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_NEXT,
     REQUEST_SEARCHING,
     REQUEST_TAKEN_IN,
+    REQUESTS_DELIVERED,
     REQUESTS_KEPT_WHEN_SENT,
     REQUESTS_SENDABLE,
     REQUESTS_WAITING,
@@ -63,6 +64,17 @@ _LIBRARIES = cast("Table", LibraryModel.__table__)
 
 #: The folder a requested song lies in: an album, and what the line takes at a time.
 _FOLDER = folder_of(_REQUESTS.c.normalized_path)
+
+#: The requested song is on the re-acquire list.
+_STILL_FLAGGED = exists(
+    select(1)
+    .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
+    .where(
+        _LIBRARIES.c.library_uuid == _REQUESTS.c.library_uuid,
+        _SONGS.c.normalized_path == _REQUESTS.c.normalized_path,
+        _SONGS.c.reacquire_reason.is_not(None),
+    )
+).correlate(_REQUESTS)
 
 
 class LidarrRepository:
@@ -338,25 +350,21 @@ class LidarrRepository:
             update(_REQUESTS).where(_REQUESTS.c.outcome == REQUEST_SEARCHING).values(outcome=REQUEST_NEXT)
         )
 
-    def has_request_in_folder(self, library_uuid: str, normalized_path: str, outcomes: Sequence[str]) -> bool:
-        """Whether a song in the folder of *normalized_path* has a request with one of *outcomes*."""
+    def folder_request_delivered(self, library_uuid: str, normalized_path: str, *, or_on_its_way: bool) -> bool:
+        """Whether a song in the folder of *normalized_path* has a request whose download arrived.
+
+        A grabbed one counts once its song is off the list, which is what a scan of the new file does before
+        the queue is looked at again; with *or_on_its_way* every grabbed one counts.
+        """
+        grabbed = _REQUESTS.c.outcome == REQUEST_GRABBED
         stmt = select(
             exists().where(
                 _REQUESTS.c.library_uuid == library_uuid,
                 folder_of(literal(normalized_path)) == _FOLDER,
-                _REQUESTS.c.outcome.in_(list(outcomes)),
-            )
-        )
-        with map_persistence_exceptions(self._session):
-            return bool(self._session.execute(stmt).scalar_one())
-
-    def has_request(self, library_uuid: str, normalized_path: str, outcomes: Sequence[str]) -> bool:
-        """Whether this song has a request with one of *outcomes*."""
-        stmt = select(
-            exists().where(
-                _REQUESTS.c.library_uuid == library_uuid,
-                _REQUESTS.c.normalized_path == normalized_path,
-                _REQUESTS.c.outcome.in_(list(outcomes)),
+                or_(
+                    _REQUESTS.c.outcome.in_(REQUESTS_DELIVERED),
+                    grabbed if or_on_its_way else and_(grabbed, ~_STILL_FLAGGED),
+                ),
             )
         )
         with map_persistence_exceptions(self._session):
@@ -369,15 +377,6 @@ class LidarrRepository:
         measured yet, and the request is what tells that measurement the lossless copy came from Lidarr. It
         stays as ``taken_in`` until every song in its folder has a source record, and is then dropped.
         """
-        still_flagged = exists(
-            select(1)
-            .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
-            .where(
-                _LIBRARIES.c.library_uuid == _REQUESTS.c.library_uuid,
-                _SONGS.c.normalized_path == _REQUESTS.c.normalized_path,
-                _SONGS.c.reacquire_reason.is_not(None),
-            )
-        )
         folder_unrecorded = exists(
             select(1)
             .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
@@ -391,14 +390,14 @@ class LidarrRepository:
             with self._session.begin_nested():
                 self._session.execute(
                     update(_REQUESTS)
-                    .where(~still_flagged, _REQUESTS.c.outcome.in_((REQUEST_GRABBED, REQUEST_ARRIVED)))
+                    .where(~_STILL_FLAGGED, _REQUESTS.c.outcome.in_((REQUEST_GRABBED, REQUEST_ARRIVED)))
                     .values(outcome=REQUEST_TAKEN_IN)
                 )
                 dropped = self._session.execute(
                     delete(_REQUESTS).where(
                         or_(
                             and_(
-                                ~still_flagged,
+                                ~_STILL_FLAGGED,
                                 _REQUESTS.c.outcome.not_in((REQUEST_SEARCHING, REQUEST_TAKEN_IN)),
                             ),
                             and_(_REQUESTS.c.outcome == REQUEST_TAKEN_IN, ~folder_unrecorded),

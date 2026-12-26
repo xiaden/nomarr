@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from nomarr.helpers.constants.lidarr_limits import REQUEST_ARRIVED, REQUESTS_DELIVERED
 from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrTurn
 from nomarr.helpers.time_helper import now_ms
 
@@ -87,13 +86,9 @@ class LidarrDb:
         """Per outcome, how many songs and how many album folders have it."""
         return self._repo.count_requests()
 
-    def song_request_arrived(self, library_uuid: str, normalized_path: str) -> bool:
-        """Whether Lidarr's download for this very song arrived (its file was replaced)."""
-        return self._repo.has_request(library_uuid, normalized_path, (REQUEST_ARRIVED,))
-
-    def folder_request_delivered(self, library_uuid: str, normalized_path: str) -> bool:
-        """Whether an album download for the folder of this song was grabbed, arrived or was taken in."""
-        return self._repo.has_request_in_folder(library_uuid, normalized_path, REQUESTS_DELIVERED)
+    def folder_request_delivered(self, library_uuid: str, normalized_path: str, *, or_on_its_way: bool) -> bool:
+        """Whether an album download reached the folder of this song, or, with *or_on_its_way*, was only sent."""
+        return self._repo.folder_request_delivered(library_uuid, normalized_path, or_on_its_way=or_on_its_way)
 
     def album_request(self, album_id: int, outcomes: Sequence[str]) -> LidarrRequestRecord | None:
         """A request already made for this Lidarr album with one of *outcomes*."""

@@ -34,6 +34,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_QUEUED,
     REQUEST_SCANNED,
     REQUEST_SEARCHING,
+    REQUEST_TAKEN_IN,
     REQUESTS_KEPT_WHEN_SENT,
     REQUESTS_SENDABLE,
     REQUESTS_WAITING,
@@ -400,6 +401,40 @@ def test_an_empty_search_is_checked_against_the_last_album_that_was_found(
     store.line_up("Abba/Voulez-Vous/01.opus")
     assert service.run_next() == LIDARR_BLIND_HOLD_S
     assert store.outcomes()["Abba/Voulez-Vous/01.opus"] == REQUEST_IN_LINE
+
+
+@pytest.mark.spec("20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy")
+@pytest.mark.proves(
+    "When Lidarr has finished the download of that song and a scan has taken in the changed file, the same sound means that the new copy is the old one."
+)
+@pytest.mark.unit
+def test_a_song_still_flagged_after_a_scan_took_in_its_new_file_is_marked(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marked: list[str] = []
+    monkeypatch.setattr(
+        "nomarr.services.lidarr_svc.mark_no_better_copy", lambda _db, song: marked.append(song.normalized_path)
+    )
+    monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda path, _song: path.name == "unscanned.opus")
+    service, store, _ = _service(fake_lidarr.url)
+    prints = {"A/same.opus": "AQAA", "A/unscanned.opus": "AQAB", "A/no-print.opus": None}
+    service._db.library.get_song = lambda identity: (  # type: ignore[method-assign]
+        SimpleNamespace(chromaprint=prints[identity.normalized_path]) if identity.normalized_path in prints else None
+    )
+    store.save_requests([LidarrRequestRecord(LIB, p, 11, REQUEST_ARRIVED, None) for p in (*prints, "A/gone.opus")])
+    store.save_requests([LidarrRequestRecord(LIB, "B/on-its-way.opus", 12, REQUEST_GRABBED, None)])
+
+    service.settle_arrived()
+
+    assert marked == ["A/same.opus"]
+    assert store.outcomes() == {
+        "A/same.opus": REQUEST_TAKEN_IN,  # so it can be sent again when such songs are listed
+        "A/unscanned.opus": REQUEST_ARRIVED,
+        "A/no-print.opus": REQUEST_ARRIVED,
+        "A/gone.opus": REQUEST_ARRIVED,
+        "B/on-its-way.opus": REQUEST_GRABBED,
+    }
 
 
 @pytest.mark.spec("20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again")

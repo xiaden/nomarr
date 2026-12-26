@@ -295,6 +295,25 @@ Proven by:
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
 - `tests/unit/workflows/processing/test_write_file_tags_wf.py`
 
+<a id="20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida"></a>
+
+## A file first measured in a folder whose album Lidarr brought in is Lidarr's copy
+
+Specification `20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida`, version 2
+
+Lidarr may give the new file another name, or convert it before Nomarr sees it, so neither the song's old path nor the file's format tells which copy it is. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A file that was measured before the album was sent is not taken for the new copy. While the download may still be under way, only a lossless file is.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/components/conversion/test_format_policy_comp.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261221-061019-tag-write-reconciliation-uses-bounded-retries-and-reports-partial-comple"></a>
 
 ## A file that cannot be written is tried a few times and then left for a later run
@@ -600,25 +619,6 @@ Proven by:
 
 - `tests/unit/facades/test_format_conversion_facade.py`
 
-<a id="20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida"></a>
-
-## A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy
-
-Specification `20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida`, version 1
-
-Lidarr may name and type the new file differently, so the song's old path does not find it. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A lossy file, or a file that was measured before the album was sent, is not taken for the new copy.
-
-Serves:
-
-- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
-
-Proven by:
-
-- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
-- `tests/unit/components/conversion/test_conversion_record.py`
-- `tests/unit/components/conversion/test_format_policy_comp.py`
-- `tests/unit/workflows/library/test_convert_library_format_wf.py`
-
 <a id="20261224-131930-a-lossy-origin-shows-as-a-wall-in-the-spectrum-not-as-missing-treble"></a>
 
 ## A lossy origin shows as a wall in the spectrum, not as missing treble
@@ -685,23 +685,6 @@ Serves:
 Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
-
-<a id="20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy"></a>
-
-## A new lossless file with the same sound as the old one is no better copy
-
-Specification `20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy`, version 1
-
-The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one.
-
-Serves:
-
-- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
-
-Proven by:
-
-- `tests/unit/components/conversion/test_conversion_record.py`
-- `tests/unit/components/library/test_replaced_files_comp.py`
 
 <a id="20261225-230754-a-removal-deletes-the-file-first-and-then-its-record"></a>
 
@@ -943,8 +926,8 @@ When Nomarr had the album fetched again and the lossless copy that came still fa
 Served by:
 
 - [A finished request is kept until the new files of its folder are measured](storage.md#20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure)
-- [A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy](curate.md#20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida)
-- [A new lossless file with the same sound as the old one is no better copy](curate.md#20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy)
+- [A file first measured in a folder whose album Lidarr brought in is Lidarr's copy](curate.md#20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida)
+- [A song still on the list once its new file was scanned has no better copy](curate.md#20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy)
 - [A new recording in the file of a song with no better copy is measured afresh](library.md#20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af)
 - [A song with no better copy is marked so in its source record and its note](curate.md#20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not)
 
@@ -966,6 +949,23 @@ Serves:
 
 Proven by:
 
+- `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy"></a>
+
+## A song still on the list once its new file was scanned has no better copy
+
+Specification `20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy`, version 2
+
+The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and a scan has taken in the changed file, the same sound means that the new copy is the old one.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_conversion_record.py`
 - `tests/unit/services/test_lidarr_svc.py`
 
 <a id="20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr"></a>

@@ -270,7 +270,7 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
     source = reacquire = None
     if item.recorded_source is None:
         cutoff = measure_cutoff_hz(source_path, audio) if policy.reacquire_cutoff_hz else None
-        source = first_assessment_label(source_label(audio, cutoff), policy, sent=item.lidarr_delivered)
+        source = first_assessment_label(source_label(audio, cutoff), policy, delivered=item.lidarr_delivered)
         reacquire = reacquire_reason_of_label(source, policy)
 
     decision = decide(audio, policy)

@@ -145,24 +145,25 @@ def test_the_converted_file_keeps_its_folder_and_name() -> None:
 
 @pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
 @pytest.mark.proves(
-    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+    "Lidarr may give the new file another name, or convert it before Nomarr sees it, so neither the song's old path nor the file's format tells which copy it is."
 )
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("label", "sent", "marked"),
+    ("label", "delivered", "marked"),
     [
-        ("flac 16-bit 22.05kHz", True, True),  # lossless, short of the bar, a download came
+        ("flac 16-bit 22.05kHz", True, True),  # short of the bar, and Lidarr's copy
         ("flac 16-bit 22.05kHz, lowpass 16.0kHz", True, True),
         ("flac 16-bit 22.05kHz", False, False),  # no request reached the folder
         ("flac 16-bit 44.1kHz", True, False),  # lossless but good: nothing to leave out
-        ("mp3 128k 44.1kHz", True, False),  # lossy never gets it
+        ("opus 63k 48kHz", True, True),  # converted by Lidarr before Nomarr saw it
+        ("opus 63k 48kHz", False, False),
         ("flac 16-bit 22.05kHz; dismissed", True, False),
         ("not a label", True, False),
     ],
 )
-def test_only_a_lossless_source_that_falls_short_after_a_download_is_marked(
-    label: str, sent: bool, marked: bool
-) -> None:
+def test_only_a_delivered_copy_that_falls_short_is_marked(label: str, delivered: bool, marked: bool) -> None:
     for leave_out in (True, False):  # the mark is stored whatever the switch says
         policy = FormatPolicy(leave_out_no_better=leave_out)
-        assert first_assessment_label(label, policy, sent=sent) == (label + NO_BETTER_COPY_SUFFIX if marked else label)
+        assert first_assessment_label(label, policy, delivered=delivered) == (
+            label + NO_BETTER_COPY_SUFFIX if marked else label
+        )
