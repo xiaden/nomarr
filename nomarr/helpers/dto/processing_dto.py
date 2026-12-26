@@ -137,6 +137,8 @@ class DeferredFileWrites:
     # Backbones that failed on this song while others worked (name -> error). What did work is
     # stored, and the song is also marked errored so that Retry errored analyses it again.
     failed_backbones: dict[str, str] = field(default_factory=dict)
+    # Heads that failed on this song while its backbone worked (name -> error); handled like failed_backbones.
+    failed_heads: dict[str, str] = field(default_factory=dict)
     # What the raw streams above mean, and the cut-offs it was decided with; None when it could not be decided.
     moods: SongMoods | None = None
     cutoffs: Mapping[tuple[str, int], TierCutoffs] = field(default_factory=dict)

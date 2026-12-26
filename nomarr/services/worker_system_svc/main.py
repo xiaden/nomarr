@@ -11,9 +11,17 @@ from typing import TYPE_CHECKING, Any
 
 from nomarr.components.ml.resources.ml_vram_coordinator_comp import release_worker_promises
 from nomarr.components.platform.resource_monitor_comp import check_nvidia_gpu_capability
-from nomarr.components.workers.worker_discovery_comp import cleanup_stale_claims, release_claims_for_worker
+from nomarr.components.workers.worker_discovery_comp import (
+    cleanup_stale_claims,
+    release_claims_for_worker,
+    release_claims_of_discovery_pool,
+)
 from nomarr.helpers.constants.text_search import VIBE_BACKFILL_WORKER_ID
-from nomarr.helpers.constants.worker_limits import PROMOTION_INTERVAL_S, WORKER_STOP_TIMEOUT_S
+from nomarr.helpers.constants.worker_limits import (
+    DISCOVERY_WORKER_ID_PREFIX,
+    PROMOTION_INTERVAL_S,
+    WORKER_STOP_TIMEOUT_S,
+)
 from nomarr.helpers.dto.health_dto import (
     ComponentLifecycleHandler,
     ComponentStatus,
@@ -214,7 +222,9 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
                 logger.info("[WorkerSystemService] Worker system disabled, not starting")
                 return
             self._shutting_down = False  # a start after stop_all_workers restarts dead workers again
-            removed_claims = self.cleanup_stale_claims()
+            # No pool worker runs yet and a new one is a new process: a claim under a pool id is left by one that
+            # was killed, however recently its health row was written.
+            removed_claims = release_claims_of_discovery_pool(self.db) + self.cleanup_stale_claims()
             if removed_claims > 0:
                 logger.info("[WorkerSystemService] Cleaned up %d stale claim(s) from previous session", removed_claims)
             # No worker runs yet: promises left by an earlier run would take room from this one.
@@ -272,9 +282,11 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         self._healthy_reset_timers.clear()
         for worker in self._workers:
             worker.stop()
+        terminated: set[str] = set()
         for worker in self._workers:
             worker.join(timeout=timeout_sec)
             if worker.is_alive():
+                terminated.add(worker.worker_id)
                 logger.warning(
                     "[WorkerSystemService] Worker %s (pid=%s) did not stop gracefully, terminating",
                     worker.worker_id,
@@ -305,10 +317,13 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
             self._forget_idle(worker.worker_id)
             self._failed.discard(worker.worker_id)
             try:
+                if worker.worker_id in terminated:
+                    # A worker that had to be killed left its songs claimed, and nothing else will free them.
+                    release_claims_for_worker(self.db, worker.worker_id)
                 release_worker_promises(self.db, worker.worker_id)
             except Exception:
                 logger.warning(
-                    "[WorkerSystemService] Failed to release VRAM promises for worker %s",
+                    "[WorkerSystemService] Failed to release resources of worker %s",
                     worker.worker_id,
                     exc_info=True,
                 )
@@ -323,7 +338,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         """Start ``count`` more workers, whatever room there is (see ``set_worker_limit`` for the choice)."""
         with self._pool_lock:
             taken = {worker.worker_id for worker in self._workers}
-            free = (index for index in itertools.count() if f"worker:tag:{index}" not in taken)
+            free = (index for index in itertools.count() if f"{DISCOVERY_WORKER_ID_PREFIX}{index}" not in taken)
             for started in range(count):
                 if started > 0:
                     time.sleep(WORKER_STAGGER_DELAY_S)

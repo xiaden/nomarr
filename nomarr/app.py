@@ -330,7 +330,7 @@ class Application:
             # Tag extraction worker: reads audio tags for files discovered in Pass 1
             from nomarr.services.workers.tag_extraction_worker import TagExtractionWorker
 
-            tag_worker = TagExtractionWorker(db=self.db)
+            tag_worker = TagExtractionWorker(db=self.db, on_idle_after_hydration=pipeline_svc.continue_pipeline)
             self.register_service("tag_worker", tag_worker)
             library_service.data_services.tag_worker = tag_worker
             tag_worker.start()

@@ -45,7 +45,7 @@ from nomarr.helpers.exceptions import DatabaseStateError, LibraryOperationConfli
 from nomarr.helpers.time_helper import internal_s
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -111,6 +111,7 @@ def _extract_hydrate_input(db: Database, song: SongIdentity) -> HydrateSongInput
         duration_seconds=float(duration) if duration is not None else None,
         conversion_source=note,
         reacquire_reason=_REASONS.of(db, note),
+        read_stat=(song_value.file_size, song_value.modified_time),
     )
 
 
@@ -212,6 +213,8 @@ class TagExtractionWorker(threading.Thread):
         db: Shared Database instance (same as the application's main db)
         worker_id: Stable identifier for claim ownership tracking
         stop_event: Optional external threading.Event for cooperative shutdown
+        on_idle_after_hydration: Called once nothing is left to read after songs were hydrated, so work that
+            a library refused while songs waited for their tags (an automatic tag write) can start
 
     """
 
@@ -220,9 +223,12 @@ class TagExtractionWorker(threading.Thread):
         db: Database,
         worker_id: str = "tag_extractor",
         stop_event: threading.Event | None = None,
+        on_idle_after_hydration: Callable[[], object] | None = None,
     ) -> None:
         super().__init__(daemon=True, name=f"TagExtractor-{worker_id}")
         self._db = db
+        self._on_idle_after_hydration = on_idle_after_hydration
+        self._hydrated_since_idle = False
         self._worker_id = worker_id
         self._stop_event = stop_event or threading.Event()
         self._pause_requested = threading.Event()
@@ -330,6 +336,7 @@ class TagExtractionWorker(threading.Thread):
         try:
             hydrated = _hydrate_batch(self._db, batch, failed)
             if hydrated:
+                self._hydrated_since_idle = True
                 self._consecutive_errors = 0
                 self._backoff_s = TAG_EXTRACTION_BACKOFF_INITIAL_S
                 if self._deferral_started is not None:
@@ -375,6 +382,18 @@ class TagExtractionWorker(threading.Thread):
         release_claims_for_worker(self._db, self._worker_id)
         self._claims_may_be_held = False
 
+    def _announce_idle(self) -> None:
+        """Tell the owner that every song is read, once per stretch of hydration, unless a refusal is pending."""
+        if not self._hydrated_since_idle or self._batch or self._deferral_started is not None:
+            return
+        self._hydrated_since_idle = False
+        if self._on_idle_after_hydration is None:
+            return
+        try:
+            self._on_idle_after_hydration()
+        except Exception:
+            logger.exception("[%s] The step after hydration failed", self._worker_id)
+
     def run(self) -> None:
         """Worker main loop: claim → extract into the batch → write the batch, repeat."""
         logger.info("[%s] Tag extraction worker started", self._worker_id)
@@ -414,6 +433,7 @@ class TagExtractionWorker(threading.Thread):
         song = discover_and_claim_file_for_tags(self._db, self._worker_id)
         if song is None:
             self._flush_batch()  # nothing more to claim: do not hold a partial batch back
+            self._announce_idle()
             self._stop_event.wait(IDLE_SLEEP_S)
         else:
             self._extract_into_batch(song)

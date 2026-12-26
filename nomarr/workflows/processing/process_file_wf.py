@@ -256,6 +256,7 @@ def process_file_workflow(
 
     # Process head predictions sequentially (cheap, mutates shared state)
     embedding_streams: dict[str, EmbeddingStream] = {}
+    failed_heads: dict[str, str] = {}
     for item in embed_result.embeddings:
         backbone, backbone_heads, embeddings_2d = item.backbone, item.heads, item.embeddings
         t_heads_start = internal_ms()
@@ -271,6 +272,13 @@ def process_file_workflow(
             timings[f"head_{head_name}"] = head_time_ms
         total_heads_succeeded += result.heads_succeeded
         all_head_results.update(result.head_results)
+        failed_heads.update(
+            {
+                name: str(head.get("error"))
+                for name, head in result.head_results.items()
+                if head.get("status") == "error"
+            }
+        )
         all_raw_output_streams.update(result.raw_output_streams_by_model_path)
         # Derive pooled track-level embedding command for this backbone. The
         # DB write is deferred: the typed command is carried to the worker, which
@@ -404,6 +412,7 @@ def process_file_workflow(
                 for backbone in sorted(set(backbone_vector_commands) | set(embedding_streams))
             ],
             failed_backbones=dict(embed_result.errors),
+            failed_heads=failed_heads,
             moods=moods,
             cutoffs=cutoffs,
             conversion_source=source_text,

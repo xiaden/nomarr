@@ -46,7 +46,7 @@ Examples: `worker:tag:0`, `worker:tag:1`. (The `tag` is historical; these are th
 
 `TagExtractionWorker` is a single daemon `threading.Thread` started by `Application` when a library root is configured. It is pass 2 of the two-pass scan: it claims songs in the `not_hydrated` state (`discover_and_claim_file_for_tags`) one at a time, reads their audio tags, and hydrates the extracted payloads together with one `db.library.songs.hydrate_songs_batch` call (one transaction per batch, not per song). It is not a `multiprocessing` worker and is not registered with `HealthMonitorService`. It shares the claim mechanism below. It never ends on its own: a database error, an unreadable library folder, or 10 failed songs in a row make it back off (5 s, doubling to 120 s) and retry, and a song is marked errored only when the fault is the song's own (a read error in an available library folder, or content that cannot be parsed).
 
-The batch in hand is written at once when nothing more is claimable (a single new song never waits for a batch to fill), when it holds `TAG_HYDRATION_BATCH_SIZE` songs, when `TAG_HYDRATION_BATCH_MAX_WAIT_S` has passed since its first song was claimed, and on stop or pause (`pause()` returns only after the batch is written). The worker holds the claims of the batch until it is written, then releases them all with one `release_claims_for_worker` call; claims carry no lease, so a crash leaves them for the worker-system start-up cleanup as for any worker. If a batch does not commit, its songs are hydrated one at a time with `hydrate_song` and only the songs that still fail are marked `errored`; an extraction error affects only its own song. A lifecycle conflict (a tag write holds the library) defers the whole batch with back-off: no song is marked errored, the claims are released, and until a write succeeds again the worker reads one song at a time as a probe.
+The batch in hand is written at once when nothing more is claimable (a single new song never waits for a batch to fill), when it holds `TAG_HYDRATION_BATCH_SIZE` songs, when `TAG_HYDRATION_BATCH_MAX_WAIT_S` has passed since its first song was claimed, and on stop or pause (`pause()` returns only after the batch is written). The worker holds the claims of the batch until it is written, then releases them all with one `release_claims_for_worker` call; claims carry no lease, so a crash leaves them for the worker-system start-up cleanup as for any worker. If a batch does not commit, its songs are hydrated one at a time with `hydrate_song` and only the songs that still fail are marked `errored`; an extraction error affects only its own song. A song whose stored size or modified time changed after its tags were read (a scan recorded the change meanwhile) is not written: it stays `not_hydrated` and is read again. A lifecycle conflict (a tag write holds the library) defers the whole batch with back-off: no song is marked errored, the claims are released, and until a write succeeds again the worker reads one song at a time as a probe.
 
 ---
 
@@ -180,7 +180,7 @@ Interface code can combine BTS status with database state for richer polling res
 
 When `WorkerSystemService.start_all_workers()` is called:
 
-1. Promises left by an earlier run are released and the [pool size](#pool-size) is chosen from the memory and CPU cores that are free
+1. Claims under pool worker ids (`worker:tag:<n>`) are released whatever the age of their health row, since every worker of this process is new (the tag reader, the converter and the tag cleaner claim under other ids and keep theirs); promises left by an earlier run are released and the [pool size](#pool-size) is chosen from the memory and CPU cores that are free
 2. Service creates one OS pipe per worker (read-end for parent, write-end for worker)
 3. Service spawns `DiscoveryWorker` as `multiprocessing.Process` with stagger delay (2s between workers, `WORKER_STAGGER_DELAY_S`)
 4. Service registers each worker with `HealthMonitorService` (pipe + `DEFAULT_WORKER_POLICY` + callback handler)
@@ -316,6 +316,8 @@ When a worker crashes mid-file:
 - `WorkerSystemService.on_status_change("dead")` immediately releases the claim
 - The song stays in the `not_processed` state and becomes rediscoverable
 - The replacement worker (or any other worker) will pick it up
+- A worker that had to be terminated or killed when the pool stopped has its claims released at once
+- A release that fails after a song's writes is tried `CLAIM_RELEASE_ATTEMPTS` times, `CLAIM_RELEASE_RETRY_S` apart
 
 Additionally, `WorkerSystemService.cleanup_stale_claims()` can be called periodically to catch edge cases.
 

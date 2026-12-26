@@ -216,6 +216,31 @@ def test_a_lifecycle_conflict_defers_the_whole_batch_without_errors_or_leaked_cl
     assert waits == [module.HYDRATION_DEFER_INITIAL_S]
 
 
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("background work waits and resumes")
+def test_work_refused_while_songs_awaited_their_tags_is_started_once_they_are_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _Harness()
+    worker = h.build(monkeypatch, [_song(0), _song(1)])
+    worker._on_idle_after_hydration = lambda: h.events.append(("idle", None))
+    worker.run()
+
+    assert h.kinds("batch") == [["track0.flac", "track1.flac"]]
+    assert h.kinds("idle") == [None]  # once, after the last song was read and nothing was left to claim
+
+
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("background work waits and resumes")
+def test_nothing_is_announced_while_a_refusal_still_holds_songs_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    h = _Harness(conflict_on_batch=1)
+    worker = h.build(monkeypatch, [_song(0)])
+    worker._on_idle_after_hydration = lambda: h.events.append(("idle", None))
+    worker.run()
+
+    assert h.kinds("idle") == []
+
+
 @pytest.mark.spec("20261225-230730-a-batch-is-written-when-full-when-it-has-waited-or-when-nothing-more-can")
 @pytest.mark.proves("while writes are refused one song at a time is read as a probe")
 def test_after_a_refusal_one_song_probes_before_a_full_batch_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:

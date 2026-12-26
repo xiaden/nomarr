@@ -10,6 +10,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from nomarr.components.library.library_song_state_comp import discover_next_untagged_file
+from nomarr.helpers.constants.worker_limits import DISCOVERY_WORKER_ID_PREFIX
 from nomarr.helpers.dataclasses.worker_claim_dataclass import (
     ClaimRemovalRequest,
     WorkerClaim,
@@ -147,3 +148,23 @@ def release_claims_for_worker(db: Database, worker_id: str) -> int:
 
     """
     return db.app.remove_claims(ClaimRemovalRequest(worker_ids=(worker_id,)))
+
+
+def release_claims_of_discovery_pool(db: Database) -> int:
+    """Release every claim held under an analysis pool worker id, whatever age its worker's health row has.
+
+    For a pool that is about to start: its workers are new processes, so no claim under these ids is theirs.
+    Claims of the tag reader, the converter and the tag cleaner use other ids and stay.
+
+    Returns:
+        Number of claims released
+
+    """
+    worker_ids = {
+        claim.identity.worker_id
+        for claim in db.app.list_claims()
+        if claim.identity.worker_id.startswith(DISCOVERY_WORKER_ID_PREFIX)
+    }
+    if not worker_ids:
+        return 0
+    return db.app.remove_claims(ClaimRemovalRequest(worker_ids=tuple(sorted(worker_ids))))
