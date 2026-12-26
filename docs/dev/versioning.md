@@ -48,7 +48,7 @@ A tag push also requires every check named in the repository variable `RELEASE_R
 
 ### Base image and `BASE_VERSION`
 
-The heavy dependencies (CUDA, Essentia, the locked Python set) live in a separate base image built from `dockerfile.base` (`ghcr.io/<owner>/nomarr-base`, tagged `sha-<sha>`; branch aliases only on explicit opt-in). `BASE_VERSION` at the repo root is the **base image's** version, not the app's. `base-version-bump.yml` opens a PR against `develop` that bumps its patch number whenever `dockerfile.base`, `build_resources/essentia/**`, `build_resources/scripts/**`, `pyproject.toml`, `uv.lock` or `.python-version` change on `develop`.
+The heavy dependencies (CUDA, Essentia, the locked Python set) live in a separate base image built from `dockerfile.base` (`ghcr.io/<owner>/nomarr-base`, tagged `sha-<sha>`; branch aliases only on explicit opt-in). `BASE_VERSION` at the repo root is the **base image's** version, not the app's. Release builds use the `sha-` tag, so the number only names the optional `v<BASE_VERSION>` alias; raise it by hand before publishing that alias.
 
 ### Choosing a tag
 
