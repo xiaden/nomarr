@@ -158,6 +158,48 @@ def test_process_file_workflow_packages_resolved_output_streams_and_skips_missin
 
 
 @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+@pytest.mark.proves("the failure is recorded against what failed and the other backbones, heads and songs still run.")
+@pytest.mark.unit
+@pytest.mark.mocked
+def test_a_failed_head_is_reported_while_the_other_heads_results_are_kept() -> None:
+    """The song would otherwise count as analysed with a head missing and never be tried again."""
+    config, cache, db, library_path, _too_short = _skipping_setup()
+    good = SimpleNamespace(meta=SimpleNamespace(name="mood_happy", model_path="m/happy.onnx", labels=[]))
+    bad = SimpleNamespace(meta=SimpleNamespace(name="mood_sad", model_path="m/sad.onnx", labels=[]))
+    cache.heads = {"bb1": [good, bad]}
+    embedded = BackboneEmbeddingResult(
+        embeddings=[BackboneEmbedding(backbone="bb1", heads=[good, bad], embeddings=MagicMock())]
+    )
+    heads = ProcessHeadPredictionsResult(
+        heads_succeeded=1,
+        head_results={"mood_happy": {"status": "success"}, "mood_sad": {"status": "error", "error": "CUDA failure"}},
+        raw_output_streams_by_model_path={},
+        per_head_timings={},
+    )
+    with (
+        patch("nomarr.workflows.processing.process_file_wf.build_library_path_for_song", return_value=library_path),
+        patch("nomarr.workflows.processing.process_file_wf.compute_chromaprint", return_value="fp"),
+        patch("nomarr.workflows.processing.process_file_wf.compute_backbone_embeddings", return_value=embedded),
+        patch("nomarr.workflows.processing.process_file_wf.run_heads", return_value=heads),
+        patch("nomarr.workflows.processing.process_file_wf.persist_backbone_vector", return_value=None),
+        patch("nomarr.workflows.processing.process_file_wf.load_cutoffs", return_value={}),
+        patch("nomarr.workflows.processing.process_file_wf.build_timing_summary", return_value=""),
+    ):
+        result = process_file_workflow(
+            "song.flac",
+            config,
+            cache,
+            db,
+            song=_song(),
+            audio=_future(LoadAudioMonoResult(waveform=MagicMock(), sample_rate=16000, duration=200.0)),
+        )
+
+    assert result.deferred_writes is not None
+    assert result.deferred_writes.failed_heads == {"mood_sad": "CUDA failure"}
+    assert result.deferred_writes.failed_backbones == {}
+
+
+@pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
 @pytest.mark.proves("The song stays in the library and is marked errored until its file changes or someone retries it.")
 @pytest.mark.unit
 @pytest.mark.mocked

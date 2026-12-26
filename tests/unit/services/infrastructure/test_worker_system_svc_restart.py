@@ -355,6 +355,58 @@ class TestDrainOldWorker:
         assert mock_worker.join.call_count == 3
 
 
+class TestClaimsOfWorkersThatDidNotLeaveCleanly:
+    """Claims left by killed pool workers are freed at once; other claimants keep theirs."""
+
+    @staticmethod
+    def _claim(worker_id: str):
+        from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
+        from nomarr.helpers.dataclasses.worker_claim_dataclass import WorkerClaim, WorkerClaimIdentity
+
+        song = SongIdentity(
+            library=LibraryIdentity(library_uuid="691ebf37-b1e4-5244-a9c0-4758c39eaab6", name="Test Library"),
+            normalized_path=f"{worker_id}.mp3",
+        )
+        return WorkerClaim(identity=WorkerClaimIdentity(song=song, worker_id=worker_id), claimed_at_ms=1)
+
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A claim whose worker died or whose lease ran out is taken over")
+    def test_start_frees_the_claims_of_pool_workers_whatever_their_health_age(self, worker_service, mock_db):
+        """The killed worker's health row was written seconds ago, so the 30 s staleness rule keeps its claims."""
+        mock_db.app.list_claims.return_value = [
+            self._claim("worker:tag:0"),
+            self._claim("worker:tag:3"),
+            self._claim("tag_extractor"),
+            self._claim("format-convert:lib"),
+        ]
+        mock_db.app.list_vram_promises.return_value = []
+        mock_db.app.remove_claims.return_value = 0
+        with patch.object(worker_service, "_fill_pool"), patch.object(worker_service, "_start_pool_checks"):
+            worker_service.start_all_workers()
+
+        requests = [call.args[0] for call in mock_db.app.remove_claims.call_args_list]
+        assert requests[0].worker_ids == ("worker:tag:0", "worker:tag:3")
+        assert requests[0].stale_workers_before_ms is None
+
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A claim whose worker died or whose lease ran out is taken over")
+    def test_a_worker_that_had_to_be_terminated_has_its_claims_released(self, worker_service, mock_db):
+        stubborn = MagicMock()
+        stubborn.worker_id = "worker:tag:0"
+        stubborn.is_alive.side_effect = [True, False, False, False]
+        polite = MagicMock()
+        polite.worker_id = "worker:tag:1"
+        polite.is_alive.return_value = False
+        worker_service._workers = [stubborn, polite]
+        mock_db.app.list_vram_promises.return_value = []
+
+        worker_service.stop_all_workers(timeout_sec=0.0)
+
+        stubborn.terminate.assert_called_once()
+        released = [call.args[0].worker_ids for call in mock_db.app.remove_claims.call_args_list]
+        assert released == [("worker:tag:0",)]
+
+
 class TestAddRemoveWorkers:
     """Tests for add_workers() and remove_workers() dynamic scaling methods."""
 

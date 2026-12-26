@@ -35,6 +35,9 @@ from nomarr.helpers.constants.text_search import (
 )
 from nomarr.helpers.constants.worker_limits import (
     CACHE_IDLE_TIMEOUT_S,
+    CLAIM_RELEASE_ATTEMPTS,
+    CLAIM_RELEASE_RETRY_S,
+    DISCOVERY_WORKER_ID_PREFIX,
     GPU_RETURN_CHECK_S,
     MAX_CONSECUTIVE_ERRORS,
     RESOURCE_EXHAUSTED_BACKOFF_S,
@@ -287,27 +290,41 @@ def _execute_deferred_writes(
             transition_song_state(db, [writes.song], STATE_NOT_PROCESSED, STATE_PROCESSED)
             update_last_tagged_at(db, writes.song)
             transition_song_state(db, [writes.song], STATE_NOT_VECTORS_EXTRACTED, STATE_VECTORS_EXTRACTED)
-            if writes.failed_backbones:
+            if writes.failed_backbones or writes.failed_heads:
                 transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)
                 logger.error(
-                    "[%s] %s marked errored; stored without the failed backbones: %s",
+                    "[%s] %s marked errored; stored without the failed backbones %s and heads %s",
                     worker_id,
                     writes.path,
                     writes.failed_backbones,
+                    writes.failed_heads,
                 )
             logger.debug("[%s] Async writes done for %s", worker_id, writes.path)
         except Exception:
+            outcome = "marked errored until its file changes or errored songs are retried"
             try:
                 transition_song_state(db, [writes.song], STATE_NOT_ERRORED, STATE_ERRORED)
             except Exception:
+                outcome = "not marked errored (that failed too), so it is analysed again"
                 logger.warning("[%s] Failed to set errored state for %s", worker_id, writes.path, exc_info=True)
-            logger.exception("[%s] Async write failed for %s — file will be retried", worker_id, writes.path)
+            logger.exception("[%s] Async write failed for %s: %s", worker_id, writes.path, outcome)
         finally:
-            try:
-                release_claim(db, writes.song, worker_id)
-            except Exception:
-                # Raising here would fail the write's Future and with it every later song's wait on it.
-                logger.warning("[%s] Failed to release the claim of %s", worker_id, writes.path, exc_info=True)
+            # Raising here would fail the write's Future and with it every later song's wait on it.
+            for attempt in range(1, CLAIM_RELEASE_ATTEMPTS + 1):
+                try:
+                    release_claim(db, writes.song, worker_id)
+                    break
+                except Exception:
+                    if attempt == CLAIM_RELEASE_ATTEMPTS:
+                        logger.warning(
+                            "[%s] Could not release the claim of %s in %d tries; it stays until this worker restarts",
+                            worker_id,
+                            writes.path,
+                            attempt,
+                            exc_info=True,
+                        )
+                    else:
+                        time.sleep(CLAIM_RELEASE_RETRY_S)
             if record is not None:
                 record("write", internal_ms().value - started)
 
@@ -966,7 +983,7 @@ def create_discovery_worker(
     through unchanged — otherwise the worker restart path raises a TypeError
     that is caught and logged, silently leaving the worker dead.
     """
-    worker_id = f"worker:tag:{worker_index}"
+    worker_id = f"{DISCOVERY_WORKER_ID_PREFIX}{worker_index}"
     from dataclasses import asdict
 
     from nomarr.helpers.dto.processing_dto import ProcessorConfig

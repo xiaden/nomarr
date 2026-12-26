@@ -551,6 +551,53 @@ class TestExecuteDeferredWrites:
         assert (STATE_NOT_PROCESSED, STATE_PROCESSED) in moves
         assert moves[-1] == (STATE_NOT_ERRORED, STATE_ERRORED)
 
+    @pytest.mark.spec("20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-")
+    @pytest.mark.proves(
+        "The song stays in the library and is marked errored until its file changes or someone retries it."
+    )
+    def test_a_song_with_a_failed_head_is_stored_and_marked_errored(self) -> None:
+        """A head that failed while its backbone worked is recorded like a failed backbone."""
+        writes = replace(self._writes(), failed_heads={"mood_sad": "CUDA failure"})
+        db = MagicMock()
+        mock_transition, _ = self._call(db, writes)
+        moves = [(c.args[2], c.args[3]) for c in mock_transition.call_args_list]
+        db.ml.replace_song_analysis_results.assert_called_once()
+        assert moves[-1] == (STATE_NOT_ERRORED, STATE_ERRORED)
+
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
+    def test_a_claim_release_that_fails_is_tried_again(self) -> None:
+        """A database that is briefly away must not leave the song claimed by a worker that lives on."""
+        with patch(f"{_MODULE}.time.sleep") as sleep:
+            _transition, mock_release = self._call_with_release_failures(2)
+
+        assert mock_release.call_count == 3  # two refusals, then released
+        assert sleep.call_count == 2
+
+    @pytest.mark.spec("20261222-034755-a-song-is-worked-on-by-one-background-worker-at-a-time-and-pending-work-")
+    @pytest.mark.proves("A song's claim is held by one worker, released on success and failure")
+    def test_a_claim_that_cannot_be_released_says_so_after_the_last_try(self, caplog: pytest.LogCaptureFixture) -> None:
+        from nomarr.helpers.constants.worker_limits import CLAIM_RELEASE_ATTEMPTS
+
+        with patch(f"{_MODULE}.time.sleep"):
+            _transition, mock_release = self._call_with_release_failures(CLAIM_RELEASE_ATTEMPTS + 3)
+
+        assert mock_release.call_count == CLAIM_RELEASE_ATTEMPTS
+        assert any("Could not release the claim" in r.message for r in caplog.records)
+
+    def _call_with_release_failures(self, failures: int):
+        db = MagicMock()
+        with (
+            patch(self._PATCH_CHROMAPRINT),
+            patch(self._PATCH_TRANSITION) as mock_transition,
+            patch(self._PATCH_RELEASE, side_effect=[RuntimeError("db away")] * failures + [None]) as mock_release,
+            patch(self._PATCH_UPDATE_TAGGED),
+        ):
+            from nomarr.services.workers.discovery_worker import _execute_deferred_writes
+
+            _execute_deferred_writes(db, self._writes(), "worker:tag:0")
+        return mock_transition, mock_release
+
     @pytest.mark.spec("20261224-131634-a-calibration-ends-applied-to-every-waiting-song-or-is-shown-as-failed")
     @pytest.mark.proves("Analysing a song decides its moods and scores in the same step, from the first song on")
     def test_a_songs_moods_are_stored_with_its_analysis_before_it_counts_as_analysed(self) -> None:

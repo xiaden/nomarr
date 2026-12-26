@@ -84,3 +84,13 @@ API_GRACEFUL_SHUTDOWN_S = 5
 #: calibration) to stop at a file boundary during shutdown. Kept small: the container's stop
 #: timeout is 30 s and the workers still have to be stopped after it.
 JOBS_STOP_TIMEOUT_S = 5.0
+
+#: Worker ids of the analysis pool start with this (``worker:tag:<n>``). The tag reader, the converter and the
+#: tag cleaner claim under other ids, so freeing every claim under this prefix never touches theirs.
+DISCOVERY_WORKER_ID_PREFIX = "worker:tag:"
+
+#: Tries to give a claim back after a song's writes, and the wait between them. The write thread is the only
+#: place that frees it while the worker lives; a database that is briefly away (a restart takes seconds) must not
+#: leave the song claimed for good.
+CLAIM_RELEASE_ATTEMPTS = 5
+CLAIM_RELEASE_RETRY_S = 2.0
