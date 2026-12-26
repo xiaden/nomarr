@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nomarr.helpers.constants.file_tags import TAG_VALUE_MAX_LENGTH
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -48,6 +50,8 @@ def standard_tag_changes(
         elif want[:1] != have[:1]:
             changes[name] = want[:1]
     if "artist" in changes or "artists" in changes:
-        changes.setdefault("artist", [str(value) for value in db_values.get("artist", ())][:1])
-        changes.setdefault("artists", list(dict.fromkeys(str(value) for value in db_values.get("artists", ()))))
+        for name in ("artist", "artists"):
+            values = list(dict.fromkeys(str(value) for value in db_values.get(name, ())))
+            if name not in changes and not any(len(value) >= TAG_VALUE_MAX_LENGTH for value in values):
+                changes[name] = values[:1] if name == "artist" else values
     return changes

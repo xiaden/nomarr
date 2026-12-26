@@ -269,16 +269,16 @@ def collect_audio_files(paths: list[str] | str, recursive: bool = True) -> list[
 
         if path.is_file():
             # Single file - check if it's audio
-            if path.suffix.lower() in AUDIO_EXTENSIONS:
+            if is_audio_file(path.name):
                 files.append(str(path.resolve()))
         elif path.is_dir():
             # Directory - find all audio files
             if recursive:
                 for ext in AUDIO_EXTENSIONS:
-                    files.extend([str(p.resolve()) for p in path.rglob(f"*{ext}")])
+                    files.extend([str(p.resolve()) for p in path.rglob(f"*{ext}") if is_audio_file(p.name)])
             else:
                 for ext in AUDIO_EXTENSIONS:
-                    files.extend([str(p.resolve()) for p in path.glob(f"*{ext}")])
+                    files.extend([str(p.resolve()) for p in path.glob(f"*{ext}") if is_audio_file(p.name)])
 
     # Deduplicate and sort
     return sorted(set(files))
@@ -291,7 +291,9 @@ def is_audio_file(path: str) -> bool:
         path: File path to check
 
     Returns:
-        True if the file extension is in AUDIO_EXTENSIONS, False otherwise.
+        True if the file extension is in AUDIO_EXTENSIONS and the name is not a macOS ``._`` resource-fork
+        sidecar (it carries the audio's extension, but holds no audio), False otherwise.
 
     """
-    return Path(path).suffix.lower() in AUDIO_EXTENSIONS
+    file = Path(path)
+    return file.suffix.lower() in AUDIO_EXTENSIONS and not file.name.startswith("._")

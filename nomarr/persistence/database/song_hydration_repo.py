@@ -58,6 +58,11 @@ def _expand_tag_rows(entity_tags: Mapping[str, Sequence[Any]] | None) -> list[di
     ]
 
 
+def _unchanged_since_read(row: Mapping[str, Any], input: HydrateSongInput) -> bool:
+    """False when the song's stored size or modified time is no longer the one its tags were read at."""
+    return input.read_stat is None or input.read_stat == (row["file_size"], row["modified_time"])
+
+
 class SongHydrationRepository:
     """Repository-level composer for the transactional song-hydration intent."""
 
@@ -134,7 +139,9 @@ class SongHydrationRepository:
         """Hydrate one song inside a single atomic unit of work.
 
         Sequence (state transition LAST = commit point):
-          1. Verify the song exists (raises :class:`EntityNotFoundError`).
+          1. Verify the song exists (raises :class:`EntityNotFoundError`); stop,
+             writing nothing, when the input carries ``read_stat`` and the song's
+             stored size or modified time is no longer that.
           2. Resolve/create all tags (entity) and replace the
              song's tag edges (full-replace, idempotent on retry; a file
              without tags clears them).
@@ -159,6 +166,8 @@ class SongHydrationRepository:
             if self._pipeline_repo is not None:
                 self.assert_hydration_allowed(song)
             resolved = self._resolve_song_id(song)
+            if not _unchanged_since_read(resolved, input):
+                return
             song_id = int(resolved["id"])
 
             # Full replace, also when the file now carries no tags: the edges it had are removed
@@ -292,6 +301,14 @@ class SongHydrationRepository:
                     if library is not None:
                         self._pipeline_repo.assert_hydration_allowed(int(library["id"]))
             resolved = self._resolve_song_ids_bulk([song for song, _ in inputs])
+            # A song whose file changed after its tags were read stays not_hydrated and is read again.
+            current = [
+                pair for pair in zip(resolved, inputs, strict=True) if _unchanged_since_read(pair[0], pair[1][1])
+            ]
+            if not current:
+                return
+            resolved = [row for row, _ in current]
+            inputs = [pair for _, pair in current]
             song_ids = [row["id"] for row in resolved]
             # Build all tag rows + edges across the whole chunk (set-based).
             all_tag_rows: list[dict[str, Any]] = []

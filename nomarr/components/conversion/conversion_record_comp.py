@@ -12,7 +12,14 @@ That is what lets a cleared library get its records back from the files.
 
 from __future__ import annotations
 
+import dataclasses
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
+
+import mutagen
+from mutagen.mp4 import MP4Info
+from mutagen.oggopus import OggOpusInfo
+from mutagen.oggvorbis import OggVorbisInfo
 
 from nomarr.components.conversion.format_policy_comp import (
     estimate_source,
@@ -30,6 +37,7 @@ from nomarr.helpers.constants.file_states import (
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from nomarr.components.conversion.format_policy_comp import FormatPolicy
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -60,14 +68,34 @@ def record_first_assessment(db: Database, song: SongIdentity, *, source: str) ->
     return db.library.set_conversion_if_unset(song, source=source, reacquire=reason)
 
 
+# Extensions that hold more than one codec; the file's header says which.
+_OPEN_EXTENSIONS = frozenset({".ogg", ".m4a", ".mp4"})
+
+
+def _codec_in_header(path: Path) -> str | None:
+    """The codec the file's stream header names (``opus``, ``vorbis``, ``aac``, ``alac``); ``None`` when it cannot tell."""
+    try:
+        info = getattr(mutagen.File(str(path)), "info", None)  # pyright: ignore[reportPrivateImportUsage]
+    except Exception:  # an unreadable file keeps the estimate; the write itself reports a broken file
+        return None
+    if isinstance(info, OggOpusInfo):
+        return "opus"
+    if isinstance(info, OggVorbisInfo):
+        return "vorbis"
+    if isinstance(info, MP4Info):
+        return "alac" if info.codec == "alac" else "aac"
+    return None
+
+
 def note_for_file(
-    db: Database, song: SongIdentity, *, file_size: int, duration_seconds: float | None
+    db: Database, song: SongIdentity, *, file_size: int, duration_seconds: float | None, path: Path | None = None
 ) -> tuple[str | None, bool]:
     """The conversion note a tag write puts in the song's file, and whether the database has a record of it.
 
     The note is the recorded source text, written only when the song was converted (the file's present codec,
     read as the dry run reads it, is not the codec recorded) or dismissed. A song never converted and never
-    dismissed gets none, because its file can be measured again.
+    dismissed gets none, because its file can be measured again. Where the extension leaves the codec open
+    (``.ogg``, ``.m4a``, ``.mp4``) and *path* is given, the codec is the one in the file's header.
     """
     record = db.library.get_conversion(song)
     source = record[0] if record is not None else None
@@ -77,6 +105,10 @@ def note_for_file(
     if parsed is None:
         return None, True
     present = estimate_source(song.normalized_path, file_size, duration_seconds)
+    if path is not None and PurePosixPath(song.normalized_path).suffix.lower() in _OPEN_EXTENSIONS:
+        codec = _codec_in_header(path)
+        if codec is not None:
+            present = dataclasses.replace(present, codec=codec)
     return (source if parsed.dismissed or parsed.source.family != present.family else None), True
 
 

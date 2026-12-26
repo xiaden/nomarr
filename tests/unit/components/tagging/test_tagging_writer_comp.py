@@ -370,6 +370,32 @@ class TestWriteSafeRealCallerPath:
         assert tags is not None
         assert tags["NOM_GENRE"] == ["rock", "pop"]
 
+    @pytest.mark.spec("20261221-061018-nomarr-writes-namespaced-tags-in-the-native-format-of-each-audio-contain")
+    @pytest.mark.proves(
+        "MP3 uses ID3 text frames, MP4 freeform atoms, and FLAC, OGG and Opus Vorbis comments, so other programs can read them."
+    )
+    @pytest.mark.integration
+    @pytest.mark.requires_audio
+    def test_an_opus_stream_in_an_ogg_file_is_tagged(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The reader and the safe-write probe follow the stream, so the writer does too."""
+        original = tmp_path / "cooltrack.ogg"
+        shutil.copy2(_FIXTURE_DIR / "cooltrack.opus", original)
+        lib_path = LibraryPath(relative=original.name, absolute=original, library_id=1, status="valid")
+        monkeypatch.setattr("nomarr.components.tagging.safe_write_comp._supports_hardlinks", lambda *_a, **_k: True)
+
+        result = TagWriter().write_safe(
+            lib_path,
+            _make_tags(),
+            library_root=tmp_path,
+            expected_mtime_ms=int(original.stat().st_mtime * 1000),
+            expected_size=original.stat().st_size,
+        )
+
+        assert result.success is True
+        tags = OggOpus(str(original)).tags
+        assert tags is not None
+        assert tags["NOM_GENRE"] == ["rock", "pop"]
+
     @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
     @pytest.mark.proves("A failed or refused tag write leaves the original file intact and reports the failure")
     @pytest.mark.integration

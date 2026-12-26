@@ -109,6 +109,11 @@ def _make_input(
     )
 
 
+def _read_at(file_size: int, modified_time: int) -> HydrateSongInput:
+    """A payload whose tags were read while the song's stored size and modified time were these."""
+    return HydrateSongInput(entity_tags={"genre": ["old"]}, metadata_cache={}, read_stat=(file_size, modified_time))
+
+
 def _missing_locator(normalized_path: str = "/hydrate/lib/missing.mp3") -> SongIdentity:
     """A locator that resolves to no persisted song row."""
     return SongIdentity(
@@ -232,6 +237,25 @@ class TestHydrateSong:
         row = pg_session.execute(select(Song.__table__).where(Song.__table__.c.id == song_id)).fetchone()
         assert row.duration_seconds == 111.0  # never overwrites existing duration
 
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("each song holds one consistent set of tags and derived data")
+    def test_hydrate_song_skips_tags_read_before_the_file_changed(self, pg_session) -> None:
+        SongStateRepository(pg_session).bootstrap_states([])
+        _, song_id = _create_library_and_song(pg_session)
+        repo = _build_repo(pg_session)
+        locator = _locator(pg_session, song_id)
+        SongRepository(pg_session).update_song_stat_facts(song_id, 2000, 1001)  # a scan recorded the change
+
+        repo.hydrate_song(locator, _read_at(1000, 1000))
+
+        assert _song_tags(pg_session, song_id) == set()
+        assert STATE_HYDRATED not in SongStateRepository(pg_session).get_song_states(song_id)
+
+        repo.hydrate_song(locator, _read_at(1001, 2000))  # read after the change
+
+        assert _song_tags(pg_session, song_id) == {("genre", "old")}
+        assert STATE_HYDRATED in SongStateRepository(pg_session).get_song_states(song_id)
+
     @pytest.mark.spec("20261221-101950-a-request-naming-a-missing-entity-fails-closed")
     @pytest.mark.proves("no entity is created to stand in for it")
     def test_hydrate_song_missing_song_raises(self, pg_session) -> None:
@@ -264,6 +288,27 @@ class TestHydrateSong:
 @pytest.mark.requires_database
 class TestHydrateSongsBatch:
     """Batch hydration: bounded statements + contract edge cases."""
+
+    @pytest.mark.spec("20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi")
+    @pytest.mark.proves("each song holds one consistent set of tags and derived data")
+    def test_batch_skips_the_songs_whose_file_changed_after_the_read(self, pg_session) -> None:
+        SongStateRepository(pg_session).bootstrap_states([])
+        _, stale_id = _create_library_and_song(pg_session)
+        _, fresh_id = _create_library_and_song(pg_session, "/hydrate/lib/fresh.mp3")
+        SongRepository(pg_session).update_song_stat_facts(stale_id, 2000, 1001)
+
+        committed = _build_repo(pg_session).hydrate_songs_batch(
+            [
+                (_locator(pg_session, stale_id), _read_at(1000, 1000)),
+                (_locator(pg_session, fresh_id), _read_at(1000, 1000)),
+            ]
+        )
+
+        assert committed == 2  # nothing failed; the stale song is left to be read again
+        assert _song_tags(pg_session, stale_id) == set()
+        assert STATE_HYDRATED not in SongStateRepository(pg_session).get_song_states(stale_id)
+        assert _song_tags(pg_session, fresh_id) == {("genre", "old")}
+        assert STATE_HYDRATED in SongStateRepository(pg_session).get_song_states(fresh_id)
 
     @pytest.mark.spec("20261221-061019-song-hydration-is-an-atomic-idempotent-intent-with-bounded-batch-commits")
     @pytest.mark.proves("one bad song must not hold back its batch")

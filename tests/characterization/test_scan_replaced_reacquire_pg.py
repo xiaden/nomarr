@@ -160,6 +160,19 @@ def test_a_file_that_cannot_be_fingerprinted_keeps_its_flag(
     _rewrite(library, "replaced.opus", b"B half written")
     scan()
     assert db.library.get_conversion(song) == _FLAG
+    # The size and time stay as they were, so the next scan looks at the file again, whatever it finds.
+    row = db.library.get_song(song)
+    assert row is not None and (row.chromaprint, row.file_size) == ("audio-A", 6)
+    assert scan()["files_updated"] == 1
+
+    monkeypatch.setattr(
+        "nomarr.components.library.move_detection_comp.compute_chromaprint_and_duration_for_file",
+        lambda path: (f"audio-{path.absolute.read_bytes()[:1].decode()}", 180.0),
+    )
+    scan()
+    assert db.library.get_conversion(song) == (None, None)
+    row = db.library.get_song(song)
+    assert row is not None and (row.chromaprint, row.file_size) == ("audio-B", 14)
 
 
 @pytest.mark.spec("20261221-061056-library-move-detection-uses-stored-audio-fingerprints-and-never-deletes-")

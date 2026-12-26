@@ -38,12 +38,14 @@ def reimport_replaced_songs(
     library: Library,
     changed_entries: Sequence[dict[str, Any]],
     known_songs: Mapping[str, StateTaggedSong],
-) -> int:
-    """Re-import the flagged songs among *changed_entries* whose file holds other audio; returns how many.
+) -> set[str]:
+    """Re-import the flagged songs among *changed_entries* whose file holds other audio.
 
     Call it before the changed entries are stored: once a song's new modified time is stored, no
     later scan looks at the file again. A song keeps its flag when its fingerprint is the same
-    (only its tags changed) or when either fingerprint is missing.
+    (only its tags changed). Returns the paths of flagged songs whose file could not be
+    fingerprinted: the caller must not store their new size and time, so the next scan compares
+    them again.
     """
     flagged = [
         (entry, stored)
@@ -52,10 +54,13 @@ def reimport_replaced_songs(
         and _is_flagged(db, song_identity_for(library, entry["normalized_path"]))
     ]
     fingerprints = fingerprint_new_files([entry for entry, _stored in flagged], library)
-    replaced = 0
+    unreadable: set[str] = set()
     for entry, stored in flagged:
         fingerprint = fingerprints[entry["path"]]
-        if fingerprint is None or fingerprint == stored:
+        if fingerprint is None:
+            unreadable.add(entry["path"])
+            continue
+        if fingerprint == stored:
             continue
         song = song_identity_for(library, entry["normalized_path"])
         db.library.replace_song_for_reimport(
@@ -72,5 +77,4 @@ def reimport_replaced_songs(
         )
         set_chromaprint(db, song, fingerprint)
         logger.info("Replaced file re-imported: %s", entry["path"])
-        replaced += 1
-    return replaced
+    return unreadable

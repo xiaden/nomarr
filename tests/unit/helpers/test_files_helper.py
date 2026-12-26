@@ -10,6 +10,7 @@ import pytest
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.files_helper import (
     AUDIO_EXTENSIONS,
+    collect_audio_files,
     is_audio_file,
     resolve_library_path,
 )
@@ -49,6 +50,17 @@ class TestIsAudioFile:
     def test_ignores_formats_it_cannot_write_tags_into(self, name: str) -> None:
         """An analysed file whose tags can never be written would stay pending for good."""
         assert is_audio_file(name) is False
+
+    @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
+    @pytest.mark.proves("Scans and the file watcher ignore everything else")
+    def test_ignores_macos_resource_fork_sidecars(self, tmp_path: Path) -> None:
+        """``._song.mp3`` holds no audio, whatever its extension says."""
+        assert is_audio_file("._song.mp3") is False
+        assert is_audio_file("Artist/Album/._song.flac") is False
+        for name in ("song.mp3", "._song.mp3"):
+            (tmp_path / name).write_bytes(b"x")
+        assert collect_audio_files(str(tmp_path)) == [str(tmp_path / "song.mp3")]
+        assert collect_audio_files(str(tmp_path / "._song.mp3")) == []
 
     @pytest.mark.spec("20261221-073410-a-file-counts-as-audio-for-scanning-by-its-lower-cased-extension")
     @pytest.mark.proves("The extension decides, in any letter case.")

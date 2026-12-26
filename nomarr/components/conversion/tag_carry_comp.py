@@ -406,11 +406,14 @@ def tags_for_codec(tags: Tags, codec: str) -> Tags:
 
 
 def _spelt_for_vorbis(tags: Tags) -> Tags:
-    """*tags* under names Vorbis comments allow: ASCII without ``=``, accents dropped, the rest as ``_``."""
+    """*tags* under names Vorbis comments allow: ASCII without ``=``, accents dropped, the rest as ``_``.
+
+    A field with no name at all (a ``TXXX`` frame with an empty description) is called ``TXXX``.
+    """
     out: Tags = {}
     for name, values in tags.items():
         plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
-        out.setdefault(re.sub(r"[^ -<>-}]", "_", plain), []).extend(values)
+        out.setdefault(re.sub(r"[^ -<>-}]", "_", plain) or "TXXX", []).extend(values)
     return out
 
 
