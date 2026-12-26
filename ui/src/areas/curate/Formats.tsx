@@ -103,6 +103,12 @@ const MORE_FIELDS: PolicyField[] = [
     kind: "number",
   },
   {
+    key: "format_reacquire_leave_out_no_better",
+    label: "Leave out songs with no better copy",
+    help: "When the lossless copy Lidarr fetched still falls short, another download would bring nothing better, so the song leaves the list.",
+    kind: "boolean",
+  },
+  {
     key: "format_workers",
     label: "Files at a time",
     help: "Conversions run in parallel; each uses about one CPU core.",
@@ -175,6 +181,7 @@ function Policy({ disabled }: { disabled: boolean }) {
     for (const [key, value] of Object.entries(draft)) await save.mutateAsync({ key, value });
     setDraft({});
     void queryClient.invalidateQueries({ queryKey: ["formats", "plan"] });
+    void queryClient.invalidateQueries({ queryKey: ["formats", "reacquire"] });
   }
 
   const rows = (fields: PolicyField[]) => (

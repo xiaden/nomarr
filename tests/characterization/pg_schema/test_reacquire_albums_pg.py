@@ -8,6 +8,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
+from nomarr.components.conversion.conversion_record_comp import (
+    count_left_out,
+    record_first_assessment,
+    refresh_reacquire,
+)
+from nomarr.components.conversion.format_policy_comp import FormatPolicy
 from nomarr.facades.format_conversion import FormatConversionFacade
 from nomarr.helpers.dataclasses.song_command_dataclass import (
     LibraryIdentity,
@@ -166,3 +172,104 @@ def test_a_song_is_dismissed_alone_or_with_every_flagged_song_of_its_album(db, a
     )  # kept as dismissed, not erased
     assert db.library.get_conversion(albums[GOLD]) == ("mp3 128k", LOWPASS)  # another folder is untouched
     assert facade.dismiss_reacquire_album(token[ARRIVAL[2]]) == 0
+
+
+SHORT_LOSSLESS = "flac 16-bit 22.05kHz"  # sampled under 38 kHz: short of the default cutoff bar
+MARKED = SHORT_LOSSLESS + "; no better copy"
+
+
+def _requests(db, outcome: str, rels, album_id: int | None = 7) -> None:
+    uuid = db.library.list_libraries()[0].library_uuid
+    db.lidarr.save_requests([LidarrRequestRecord(uuid, rel, album_id, outcome, None) for rel in rels])
+
+
+def _all_outcomes(db) -> dict[str, str]:
+    every = ("next", "in_line", "searching", "grabbed", "arrived", "failed", "taken_in", "dropped")
+    return {r.normalized_path: r.outcome for r in db.lidarr.list_requests(every)}
+
+
+def _replaced(db, albums, rels) -> None:
+    """The songs as a scan of the downloaded files leaves them: no source record, so no flag."""
+    for rel in rels:
+        db.library.set_conversion(albums[rel], source=None, reacquire=None)
+
+
+@pytest.mark.spec("20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure")
+@pytest.mark.proves("The request is the only sign that the file came from Lidarr.")
+def test_a_sent_request_of_a_song_no_longer_flagged_stays_as_taken_in_until_its_folder_is_measured(db, albums) -> None:
+    _requests(db, "grabbed", ARRIVAL[:2])
+    _requests(db, "arrived", [ARRIVAL[2]])
+    _requests(db, "failed", [ZED[0]])
+    _requests(db, "searching", [GOLD])
+    _replaced(db, albums, [*ARRIVAL, GOLD, ZED[0]])
+
+    db.lidarr.prune_requests()
+
+    # Sent with success: kept as evidence. A failed one is dropped as before; the one being searched is left alone.
+    assert _all_outcomes(db) == {**dict.fromkeys(ARRIVAL, "taken_in"), GOLD: "searching"}
+    line_counts = db.lidarr.count_requests()
+    assert "taken_in" not in line_counts
+    assert "taken_in" not in {r.outcome for r in db.lidarr.recent_requests(50)}
+
+    # The first song measured does not lose the request for the others; the last one's measurement ends it.
+    for rel in ARRIVAL[:2]:
+        assert record_first_assessment(db, albums[rel], source=SHORT_LOSSLESS)
+        db.lidarr.prune_requests()
+        assert set(_all_outcomes(db)) == {*ARRIVAL, GOLD}
+    assert record_first_assessment(db, albums[ARRIVAL[2]], source=SHORT_LOSSLESS)
+    db.lidarr.prune_requests()
+    assert set(_all_outcomes(db)) == {GOLD}
+
+
+@pytest.mark.spec("20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure")
+@pytest.mark.proves("The request is the only sign that the file came from Lidarr.")
+def test_a_taken_in_request_of_a_folder_with_no_songs_is_dropped_and_one_flagged_again_can_be_sent(db, albums) -> None:
+    _requests(db, "arrived", ["Gone/Folder/01.opus"])  # a song that is no longer in the library
+    _requests(db, "taken_in", [ZED[0]])  # flagged again since
+
+    db.lidarr.prune_requests()
+    assert "Gone/Folder/01.opus" not in _all_outcomes(db)
+
+    sent = db.lidarr.line_up_albums([(albums[ZED[0]].library.library_uuid, ZED[0])])
+
+    assert sent == LidarrAccepted(albums=1, songs=1)
+    assert _all_outcomes(db)[ZED[0]] == "next"
+    _requests(db, "taken_in", [ZED[1]])
+    song = next(a for g in _facade(db).reacquire(9) for a in g.albums if a.name == "One").songs[0]
+    assert song.outcome in (None, "next")  # never the evidence's own outcome
+
+
+@pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
+@pytest.mark.proves(
+    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+)
+def test_a_first_measurement_is_marked_only_after_a_download_reached_its_folder(db, albums) -> None:
+    _replaced(db, albums, [*ARRIVAL, GOLD])
+    _requests(db, "arrived", [ARRIVAL[0]])
+
+    # Another song of the folder is measured first: it still sees the request. A song of another folder does not.
+    assert record_first_assessment(db, albums[ARRIVAL[1]], source=SHORT_LOSSLESS)
+    assert record_first_assessment(db, albums[GOLD], source=SHORT_LOSSLESS)
+    assert record_first_assessment(db, albums[ARRIVAL[2]], source="mp3 96k 44.1kHz")  # lossy never gets the mark
+
+    assert db.library.get_conversion(albums[ARRIVAL[1]]) == (MARKED, None)
+    assert db.library.get_conversion(albums[GOLD]) == (SHORT_LOSSLESS, "sample rate under 38 kHz")
+    assert db.library.get_conversion(albums[ARRIVAL[2]]) == ("mp3 96k 44.1kHz", "mp3 under 224k")
+
+
+@pytest.mark.spec("20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off")
+@pytest.mark.proves("With the switch off, every song left out this way is on the list again at once.")
+def test_switching_the_setting_lists_or_leaves_out_the_marked_songs_at_once(db, albums) -> None:
+    db.library.set_conversion(albums[GOLD], source=MARKED, reacquire=None)
+    db.library.set_conversion(albums[ZED[0]], source=MARKED + "; dismissed", reacquire=None)
+
+    refresh_reacquire(db, FormatPolicy(leave_out_no_better=False))
+    assert db.library.get_conversion(albums[GOLD]) == (MARKED, "sample rate under 38 kHz")
+    assert db.library.get_conversion(albums[ZED[0]]) == (MARKED + "; dismissed", None)  # dismissed stays off
+    assert count_left_out(db, FormatPolicy(leave_out_no_better=False)) == 0  # listed, so not left out
+
+    refresh_reacquire(db, FormatPolicy())
+    assert db.library.get_conversion(albums[GOLD]) == (MARKED, None)
+    assert db.library.get_conversion(albums[ZED[0]]) == (MARKED + "; dismissed", None)  # the mark stays stored
+    assert db.library.list_left_out_groups() == [(MARKED, 1)]
+    assert count_left_out(db, FormatPolicy()) == 1

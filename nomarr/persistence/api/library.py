@@ -251,6 +251,9 @@ class LibraryDb:
     def list_conversion_groups(self) -> list[tuple[str, str | None]]:
         return self._songs.list_conversion_groups()
 
+    def list_left_out_groups(self) -> list[tuple[str, int]]:
+        return self._songs.list_left_out_groups()
+
     def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
         return self._songs.apply_reacquire_reasons(reasons)
 

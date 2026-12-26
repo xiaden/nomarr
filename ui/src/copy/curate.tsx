@@ -3,6 +3,8 @@
  */
 import type { ReactNode } from "react";
 
+import { plural } from "@/lib/format";
+
 export const CURATE_INTRO: ReactNode = (
   <>
     Tidy the tags your files came with: fix a misspelt artist, fold &ldquo;Hip-Hop&rdquo; and &ldquo;Hip Hop&rdquo;
@@ -119,6 +121,11 @@ export const REACQUIRE_INTRO: ReactNode = (
     it as it is. A dismissed song stays off the list, even after the library is cleared and scanned again.
   </>
 );
+
+export const leftOutLine = (songs: number): string =>
+  `${plural(songs, "song")} ${songs === 1 ? "is" : "are"} left out: Lidarr\u2019s lossless copy was no better.`;
+
+export const LEFT_OUT_POINTER = "Change this under Formats, Re-acquire bars and more.";
 
 export const CLEAN_TAGS_HOW: ReactNode = (
   <>

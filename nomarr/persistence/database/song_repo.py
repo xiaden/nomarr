@@ -13,8 +13,8 @@ from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.db_batches import SONG_RESOLVE_BATCH
-from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX
-from nomarr.helpers.constants.lidarr_limits import REQUESTS_SENDABLE, REQUESTS_SENT
+from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX, NO_BETTER_COPY_SUFFIX
+from nomarr.helpers.constants.lidarr_limits import REQUEST_TAKEN_IN, REQUESTS_SENDABLE, REQUESTS_SENT
 from nomarr.helpers.constants.seasons import MARK_CONFIRMED, MARK_REJECTED, SOURCE_USER
 from nomarr.helpers.dto.repo_dto import ChromaprintSongRows, SongRow
 from nomarr.helpers.time_helper import now_ms
@@ -216,6 +216,16 @@ class SongRepository:
             )
             return [(row[0], row[1]) for row in self._session.execute(stmt)]
 
+    def list_left_out_groups(self) -> list[tuple[str, int]]:
+        """``(conversion_source, songs)`` for each distinct source record marked "no better copy" and not dismissed."""
+        with map_persistence_exceptions(self._session):
+            stmt = (
+                select(_T.c.conversion_source, func.count())
+                .where(_T.c.conversion_source.endswith(NO_BETTER_COPY_SUFFIX, autoescape=True))
+                .group_by(_T.c.conversion_source)
+            )
+            return [(str(row[0]), int(row[1])) for row in self._session.execute(stmt)]
+
     def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
         """Give every song whose source record is a key of *reasons* that reason; returns the songs changed.
 
@@ -275,6 +285,7 @@ class SongRepository:
                     and_(
                         _REQUESTS.c.library_uuid == _LIBRARIES.c.library_uuid,
                         _REQUESTS.c.normalized_path == _T.c.normalized_path,
+                        _REQUESTS.c.outcome != REQUEST_TAKEN_IN,  # evidence for the next measurement, not a send
                     ),
                 )
             )

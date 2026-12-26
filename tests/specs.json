@@ -2651,16 +2651,64 @@
   "title": "A request refused because the library is busy says so in a plain sentence",
   "version": "1"
  },
+ "20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett": {
+  "content": "When Nomarr had the album fetched again and the lossless copy that came still falls short of the bars, another download would bring the same thing. The song is left out of the list without anyone dismissing it.",
+  "kind": "CSR",
+  "title": "A song leaves the re-acquire list when Lidarr's lossless copy is no better",
+  "version": "1"
+ },
+ "20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off": {
+  "content": "Someone may want to look for another edition of such a song. With the switch off, every song left out this way is on the list again at once.",
+  "kind": "CSR",
+  "title": "Leaving out songs with no better copy can be switched off",
+  "version": "1"
+ },
+ "20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out": {
+  "content": "A song left out without a word would look like a song that is fine. The page gives the number of songs that have no better copy.",
+  "kind": "CSR",
+  "title": "The re-acquire page says how many songs it leaves out",
+  "version": "1"
+ },
+ "20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure": {
+  "content": "The scan that takes in a new file clears the song's flag, and the analysis that judges the file can come hours later. The request is the only sign that the file came from Lidarr.",
+  "kind": "SPEC",
+  "title": "A finished request is kept until the new files of its folder are measured",
+  "version": "1"
+ },
  "20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page": {
   "content": "Removing the last songs of the last page would otherwise leave an empty page that says nothing is left.",
   "kind": "SPEC",
   "title": "A list that got shorter than the page shown goes back to its last page",
   "version": "1"
  },
+ "20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida": {
+  "content": "Lidarr may name and type the new file differently, so the song's old path does not find it. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A lossy file, or a file that was measured before the album was sent, is not taken for the new copy.",
+  "kind": "SPEC",
+  "title": "A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy",
+  "version": "1"
+ },
+ "20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy": {
+  "content": "The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one.",
+  "kind": "SPEC",
+  "title": "A new lossless file with the same sound as the old one is no better copy",
+  "version": "1"
+ },
+ "20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af": {
+  "content": "The mark says something about one copy. A scan compares the fingerprint of the changed file of a marked song as it does for a song on the list.",
+  "kind": "SPEC",
+  "title": "A new recording in the file of a song with no better copy is measured afresh",
+  "version": "1"
+ },
  "20261226-060352-a-row-that-comes-back-to-its-list-after-its-change-was-sent-is-shown-aga": {
   "content": "A song that was rejected and then put back to review belongs in the list it left. Its row stays hidden only until the lists have been read again.",
   "kind": "SPEC",
   "title": "A row that comes back to its list after its change was sent is shown again",
+  "version": "1"
+ },
+ "20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not": {
+  "content": "The mark follows the source's description, as the dismissed mark does, so clearing the library does not lose it. Whether a marked song is on the list is decided when the list is worked out, so the switch needs no new measurement.",
+  "kind": "SPEC",
+  "title": "A song with no better copy is marked so in its source record and its note",
   "version": "1"
  },
  "20261226-060352-in-the-search-box-a-and-al-take-one-word-or-several-in-quotes": {

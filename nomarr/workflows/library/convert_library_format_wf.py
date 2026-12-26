@@ -38,10 +38,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from nomarr.components.conversion.audio_probe_comp import ProbeError, ffmpeg_has_soxr, measure_cutoff_hz, probe_audio
-from nomarr.components.conversion.conversion_record_comp import conversion_source, record_conversion
+from nomarr.components.conversion.conversion_record_comp import (
+    conversion_source,
+    lidarr_delivered_to_folder,
+    record_conversion,
+)
 from nomarr.components.conversion.format_plan_comp import songs_in_scope, split_done
 from nomarr.components.conversion.format_policy_comp import (
     decide,
+    first_assessment_label,
     reacquire_reason_of_label,
     source_label,
     target_paths,
@@ -97,6 +102,7 @@ class _Item:
     assignments: tuple[SongTagAssignment, ...]  # the song's tags when claimed
     tags: Tags | None  # the nom: tags to write, for the library's write mode
     library_path: LibraryPath | None  # the original, to compare curated fields against; ``None``: not inside the root
+    lidarr_delivered: bool = False  # Nomarr had the album in this folder downloaded, so this may be that copy
 
 
 @dataclass(frozen=True)
@@ -213,6 +219,7 @@ def _prepare(
         return None
     try:
         recorded_source = conversion_source(db, identity)
+        lidarr_delivered = recorded_source is None and lidarr_delivered_to_folder(db, identity)
         assignments = tuple(db.library.list_tags_for_song(identity))
         try:
             library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
@@ -228,6 +235,7 @@ def _prepare(
         assignments=assignments,
         tags=filter_tags_for_mode(assignments, file_names, write_mode),
         library_path=library_path if library_path is not None and library_path.is_valid() else None,
+        lidarr_delivered=lidarr_delivered,
     )
 
 
@@ -262,7 +270,7 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
     source = reacquire = None
     if item.recorded_source is None:
         cutoff = measure_cutoff_hz(source_path, audio) if policy.reacquire_cutoff_hz else None
-        source = source_label(audio, cutoff)
+        source = first_assessment_label(source_label(audio, cutoff), policy, sent=item.lidarr_delivered)
         reacquire = reacquire_reason_of_label(source, policy)
 
     decision = decide(audio, policy)

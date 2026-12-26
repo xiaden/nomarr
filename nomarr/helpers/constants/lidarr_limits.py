@@ -111,6 +111,7 @@ REQUEST_ARTIST_ADDED = "artist_added"  # waiting for Lidarr to scan the new arti
 REQUEST_MATCHED = "matched"  # Lidarr was told its guess for the file is right; waiting for it to take that in
 REQUEST_CHANGED = "changed"  # the file is no longer the one Nomarr scanned: probably replaced already
 REQUEST_FAILED = "failed"
+REQUEST_TAKEN_IN = "taken_in"  # the old file is gone; kept until every song in the folder has a source record
 
 #: Requests waiting for their turn, in the order they are taken.
 REQUESTS_WAITING = (REQUEST_NEXT, REQUEST_SCANNED, REQUEST_IN_LINE)
@@ -123,10 +124,14 @@ REQUESTS_SENDABLE = (
     REQUEST_OTHER_EDITION,
     REQUEST_NOT_IN_LIDARR,
     REQUEST_CHANGED,
+    REQUEST_TAKEN_IN,
 )
 
 #: Outcomes of a song sent with success: its album is on its way, or here.
 REQUESTS_SENT = (REQUEST_GRABBED, REQUEST_ARRIVED)
+
+#: Outcomes that show Lidarr's lossless download reached the folder, so what the next measurement finds is its copy.
+REQUESTS_DELIVERED = (REQUEST_GRABBED, REQUEST_ARRIVED, REQUEST_TAKEN_IN)
 
 #: Outcomes a song keeps when its album is sent again by hand: it is already downloading or being dealt with.
 REQUESTS_KEPT_WHEN_SENT = (

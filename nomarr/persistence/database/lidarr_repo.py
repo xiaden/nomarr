@@ -28,11 +28,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.lidarr_limits import (
     LIDARR_NOTICE_MAX_DOUBLINGS,
+    REQUEST_ARRIVED,
     REQUEST_ARTIST_ADDED,
+    REQUEST_GRABBED,
     REQUEST_IN_LINE,
     REQUEST_MATCHED,
     REQUEST_NEXT,
     REQUEST_SEARCHING,
+    REQUEST_TAKEN_IN,
     REQUESTS_KEPT_WHEN_SENT,
     REQUESTS_SENDABLE,
     REQUESTS_WAITING,
@@ -184,7 +187,7 @@ class LidarrRepository:
         """The *limit* requests changed last, latest first, without those still in line."""
         stmt = (
             select(_REQUESTS)
-            .where(_REQUESTS.c.outcome.not_in(REQUESTS_WAITING))
+            .where(_REQUESTS.c.outcome.not_in((*REQUESTS_WAITING, REQUEST_TAKEN_IN)))
             .order_by(_REQUESTS.c.requested_at.desc(), _REQUESTS.c.normalized_path)
             .limit(limit)
         )
@@ -192,9 +195,13 @@ class LidarrRepository:
             return [dict(r._mapping) for r in self._session.execute(stmt)]
 
     def count_requests(self) -> dict[str, tuple[int, int]]:
-        """Per outcome, how many songs and how many folders have it."""
+        """Per outcome, how many songs and how many folders have it (requests kept only as evidence are left out)."""
         folders = func.count(func.distinct(_REQUESTS.c.library_uuid + "/" + _FOLDER))
-        stmt = select(_REQUESTS.c.outcome, func.count(), folders).group_by(_REQUESTS.c.outcome)
+        stmt = (
+            select(_REQUESTS.c.outcome, func.count(), folders)
+            .where(_REQUESTS.c.outcome != REQUEST_TAKEN_IN)
+            .group_by(_REQUESTS.c.outcome)
+        )
         with map_persistence_exceptions(self._session):
             return {str(r[0]): (int(r[1]), int(r[2])) for r in self._session.execute(stmt)}
 
@@ -331,8 +338,37 @@ class LidarrRepository:
             update(_REQUESTS).where(_REQUESTS.c.outcome == REQUEST_SEARCHING).values(outcome=REQUEST_NEXT)
         )
 
+    def has_request_in_folder(self, library_uuid: str, normalized_path: str, outcomes: Sequence[str]) -> bool:
+        """Whether a song in the folder of *normalized_path* has a request with one of *outcomes*."""
+        stmt = select(
+            exists().where(
+                _REQUESTS.c.library_uuid == library_uuid,
+                folder_of(literal(normalized_path)) == _FOLDER,
+                _REQUESTS.c.outcome.in_(list(outcomes)),
+            )
+        )
+        with map_persistence_exceptions(self._session):
+            return bool(self._session.execute(stmt).scalar_one())
+
+    def has_request(self, library_uuid: str, normalized_path: str, outcomes: Sequence[str]) -> bool:
+        """Whether this song has a request with one of *outcomes*."""
+        stmt = select(
+            exists().where(
+                _REQUESTS.c.library_uuid == library_uuid,
+                _REQUESTS.c.normalized_path == normalized_path,
+                _REQUESTS.c.outcome.in_(list(outcomes)),
+            )
+        )
+        with map_persistence_exceptions(self._session):
+            return bool(self._session.execute(stmt).scalar_one())
+
     def prune_requests(self) -> int:
-        """Drop requests of songs that are no longer flagged for re-acquiring (replaced, rescanned or dismissed)."""
+        """Forget requests of songs that are no longer flagged for re-acquiring (replaced, rescanned or dismissed).
+
+        A request whose album was sent with success is not forgotten at once: the song's new file has not been
+        measured yet, and the request is what tells that measurement the lossless copy came from Lidarr. It
+        stays as ``taken_in`` until every song in its folder has a source record, and is then dropped.
+        """
         still_flagged = exists(
             select(1)
             .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
@@ -342,4 +378,32 @@ class LidarrRepository:
                 _SONGS.c.reacquire_reason.is_not(None),
             )
         )
-        return self._change(delete(_REQUESTS).where(~still_flagged, _REQUESTS.c.outcome != REQUEST_SEARCHING))
+        folder_unrecorded = exists(
+            select(1)
+            .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
+            .where(
+                _LIBRARIES.c.library_uuid == _REQUESTS.c.library_uuid,
+                _SONGS.c.conversion_source.is_(None),
+                folder_of(_SONGS.c.normalized_path) == _FOLDER,
+            )
+        )
+        with map_persistence_exceptions(self._session):
+            with self._session.begin_nested():
+                self._session.execute(
+                    update(_REQUESTS)
+                    .where(~still_flagged, _REQUESTS.c.outcome.in_((REQUEST_GRABBED, REQUEST_ARRIVED)))
+                    .values(outcome=REQUEST_TAKEN_IN)
+                )
+                dropped = self._session.execute(
+                    delete(_REQUESTS).where(
+                        or_(
+                            and_(
+                                ~still_flagged,
+                                _REQUESTS.c.outcome.not_in((REQUEST_SEARCHING, REQUEST_TAKEN_IN)),
+                            ),
+                            and_(_REQUESTS.c.outcome == REQUEST_TAKEN_IN, ~folder_unrecorded),
+                        )
+                    )
+                )
+            self._session.commit()
+            return int(dropped.rowcount)  # type: ignore[attr-defined]

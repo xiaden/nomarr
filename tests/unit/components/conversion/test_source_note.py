@@ -28,12 +28,16 @@ from nomarr.components.conversion.format_policy_comp import (
     source_label,
     visible_label,
 )
-from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX
+from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX, NO_BETTER_COPY_SUFFIX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 _SPEC_TAKES_RECORD = "20261226-024250-a-scan-takes-a-song-s-source-record-from-the-note-in-its-file"
 _SPEC_CONVERTED_NOTE = "20261226-024250-a-converted-file-carries-a-note-of-what-it-was-made-from"
 _SPEC_DISMISSED_STAYS = "20261226-024246-a-dismissed-song-stays-off-the-re-acquire-list-after-the-library-is-clea"
+
+_SPEC_LEAVES = "20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett"
+_SPEC_SWITCH = "20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off"
+_SPEC_MARKED = "20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not"
 
 _SHAPES = [
     SourceAudio("mp3", 128, 44100, 2),
@@ -223,3 +227,57 @@ def test_the_codec_of_an_open_extension_is_read_from_the_file(
     )
 
     assert note == expected
+
+
+_FELL_SHORT = "flac 16-bit 22.05kHz"  # sampled under 38 kHz: short of the default cutoff bar
+
+
+@pytest.mark.spec(_SPEC_LEAVES)
+@pytest.mark.proves("The song is left out of the list without anyone dismissing it.")
+@pytest.mark.unit
+def test_a_marked_label_has_no_reason_while_the_switch_is_on_and_its_old_one_when_off() -> None:
+    marked = _FELL_SHORT + NO_BETTER_COPY_SUFFIX
+    both = marked + DISMISSED_SUFFIX
+
+    assert reacquire_reason_of_label(_FELL_SHORT, FormatPolicy()) is not None
+    assert reacquire_reason_of_label(marked, FormatPolicy()) is None
+    assert reacquire_reason_of_label(marked, FormatPolicy(leave_out_no_better=False)) == reacquire_reason_of_label(
+        _FELL_SHORT, FormatPolicy()
+    )
+    assert reacquire_reason_of_label(both, FormatPolicy(leave_out_no_better=False)) is None  # dismissed wins
+    assert [visible_label(text) for text in (marked, both)] == [_FELL_SHORT] * 2
+    for text, flags in ((_FELL_SHORT, (False, False)), (marked, (True, False)), (both, (True, True))):
+        parsed = parse_source_label(text)
+        assert parsed is not None
+        assert (parsed.no_better, parsed.dismissed) == flags
+    assert parse_source_label(_FELL_SHORT + DISMISSED_SUFFIX + NO_BETTER_COPY_SUFFIX) is None  # not the written order
+
+
+@pytest.mark.spec(_SPEC_SWITCH)
+@pytest.mark.proves("With the switch off, every song left out this way is on the list again at once.")
+@pytest.mark.unit
+def test_the_switch_is_read_from_the_settings_and_defaults_to_on() -> None:
+    from nomarr.components.conversion.format_settings_comp import policy_from_settings
+
+    assert policy_from_settings(lambda _key, default: default).leave_out_no_better is True
+    assert (
+        policy_from_settings(
+            lambda key, default: False if key == "format_reacquire_leave_out_no_better" else default
+        ).leave_out_no_better
+        is False
+    )
+
+
+@pytest.mark.spec(_SPEC_MARKED)
+@pytest.mark.proves(
+    "The mark follows the source's description, as the dismissed mark does, so clearing the library does not lose it."
+)
+@pytest.mark.unit
+@pytest.mark.parametrize("path", ["a/b.flac", "a/b.opus"])
+@pytest.mark.parametrize("suffix", [NO_BETTER_COPY_SUFFIX, NO_BETTER_COPY_SUFFIX + DISMISSED_SUFFIX])
+def test_a_marked_song_has_its_note_converted_or_not(path: str, suffix: str) -> None:
+    label = _FELL_SHORT + suffix
+
+    note, recorded = note_for_file(_db((label, None)), _song(path), file_size=4_000_000, duration_seconds=240.0)
+
+    assert (note, recorded) == (label, True)

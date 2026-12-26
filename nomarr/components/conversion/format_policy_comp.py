@@ -28,7 +28,11 @@ from pathlib import PurePosixPath
 from typing import Literal
 
 from nomarr.helpers.config_schema import DEFAULT_REACQUIRE_KBPS
-from nomarr.helpers.constants.format_conversion import DISMISSED_SUFFIX, VBR_LOWEST_SHARE
+from nomarr.helpers.constants.format_conversion import (
+    DISMISSED_SUFFIX,
+    NO_BETTER_COPY_SUFFIX,
+    VBR_LOWEST_SHARE,
+)
 
 # ffprobe codec names. PCM variants (pcm_s16le, pcm_f32be, ...) are matched by prefix.
 _LOSSLESS_CODECS = frozenset({"flac", "alac", "wavpack", "ape", "tak", "tta", "mlp", "truehd"})
@@ -98,6 +102,7 @@ class FormatPolicy:
     downmix_stereo: bool = True
     reacquire_kbps: dict[str, int] = field(default_factory=lambda: parse_reacquire_kbps(DEFAULT_REACQUIRE_KBPS))
     reacquire_cutoff_hz: int = 19000  # 0 = no cutoff or sample-rate check
+    leave_out_no_better: bool = True  # a song marked "no better copy" is not flagged
 
     def __post_init__(self) -> None:
         if self.target not in TARGET_FORMATS:
@@ -218,16 +223,17 @@ _LABEL_LOWPASS = re.compile(r"^lowpass (?P<khz>\d+(?:\.\d+)?)kHz$")
 
 @dataclass(frozen=True)
 class ParsedSource:
-    """What a source label says: the audio, its lowpass, and whether the song was dismissed."""
+    """What a source label says: the audio, its lowpass, and whether the song was left out or dismissed."""
 
     source: SourceAudio
     cutoff_hz: int | None
     dismissed: bool
+    no_better: bool = False
 
 
 def visible_label(label: str) -> str:
-    """*label* as people see it: without the dismissed mark."""
-    return label.removesuffix(DISMISSED_SUFFIX)
+    """*label* as people see it: without the dismissed and no-better-copy marks."""
+    return label.removesuffix(DISMISSED_SUFFIX).removesuffix(NO_BETTER_COPY_SUFFIX)
 
 
 def parse_source_label(text: str) -> ParsedSource | None:
@@ -236,6 +242,7 @@ def parse_source_label(text: str) -> ParsedSource | None:
     A note in a file may be anything, so this never raises: text that is not a label is ignored.
     """
     dismissed = text.endswith(DISMISSED_SUFFIX)
+    no_better = text.removesuffix(DISMISSED_SUFFIX).endswith(NO_BETTER_COPY_SUFFIX)
     parts = visible_label(text).split(", ")
     head = _LABEL_HEAD.match(parts[0])
     if head is None:
@@ -256,15 +263,32 @@ def parse_source_label(text: str) -> ParsedSource | None:
         channels=channels,
         bits_per_sample=int(head["bits"]) if head["bits"] else None,
     )
-    return ParsedSource(source, cutoff_hz, dismissed)
+    return ParsedSource(source, cutoff_hz, dismissed, no_better)
 
 
 def reacquire_reason_of_label(text: str, policy: FormatPolicy) -> str | None:
-    """The re-acquire reason of a recorded source label under *policy*; ``None`` for a dismissed or unreadable one."""
+    """The re-acquire reason of a recorded source label under *policy*.
+
+    ``None`` for a dismissed or unreadable one, and for one marked "no better copy" while the policy leaves those out.
+    """
     parsed = parse_source_label(text)
-    if parsed is None or parsed.dismissed:
+    if parsed is None or parsed.dismissed or (parsed.no_better and policy.leave_out_no_better):
         return None
     return reacquire_reason(parsed.source, parsed.cutoff_hz, policy)
+
+
+def first_assessment_label(label: str, policy: FormatPolicy, *, sent: bool) -> str:
+    """The label to store for a song's first measurement: *label*, marked "no better copy" when it should be.
+
+    That is when the source is lossless and still falls short (whether or not the policy leaves such songs out),
+    and a request to Lidarr for its folder was taken, so the lossless copy that came is the one measured.
+    """
+    parsed = parse_source_label(label)
+    if not sent or parsed is None or parsed.dismissed or parsed.no_better or not parsed.source.lossless:
+        return label
+    if reacquire_reason(parsed.source, parsed.cutoff_hz, policy) is None:
+        return label
+    return label + NO_BETTER_COPY_SUFFIX
 
 
 # ── Dry-run estimate (database facts only: extension, size, duration) ──────────

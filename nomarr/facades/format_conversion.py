@@ -14,8 +14,14 @@ from collections import Counter
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from nomarr.components.conversion.conversion_record_comp import dismiss, dismiss_album, refresh_reacquire
+from nomarr.components.conversion.conversion_record_comp import (
+    count_left_out,
+    dismiss,
+    dismiss_album,
+    refresh_reacquire,
+)
 from nomarr.components.conversion.format_plan_comp import plan_conversion
+from nomarr.components.conversion.format_policy_comp import visible_label
 from nomarr.components.conversion.format_settings_comp import policy_from_settings
 from nomarr.helpers.config_schema import DynamicConfig
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
@@ -152,7 +158,7 @@ class FormatConversionFacade:
                             artist=r.artist,
                             album=r.album,
                             path=r.path,
-                            source=r.source,
+                            source=visible_label(r.source) if r.source is not None else None,
                             outcome=r.outcome,
                             detail=r.detail,
                         )
@@ -161,6 +167,13 @@ class FormatConversionFacade:
                 )
             )
         return sorted(groups.values(), key=lambda g: (-g.total_albums, g.reason))
+
+    def left_out_songs(self) -> int:
+        """Songs the list leaves out as having no better copy; zero when the setting is off or the rules are invalid."""
+        try:
+            return count_left_out(self._db, self.policy())
+        except ValueError:
+            return 0
 
     def dismiss_reacquire(self, song_token: str) -> int:
         """Keep a flagged song as it is: dismiss it; returns the songs changed (1, or 0 when it had no flag).

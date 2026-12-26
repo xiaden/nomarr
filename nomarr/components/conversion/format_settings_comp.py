@@ -37,6 +37,9 @@ def policy_from_settings(get: Callable[[str, Any], Any]) -> FormatPolicy:
         downmix_stereo=bool(get("format_downmix_stereo", _DEFAULTS.format_downmix_stereo)),
         reacquire_kbps=parse_reacquire_kbps(str(get("format_reacquire_kbps", _DEFAULTS.format_reacquire_kbps))),
         reacquire_cutoff_hz=max(0, round(float(get("format_reacquire_cutoff_khz", 19.0) or 0) * 1000)),
+        leave_out_no_better=bool(
+            get("format_reacquire_leave_out_no_better", _DEFAULTS.format_reacquire_leave_out_no_better)
+        ),
     )
 
 

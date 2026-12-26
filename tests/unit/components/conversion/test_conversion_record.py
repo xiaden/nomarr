@@ -14,6 +14,7 @@ from nomarr.helpers.constants.file_states import (
     STATE_TAGS_NOT_FRESH,
     STATE_WRITTEN,
 )
+from nomarr.helpers.constants.format_conversion import NO_BETTER_COPY_SUFFIX
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 
 pytestmark = [pytest.mark.unit, pytest.mark.mocked]
@@ -103,3 +104,79 @@ def test_the_first_assessment_stores_the_reason_the_source_has_under_the_stored_
     db.library.set_conversion_if_unset.assert_called_once_with(
         _song("a.mp3"), source="mp3 128k 44.1kHz", reacquire="mp3 under 224k"
     )
+
+
+_SHORT = "flac 16-bit 22.05kHz"
+
+
+@pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
+@pytest.mark.proves(
+    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+)
+@pytest.mark.parametrize("delivered", [True, False])
+def test_the_first_assessment_marks_a_short_lossless_source_after_a_delivered_download(delivered: bool) -> None:
+    db = MagicMock()
+    db.app.get_config_option.return_value = None
+    db.lidarr.folder_request_delivered.return_value = delivered
+
+    record.record_first_assessment(db, _song("Abba/Gold/a.flac"), source=_SHORT)
+
+    db.lidarr.folder_request_delivered.assert_called_once_with(_song("a").library.library_uuid, "Abba/Gold/a.flac")
+    stored = _SHORT + NO_BETTER_COPY_SUFFIX if delivered else _SHORT
+    # Switched on, the marked song is off the list; unmarked it is flagged for its sample rate.
+    db.library.set_conversion_if_unset.assert_called_once_with(
+        _song("Abba/Gold/a.flac"), source=stored, reacquire=None if delivered else "sample rate under 38 kHz"
+    )
+
+
+@pytest.mark.spec("20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy")
+@pytest.mark.proves(
+    "When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one."
+)
+@pytest.mark.parametrize(
+    ("path", "source", "arrived", "marked"),
+    [
+        ("a.flac", _SHORT, True, True),
+        ("a.flac", _SHORT, False, False),  # its own request has not arrived
+        ("a.opus", _SHORT, True, False),  # the old converted file, only retagged: not the copy that came
+        ("a.flac", "mp3 128k 44.1kHz", True, False),  # lossy
+        ("a.flac", _SHORT + NO_BETTER_COPY_SUFFIX, True, False),  # already marked
+        ("a.flac", None, True, False),
+    ],
+)
+def test_a_flagged_song_whose_download_arrived_with_the_same_sound_is_marked_and_its_file_queued(
+    monkeypatch: pytest.MonkeyPatch, path: str, source: str | None, arrived: bool, marked: bool
+) -> None:
+    moves: list[tuple[list[SongIdentity], str, str]] = []
+    monkeypatch.setattr(
+        record, "transition_song_state", lambda _db, songs, old, new: moves.append((list(songs), old, new))
+    )
+    db = MagicMock()
+    db.app.get_config_option.return_value = None
+    db.library.get_conversion.return_value = (source, "x") if source is not None else None
+    db.lidarr.song_request_arrived.return_value = arrived
+    db.app.song_state_memberships.return_value = {}
+
+    assert record.mark_no_better_copy(db, _song(path)) is marked
+
+    if marked:
+        db.library.set_conversion.assert_called_once_with(
+            _song("a.flac"), source=_SHORT + NO_BETTER_COPY_SUFFIX, reacquire=None
+        )
+        assert moves == [([_song("a.flac")], STATE_WRITTEN, STATE_NOT_WRITTEN)]
+    else:
+        db.library.set_conversion.assert_not_called()
+        assert moves == []
+
+
+@pytest.mark.spec("20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out")
+@pytest.mark.proves("The page gives the number of songs that have no better copy.")
+def test_the_left_out_count_is_the_marked_songs_that_would_be_listed_with_the_switch_off() -> None:
+    db = MagicMock()
+    db.library.list_left_out_groups.return_value = [
+        (_SHORT + NO_BETTER_COPY_SUFFIX, 3),
+        ("flac 16-bit 44.1kHz" + NO_BETTER_COPY_SUFFIX, 5),  # the bars changed since: it would not be listed
+    ]
+
+    assert record.count_left_out(db, FormatPolicy()) == 3
+    assert record.count_left_out(db, FormatPolicy(leave_out_no_better=False)) == 0  # then they are listed, not left out

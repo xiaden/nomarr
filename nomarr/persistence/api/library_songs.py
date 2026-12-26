@@ -232,6 +232,10 @@ class LibrarySongsDb:
         """Every distinct ``(source record, re-acquire reason)`` pair held by songs."""
         return self._song_repo.list_conversion_groups()
 
+    def list_left_out_groups(self) -> list[tuple[str, int]]:
+        """Every distinct source record marked "no better copy" (not dismissed) with the songs holding it."""
+        return self._song_repo.list_left_out_groups()
+
     def apply_reacquire_reasons(self, reasons: Mapping[str, str | None]) -> int:
         """Set the reason of every song whose source record is a key of *reasons*; returns the songs changed."""
         return self._song_repo.apply_reacquire_reasons(reasons)

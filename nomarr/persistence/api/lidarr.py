@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nomarr.helpers.constants.lidarr_limits import REQUEST_ARRIVED, REQUESTS_DELIVERED
 from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrTurn
 from nomarr.helpers.time_helper import now_ms
 
@@ -86,6 +87,14 @@ class LidarrDb:
         """Per outcome, how many songs and how many album folders have it."""
         return self._repo.count_requests()
 
+    def song_request_arrived(self, library_uuid: str, normalized_path: str) -> bool:
+        """Whether Lidarr's download for this very song arrived (its file was replaced)."""
+        return self._repo.has_request(library_uuid, normalized_path, (REQUEST_ARRIVED,))
+
+    def folder_request_delivered(self, library_uuid: str, normalized_path: str) -> bool:
+        """Whether an album download for the folder of this song was grabbed, arrived or was taken in."""
+        return self._repo.has_request_in_folder(library_uuid, normalized_path, REQUESTS_DELIVERED)
+
     def album_request(self, album_id: int, outcomes: Sequence[str]) -> LidarrRequestRecord | None:
         """A request already made for this Lidarr album with one of *outcomes*."""
         r = self._repo.album_request(album_id, outcomes)
@@ -125,5 +134,5 @@ class LidarrDb:
         return self._repo.resume_interrupted()
 
     def prune_requests(self) -> int:
-        """Forget requests of songs no longer flagged for re-acquiring."""
+        """Forget requests of songs no longer flagged for re-acquiring, keeping sent ones until their folder is measured."""
         return self._repo.prune_requests()

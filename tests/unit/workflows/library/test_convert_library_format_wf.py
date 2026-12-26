@@ -105,6 +105,7 @@ def _db(songs: list[Song], *, move_ok: bool = True, busy: set[str] | None = None
     db.library.list_tags_for_song.return_value = ()
     db.library.get_conversion.return_value = None
     db.library.list_assessed_sources.return_value = {}
+    db.lidarr.folder_request_delivered.return_value = False
     db.app.get_calibration_version.return_value = "cal-1"
     db.library.move_library_song.side_effect = lambda command: command.song_identity if move_ok else None
     db.app.add_claim.side_effect = lambda claim: claim.identity.song.normalized_path not in (busy or set())
@@ -921,3 +922,29 @@ def test_a_dismissed_song_is_not_on_the_list_again_after_the_library_is_cleared_
 
     assert hydrated.conversion_source == source + DISMISSED_SUFFIX
     assert hydrated.reacquire_reason is None
+
+
+@pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
+@pytest.mark.proves(
+    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+)
+@pytest.mark.parametrize(
+    ("rel", "delivered", "marked"),
+    [("Band/a.flac", True, True), ("Band/a.flac", False, False), ("Band/b.mp3", True, False)],
+)
+def test_a_short_lossless_source_after_a_delivered_download_is_stored_and_noted_as_no_better_copy(
+    library_root: Path, rel: str, delivered: bool, marked: bool
+) -> None:
+    from nomarr.components.conversion.conversion_note_comp import read_conversion_note
+    from nomarr.helpers.constants.format_conversion import NO_BETTER_COPY_SUFFIX
+
+    db = _db([_song(library_root, rel)])
+    db.lidarr.folder_request_delivered.return_value = delivered
+
+    _run(db, library_root, reacquire_cutoff_hz=25000)  # a 44.1 kHz file is sampled under the bar
+
+    new_file = (library_root / rel).with_suffix(".opus")
+    source, reason = _recorded(db)[f"Band/{new_file.name}"]
+    assert source.endswith(NO_BETTER_COPY_SUFFIX) is marked
+    assert (reason is None) is marked  # left out while the switch is on; the lossy file is flagged as before
+    assert read_conversion_note(mutagen.File(new_file).tags) == source
