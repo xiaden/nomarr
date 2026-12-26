@@ -105,3 +105,19 @@ def test_dismissing_through_the_facade_marks_the_record_and_reports_the_songs_ch
 
     assert changed == (3 if album else 1)
     assert [s.normalized_path for s in called] == ["a.mp3"]
+
+
+@pytest.mark.spec("20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out")
+@pytest.mark.proves("The page gives the number of songs that have no better copy.")
+@pytest.mark.unit
+@pytest.mark.mocked
+@pytest.mark.parametrize(("leave_out", "count"), [(True, 3), (False, 0)])
+def test_the_page_count_is_zero_while_the_switch_is_off(leave_out: bool, count: int) -> None:
+    db = MagicMock()
+    db.library.list_left_out_groups.return_value = [("flac 16-bit 22.05kHz; no better copy", 3)]
+    config = MagicMock()
+    config.get.side_effect = lambda key, default: (
+        leave_out if key == "format_reacquire_leave_out_no_better" else default
+    )
+
+    assert FormatConversionFacade(db, MagicMock(), config).left_out_songs() == count

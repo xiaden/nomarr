@@ -35,6 +35,22 @@ Proven by:
 - `tests/characterization/test_mood_owner_pg_faults.py`
 - `tests/unit/persistence/api/test_mood_owner.py`
 
+<a id="20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure"></a>
+
+## A finished request is kept until the new files of its folder are measured
+
+Specification `20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure`, version 1
+
+The scan that takes in a new file clears the song's flag, and the analysis that judges the file can come hours later. The request is the only sign that the file came from Lidarr.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+
 <a id="20261223-084721-a-folder-s-direct-members-are-read-through-a-path-prefix-index"></a>
 
 ## A folder's songs are found through an index that ignores the collation

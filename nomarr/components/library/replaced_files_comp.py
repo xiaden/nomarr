@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.conversion.conversion_record_comp import mark_no_better_copy
+from nomarr.components.conversion.format_policy_comp import parse_source_label
 from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.move_detection_comp import fingerprint_new_files, song_identity_for
 from nomarr.helpers.dataclasses.song_command_dataclass import SongReplacementInput, SongScanUpdate
@@ -29,8 +31,12 @@ logger = logging.getLogger(__name__)
 
 
 def _is_flagged(db: Database, song: SongIdentity) -> bool:
+    """Whether the song is flagged, or left out of the list as having no better copy (a new recording must be measured afresh)."""
     record = db.library.get_conversion(song)
-    return record is not None and record[1] is not None
+    if record is None:
+        return False
+    parsed = parse_source_label(record[0]) if record[0] is not None else None
+    return record[1] is not None or (parsed is not None and parsed.no_better and not parsed.dismissed)
 
 
 def reimport_replaced_songs(
@@ -43,9 +49,10 @@ def reimport_replaced_songs(
 
     Call it before the changed entries are stored: once a song's new modified time is stored, no
     later scan looks at the file again. A song keeps its flag when its fingerprint is the same
-    (only its tags changed). Returns the paths of flagged songs whose file could not be
-    fingerprinted: the caller must not store their new size and time, so the next scan compares
-    them again.
+    (only its tags changed), unless Lidarr's lossless download for it arrived: then the same sound
+    is all there is to get, and the song is marked "no better copy". Returns the paths of flagged
+    songs whose file could not be fingerprinted: the caller must not store their new size and time,
+    so the next scan compares them again.
     """
     flagged = [
         (entry, stored)
@@ -60,9 +67,10 @@ def reimport_replaced_songs(
         if fingerprint is None:
             unreadable.add(entry["path"])
             continue
-        if fingerprint == stored:
-            continue
         song = song_identity_for(library, entry["normalized_path"])
+        if fingerprint == stored:
+            mark_no_better_copy(db, song)
+            continue
         db.library.replace_song_for_reimport(
             song,
             SongReplacementInput(

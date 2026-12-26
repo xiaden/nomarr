@@ -24,12 +24,17 @@ converted to Opus since, which has no wall there any more."""
 DISMISSED_SUFFIX: Final = "; dismissed"
 """Ends a conversion record (and so the note in the file) once the song was dismissed from the re-acquire list."""
 
+NO_BETTER_COPY_SUFFIX: Final = "; no better copy"
+"""Ends a conversion record (before the dismissed mark, when both are there) once Lidarr's lossless download left a
+lossless source that still falls short: another download would bring nothing better."""
+
 REACQUIRE_POLICY_KEYS: Final = frozenset(
     {
         "format_target",
         "format_target_kbps",
         "format_reacquire_kbps",
         "format_reacquire_cutoff_khz",
+        "format_reacquire_leave_out_no_better",
     }
 )
 """The settings the re-acquire verdict of a recorded source depends on; saving one of them recomputes every song."""

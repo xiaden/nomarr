@@ -87,6 +87,7 @@ class DynamicConfig:
     format_downmix_stereo: bool = True
     format_reacquire_kbps: str = DEFAULT_REACQUIRE_KBPS
     format_reacquire_cutoff_khz: float = 19.0
+    format_reacquire_leave_out_no_better: bool = True
     format_workers: int = 2
 
 
@@ -276,6 +277,12 @@ DYNAMIC_FIELD_META: dict[str, FieldMeta] = {
         "description": "Files whose spectrum stops dead under this frequency (an upconverted or fake lossless file) "
         "are flagged for re-acquiring. 0 turns the check off.",
         "ui_type": "number",
+    },
+    "format_reacquire_leave_out_no_better": {
+        "label": "Leave out songs with no better copy",
+        "description": "A song whose lossless copy from Lidarr still falls short leaves the re-acquire list, "
+        "because another download would bring nothing better.",
+        "ui_type": "boolean",
     },
     "format_workers": {
         "label": "Conversion workers",

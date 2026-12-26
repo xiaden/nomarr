@@ -1,8 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Send } from "lucide-react";
 import { useDeferredValue, useId, useState } from "react";
+import { Link } from "react-router";
 
-import { REACQUIRE_INTRO } from "@/copy/curate";
+import { LEFT_OUT_POINTER, leftOutLine, REACQUIRE_INTRO } from "@/copy/curate";
 import { OUTCOME_LABEL, SEND_ALL_BODY, SEND_ALL_LABEL, SEND_LABEL } from "@/copy/lidarr";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
@@ -91,6 +92,14 @@ export function Reacquire() {
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
+        {list.data && list.data.left_out_songs > 0 && (
+          <p className="mt-3 text-sm text-muted">
+            {leftOutLine(list.data.left_out_songs)}{" "}
+            <Link to="?tab=formats" className="underline">
+              {LEFT_OUT_POINTER}
+            </Link>
+          </p>
+        )}
       </Card>
       {list.isPending && (
         <Card>

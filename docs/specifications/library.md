@@ -318,6 +318,22 @@ Proven by:
 - `tests/unit/persistence/database/test_song_repo.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
 
+<a id="20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af"></a>
+
+## A new recording in the file of a song with no better copy is measured afresh
+
+Specification `20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af`, version 1
+
+The mark says something about one copy. A scan compares the fingerprint of the changed file of a marked song as it does for a song on the list.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/unit/components/library/test_replaced_files_comp.py`
+
 <a id="20261225-230736-a-play-link-ends-soon-after-its-song"></a>
 
 ## A play link ends soon after its song

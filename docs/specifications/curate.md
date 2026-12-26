@@ -600,6 +600,25 @@ Proven by:
 
 - `tests/unit/facades/test_format_conversion_facade.py`
 
+<a id="20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida"></a>
+
+## A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy
+
+Specification `20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida`, version 1
+
+Lidarr may name and type the new file differently, so the song's old path does not find it. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A lossy file, or a file that was measured before the album was sent, is not taken for the new copy.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/components/conversion/test_format_policy_comp.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261224-131930-a-lossy-origin-shows-as-a-wall-in-the-spectrum-not-as-missing-treble"></a>
 
 ## A lossy origin shows as a wall in the spectrum, not as missing treble
@@ -666,6 +685,23 @@ Serves:
 Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy"></a>
+
+## A new lossless file with the same sound as the old one is no better copy
+
+Specification `20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy`, version 1
+
+The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/components/library/test_replaced_files_comp.py`
 
 <a id="20261225-230754-a-removal-deletes-the-file-first-and-then-its-record"></a>
 
@@ -896,6 +932,26 @@ Proven by:
 - `tests/unit/workflows/library/test_clean_container_tags_wf.py`
 - `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
+<a id="20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett"></a>
+
+## A song leaves the re-acquire list when Lidarr's lossless copy is no better
+
+Intent `20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett`, version 1
+
+When Nomarr had the album fetched again and the lossless copy that came still falls short of the bars, another download would bring the same thing. The song is left out of the list without anyone dismissing it.
+
+Served by:
+
+- [A finished request is kept until the new files of its folder are measured](storage.md#20261226-060352-a-finished-request-is-kept-until-the-new-files-of-its-folder-are-measure)
+- [A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy](curate.md#20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida)
+- [A new lossless file with the same sound as the old one is no better copy](curate.md#20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy)
+- [A new recording in the file of a song with no better copy is measured afresh](library.md#20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af)
+- [A song with no better copy is marked so in its source record and its note](curate.md#20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_source_note.py`
+
 <a id="20261225-230658-a-song-of-a-new-artist-waits-for-lidarr-s-scan-of-the-artist-s-folder"></a>
 
 ## A song of a new artist waits for Lidarr's scan of the artist's folder
@@ -928,6 +984,22 @@ Serves:
 Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
+
+<a id="20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not"></a>
+
+## A song with no better copy is marked so in its source record and its note
+
+Specification `20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not`, version 1
+
+The mark follows the source's description, as the dismissed mark does, so clearing the library does not lose it. Whether a marked song is on the list is decided when the list is worked out, so the switch needs no new measurement.
+
+Serves:
+
+- [A song leaves the re-acquire list when Lidarr's lossless copy is no better](curate.md#20261226-060350-a-song-leaves-the-re-acquire-list-when-lidarr-s-lossless-copy-is-no-bett)
+
+Proven by:
+
+- `tests/unit/components/conversion/test_source_note.py`
 
 <a id="20261221-061019-audio-metadata-is-derived-from-source-tags-without-embedded-song-metadat"></a>
 
@@ -1675,6 +1747,20 @@ Proven by:
 - `tests/unit/components/library/test_duplicate_groups_comp.py`
 - `tests/unit/facades/test_duplicates_facade.py`
 
+<a id="20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off"></a>
+
+## Leaving out songs with no better copy can be switched off
+
+Intent `20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off`, version 1
+
+Someone may want to look for another edition of such a song. With the switch off, every song left out this way is on the list again at once.
+
+Proven by:
+
+- `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
+- `tests/unit/components/conversion/test_source_note.py`
+- `tests/unit/interfaces/web/test_config_if.py`
+
 <a id="20261224-131634-lidarr-hears-about-every-file-a-conversion-or-a-removal-of-duplicates-ch"></a>
 
 ## Lidarr hears about every file a conversion or a removal of duplicates changes
@@ -2272,6 +2358,20 @@ Proven by:
 - `tests/characterization/pg_schema/test_reacquire_albums_pg.py`
 - `ui/src/areas/curate/Lidarr.test.tsx`
 - `ui/src/areas/curate/reacquireOutcome.test.ts`
+
+<a id="20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out"></a>
+
+## The re-acquire page says how many songs it leaves out
+
+Intent `20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out`, version 1
+
+A song left out without a word would look like a song that is fine. The page gives the number of songs that have no better copy.
+
+Proven by:
+
+- `tests/unit/components/conversion/test_conversion_record.py`
+- `tests/unit/facades/test_format_conversion_facade.py`
+- `ui/src/areas/curate/Lidarr.test.tsx`
 
 <a id="20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s"></a>
 

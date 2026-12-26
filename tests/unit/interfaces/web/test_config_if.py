@@ -112,3 +112,19 @@ class TestReacquireBars:
         assert "codec:kbps" in response.json()["detail"]
         mock_config_service.set.assert_not_called()
         formats.refresh_reacquire.assert_not_called()
+
+
+@pytest.mark.mocked
+@pytest.mark.spec("20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off")
+@pytest.mark.proves("With the switch off, every song left out this way is on the list again at once.")
+def test_saving_the_leave_out_switch_recomputes_the_list_before_the_request_ends(
+    client: TestClient, mock_config_service: MagicMock
+) -> None:
+    formats = MagicMock()
+    with patch.object(config_if, "get_format_conversion_service", return_value=formats):
+        response = client.post("/config", json={"key": "format_reacquire_leave_out_no_better", "value": "false"})
+
+    assert response.status_code == 200
+    mock_config_service.set.assert_called_once()
+    formats.check_rule.assert_called_once()
+    formats.refresh_reacquire.assert_called_once()

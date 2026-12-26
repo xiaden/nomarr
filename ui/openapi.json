@@ -6641,10 +6641,15 @@
       },
       "title": "Groups",
       "type": "array"
+     },
+     "left_out_songs": {
+      "title": "Left Out Songs",
+      "type": "integer"
      }
     },
     "required": [
-     "groups"
+     "groups",
+     "left_out_songs"
     ],
     "title": "ReacquireResponse",
     "type": "object"

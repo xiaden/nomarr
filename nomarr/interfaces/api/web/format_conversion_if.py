@@ -165,6 +165,7 @@ class ReacquireGroupResponse(BaseModel):
 
 class ReacquireResponse(BaseModel):
     groups: list[ReacquireGroupResponse]
+    left_out_songs: int  # marked "no better copy" and left off the list; 0 when the setting is off
 
 
 class ReacquireDismissRequest(BaseModel):
@@ -308,7 +309,8 @@ async def list_reacquire(
 ) -> ReacquireResponse:
     """Songs flagged for re-acquiring, by reason and album; page with offset to reach every album."""
     groups = await asyncio.to_thread(service.reacquire, limit, offset=offset, reason=reason, search=search)
-    return ReacquireResponse.model_validate({"groups": [asdict(g) for g in groups]})
+    left_out = await asyncio.to_thread(service.left_out_songs)
+    return ReacquireResponse.model_validate({"groups": [asdict(g) for g in groups], "left_out_songs": left_out})
 
 
 @router.post("/reacquire/dismiss", dependencies=[Depends(verify_session)], response_model=ReacquireDismissResponse)

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Reacquire } from "./Reacquire";
@@ -27,6 +28,7 @@ const ARRIVAL = [song("a", "Dancing Queen"), song("b", "Knowing Me")];
 const GOLD = song("c", "Money");
 
 const state = {
+  leftOut: 0,
   albums: [] as ReturnType<typeof album>[],
   status: { enabled: false, configured: false, queued_folders: 0, last_error: null as string | null },
   line: {
@@ -68,7 +70,10 @@ vi.mock("@/lib/api", () => ({
         if (search === "nobody") return { data: { groups: [] } };
         if (search === "money") return { data: { groups: [group([album("al-gold", "Gold", [GOLD])])] } };
         return {
-          data: { groups: [group(state.albums, { total_albums: 700, total_songs: 2100, sendable_albums: 690 })] },
+          data: {
+            groups: [group(state.albums, { total_albums: 700, total_songs: 2100, sendable_albums: 690 })],
+            left_out_songs: state.leftOut,
+          },
         };
       }
       return { data: {} };
@@ -86,15 +91,18 @@ vi.mock("@/lib/api", () => ({
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={client}>
-      <Reacquire />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <Reacquire />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
   state.status = { enabled: false, configured: false, queued_folders: 0, last_error: null };
   state.line = NOTHING_SENT;
+  state.leftOut = 0;
   state.albums = [album("al-arrival", "Arrival", ARRIVAL), album("al-gold", "Gold", [GOLD])];
   stops.length = 0;
   sent.length = 0;
@@ -327,5 +335,23 @@ describe("Searching the re-acquire list", () => {
 
     fireEvent.change(box, { target: { value: "nobody" } });
     await screen.findByText('No flagged song matches "nobody".');
+  });
+});
+
+describe("Curate Re-acquire page, songs left out", () => {
+  // Spec: 20261226-060350-the-re-acquire-page-says-how-many-songs-it-leaves-out
+  // Proves: The page gives the number of songs that have no better copy.
+  it("says how many songs are left out, with a pointer to the switch, and says nothing at zero", async () => {
+    state.leftOut = 3;
+    mount();
+    const line = await screen.findByText(/3 songs are left out: Lidarr.s lossless copy was no better\./);
+    expect(line).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Formats/ }).getAttribute("href")).toBe("/?tab=formats");
+
+    cleanup();
+    state.leftOut = 0;
+    mount();
+    await screen.findByText("Arrival");
+    expect(screen.queryByText(/left out/)).toBeNull();
   });
 });
