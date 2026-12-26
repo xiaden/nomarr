@@ -44,6 +44,9 @@ class HydrateSongInput:
         conversion_source: The source record the file's own conversion note holds (see
             ``format_policy_comp.source_label``), with ``reacquire_reason`` derived from it by the
             extraction layer. Persistence stores them only for a song that has no source record.
+        read_stat: The song's ``(file_size, modified_time)`` as stored when the file was read. When
+            set, persistence hydrates the song only while its stored values are still these: a scan
+            that recorded a change meanwhile leaves the song to be read again.
 
     Song identity is supplied separately by the locator-addressed
     persistence intent; this payload contains only parsed values.
@@ -57,3 +60,4 @@ class HydrateSongInput:
     duration_seconds: float | None = None
     conversion_source: str | None = None
     reacquire_reason: str | None = None
+    read_stat: tuple[int, int] | None = None

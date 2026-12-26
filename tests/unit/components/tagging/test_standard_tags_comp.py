@@ -15,6 +15,7 @@ from nomarr.components.library.metadata_extraction_comp import extract_metadata
 from nomarr.components.metadata.entity_seeding_comp import extract_entity_tag_mapping
 from nomarr.components.tagging.standard_tags_comp import standard_tag_changes
 from nomarr.components.tagging.tagging_writer_comp import TagWriter
+from nomarr.helpers.constants.file_tags import TAG_VALUE_MAX_LENGTH
 from nomarr.helpers.dto.path_dto import LibraryPath
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[4] / "tests/fixtures/library/good/AllFormats/SameTrack"
@@ -134,6 +135,17 @@ class TestStandardTagChanges:
             {"artist": ["Earth, Wind & Fire"], "artists": ["Earth", "Wind & Fire"]},
         )
         assert changes == {"artists": ["Earth, Wind & Fire"], "artist": ["Earth, Wind & Fire"]}
+
+    @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("A file's own field is rewritten only when its values differ from the database")
+    def test_an_artist_the_database_holds_only_cut_is_not_rewritten(self) -> None:
+        # Spec: the reader cuts a value to TAG_VALUE_MAX_LENGTH; the file's longer artist is not a difference.
+        cut = "A" * TAG_VALUE_MAX_LENGTH
+        changes = standard_tag_changes(
+            {"artist": [cut], "artists": ["A", "B"]},
+            {"artist": [cut], "artists": ["A"]},
+        )
+        assert changes == {"artists": ["A", "B"]}
 
 
 @pytest.mark.integration

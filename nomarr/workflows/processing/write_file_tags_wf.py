@@ -324,7 +324,13 @@ def write_file_tags_workflow(
 
         # The note of a converted or dismissed song goes back in whatever the mode: the clearing above
         # removes it with the rest of the namespace. A note the database has no record of stays as it is.
-        note, recorded = note_for_file(db, file_key, file_size=song.file_size, duration_seconds=song.duration_seconds)
+        note, recorded = note_for_file(
+            db,
+            file_key,
+            file_size=song.file_size,
+            duration_seconds=song.duration_seconds,
+            path=library_path.absolute,
+        )
         file_tags = with_conversion_note(tags_to_write, note)
 
         # Write tags using atomic safe write

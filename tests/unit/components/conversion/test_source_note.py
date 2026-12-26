@@ -8,6 +8,9 @@ dismissed.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -164,3 +167,59 @@ def test_a_song_has_a_note_only_when_it_was_converted_or_dismissed(
 
     assert note == expected
     assert recorded is (record is not None and record[0] is not None)
+
+
+_SAME_TRACK = Path(__file__).resolve().parents[4] / "tests/fixtures/library/good/AllFormats/SameTrack"
+
+
+def _alac(path: Path) -> None:
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=mono",
+            "-t",
+            "2",
+            "-c:a",
+            "alac",
+            str(path),
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.spec(_SPEC_CONVERTED_NOTE)
+@pytest.mark.proves("The conversion writes the source's description into the new file as nom:conversionnote.")
+@pytest.mark.unit
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs the ffmpeg CLI")
+@pytest.mark.parametrize(
+    ("record", "kind", "expected"),
+    [
+        # the extension leaves the codec open: the header says what the file is now
+        ("opus 96k 48kHz", "opus-in-ogg", None),  # never converted
+        ("vorbis 192k 44.1kHz", "opus-in-ogg", "vorbis 192k 44.1kHz"),  # Vorbis made Opus, same extension
+        ("alac 16-bit 44.1kHz", "quiet-alac", None),  # never converted, though far below 500 kbps
+        ("alac 16-bit 44.1kHz", "aac", "alac 16-bit 44.1kHz"),
+        ("aac 128k 44.1kHz", "aac", None),
+    ],
+)
+def test_the_codec_of_an_open_extension_is_read_from_the_file(
+    tmp_path: Path, record: str, kind: str, expected: str | None
+) -> None:
+    path = tmp_path / ("a.ogg" if kind == "opus-in-ogg" else "a.m4a")
+    if kind == "opus-in-ogg":
+        shutil.copy2(_SAME_TRACK / "cooltrack.opus", path)
+    elif kind == "aac":
+        shutil.copy2(_SAME_TRACK / "cooltrack.m4a", path)
+    else:
+        _alac(path)
+
+    note, _ = note_for_file(
+        _db((record, None)), _song(path.name), file_size=path.stat().st_size, duration_seconds=2.0, path=path
+    )
+
+    assert note == expected

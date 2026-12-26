@@ -251,7 +251,12 @@ class _VorbisWriter:
             if ext == "flac":
                 vorbis_file: mutagen.FileType = FLAC(path_str)
             elif ext == "ogg":
-                vorbis_file = OggVorbis(path_str)
+                # An Ogg file may hold Opus as well as Vorbis; the reader and the safe-write check
+                # already follow the stream.
+                try:
+                    vorbis_file = OggVorbis(path_str)
+                except MutagenError:
+                    vorbis_file = OggOpus(path_str)
             elif ext == "opus":
                 vorbis_file = OggOpus(path_str)
             else:

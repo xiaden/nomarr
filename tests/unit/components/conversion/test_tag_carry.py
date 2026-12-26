@@ -574,6 +574,23 @@ def test_a_tag_name_vorbis_cannot_spell_is_kept_under_the_nearest_name(
 
 
 @pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
+@pytest.mark.proves(_KEPT)
+@pytest.mark.parametrize("target", ["opus", "flac"])
+def test_a_txxx_frame_without_a_description_is_kept_under_the_name_txxx(
+    blank: dict[str, Path], tmp_path: Path, target: str
+) -> None:
+    source = tmp_path / "s.mp3"
+    shutil.copy(blank["mp3"], source)
+    id3 = ID3()
+    id3.add(TXXX(encoding=3, desc="", text=["nameless"]))
+    id3.save(str(source), v2_version=4)
+
+    tags: Any = mutagen.File(str(_convert(source, target, tmp_path))).tags
+
+    assert tags["TXXX"] == ["nameless"]
+
+
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
 @pytest.mark.proves(_NAMES)
 def test_dates_as_itunes_and_older_vorbis_files_write_them_reach_the_date_of_an_mp3(
     blank: dict[str, Path], tmp_path: Path
