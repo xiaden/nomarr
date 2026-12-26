@@ -28,6 +28,7 @@ from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from nomarr.components.conversion.conversion_record_comp import mark_no_better_copy
 from nomarr.components.library.file_changed_comp import changed_on_disk
 from nomarr.components.lidarr.lidarr_artist_comp import ArtistFolder, exact_matches, new_artist, scan_pending
 from nomarr.components.lidarr.lidarr_client_comp import LidarrClient, LidarrError
@@ -66,6 +67,7 @@ from nomarr.helpers.constants.lidarr_limits import (
     REQUEST_OTHER_EDITION,
     REQUEST_QUEUED,
     REQUEST_SCANNED,
+    REQUEST_TAKEN_IN,
 )
 from nomarr.helpers.dataclasses.song_command_dataclass import LibraryIdentity, SongIdentity
 from nomarr.helpers.dto.lidarr_dto import LidarrAccepted, LidarrRequestRecord, LidarrSettings, LidarrSong
@@ -293,8 +295,26 @@ class LidarrService:
         now = self._clock()
         if self._last_recheck is None or now - self._last_recheck >= LIDARR_WAITING_POLL_S:
             self._last_recheck = now
+            self.settle_arrived()
             self.recheck_downloads()
             self.recheck_waiting()
+
+    def settle_arrived(self) -> None:
+        """Mark the songs still flagged although a scan took in their new file: the copy that came is no better.
+
+        A new file with another sound loses the flag in the scan, and its request with it. One that sounds the
+        same keeps both, and would wait for a scan for ever. A song whose sound was never stored could not be
+        compared, so it is not marked.
+        """
+        for record in self._db.lidarr.list_requests((REQUEST_ARRIVED,)):
+            identity = SongIdentity(LibraryIdentity(record.library_uuid), record.normalized_path)
+            song = self._db.library.get_song(identity)
+            path = f"{self._library_root(record.library_uuid)}/{record.normalized_path}"
+            if song is None or not song.chromaprint or changed_on_disk(Path(path), song):
+                continue
+            mark_no_better_copy(self._db, identity)
+            request = LidarrSong(record.library_uuid, record.normalized_path, path)
+            self._record([request], record.album_id, REQUEST_TAKEN_IN, None)
 
     def recheck_downloads(self) -> None:
         """See what became of the downloads that have left Lidarr's queue: arrived, or dropped.

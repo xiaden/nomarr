@@ -2682,16 +2682,16 @@
   "version": "1"
  },
  "20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida": {
-  "content": "Lidarr may name and type the new file differently, so the song's old path does not find it. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A lossy file, or a file that was measured before the album was sent, is not taken for the new copy.",
+  "content": "Lidarr may give the new file another name, or convert it before Nomarr sees it, so neither the song's old path nor the file's format tells which copy it is. The folder does, and Nomarr only ever asks Lidarr for lossless releases. A file that was measured before the album was sent is not taken for the new copy. While the download may still be under way, only a lossless file is.",
   "kind": "SPEC",
-  "title": "A lossless file first measured in a folder Nomarr sent to Lidarr is Lidarr's copy",
-  "version": "1"
+  "title": "A file first measured in a folder whose album Lidarr brought in is Lidarr's copy",
+  "version": "2"
  },
  "20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy": {
-  "content": "The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one.",
+  "content": "The scan takes a changed file with the same fingerprint for a file whose tags changed, and does not measure it again. When Lidarr has finished the download of that song and a scan has taken in the changed file, the same sound means that the new copy is the old one.",
   "kind": "SPEC",
-  "title": "A new lossless file with the same sound as the old one is no better copy",
-  "version": "1"
+  "title": "A song still on the list once its new file was scanned has no better copy",
+  "version": "2"
  },
  "20261226-060352-a-new-recording-in-the-file-of-a-song-with-no-better-copy-is-measured-af": {
   "content": "The mark says something about one copy. A scan compares the fingerprint of the changed file of a marked song as it does for a song on the list.",

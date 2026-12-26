@@ -277,14 +277,14 @@ def reacquire_reason_of_label(text: str, policy: FormatPolicy) -> str | None:
     return reacquire_reason(parsed.source, parsed.cutoff_hz, policy)
 
 
-def first_assessment_label(label: str, policy: FormatPolicy, *, sent: bool) -> str:
+def first_assessment_label(label: str, policy: FormatPolicy, *, delivered: bool) -> str:
     """The label to store for a song's first measurement: *label*, marked "no better copy" when it should be.
 
-    That is when the source is lossless and still falls short (whether or not the policy leaves such songs out),
-    and a request to Lidarr for its folder was taken, so the lossless copy that came is the one measured.
+    That is when the file is the copy Lidarr brought and still falls short, whether or not the policy leaves
+    such songs out.
     """
     parsed = parse_source_label(label)
-    if not sent or parsed is None or parsed.dismissed or parsed.no_better or not parsed.source.lossless:
+    if not delivered or parsed is None or parsed.dismissed or parsed.no_better:
         return label
     if reacquire_reason(parsed.source, parsed.cutoff_hz, policy) is None:
         return label

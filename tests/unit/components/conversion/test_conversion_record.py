@@ -96,6 +96,7 @@ def test_nothing_is_written_when_no_reason_changes() -> None:
 @pytest.mark.proves("Files that are never converted would otherwise never be checked.")
 def test_the_first_assessment_stores_the_reason_the_source_has_under_the_stored_rules() -> None:
     db = MagicMock()
+    db.lidarr.folder_request_delivered.return_value = False
     db.app.get_config_option.return_value = None  # every rule at its default
     db.library.set_conversion_if_unset.return_value = True
 
@@ -111,7 +112,7 @@ _SHORT = "flac 16-bit 22.05kHz"
 
 @pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
 @pytest.mark.proves(
-    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+    "Lidarr may give the new file another name, or convert it before Nomarr sees it, so neither the song's old path nor the file's format tells which copy it is."
 )
 @pytest.mark.parametrize("delivered", [True, False])
 def test_the_first_assessment_marks_a_short_lossless_source_after_a_delivered_download(delivered: bool) -> None:
@@ -121,7 +122,9 @@ def test_the_first_assessment_marks_a_short_lossless_source_after_a_delivered_do
 
     record.record_first_assessment(db, _song("Abba/Gold/a.flac"), source=_SHORT)
 
-    db.lidarr.folder_request_delivered.assert_called_once_with(_song("a").library.library_uuid, "Abba/Gold/a.flac")
+    db.lidarr.folder_request_delivered.assert_called_once_with(
+        _song("a").library.library_uuid, "Abba/Gold/a.flac", or_on_its_way=True
+    )
     stored = _SHORT + NO_BETTER_COPY_SUFFIX if delivered else _SHORT
     # Switched on, the marked song is off the list; unmarked it is flagged for its sample rate.
     db.library.set_conversion_if_unset.assert_called_once_with(
@@ -131,21 +134,20 @@ def test_the_first_assessment_marks_a_short_lossless_source_after_a_delivered_do
 
 @pytest.mark.spec("20261226-060352-a-new-lossless-file-with-the-same-sound-as-the-old-one-is-no-better-copy")
 @pytest.mark.proves(
-    "When Lidarr has finished the download of that song and the file changed, the same sound means that the new copy is the old one."
+    "When Lidarr has finished the download of that song and a scan has taken in the changed file, the same sound means that the new copy is the old one."
 )
 @pytest.mark.parametrize(
-    ("path", "source", "arrived", "marked"),
+    ("source", "marked"),
     [
-        ("a.flac", _SHORT, True, True),
-        ("a.flac", _SHORT, False, False),  # its own request has not arrived
-        ("a.opus", _SHORT, True, False),  # the old converted file, only retagged: not the copy that came
-        ("a.flac", "mp3 128k 44.1kHz", True, False),  # lossy
-        ("a.flac", _SHORT + NO_BETTER_COPY_SUFFIX, True, False),  # already marked
-        ("a.flac", None, True, False),
+        (_SHORT, True),
+        ("opus 92k 48kHz, lowpass 20.3kHz", True),  # converted by Lidarr before Nomarr saw it
+        (_SHORT + NO_BETTER_COPY_SUFFIX, False),  # already marked
+        (_SHORT + "; dismissed", False),
+        (None, False),
     ],
 )
-def test_a_flagged_song_whose_download_arrived_with_the_same_sound_is_marked_and_its_file_queued(
-    monkeypatch: pytest.MonkeyPatch, path: str, source: str | None, arrived: bool, marked: bool
+def test_marking_a_song_changes_its_record_once_and_queues_its_file(
+    monkeypatch: pytest.MonkeyPatch, source: str | None, marked: bool
 ) -> None:
     moves: list[tuple[list[SongIdentity], str, str]] = []
     monkeypatch.setattr(
@@ -154,16 +156,15 @@ def test_a_flagged_song_whose_download_arrived_with_the_same_sound_is_marked_and
     db = MagicMock()
     db.app.get_config_option.return_value = None
     db.library.get_conversion.return_value = (source, "x") if source is not None else None
-    db.lidarr.song_request_arrived.return_value = arrived
     db.app.song_state_memberships.return_value = {}
 
-    assert record.mark_no_better_copy(db, _song(path)) is marked
+    assert record.mark_no_better_copy(db, _song("a.opus")) is marked
 
     if marked:
         db.library.set_conversion.assert_called_once_with(
-            _song("a.flac"), source=_SHORT + NO_BETTER_COPY_SUFFIX, reacquire=None
+            _song("a.opus"), source=f"{source}{NO_BETTER_COPY_SUFFIX}", reacquire=None
         )
-        assert moves == [([_song("a.flac")], STATE_WRITTEN, STATE_NOT_WRITTEN)]
+        assert moves == [([_song("a.opus")], STATE_WRITTEN, STATE_NOT_WRITTEN)]
     else:
         db.library.set_conversion.assert_not_called()
         assert moves == []

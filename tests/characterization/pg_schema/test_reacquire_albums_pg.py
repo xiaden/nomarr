@@ -241,20 +241,34 @@ def test_a_taken_in_request_of_a_folder_with_no_songs_is_dropped_and_one_flagged
 
 @pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
 @pytest.mark.proves(
-    "A lossy file, or a file that was measured before the album was sent, is not taken for the new copy."
+    "Lidarr may give the new file another name, or convert it before Nomarr sees it, so neither the song's old path nor the file's format tells which copy it is."
 )
 def test_a_first_measurement_is_marked_only_after_a_download_reached_its_folder(db, albums) -> None:
-    _replaced(db, albums, [*ARRIVAL, GOLD])
+    short = "opus 63k 48kHz"  # as Lidarr's own converter leaves a lossless download
+    _replaced(db, albums, [ARRIVAL[1], GOLD])
     _requests(db, "arrived", [ARRIVAL[0]])
 
     # Another song of the folder is measured first: it still sees the request. A song of another folder does not.
-    assert record_first_assessment(db, albums[ARRIVAL[1]], source=SHORT_LOSSLESS)
-    assert record_first_assessment(db, albums[GOLD], source=SHORT_LOSSLESS)
-    assert record_first_assessment(db, albums[ARRIVAL[2]], source="mp3 96k 44.1kHz")  # lossy never gets the mark
+    assert record_first_assessment(db, albums[ARRIVAL[1]], source=short)
+    assert record_first_assessment(db, albums[GOLD], source=short)
 
-    assert db.library.get_conversion(albums[ARRIVAL[1]]) == (MARKED, None)
-    assert db.library.get_conversion(albums[GOLD]) == (SHORT_LOSSLESS, "sample rate under 38 kHz")
-    assert db.library.get_conversion(albums[ARRIVAL[2]]) == ("mp3 96k 44.1kHz", "mp3 under 224k")
+    assert db.library.get_conversion(albums[ARRIVAL[1]]) == (short + "; no better copy", None)
+    assert db.library.get_conversion(albums[GOLD]) == (short, "opus under 112k")
+
+
+@pytest.mark.spec("20261226-060352-a-lossless-file-first-measured-in-a-folder-nomarr-sent-to-lidarr-is-lida")
+@pytest.mark.proves("While the download may still be under way, only a lossless file is.")
+def test_a_download_under_way_counts_for_a_lossless_file_or_once_its_song_was_replaced(db, albums) -> None:
+    _requests(db, "grabbed", [ARRIVAL[0]])
+    uuid = albums[GOLD].library.library_uuid
+    folder = ARRIVAL[0].rpartition("/")[0]
+
+    assert not db.lidarr.folder_request_delivered(uuid, f"{folder}/new.opus", or_on_its_way=False)
+    assert db.lidarr.folder_request_delivered(uuid, f"{folder}/new.flac", or_on_its_way=True)
+
+    _replaced(db, albums, [ARRIVAL[0]])  # the scan took its new file in before Lidarr's queue was looked at again
+    assert db.lidarr.folder_request_delivered(uuid, f"{folder}/new.opus", or_on_its_way=False)
+    assert not db.lidarr.folder_request_delivered(uuid, GOLD, or_on_its_way=True)
 
 
 @pytest.mark.spec("20261226-060350-leaving-out-songs-with-no-better-copy-can-be-switched-off")

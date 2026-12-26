@@ -130,8 +130,8 @@ REQUESTS_SENDABLE = (
 #: Outcomes of a song sent with success: its album is on its way, or here.
 REQUESTS_SENT = (REQUEST_GRABBED, REQUEST_ARRIVED)
 
-#: Outcomes that show Lidarr's lossless download reached the folder, so what the next measurement finds is its copy.
-REQUESTS_DELIVERED = (REQUEST_GRABBED, REQUEST_ARRIVED, REQUEST_TAKEN_IN)
+#: Outcomes that show the download reached the folder, so what the next measurement finds there is Lidarr's copy.
+REQUESTS_DELIVERED = (REQUEST_ARRIVED, REQUEST_TAKEN_IN)
 
 #: Outcomes a song keeps when its album is sent again by hand: it is already downloading or being dealt with.
 REQUESTS_KEPT_WHEN_SENT = (
