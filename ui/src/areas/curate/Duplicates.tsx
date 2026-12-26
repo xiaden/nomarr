@@ -6,6 +6,7 @@ import { DUPLICATES_HOW, DUPLICATES_INTRO, DUPLICATES_REMOVE_WARNING } from "@/c
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { formatCount } from "@/lib/format";
+import { useLastPageIfPast } from "@/lib/paging";
 import { songLabel, toPlayable } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -206,6 +207,7 @@ export function Duplicates() {
   });
   const data = list.data;
   const pages = data ? Math.max(1, Math.ceil(data.total_groups / PAGE)) : 1;
+  useLastPageIfPast(page, setPage, data?.total_groups, PAGE);
   return (
     <>
       <Explain id="curate.duplicates" title="What counts as a duplicate?">
@@ -252,7 +254,7 @@ export function Duplicates() {
           <Status kind="error">{list.error.message}</Status>
         </Card>
       )}
-      {data && data.groups.length === 0 && (
+      {data && data.groups.length === 0 && !(page > 0 && data.total_groups > 0) && (
         <Card>
           <Status kind="empty">No duplicates found.</Status>
         </Card>

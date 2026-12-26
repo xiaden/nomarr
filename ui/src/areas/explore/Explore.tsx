@@ -8,6 +8,7 @@ import { NO_MUSIC_YET } from "@/copy/areas";
 import { INSIGHTS, MOOD_BARS, SEARCH_HELP, TIER_COUNTS } from "@/copy/explore";
 import { api, unwrap } from "@/lib/api";
 import { token } from "@/lib/cn";
+import { useLastPageIfPast } from "@/lib/paging";
 import { PAGE_SIZE, type Song, songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { BarList } from "@/ui/BarList";
 import { Button } from "@/ui/Button";
@@ -50,6 +51,7 @@ function ByName() {
   const search = useSongSearch(deferred, page);
   const [open, setOpen] = useState<Song | null>(null);
   const total = search.data?.total ?? 0;
+  useLastPageIfPast(page, setPage, search.data?.total, PAGE_SIZE);
 
   return (
     <Card>

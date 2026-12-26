@@ -12,6 +12,7 @@ interface Waiting {
   keys: string[];
   label: string;
   run: () => Promise<unknown>;
+  forget: boolean;
 }
 interface Failed {
   id: number;
@@ -20,8 +21,12 @@ interface Failed {
 }
 
 interface UndoApi {
-  /** Hide the row(s) under `keys` now, say `label`, and send the request when the undo window closes. */
-  schedule: (keys: string | string[], label: string, run: () => Promise<unknown>) => void;
+  /**
+   * Hide the row(s) under `keys` now, say `label`, and send the request when the undo window closes. With `forget`,
+   * the keys are released once `run` has resolved, so `run` must wait for the lists to be refreshed: a row that
+   * comes back later (a rejected song sent back to review) is then shown again.
+   */
+  schedule: (keys: string | string[], label: string, run: () => Promise<unknown>, forget?: boolean) => void;
   /** True while `key` waits out its window or has been sent: the row is not shown. */
   isGone: (key: string) => boolean;
 }
@@ -49,22 +54,29 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     if (!queue.current.delete(item.id)) return;
     setWaiting((current) => current.filter((entry) => entry.id !== item.id));
     setSent((current) => new Set([...current, ...item.keys]));
-    item.run().catch((error: unknown) => {
+    const release = () =>
       setSent((current) => {
         const copy = new Set(current);
         for (const key of item.keys) copy.delete(key);
         return copy;
       });
-      setFailed((current) => [
-        ...current,
-        { id: item.id, label: item.label, message: error instanceof Error ? error.message : "The request failed." },
-      ]);
-    });
+    item.run().then(
+      () => {
+        if (item.forget) release();
+      },
+      (error: unknown) => {
+        release();
+        setFailed((current) => [
+          ...current,
+          { id: item.id, label: item.label, message: error instanceof Error ? error.message : "The request failed." },
+        ]);
+      },
+    );
   }, []);
 
   const schedule = useCallback(
-    (keys: string | string[], label: string, run: () => Promise<unknown>) => {
-      const item: Waiting = { id: next.current++, keys: [keys].flat(), label, run };
+    (keys: string | string[], label: string, run: () => Promise<unknown>, forget = false) => {
+      const item: Waiting = { id: next.current++, keys: [keys].flat(), label, run, forget };
       queue.current.set(item.id, item);
       setWaiting((current) => [...current, item]);
       timers.current.set(

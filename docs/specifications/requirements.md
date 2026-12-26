@@ -708,6 +708,7 @@ Served by:
 - [A writer that read an older state never overwrites a newer one](requirements.md#20261225-230639-a-writer-that-read-an-older-state-never-overwrites-a-newer-one)
 - [A tag write's backup and temporary files are not ingested by the scanner](curate.md#20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner)
 - [A run that leaves files behind ends as partial and delays the Navidrome rescan](curate.md#20261225-230730-a-run-that-leaves-files-behind-ends-as-partial-and-delays-the-navidrome-)
+- [A request refused because the library is busy says so in a plain sentence](library.md#20261226-060350-a-request-refused-because-the-library-is-busy-says-so-in-a-plain-sentenc)
 
 Proven by:
 
@@ -727,6 +728,7 @@ Proven by:
 - `tests/unit/services/test_text_search_svc.py`
 - `tests/unit/services/test_vibe_backfill_worker.py`
 - `ui/src/app/ErrorBoundary.test.tsx`
+- `ui/src/lib/api.test.ts`
 
 <a id="20261225-080632-nomarr-is-checked-against-level-1-of-owasp-asvs-5-0-0-and-says-where-it-"></a>
 
@@ -894,6 +896,7 @@ Proven by:
 - `tests/unit/interfaces/web/test_analytics_if.py`
 - `tests/unit/persistence/api/test_library_songs_folder_domain.py`
 - `tests/unit/persistence/api/test_mood_contract.py`
+- `tests/unit/persistence/database/test_tag_repo.py`
 
 <a id="20261221-061056-persistence-binds-values-as-sql-parameters-and-does-not-interpolate-call"></a>
 

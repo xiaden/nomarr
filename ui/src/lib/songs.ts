@@ -38,13 +38,14 @@ export function useSongSearch(text: string, page: number) {
   });
 }
 
+/** `a:ajr old` is artist ajr and the words "old"; a value of several words is quoted: `a:"two words"`
+ * (the closing quote may be missing, as it is while typing). */
 export function parseQuery(text: string): { q?: string; artist?: string; album?: string } {
   const out: { q?: string; artist?: string; album?: string } = {};
   const rest: string[] = [];
-  for (const part of text.trim().split(/\s+(?=a:|al:)/)) {
-    if (part.startsWith("al:")) out.album = part.slice(3).trim();
-    else if (part.startsWith("a:")) out.artist = part.slice(2).trim();
-    else if (part) rest.push(part);
+  for (const [word, prefix, quoted, plain] of text.matchAll(/(?<!\S)(al?):(?:"([^"]*)"?|(\S*))|\S+/g)) {
+    if (!prefix) rest.push(word);
+    else out[prefix === "al" ? "album" : "artist"] = (quoted ?? plain).trim();
   }
   if (rest.length) out.q = rest.join(" ");
   return out;

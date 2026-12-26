@@ -6,6 +6,7 @@ import { SEASONAL_HOW, SEASONAL_INTRO } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { formatCount } from "@/lib/format";
+import { useLastPageIfPast } from "@/lib/paging";
 import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Button, IconButton } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -45,7 +46,7 @@ function useSeasons() {
 
 function useRefresh() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: ["curate", "seasonal"] });
+  return () => queryClient.invalidateQueries({ queryKey: ["curate", "seasonal"] });
 }
 
 function dates(season: SeasonInfo) {
@@ -234,8 +235,10 @@ function Queue() {
       `seasonal:${view}:${song.file_id}`,
       `${decision === "confirm" ? "Marked" : decision === "reject" ? "Rejected" : "Put back to review"} ${songLabel(song)}`,
       () => decide.mutateAsync({ song_ids: [song.file_id], decision }),
+      true,
     );
   const total = list.data?.total ?? 0;
+  useLastPageIfPast(page, setPage, list.data?.total, PAGE);
   const acceptable = view === "suggested" && season !== "all" && total > 0;
   return (
     <Card className="p-0">
@@ -309,7 +312,7 @@ function Queue() {
           <Status kind="error">{list.error.message}</Status>
         </div>
       )}
-      {list.isSuccess && list.data.songs.length === 0 && (
+      {list.isSuccess && list.data.songs.length === 0 && !(page > 0 && total > 0) && (
         <div className="px-4 py-3">
           <Status kind="empty">
             {view === "suggested"

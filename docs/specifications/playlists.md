@@ -32,6 +32,7 @@ Serves:
 
 Proven by:
 
+- `tests/integration/test_tag_match_statements_pg.py`
 - `tests/unit/components/tagging/test_tag_query_comp.py`
 
 <a id="20261222-014954-a-deezer-short-link-is-resolved-only-through-deezer-hosts"></a>

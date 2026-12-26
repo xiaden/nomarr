@@ -38,11 +38,18 @@ export async function signOut(): Promise<void> {
   leave();
 }
 
+/** The message of a failed response: the server's detail text, or a plain sentence for the library-busy conflict. */
+export function errorText(error: unknown, response: Response): string {
+  const detail = (error as { detail?: unknown } | undefined)?.detail;
+  if (typeof detail === "string") return detail;
+  if ((detail as { code?: string } | undefined)?.code === "LIBRARY_OPERATION_CONFLICT")
+    return "This library is busy: a scan or tag write is running or unfinished. Try again once it's done.";
+  return `Request failed (${response.status})`;
+}
+
 /** Unwrap an openapi-fetch result, throwing the server's detail message on error. */
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (result.error !== undefined || result.data === undefined) {
-    const detail = (result.error as { detail?: unknown } | undefined)?.detail;
-    throw new Error(typeof detail === "string" ? detail : `Request failed (${result.response.status})`);
-  }
+  if (result.error !== undefined || result.data === undefined)
+    throw new Error(errorText(result.error, result.response));
   return result.data;
 }

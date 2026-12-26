@@ -9,7 +9,7 @@ export const SEARCH_HELP: ReactNode = (
   <>
     Type to search titles, artists and albums. Narrow it with <code>a:</code> for an artist and <code>al:</code> for an
     album — <code>a:ajr al:neotheater</code> finds that album, and <code>a:ajr old</code> finds AJR songs with
-    &ldquo;old&rdquo; in the title.
+    &ldquo;old&rdquo; in the title. Put several words in quotes: <code>a:&quot;two words&quot;</code>.
   </>
 );
 
