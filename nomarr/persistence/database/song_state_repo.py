@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, cast
 
-from sqlalchemy import BigInteger, Table, and_, delete, exists, func, literal, select
+from sqlalchemy import BigInteger, Table, and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nomarr.helpers.constants.file_states import (
@@ -71,34 +71,34 @@ def next_song_in_state_statement(
 ) -> Select[int]:
     """The claim query behind :meth:`SongStateRepository.next_song_id_in_state`.
 
-    The songs in *state* are gathered first (a materialized CTE) and only they
-    are joined, filtered and sorted. Filtering ``songs`` with ``IN (...)``
-    instead let the planner sort the whole library by path and walk it until a
-    match turned up: 145-340 ms per claim at 46k songs, run for every claim.
+    The lowest song id in *state* that passes the filters. The order is the id
+    order, which the ``(state_id, song_id)`` index serves, so the first match ends
+    the walk: a claim costs the same with 10 or 200,000 songs queued. Sorting the
+    queued songs by library and path instead took 350-420 ms per claim at 46k queued.
     """
     songs = cast("Table", Song.__table__)
-    libraries = cast("Table", Library.__table__)
     claims = cast("Table", WorkerClaim.__table__)
 
-    candidates = _song_ids_in_states([state]).distinct().cte("candidates").prefix_with("MATERIALIZED")
-    stmt = (
-        select(songs.c.id)
-        .select_from(candidates)
-        .join(songs, songs.c.id == candidates.c.song_id)
-        .join(libraries, libraries.c.id == songs.c.library_id)
-    )
+    stmt = select(_A.c.song_id).where(_A.c.state_id == select(_S.c.id).where(_S.c.name == state).scalar_subquery())
     if excluding_states:
-        stmt = stmt.where(songs.c.id.not_in(_song_ids_in_states(excluding_states)))
+        other = _A.alias("excluded")
+        # One scalar state id per name keeps the test a probe of the (song_id, state_id) unique index.
+        excluded = exists().where(
+            other.c.song_id == _A.c.song_id,
+            or_(
+                *(
+                    other.c.state_id == select(_S.c.id).where(_S.c.name == name).scalar_subquery()
+                    for name in excluding_states
+                )
+            ),
+        )
+        stmt = stmt.where(~excluded)
     if exclude_claimed:
-        claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == songs.c.id)
+        claimed = exists().where(claims.c.value["file_id"].astext.cast(BigInteger) == _A.c.song_id)
         stmt = stmt.where(~claimed)
     if library_id is not None:
-        stmt = stmt.where(songs.c.library_id == library_id)
-    return stmt.order_by(
-        func.coalesce(libraries.c.name, literal("")).collate("C"),
-        func.coalesce(libraries.c.path, literal("")).collate("C"),  # domain root_path
-        songs.c.normalized_path.collate("C"),
-    ).limit(1)
+        stmt = stmt.where(exists().where(songs.c.id == _A.c.song_id, songs.c.library_id == library_id))
+    return stmt.order_by(_A.c.song_id).limit(1)
 
 
 _NEGATIVE_STATE_VERTICES = tuple(negative for _, negative in AXIS_PAIRS.values())
@@ -166,8 +166,7 @@ class SongStateRepository:
     ) -> int | None:
         """The first song in *state* (and none of *excluding_states*), in one query.
 
-        Order matches ``LibrarySongsAPI.list_songs_with_state``: library name,
-        root path, normalized path, compared byte-wise with NULL as "".
+        First means the lowest song id, the order the songs were scanned in.
         ``exclude_claimed`` skips songs with any worker claim, typed or not.
         """
         stmt = next_song_in_state_statement(

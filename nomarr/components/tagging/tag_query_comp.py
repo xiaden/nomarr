@@ -232,8 +232,9 @@ def get_file_ids_matching_tag(db: Database, name: str, operator: str, value: Tag
     )
     matching_tags = [identity for identity in all_tags if _matches_tag_operator(identity.value, operator, value)]
 
-    songs = [song for identity in matching_tags for song in db.library.find_songs_with_tag(identity, limit=None)]
-    return set(_project_song_locators(db, songs))
+    # One statement for all matching values: a head score is unique per song, so a
+    # query per value took minutes.
+    return set(_project_song_locators(db, db.library.find_songs_with_tags(matching_tags)))
 
 
 def get_file_ids_with_exact_tag(db: Database, name: str, value: str, namespace: str = "nom") -> set[SongIdentity]:
