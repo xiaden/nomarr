@@ -72,7 +72,10 @@ LIDARR_LOOKUP_RETRY_S = 10
 #: Seconds between looks at songs waiting for Lidarr to scan a new artist's folder.
 LIDARR_WAITING_POLL_S = 120
 
-#: Seconds an album sent to download has to be missing from Lidarr's queue, its files unchanged, to count as dropped.
+#: The kind of entry in Lidarr's history that says a track file was put in place.
+LIDARR_EVENT_FILE_IMPORTED = 3
+
+#: Seconds an album sent to download has to be missing from Lidarr's queue, without an import, to count as dropped.
 #: Lidarr's queue is also empty for a while after a restart, and an import takes a moment to reach the files.
 LIDARR_DROPPED_AFTER_S = 3600
 
@@ -103,7 +106,7 @@ REQUEST_SEARCHING = "searching"
 REQUEST_GRABBED = "grabbed"
 REQUEST_QUEUED = "queued"
 REQUEST_ARRIVED = "arrived"  # Lidarr replaced the file; the next scan takes it in and ends the request
-REQUEST_DROPPED = "dropped"  # sent to download, but Lidarr has it no longer and the file is the old one
+REQUEST_DROPPED = "dropped"  # sent to download, but Lidarr has it no longer and has not imported it
 REQUEST_NO_LOSSLESS = "no_lossless"
 REQUEST_OTHER_EDITION = "other_edition"  # lossless releases, but none as long as the edition on disk
 REQUEST_NOT_IN_LIDARR = "not_in_lidarr"

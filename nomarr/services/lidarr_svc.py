@@ -35,7 +35,7 @@ from nomarr.components.lidarr.lidarr_client_comp import LidarrClient, LidarrErro
 from nomarr.components.lidarr.lidarr_guess_comp import Guess, confirm_pending, keeps_edition, read_guess
 from nomarr.components.lidarr.lidarr_match_comp import FoundTrack, LidarrCatalog
 from nomarr.components.lidarr.lidarr_notice_comp import FlushResult, flush_notices
-from nomarr.components.lidarr.lidarr_paths_comp import parse_path_map
+from nomarr.components.lidarr.lidarr_paths_comp import lidarr_paths_for, parse_path_map
 from nomarr.components.lidarr.lidarr_release_comp import (
     lossless_releases,
     nothing_lossless_reason,
@@ -320,8 +320,10 @@ class LidarrService:
         """See what became of the downloads that have left Lidarr's queue: arrived, or dropped.
 
         Lidarr keeps some downloads only in memory, so a restart loses them without a trace. An album
-        counts as dropped once it has been missing from the queue for an hour. A song whose file changed
-        has arrived; with one of those the album was imported, so its other songs are not dropped.
+        counts as dropped once it has been missing from the queue for an hour. It has arrived when Lidarr's
+        history says that its files were imported since it was sent. Whether a file differs from the last
+        scan does not tell: a scan may have taken the new file in already, and an edited tag changes a file
+        too. With one song arrived the album was imported, so its other songs are not dropped yet.
         """
         sent: dict[int, list[LidarrRequestRecord]] = defaultdict(list)
         for record in self._db.lidarr.list_requests((REQUEST_GRABBED, REQUEST_QUEUED)):
@@ -331,15 +333,23 @@ class LidarrService:
             self._missing = {}
             return
         try:
-            client, _ = self.client()
-            try:
-                queued = client.queued_album_ids()
-            finally:
-                client.close()
+            client, settings = self.client()
         except LidarrError, ValueError:
-            self._missing = {}  # nothing is known about the time Lidarr was away
+            self._missing = {}
             return
+        try:
+            self._settle_downloads(client, settings, sent)
+        except LidarrError:
+            self._missing = {}  # nothing is known about the time Lidarr was away
+        finally:
+            client.close()
+
+    def _settle_downloads(
+        self, client: LidarrClient, settings: LidarrSettings, sent: dict[int, list[LidarrRequestRecord]]
+    ) -> None:
+        queued = client.queued_album_ids()
         now = self._clock()
+        known = self._missing
         self._missing = {album_id: self._missing.get(album_id, now) for album_id in sent if album_id not in queued}
         for album_id, since in list(self._missing.items()):
             songs = [
@@ -348,17 +358,41 @@ class LidarrService:
                 )
                 for r in sent[album_id]
             ]
-            arrived = [song for song in songs if self._changed(song)]
-            if arrived:
+            overdue = now - since >= LIDARR_DROPPED_AFTER_S
+            changed = [song for song in songs if self._changed(song)]
+            if album_id in known and not changed and not overdue:
+                continue  # its history was read when it left the queue
+            imported = client.imported_files(album_id, min(r.requested_at for r in sent[album_id]))
+            if arrived := self._arrived(client, settings, songs, changed, imported):
                 self._record(arrived, album_id, REQUEST_ARRIVED, None)
                 self._missing[album_id] = now  # songs that arrive later are seen too, and none is dropped yet
                 continue
-            if now - since < LIDARR_DROPPED_AFTER_S:
+            if not overdue:
                 continue
             self._record(songs, album_id, REQUEST_DROPPED, None)
-            logger.warning(
-                "[lidarr] Lidarr no longer has the download of album %d, and its files are unchanged", album_id
-            )
+            logger.warning("[lidarr] Lidarr no longer has the download of album %d and has not imported it", album_id)
+
+    def _arrived(
+        self,
+        client: LidarrClient,
+        settings: LidarrSettings,
+        songs: list[LidarrSong],
+        changed: list[LidarrSong],
+        imported: list[str],
+    ) -> list[LidarrSong]:
+        """The *songs* whose file Lidarr put in place (*imported*, its paths) or, of an imported album, that *changed*."""
+        if not imported:
+            return []
+        # Without the extension: the old file may have had another one.
+        stems = {PurePosixPath(unicodedata.normalize("NFC", path)).with_suffix("") for path in imported}
+        root_folders = [str(r["path"]) for r in client.root_folders()]
+        arrived = []
+        for song in songs:
+            root = self._library_root(song.library_uuid)
+            held_at = lidarr_paths_for(song.path, root, settings.path_map, root_folders)
+            if song in changed or any(PurePosixPath(p).with_suffix("") in stems for p in held_at):
+                arrived.append(song)
+        return arrived
 
     def recheck_waiting(self) -> None:
         """Put songs back in line once Lidarr has scanned their new artist or taken in their match.

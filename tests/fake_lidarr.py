@@ -2,7 +2,7 @@
 
 Answers in the shapes of Lidarr 3.1's v1 API (read from a running instance's read-only GETs and
 from the reacquire script): ``/system/status``, ``/rootfolder``, ``/artist``, ``/trackfile``,
-``/album/{id}``, ``/queue``, ``/health``, ``/release`` (interactive search, and the grab), ``/artist/lookup``, adding an
+``/album/{id}``, ``/queue``, ``/history`` (imports), ``/health``, ``/release`` (interactive search, and the grab), ``/artist/lookup``, adding an
 artist, ``/manualimport``, and ``/command``.
 It requires the right ``X-Api-Key`` and records every request.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import threading
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
@@ -46,6 +47,7 @@ class FakeLidarr:
         self.releases: dict[int, list[dict[str, Any]]] = {}  # album id -> interactive search results
         self.guesses: dict[str, list[dict[str, Any]]] = {}  # folder -> manual-import items
         self.queue: list[dict[str, Any]] = []
+        self.imports: list[dict[str, Any]] = []  # the history entries of files put in place
         self.health: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str, Any, str | None]] = []  # method, path, body, api key sent
         self.status_override: int | None = None  # answer every call with this status
@@ -86,6 +88,12 @@ class FakeLidarr:
                 "id": len(self.track_files.get(artist_id, [])) + 1,
             }
         )
+
+    def import_file(self, album_id: int, path: str, at_ms: int) -> None:
+        """Put a downloaded file in place: the history then holds an entry for it."""
+        date = datetime.fromtimestamp(at_ms / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%S.%f0Z")
+        data = {"droppedPath": "/downloads/x.flac", "importedPath": f"/data/media/music/Music/{path}"}
+        self.imports.append({"albumId": album_id, "eventType": "trackFileImported", "date": date, "data": data})
 
     def add_album(self, album_id: int, title: str) -> None:
         self.albums[album_id] = {"id": album_id, "title": title, "monitored": False}
@@ -197,6 +205,10 @@ class FakeLidarr:
             return (200, album) if album else (404, {"message": "NotFound"})
         if method == "GET" and route == "/queue":
             return 200, {"page": 1, "pageSize": 1000, "totalRecords": len(self.queue), "records": self.queue}
+        if method == "GET" and route == "/history":
+            assert query["eventType"] == "3"  # files put in place
+            records = [r for r in self.imports if r["albumId"] == int(query["albumId"])]
+            return 200, {"page": 1, "pageSize": 1000, "totalRecords": len(records), "records": records}
         if method == "GET" and route == "/health":
             return 200, self.health
         if method == "GET" and route == "/release":

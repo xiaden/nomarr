@@ -437,28 +437,73 @@ def test_a_song_still_flagged_after_a_scan_took_in_its_new_file_is_marked(
     }
 
 
+SENT_AT = 1_800_000_000_000  # when the albums of the tests below were sent (ms)
+
+
+@pytest.mark.spec("20261227-060411-lidarr-s-history-says-whether-a-download-has-arrived")
+@pytest.mark.proves(
+    "It makes no difference whether a scan has taken the new file in already, and an edited tag alone does not count."
+)
+@pytest.mark.parametrize("scanned_first", [True, False], ids=["scan-first", "look-first"])
+@pytest.mark.parametrize("imported_as", ["01.opus", "01.flac", "01 (new name).opus", None])
+@pytest.mark.unit
+def test_an_import_is_an_arrival_whichever_comes_first_the_scan_or_the_look_at_lidarr(
+    fake_lidarr: FakeLidarr,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    scanned_first: bool,
+    imported_as: str | None,
+) -> None:
+    # Not imported (None): the file of a song in the album changed all the same, someone edited its tags.
+    marked: list[str] = []
+    monkeypatch.setattr(
+        "nomarr.services.lidarr_svc.mark_no_better_copy", lambda _db, song: marked.append(song.normalized_path)
+    )
+    unscanned = [not scanned_first]
+    monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda _path, _song: unscanned[0])
+    service, store, _ = _service(fake_lidarr.url)
+    service._db.library.get_song = lambda _identity: SimpleNamespace(chromaprint="AQAA")  # type: ignore[method-assign]
+    now = [0.0]
+    service._clock = lambda: now[0]
+    path = "Abba/Arrival/01.opus"
+    store.save_requests([LidarrRequestRecord(LIB, path, 11, REQUEST_GRABBED, "Abba - Arrival [FLAC]", SENT_AT)])
+    if imported_as is not None:
+        fake_lidarr.import_file(11, f"Abba/Arrival/{imported_as}", at_ms=SENT_AT + 60_000)
+
+    service.recheck_downloads()
+    unscanned[0] = False  # the scan takes the file in, at the latest now; the song sounds the same and stays flagged
+    now[0] = 3600.0
+    service.recheck_downloads()
+    service.settle_arrived()
+
+    renamed = imported_as == "01 (new name).opus"  # then the old file is gone, which a scan makes a gone song
+    if imported_as is None or (renamed and scanned_first):
+        assert (store.outcomes()[path], marked) == (REQUEST_DROPPED, [])
+    else:
+        assert (store.outcomes()[path], marked) == (REQUEST_TAKEN_IN, [path])
+
+
 @pytest.mark.spec("20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again")
 @pytest.mark.proves(
-    "A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again"
+    "A grabbed song whose album has left Lidarr's queue for an hour without an import can be sent again"
 )
 @pytest.mark.unit
-def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_counts_as_dropped(
+def test_an_album_gone_from_lidarrs_queue_for_an_hour_without_an_import_counts_as_dropped(
     fake_lidarr: FakeLidarr,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A Lidarr restart can lose downloads without an import or a failure.
     _lidarr_with_two_albums(fake_lidarr)
-    monkeypatch.setattr(
-        "nomarr.services.lidarr_svc.changed_on_disk", lambda path, _song: path.parent.name == "Voulez-Vous"
-    )
+    monkeypatch.setattr("nomarr.services.lidarr_svc.changed_on_disk", lambda _path, _song: False)
+    fake_lidarr.import_file(11, "Abba/Arrival/01.opus", at_ms=SENT_AT - 1)  # the copy of an earlier request
+    fake_lidarr.import_file(12, "Abba/Voulez-Vous/01.opus", at_ms=SENT_AT + 1)
     service, store, _ = _service(fake_lidarr.url)
     now = [0.0]
     service._clock = lambda: now[0]
     lost, imported = "Abba/Arrival/01.opus", "Abba/Voulez-Vous/01.opus"
     store.save_requests(
         [
-            LidarrRequestRecord(LIB, lost, 11, REQUEST_GRABBED, "Abba - Arrival [FLAC]"),
-            LidarrRequestRecord(LIB, imported, 12, REQUEST_GRABBED, "Abba - Voulez-Vous [FLAC]"),
+            LidarrRequestRecord(LIB, lost, 11, REQUEST_GRABBED, "Abba - Arrival [FLAC]", SENT_AT),
+            LidarrRequestRecord(LIB, imported, 12, REQUEST_GRABBED, "Abba - Voulez-Vous [FLAC]", SENT_AT),
         ]
     )
 
@@ -468,7 +513,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
         return store.outcomes()[lost]
 
     assert look(0) == REQUEST_GRABBED
-    assert store.outcomes()[imported] == REQUEST_ARRIVED  # its file is a new one
+    assert store.outcomes()[imported] == REQUEST_ARRIVED  # Lidarr put its file in place
     fake_lidarr.queue = [{"albumId": 11}]  # it is there after all: the hour starts again
     assert look(3600) == REQUEST_GRABBED
     fake_lidarr.queue = []
@@ -484,7 +529,7 @@ def test_an_album_gone_from_lidarrs_queue_for_an_hour_with_its_files_unchanged_c
 
 @pytest.mark.spec("20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again")
 @pytest.mark.proves(
-    "A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again"
+    "A grabbed song whose album has left Lidarr's queue for an hour without an import can be sent again"
 )
 @pytest.mark.unit
 def test_a_dropped_album_can_be_sent_and_grabbed_again(fake_lidarr: FakeLidarr) -> None:  # noqa: F811
