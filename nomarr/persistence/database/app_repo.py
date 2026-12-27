@@ -697,8 +697,8 @@ class AppRepository:
         """Atomically insert or replace one lease-gated claim.
 
         Enforces a single active claim per logical song across typed and untyped
-        claims.  The transaction serializes on the song's existing claim rows
-        (``SELECT ... FOR UPDATE``); a fresh claim is inserted when none exists,
+        claims.  The transaction holds an advisory lock on the song, so one
+        caller at a time reads and writes its claims; a fresh claim is inserted when none exists,
         an expired claim is replaced via an exact-key, expiry-filtered
         ``UPDATE`` (preserving the legacy atomicity pattern and never deleting a
         different song's claim), and an active claim blocks acquisition.  With no
@@ -715,6 +715,9 @@ class AppRepository:
         acquired = False
         with map_persistence_exceptions(self._session):
             with self._session.begin_nested():
+                # Typed and untyped claims have different keys, and a song without a claim has no row
+                # to lock. Each call takes this one lock and commits, so batches cannot deadlock.
+                self._session.execute(select(func.pg_advisory_xact_lock(func.hashtext("worker_claims"), song_id)))
                 existing = self._session.execute(
                     select(_WC.c.key, _WC.c.claimed_at)
                     .where(
@@ -726,8 +729,6 @@ class AppRepository:
                     .with_for_update()
                 ).all()
                 if not existing:
-                    # FOR UPDATE locks nothing when no claim row exists yet, so two
-                    # workers can both get here; the unique key decides who wins.
                     won = self._session.execute(
                         pg_insert(_WC)
                         .values(
