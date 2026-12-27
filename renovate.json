@@ -8,7 +8,7 @@
   },
   "packageRules": [
     {
-      "description": "Retain existing Dependabot policy: major Python and npm updates require an explicit policy change.",
+      "description": "Major Python and npm updates require an explicit policy change.",
       "matchManagers": ["pep621", "npm"],
       "matchUpdateTypes": ["major"],
       "enabled": false

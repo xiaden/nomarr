@@ -184,7 +184,7 @@ Nomarr relies on:
 - **ONNX Runtime** - ML inference
 - **Essentia** - audio decoding and spectrogram preprocessing
 
-**Dependency updates:** Renovate and Dependabot propose updates for Python (uv), npm, GitHub Actions and Docker every week, and CodeQL scans run on pushes and pull requests to `main`, and weekly. Versions are pinned in `uv.lock`, `ui/package-lock.json` and by digest in the Dockerfiles.
+**Dependency updates:** Renovate proposes updates for Python (uv), npm, GitHub Actions and Docker every week, and CodeQL scans run on pushes and pull requests to `main`, and weekly. Versions are pinned in `uv.lock`, `ui/package-lock.json` and by digest in the Dockerfiles.
 
 A known vulnerability in something Nomarr ships is dealt with in this time, counted from the day a fixed version is out:
 
