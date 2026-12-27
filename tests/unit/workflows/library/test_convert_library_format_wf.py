@@ -848,6 +848,66 @@ def test_when_the_record_cannot_be_put_back_the_replacement_is_still_kept_and_th
     assert _no_temp_files(alac_root)
 
 
+@pytest.mark.spec(_RECORD)
+@pytest.mark.proves(
+    "A path collision, a file changed during conversion or any failed step leaves the original in place"
+)
+@pytest.mark.parametrize("rel", ["Band/d.m4a", "Band/a.flac"], ids=["same-name", "other-name"])
+@pytest.mark.parametrize("look_alike", [False, True], ids=["different-file", "same-size-and-time"])
+def test_a_file_put_over_the_original_while_it_was_encoded_is_kept(
+    alac_root: Path, rel: str, look_alike: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: the file that may be replaced or deleted is the one the encoder read, not whatever lies there
+    # once it is done.
+    path = alac_root / rel
+    db = _db([_song(alac_root, rel)])
+    inodes: list[int] = []
+    encode = wf.transcode
+
+    def encode_then_swap(*args: Any, **kwargs: Any) -> Any:
+        converted = encode(*args, **kwargs)
+        inodes.append(_swap_in(path, look_alike=look_alike))
+        return converted
+
+    monkeypatch.setattr(wf, "transcode", encode_then_swap)
+    policy = {"target": "aac", "target_kbps": 128} if rel.endswith(".m4a") else {}
+
+    result = _run(db, alac_root, **policy)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert result.failures[0].reason == "changed on disk during conversion; original kept"
+    assert path.stat().st_ino == inodes[0]
+    assert not (alac_root / "Band/a.opus").exists()
+    db.library.move_library_song.assert_not_called()
+    assert _no_temp_files(alac_root)
+
+
+@pytest.mark.spec("20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i")
+@pytest.mark.proves("The size and time stored for a file Nomarr wrote are those of the file it put in place")
+def test_a_file_that_replaces_a_same_name_conversion_at_once_is_not_recorded_as_nomarrs(
+    alac_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: another program replaces d.m4a right after Nomarr put its AAC file there. The record keeps the
+    # AAC file's size, so the next scan sees that the file is another one.
+    path = alac_root / "Band/d.m4a"
+    db = _db([_song(alac_root, "Band/d.m4a")])
+    real_replace = os.replace
+    placed: list[int] = []
+
+    def replace_then_swap(src: Any, dst: Any) -> None:
+        real_replace(src, dst)
+        if Path(dst) == path:
+            placed.append(path.stat().st_size)
+            path.write_bytes(_REPLACEMENT_BYTES)
+
+    monkeypatch.setattr(wf.os, "replace", replace_then_swap)
+
+    _run(db, alac_root, target="aac", target_kbps=128)
+
+    assert path.read_bytes() == _REPLACEMENT_BYTES
+    assert db.library.move_library_song.call_args_list[-1].args[0].scan.file_size == placed[0]
+
+
 def _files(root: Path) -> list[str]:
     return sorted(p.name for p in (root / "Band").iterdir())
 

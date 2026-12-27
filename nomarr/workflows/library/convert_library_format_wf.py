@@ -17,7 +17,8 @@ Per song, in this order, so a failure at any step leaves the original in place:
    modified time, and only then replace the original; if that replace fails the record
    is put back to the original's size, time and duration.
    Right before the original is replaced or deleted it is checked once more (modified time,
-   size and inode): a file another program put there while the database was updated is kept,
+   size and inode, against the file step 2 started from): a file another program put there
+   while the song was encoded or the database was updated is kept,
    the record is put back on it and the converted file is removed.
    Right before the original is deleted the converted file beside it is checked the same way: when
    another program removed or replaced it, the original stays and the record is put back. The
@@ -119,6 +120,7 @@ class _Work:
     new_path: str = ""
     new_normalized: str = ""
     converted: SourceAudio | None = None
+    seen: tuple[int, int, int] | None = None  # the original as it was before anything was read from it
 
 
 def convert_library_format_workflow(
@@ -259,6 +261,7 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
     if item.library_path is None:
         # The stored path no longer resolves inside the library root (a moved root, a folder link out of it).
         return _Work("fail", reason="the file is outside the library's folder")
+    seen = _identity(source_path)  # before the check below, so a change in between shows later
     changed = _changed_on_disk(source_path, song)
     if changed == "missing":
         return _Work("fail", reason="missing on disk")
@@ -315,6 +318,7 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
         new_path=new_path,
         new_normalized=new_normalized,
         converted=converted,
+        seen=seen,
     )
 
 
@@ -367,11 +371,8 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     song = item.song
     source_path = Path(song.path)
     same_path = work.dest == source_path
-    try:
-        seen = file_identity(source_path)  # taken before the check below, so a change in between shows later
-    except OSError:
-        seen = None
-    if seen is None or _changed_on_disk(source_path, song):
+    seen = work.seen
+    if seen is None or _replaced(source_path, seen):
         _fail(result, song.normalized_path, "changed on disk during conversion; original kept")
         return item.identity
     # Installs run one at a time on this thread, but the workers check the destination in parallel:
@@ -383,16 +384,17 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
         result.skip_reasons[reason] = result.skip_reasons.get(reason, 0) + 1
         return item.identity
     duration = work.converted.duration_seconds or song.duration_seconds
+    # The record gets the size and modified time the temp file has (a rename keeps both), never those of
+    # what lies at the path afterwards: that may be another program's file, which a scan must still notice.
+    try:
+        staged = work.temp.stat()
+    except OSError as exc:
+        logger.warning("[convert] Cannot read the converted file for %s: %s", song.normalized_path, exc)
+        _fail(result, song.normalized_path, "the converted file could not be read; original kept")
+        return item.identity
     if same_path:
         # The new file takes the original's name, so replacing it destroys the original. The record is
-        # moved first, with the size and modified time the temp file has (a rename keeps both); the
-        # original is replaced only once the database has taken that.
-        try:
-            staged = work.temp.stat()
-        except OSError as exc:
-            logger.warning("[convert] Cannot read the converted file for %s: %s", song.normalized_path, exc)
-            _fail(result, song.normalized_path, "the converted file could not be read; original kept")
-            return item.identity
+        # moved first; the original is replaced only once the database has taken that.
         if not _relocate(db, item.identity, work, staged.st_size, int(staged.st_mtime * 1000), duration):
             _fail(result, song.normalized_path, "database update failed; original kept")
             return item.identity
@@ -410,18 +412,10 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
                 reason += "; the database could not be put back, scan the library"
             _fail(result, song.normalized_path, reason)
             return item.identity
-        stat = work.dest.stat()
-        if (stat.st_size, int(stat.st_mtime * 1000)) != (staged.st_size, int(staged.st_mtime * 1000)) and not _relocate(
-            db, item.identity, work, stat.st_size, int(stat.st_mtime * 1000), duration
-        ):
-            # A filesystem that rounds times: the record holds a time the file does not have.
-            _fail(result, song.normalized_path, "converted, but the database was not updated; scan the library")
-            return item.identity
     else:
         os.replace(work.temp, work.dest)
-        stat = work.dest.stat()
-        placed = identity_of(stat)
-        if not _relocate(db, item.identity, work, stat.st_size, int(stat.st_mtime * 1000), duration):
+        placed = identity_of(staged)
+        if not _relocate(db, item.identity, work, staged.st_size, int(staged.st_mtime * 1000), duration):
             left = _remove_converted(work, placed)
             _fail(result, song.normalized_path, f"database update failed; original kept{left}")
             return item.identity
@@ -444,7 +438,7 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     result.converted += 1
     note_converted_file(db, work.new_path)  # Lidarr rescans the folder it manages; a no-op when it is off
     result.bytes_before += song.file_size
-    result.bytes_after += stat.st_size
+    result.bytes_after += staged.st_size
     _refresh_chromaprint(db, library, new_identity, work.new_path)
     _record(db, new_identity, work, result)
     _mark_written(db, new_identity, item)
@@ -496,12 +490,16 @@ def _move_record(
         return False
 
 
+def _identity(path: Path) -> tuple[int, int, int] | None:
+    try:
+        return file_identity(path)
+    except OSError:
+        return None
+
+
 def _replaced(path: Path, seen: tuple[int, int, int]) -> bool:
     """Whether the file is gone or no longer the one that was seen (modified time, size, inode)."""
-    try:
-        return file_identity(path) != seen
-    except OSError:
-        return True
+    return _identity(path) != seen
 
 
 def _keep_changed_source(
