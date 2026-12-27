@@ -30,8 +30,13 @@ export function NavidromeConnection() {
     queryFn: async () => unwrap(await api.GET("/api/web/navidrome/config")).config,
   });
 
+  // An empty secret field keeps the saved value, also after something was typed and removed again.
+  const pending = Object.entries(draft).filter(
+    ([key, value]) => value.trim() !== "" || !FIELDS.some((field) => field.secret && field.key === key),
+  );
+
   async function saveAll() {
-    for (const [key, value] of Object.entries(draft)) await save.mutateAsync({ key, value });
+    for (const [key, value] of pending) await save.mutateAsync({ key, value });
     setDraft({});
     ping.mutate();
   }
@@ -58,7 +63,7 @@ export function NavidromeConnection() {
           {NAVIDROME_COPY.connection.key}
         </Explain>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button tone="primary" disabled={Object.keys(draft).length === 0 || save.isPending} onClick={saveAll}>
+          <Button tone="primary" disabled={pending.length === 0 || save.isPending} onClick={saveAll}>
             Save
           </Button>
           <Button onClick={() => ping.mutate()} disabled={ping.isPending}>
