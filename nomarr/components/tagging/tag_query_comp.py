@@ -72,7 +72,9 @@ def _matches_tag_operator(tag_value: object, operator: str, value: TagValue) -> 
     """Evaluate a supported tag comparison in Python."""
     if operator in {"==", "=", "!="}:
         # Stored values are text but a query value may be typed, so "2020" must equal 2020.
-        left_num, right_num = _numeric_value(tag_value), _numeric_value(value)
+        # A query value that is text is literal: "001" is not "1".
+        right_num = None if isinstance(value, str) else _numeric_value(value)
+        left_num = _numeric_value(tag_value)
         if left_num is not None and right_num is not None:
             equal = left_num == right_num
         else:

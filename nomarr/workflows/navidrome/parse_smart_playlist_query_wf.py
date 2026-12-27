@@ -32,15 +32,20 @@ Examples:
 
 from __future__ import annotations
 
+import contextlib
 import re
 
 from nomarr.helpers.dto.navidrome_dto import (
     MAX_RULE_GROUP_DEPTH,
+    STANDARD_TAG_NAMES,
     RuleGroup,
     SmartPlaylistFilter,
     TagCondition,
 )
 from nomarr.helpers.exceptions import PlaylistQueryError
+
+# Standard fields that hold text, even when a value looks like a number
+_TEXT_TAG_NAMES = STANDARD_TAG_NAMES - {"year", "date", "bpm"}
 
 # Maximum query length to prevent ReDoS attacks
 MAX_QUERY_LENGTH = 4096
@@ -77,6 +82,21 @@ def _quoted_mask(query: str) -> list[bool]:
         msg = "Unterminated quote in query"
         raise PlaylistQueryError(msg)
     return mask
+
+
+def _collapse_unquoted_whitespace(query: str) -> str:
+    """Turn each run of whitespace outside quotes into one space, and drop it at both ends."""
+    out: list[str] = []
+    spaced = False
+    for char, quoted in zip(query, _quoted_mask(query), strict=True):
+        if char.isspace() and not quoted:
+            spaced = bool(out)
+            continue
+        if spaced:
+            out.append(" ")
+            spaced = False
+        out.append(char)
+    return "".join(out)
 
 
 def _is_single_group(text: str, mask: list[bool]) -> bool:
@@ -378,8 +398,8 @@ def parse_smart_playlist_query(query: str, namespace: str = "nom") -> SmartPlayl
         msg = f"Query too long (max {MAX_QUERY_LENGTH} characters)"
         raise PlaylistQueryError(msg)
 
-    # Normalize whitespace
-    query = " ".join(query.split())
+    # Whitespace between words counts as one space; inside quotes it is part of the value
+    query = _collapse_unquoted_whitespace(query)
 
     # Validate parenthesis balance and depth before parsing
     try:
@@ -419,7 +439,7 @@ def _parse_condition(condition: str, namespace: str) -> TagCondition:
     # Use [^\s].* instead of .+ to prevent ReDoS (catastrophic backtracking)
     # Order operators from longest to shortest to prevent partial matches
     pattern = r"^tag:(\S+)\s+(notcontains|contains|!=|>|<|=)\s+([^\s].*)$"
-    match = re.match(pattern, condition.strip(), re.IGNORECASE)
+    match = re.match(pattern, condition.strip(), re.IGNORECASE | re.DOTALL)
 
     if not match:
         msg = f"Invalid condition syntax: {condition}"
@@ -439,12 +459,12 @@ def _parse_condition(condition: str, namespace: str) -> TagCondition:
         quote = value[0]
         value = value[1:-1].replace(f"\\{quote}", quote).replace("\\\\", "\\")
 
-    # Try to convert to number
-    typed_value: float | int | str
-    try:
-        typed_value = float(value) if "." in value else int(value)
-    except ValueError:
-        # Keep as string
-        typed_value = value
+    # A text field and a substring search keep the value as typed ("+44", "001"); elsewhere a
+    # number is a number, also when it was quoted.
+    typed_value: float | int | str = value
+    name = full_tag_key.removeprefix(f"{namespace}:")
+    if operator not in ("contains", "notcontains") and name not in _TEXT_TAG_NAMES:
+        with contextlib.suppress(ValueError):
+            typed_value = float(value) if "." in value else int(value)
 
     return TagCondition(tag_key=full_tag_key, operator=operator, value=typed_value)  # type: ignore[arg-type]

@@ -8,10 +8,14 @@ Tests parser edge cases for nested rule groups:
 - Backward compatibility with flat queries
 """
 
+from unittest.mock import MagicMock
+
 import pytest
 
+from nomarr.components.tagging.tag_query_comp import _matches_tag_operator
 from nomarr.helpers.dto.navidrome_dto import MAX_RULE_GROUP_DEPTH
 from nomarr.helpers.exceptions import PlaylistQueryError
+from nomarr.workflows.navidrome.generate_smart_playlist_wf import _convert_filter_to_nsp_rules
 from nomarr.workflows.navidrome.parse_smart_playlist_query_wf import (
     _tokenize_parentheses,
     parse_smart_playlist_query,
@@ -199,6 +203,37 @@ class TestDeeplyNestedValidExpressions:
             "Simon and Garfunkel",
             'Live "and" Loud',
         ]
+
+    @pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
+    @pytest.mark.proves("quoted values in a smart playlist are read as literal text")
+    @pytest.mark.unit
+    @pytest.mark.parametrize(
+        ("query", "value", "matches", "misses"),
+        [
+            ('tag:artist contains "+44"', "+44", "+44", "441"),
+            ('tag:title = "001"', "001", "001", "1"),
+            ("tag:title = 001", "001", "001", "1"),
+            ('tag:title = "A  B"', "A  B", "A  B", "A B"),
+            ('tag:album = "-5"', "-5", "-5", "-5.0"),
+            # Numbers of numeric fields stay numbers, also when they had to be quoted.
+            ('tag:year = "+2020"', 2020, "2020", "2021"),
+            ("tag:nom:happy > 0.50", 0.5, "0.7", "0.3"),
+        ],
+    )
+    def test_literal_text_is_the_same_for_matching_and_export(
+        self, query: str, value: object, matches: str, misses: str
+    ) -> None:
+        parsed = parse_smart_playlist_query(f"  {query}\n")
+        condition = parsed.root.conditions[0]
+        operator = "CONTAINS" if condition.operator == "contains" else condition.operator
+
+        assert condition.value == value
+        assert _matches_tag_operator(matches, operator, condition.value)
+        assert not _matches_tag_operator(misses, operator, condition.value)
+        file_names = MagicMock()
+        file_names.file_name.return_value = "nom:happy"
+        exported = _convert_filter_to_nsp_rules(parsed, "nom", file_names)["all"][0]
+        assert list(next(iter(exported.values())).values()) == [value]
 
 
 class TestBackwardCompatibility:
