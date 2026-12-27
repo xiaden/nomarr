@@ -22,5 +22,9 @@ def changed_on_disk(path: Path, song: Song) -> bool:
 
 def file_identity(path: Path) -> tuple[int, int, int]:
     """What changes when another program edits or replaces the file: mtime (ns), size and inode."""
-    stat = os.stat(path)
+    return identity_of(os.stat(path))
+
+
+def identity_of(stat: os.stat_result) -> tuple[int, int, int]:
+    """:func:`file_identity` of a file whose stat was already read."""
     return stat.st_mtime_ns, stat.st_size, stat.st_ino

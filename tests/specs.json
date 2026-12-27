@@ -2722,5 +2722,17 @@
   "kind": "SPEC",
   "title": "A changed file's length is taken from the file as it is now",
   "version": "1"
+ },
+ "20261227-055036-a-failed-conversion-never-deletes-another-program-s-file": {
+  "content": "The clean-up after a failed conversion deletes the converted file only while it is still the one Nomarr put there: a file another program put in its place is never deleted.",
+  "kind": "SPEC",
+  "title": "A failed conversion never deletes another program's file",
+  "version": "1"
+ },
+ "20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place": {
+  "content": "The original is deleted only while the converted file Nomarr put beside it is still there, checked right before the delete. When another program changed, replaced or removed that file while the database was updated, the original stays, the record goes back to it and the song is reported as failed.",
+  "kind": "SPEC",
+  "title": "The original is deleted only while the converted file is still in place",
+  "version": "1"
  }
 }

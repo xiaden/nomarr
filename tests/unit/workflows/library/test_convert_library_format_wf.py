@@ -691,6 +691,8 @@ def test_an_alac_song_is_looked_at_again_when_the_target_is_aac(library_root: Pa
 
 
 _TAKES_THE_PLACE = "A file that takes the place of the original while the database is updated is kept as well"
+_ORIGINAL_STAYS = "20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place"
+_FOREIGN_STAYS = "20261227-055036-a-failed-conversion-never-deletes-another-program-s-file"
 _REPLACEMENT_BYTES = b"another program's file"
 
 
@@ -844,6 +846,125 @@ def test_when_the_record_cannot_be_put_back_the_replacement_is_still_kept_and_th
     assert path.read_bytes() == _REPLACEMENT_BYTES
     assert (alac_root / "Band/a.opus").exists() is (rel == "Band/a.flac")
     assert _no_temp_files(alac_root)
+
+
+def _files(root: Path) -> list[str]:
+    return sorted(p.name for p in (root / "Band").iterdir())
+
+
+@pytest.mark.spec(_ORIGINAL_STAYS)
+@pytest.mark.proves("The original is deleted only while the converted file Nomarr put beside it is still there")
+@pytest.mark.parametrize("lost", ["removed", "different-file", "same-size-and-time"])
+def test_the_original_stays_when_the_converted_file_is_lost_during_the_database_update(
+    library_root: Path, lost: str
+) -> None:
+    # Spec: another program removes or replaces a.opus while the record moves. The FLAC is then the
+    # only copy left, so it stays, the record goes back to it and the song fails.
+    original, converted = library_root / "Band/a.flac", library_root / "Band/a.opus"
+    before = _sha(original)
+    song = _song(library_root, "Band/a.flac")
+    db = _db([song])
+    moves: list[Any] = []
+
+    def move(command: Any) -> Any:
+        moves.append(command)
+        if len(moves) == 1:
+            if lost == "removed":
+                converted.unlink()
+            else:
+                _swap_in(converted, look_alike=lost == "same-size-and-time")
+        return command.song_identity
+
+    db.library.move_library_song.side_effect = move
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert result.failures[0].reason == "another program changed or removed the converted file; original kept"
+    assert _sha(original) == before
+    assert converted.exists() is (lost != "removed")
+    if lost == "different-file":
+        assert converted.read_bytes() == _REPLACEMENT_BYTES
+    assert len(moves) == 2
+    assert moves[1].song_identity.normalized_path == "Band/a.opus"
+    assert (moves[1].new_path, moves[1].scan.file_size, moves[1].scan.modified_time) == (
+        song.path,
+        song.file_size,
+        song.modified_time,
+    )
+    assert (result.bytes_before, result.bytes_after) == (0, 0)
+    db.library.set_conversion.assert_not_called()
+    assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 1
+    assert _no_temp_files(library_root)
+
+
+@pytest.mark.spec(_ORIGINAL_STAYS)
+@pytest.mark.proves("The original is deleted only while the converted file Nomarr put beside it is still there")
+def test_the_original_stays_when_the_converted_file_is_lost_and_the_record_cannot_go_back(library_root: Path) -> None:
+    # Spec: the original stays whatever the database answers; the reader is told to scan.
+    original = library_root / "Band/a.flac"
+    before = _sha(original)
+    db = _db([_song(library_root, "Band/a.flac")])
+    _replace_during_the_first_move(db, library_root / "Band/a.opus", look_alike=False, put_back_ok=False)
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert "original kept" in result.failures[0].reason
+    assert "scan the library" in result.failures[0].reason
+    assert _sha(original) == before
+    assert (library_root / "Band/a.opus").read_bytes() == _REPLACEMENT_BYTES
+
+
+@pytest.mark.spec(_FOREIGN_STAYS)
+@pytest.mark.proves("a file another program put in its place is never deleted")
+@pytest.mark.parametrize("failure", ["false", "raises"])
+def test_a_failed_database_update_does_not_delete_another_programs_file_at_the_new_name(
+    library_root: Path, failure: str
+) -> None:
+    # Spec: the clean-up after a failed update removes Nomarr's own converted file, not one that took its place.
+    original, converted = library_root / "Band/a.flac", library_root / "Band/a.opus"
+    before = _sha(original)
+    db = _db([_song(library_root, "Band/a.flac")])
+
+    def move(_command: Any) -> None:
+        _swap_in(converted, look_alike=False)
+        if failure == "raises":
+            raise RuntimeError("connection lost")
+
+    db.library.move_library_song.side_effect = move
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert result.failures[0].reason.startswith("database update failed; original kept")
+    assert _sha(original) == before
+    assert converted.read_bytes() == _REPLACEMENT_BYTES
+    assert _files(library_root) == ["a.flac", "a.opus", "b.mp3", "c.opus"]
+
+
+@pytest.mark.spec(_FOREIGN_STAYS)
+@pytest.mark.proves("a file another program put in its place is never deleted")
+def test_a_file_that_replaces_the_converted_one_while_the_record_goes_back_is_not_deleted(library_root: Path) -> None:
+    # Spec: the original was replaced during the first update, so the record goes back; during that second
+    # update another program replaces a.opus as well. Both of its files stay.
+    original, converted = library_root / "Band/a.flac", library_root / "Band/a.opus"
+    db = _db([_song(library_root, "Band/a.flac")])
+    moves: list[Any] = []
+
+    def move(command: Any) -> Any:
+        moves.append(command)
+        _swap_in(original if len(moves) == 1 else converted, look_alike=False)
+        return command.song_identity
+
+    db.library.move_library_song.side_effect = move
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.failed) == (0, 1)
+    assert len(moves) == 2
+    assert original.read_bytes() == _REPLACEMENT_BYTES
+    assert converted.read_bytes() == _REPLACEMENT_BYTES
 
 
 def _converted_b_opus(root: Path, db: MagicMock | None = None) -> tuple[Path, str]:

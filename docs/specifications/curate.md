@@ -232,6 +232,22 @@ Proven by:
 
 - `tests/unit/components/conversion/test_audio_probe_comp.py`
 
+<a id="20261227-055036-a-failed-conversion-never-deletes-another-program-s-file"></a>
+
+## A failed conversion never deletes another program's file
+
+Specification `20261227-055036-a-failed-conversion-never-deletes-another-program-s-file`, version 1
+
+The clean-up after a failed conversion deletes the converted file only while it is still the one Nomarr put there: a file another program put in its place is never deleted.
+
+Serves:
+
+- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+
+Proven by:
+
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261225-230703-a-failed-lidarr-request-holds-up-no-other"></a>
 
 ## A failed Lidarr request holds up no other
@@ -1566,6 +1582,8 @@ Served by:
 
 - [A restarted conversion leaves out the songs an earlier run finished](curate.md#20261221-012441-a-restarted-format-conversion-leaves-out-songs-an-earlier-run-converted)
 - [A converted file is decoded in full before it replaces the original](curate.md#20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv)
+- [A failed conversion never deletes another program's file](curate.md#20261227-055036-a-failed-conversion-never-deletes-another-program-s-file)
+- [The original is deleted only while the converted file is still in place](curate.md#20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place)
 - [The record moves before the file is replaced when the new file has its source's name](curate.md#20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s)
 
 Proven by:
@@ -2307,6 +2325,22 @@ The mood chart has one row for a mood and its opposite, in order of the mood's n
 Proven by:
 
 - `ui/src/areas/explore/moods.test.ts`
+
+<a id="20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place"></a>
+
+## The original is deleted only while the converted file is still in place
+
+Specification `20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place`, version 1
+
+The original is deleted only while the converted file Nomarr put beside it is still there, checked right before the delete. When another program changed, replaced or removed that file while the database was updated, the original stays, the record goes back to it and the song is reported as failed.
+
+Serves:
+
+- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+
+Proven by:
+
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261225-230750-the-overwrite-decision-is-read-only-from-the-request-body"></a>
 

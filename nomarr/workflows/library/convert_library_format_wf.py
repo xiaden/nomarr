@@ -19,6 +19,9 @@ Per song, in this order, so a failure at any step leaves the original in place:
    Right before the original is replaced or deleted it is checked once more (modified time,
    size and inode): a file another program put there while the database was updated is kept,
    the record is put back on it and the converted file is removed.
+   Right before the original is deleted the converted file beside it is checked the same way: when
+   another program removed or replaced it, the original stays and the record is put back. The
+   clean-up deletes a converted file only while it is still the one put there.
 5. Record the source and re-acquire reason on the song row, and mark the song
    written: the new file already holds its tags, so it needs no second write
    (unless its tags changed while it was converting).
@@ -53,7 +56,7 @@ from nomarr.components.conversion.format_policy_comp import (
 )
 from nomarr.components.conversion.transcode_comp import TranscodeError, transcode
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
-from nomarr.components.library.file_changed_comp import file_identity
+from nomarr.components.library.file_changed_comp import file_identity, identity_of
 from nomarr.components.library.library_song_mutation_comp import set_chromaprint
 from nomarr.components.library.library_song_state_comp import transition_song_state
 from nomarr.components.library.metadata_extraction_comp import compute_chromaprint_for_file
@@ -417,12 +420,17 @@ def _install(db: Database, library: Library, item: _Item, work: _Work, result: C
     else:
         os.replace(work.temp, work.dest)
         stat = work.dest.stat()
+        placed = identity_of(stat)
         if not _relocate(db, item.identity, work, stat.st_size, int(stat.st_mtime * 1000), duration):
-            work.dest.unlink(missing_ok=True)
-            _fail(result, song.normalized_path, "database update failed; original kept")
+            left = _remove_converted(work, placed)
+            _fail(result, song.normalized_path, f"database update failed; original kept{left}")
             return item.identity
         if _replaced(source_path, seen):
-            return _keep_changed_source(db, library, item, work, result)
+            return _keep_changed_source(db, library, item, work, result, placed)
+        # Last, right before the delete: without the converted file the original is the only copy.
+        if _replaced(work.dest, placed):
+            reason = "another program changed or removed the converted file; original kept"
+            return _back_out(db, library, item, work, result, placed, reason)
 
     new_identity = song_identity_for(library, work.new_normalized)
     if not same_path:
@@ -497,30 +505,60 @@ def _replaced(path: Path, seen: tuple[int, int, int]) -> bool:
 
 
 def _keep_changed_source(
-    db: Database, library: Library, item: _Item, work: _Work, result: ConversionResult
+    db: Database,
+    library: Library,
+    item: _Item,
+    work: _Work,
+    result: ConversionResult,
+    placed: tuple[int, int, int] | None = None,
 ) -> SongIdentity:
-    """The original changed while the record moved: keep what is on disk and fail the song.
-
-    The record goes back to the original path with its old state, so the next scan sees the
-    new file as a changed one. A converted file already at its own path is removed only once
-    the record is back; if it cannot be put back, both files stay. Returns the song's locator after.
-    """
-    assert work.dest is not None
-    song = item.song
+    """The original changed while the record moved: keep what is on disk and fail the song."""
     reason = "changed on disk during conversion; the file on disk was kept"
+    return _back_out(db, library, item, work, result, placed, reason)
+
+
+def _back_out(
+    db: Database,
+    library: Library,
+    item: _Item,
+    work: _Work,
+    result: ConversionResult,
+    placed: tuple[int, int, int] | None,
+    reason: str,
+) -> SongIdentity:
+    """Undo a conversion whose record has moved, and fail the song with *reason*.
+
+    The record goes back to the original path with its old state, so the next scan sees a
+    file that differs as a changed one. *placed* is the converted file put at its own path
+    (``None``: it has the original's name and was never put there); it is removed only once
+    the record is back; if the record cannot be put back, both files stay. Returns the
+    song's locator after.
+    """
     back = _put_record_back(db, library, item, work)
     if not back:
         reason += "; the database could not be put back, scan the library"
-    elif work.dest != Path(song.path):
-        try:
-            work.dest.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.warning("[convert] Could not remove the converted file %s: %s", work.new_normalized, exc)
-            reason += "; the converted file could not be removed"
-    _fail(result, song.normalized_path, reason)
+    elif placed is not None:
+        reason += _remove_converted(work, placed)
+    _fail(result, item.song.normalized_path, reason)
     if back:
         return item.identity
     return song_identity_for(library, work.new_normalized)
+
+
+def _remove_converted(work: _Work, placed: tuple[int, int, int]) -> str:
+    """Delete the converted file put at ``work.dest``, unless another program's file is there now.
+
+    Returns what to add to the failure's reason: empty, or that the file could not be removed.
+    """
+    assert work.dest is not None
+    if _replaced(work.dest, placed):
+        return ""
+    try:
+        work.dest.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("[convert] Could not remove the converted file %s: %s", work.new_normalized, exc)
+        return "; the converted file could not be removed"
+    return ""
 
 
 def _record(db: Database, identity: SongIdentity, work: _Work, result: ConversionResult) -> None:
