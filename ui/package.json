@@ -18,13 +18,13 @@
     "api:types": "openapi-typescript openapi.json --default-non-nullable false -o src/lib/api-schema.d.ts"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.108.9",
-    "@tanstack/react-table": "9.3.7",
+    "@tanstack/react-query": "5.108.11",
+    "@tanstack/react-table": "9.3.8",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.96.0",
     "openapi-fetch": "0.17.0",
-    "radix-ui": "1.9.1",
+    "radix-ui": "1.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.5",
