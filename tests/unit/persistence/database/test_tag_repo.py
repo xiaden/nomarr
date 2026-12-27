@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import count
 
 import pytest
-from sqlalchemy import event, func, insert, select
+from sqlalchemy import delete, event, func, insert, select
 
 from nomarr.persistence.database import tag_repo as tag_repo_module
 from nomarr.persistence.database.song_tag_repo import SongTagRepository
@@ -16,6 +16,13 @@ from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
 
 _LIBRARY_NAMES = count(1)
+
+
+@pytest.fixture
+def pg_session(pg_session):
+    """The rolled-back test session, without the tags that earlier tests committed."""
+    pg_session.execute(delete(Tag))
+    return pg_session
 
 
 def _create_library_and_song(session) -> tuple[int, int]:
