@@ -32,7 +32,7 @@ import pytest
 from nomarr.components.conversion.audio_probe_comp import probe_audio
 from nomarr.components.conversion.format_policy_comp import FormatPolicy
 from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT
-from nomarr.helpers.constants.file_states import STATE_NOT_WRITTEN, STATE_WRITTEN
+from nomarr.helpers.constants.file_states import STATE_HYDRATED, STATE_NOT_HYDRATED, STATE_NOT_WRITTEN, STATE_WRITTEN
 from nomarr.helpers.dataclasses.library_dataclass import Library
 from nomarr.helpers.dataclasses.song_dataclass import Song
 from nomarr.helpers.dataclasses.song_tag_dataclass import SongTagAssignment
@@ -109,7 +109,7 @@ def _db(songs: list[Song], *, move_ok: bool = True, busy: set[str] | None = None
     db.app.get_calibration_version.return_value = "cal-1"
     db.library.move_library_song.side_effect = lambda command: command.song_identity if move_ok else None
     db.app.add_claim.side_effect = lambda claim: claim.identity.song.normalized_path not in (busy or set())
-    db.app.song_state_membership.return_value = set()
+    db.app.song_state_membership.return_value = {STATE_HYDRATED}
     return db
 
 
@@ -880,6 +880,28 @@ def test_a_file_put_over_the_original_while_it_was_encoded_is_kept(
     assert not (alac_root / "Band/a.opus").exists()
     db.library.move_library_song.assert_not_called()
     assert _no_temp_files(alac_root)
+
+
+@pytest.mark.spec("20261227-060411-a-song-whose-tags-have-not-been-read-yet-is-not-converted")
+@pytest.mark.proves("A song whose tags have not been read from its file yet is not converted")
+def test_a_song_whose_tags_were_never_read_is_left_alone_and_the_others_are_converted(library_root: Path) -> None:
+    # Spec: the first reading of a.flac failed, so the database holds none of its tags. Writing that into
+    # the new file would clear its title and artist.
+    unread = library_root / "Band/a.flac"
+    before = _sha(unread)
+    db = _db([_song(library_root, "Band/a.flac"), _song(library_root, "Band/b.mp3")])
+    db.app.song_state_membership.side_effect = lambda song: {
+        STATE_NOT_HYDRATED if song.normalized_path == "Band/a.flac" else STATE_HYDRATED
+    }
+
+    result = _run(db, library_root)
+
+    assert (result.converted, result.skipped, result.failed) == (1, 1, 0)
+    assert result.skip_reasons == {"its tags have not been read yet": 1}
+    assert _sha(unread) == before
+    assert not (library_root / "Band/a.opus").exists()
+    assert list(_recorded(db)) == ["Band/b.opus"]
+    assert db.app.add_claim.call_count == db.app.remove_claim.call_count == 2
 
 
 @pytest.mark.spec("20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i")

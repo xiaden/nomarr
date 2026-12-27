@@ -3,7 +3,8 @@
 Per song, in this order, so a failure at any step leaves the original in place:
 
 1. Claim the song, so ML workers leave the file alone while it changes.
-2. Probe the file, decide (convert or skip), and assess the source: its format
+2. Skip a song whose tags have not been read from its file yet: what the database holds of
+   them would replace the file's own. Probe the file, decide (convert or skip), and assess the source: its format
    and, the first time only, whether it is worth re-acquiring.
 3. Encode into a temp file in the library's work folder (``work_dir_comp``), copy the cover art,
    write the song's ``nom:`` tags, curated fields and conversion note (what the file was made
@@ -70,6 +71,7 @@ from nomarr.components.tagging.tagging_writer_comp import TagWriter
 from nomarr.components.workers.worker_discovery_comp import claim_file, release_claim
 from nomarr.helpers.constants.file_failure_text import UNEXPECTED_FAILURE_TEXT, UNREADABLE_FILE_TEXT
 from nomarr.helpers.constants.file_states import (
+    STATE_HYDRATED,
     STATE_NOT_WRITTEN,
     STATE_TAGS_CURRENT,
     STATE_TAGS_NOT_FRESH,
@@ -106,6 +108,7 @@ class _Item:
     assignments: tuple[SongTagAssignment, ...]  # the song's tags when claimed
     tags: Tags | None  # the nom: tags to write, for the library's write mode
     library_path: LibraryPath | None  # the original, to compare curated fields against; ``None``: not inside the root
+    tags_read: bool  # the file's own tags are in the database, so ``assignments`` may be written back
     lidarr_delivered: bool = False  # Nomarr had the album in this folder downloaded, so this may be that copy
 
 
@@ -225,6 +228,7 @@ def _prepare(
     try:
         recorded_source = conversion_source(db, identity)
         lidarr_delivered = recorded_source is None and lidarr_delivered_to_folder(db, identity)
+        tags_read = STATE_HYDRATED in db.app.song_state_membership(identity)  # before the tags themselves
         assignments = tuple(db.library.list_tags_for_song(identity))
         try:
             library_path = build_library_path_from_db(stored_path=song.path, db=db, library_id=library.name)
@@ -240,6 +244,7 @@ def _prepare(
         assignments=assignments,
         tags=filter_tags_for_mode(assignments, file_names, write_mode),
         library_path=library_path if library_path is not None and library_path.is_valid() else None,
+        tags_read=tags_read,
         lidarr_delivered=lidarr_delivered,
     )
 
@@ -261,6 +266,8 @@ def _work(item: _Item, policy: FormatPolicy, soxr: bool, library_root: Path, sto
     if item.library_path is None:
         # The stored path no longer resolves inside the library root (a moved root, a folder link out of it).
         return _Work("fail", reason="the file is outside the library's folder")
+    if not item.tags_read:
+        return _Work("skip", reason="its tags have not been read yet")
     seen = _identity(source_path)  # before the check below, so a change in between shows later
     changed = _changed_on_disk(source_path, song)
     if changed == "missing":
