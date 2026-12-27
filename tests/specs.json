@@ -1878,10 +1878,10 @@
   "version": "1"
  },
  "20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source": {
-  "content": "Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.",
+  "content": "Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. A value without any text is not a value and is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.",
   "kind": "CSR",
   "title": "Conversion keeps the cover art and every text tag of the source",
-  "version": "1"
+  "version": "2"
  },
  "20261225-230643-doubtful-matches-of-an-imported-playlist-are-shown-for-review": {
   "content": "Ambiguous and missing tracks stay visible for review and are never silently put into the playlist.",
@@ -2544,10 +2544,10 @@
   "version": "1"
  },
  "20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again": {
-  "content": "A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again; it is not sent again by itself.",
+  "content": "A grabbed song whose album has left Lidarr's queue for an hour without an import can be sent again; it is not sent again by itself.",
   "kind": "SPEC",
   "title": "An album Lidarr has dropped can be sent again",
-  "version": "1"
+  "version": "2"
  },
  "20261225-230801-new-songs-reach-the-home-map-without-moving-the-dots-already-there": {
   "content": "Songs that arrived since the last read are drawn as new dots and no other dot moves. The page asks for new points only while it is shown, and at most every 10 seconds.",
@@ -2733,6 +2733,30 @@
   "content": "The original is deleted only while the converted file Nomarr put beside it is still there, checked right before the delete. When another program changed, replaced or removed that file while the database was updated, the original stays, the record goes back to it and the song is reported as failed.",
   "kind": "SPEC",
   "title": "The original is deleted only while the converted file is still in place",
+  "version": "1"
+ },
+ "20261227-060411-a-song-whose-tags-have-not-been-read-yet-is-not-converted": {
+  "content": "A song whose tags have not been read from its file yet is not converted: the new file would get what the database holds of them, which is nothing or out of date. The other songs of the run are converted.",
+  "kind": "SPEC",
+  "title": "A song whose tags have not been read yet is not converted",
+  "version": "1"
+ },
+ "20261227-060411-a-temporary-file-s-name-does-not-contain-the-song-s-name": {
+  "content": "A temporary file's name does not contain the song's name, which may already be as long as the file system allows. A song with such a name can be tagged and converted like any other.",
+  "kind": "SPEC",
+  "title": "A temporary file's name does not contain the song's name",
+  "version": "1"
+ },
+ "20261227-060411-lidarr-s-history-says-whether-a-download-has-arrived": {
+  "content": "A download has arrived when Lidarr's history shows that a file of the album was put in place since the album was sent. It makes no difference whether a scan has taken the new file in already, and an edited tag alone does not count.",
+  "kind": "SPEC",
+  "title": "Lidarr's history says whether a download has arrived",
+  "version": "1"
+ },
+ "20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i": {
+  "content": "The size and time stored for a file Nomarr wrote are those of the file it put in place, read before it is put there. A file another program puts over it right afterwards then differs from what is stored, and the next scan reads it.",
+  "kind": "SPEC",
+  "title": "The size and time stored for a file Nomarr wrote are those of the file it put in place",
   "version": "1"
  }
 }

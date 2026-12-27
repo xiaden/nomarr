@@ -1001,6 +1001,22 @@ Proven by:
 
 - `tests/unit/services/test_lidarr_svc.py`
 
+<a id="20261227-060411-a-song-whose-tags-have-not-been-read-yet-is-not-converted"></a>
+
+## A song whose tags have not been read yet is not converted
+
+Specification `20261227-060411-a-song-whose-tags-have-not-been-read-yet-is-not-converted`, version 1
+
+A song whose tags have not been read from its file yet is not converted: the new file would get what the database holds of them, which is nothing or out of date. The other songs of the run are converted.
+
+Serves:
+
+- [Conversion keeps the cover art and every text tag of the source](curate.md#20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source)
+
+Proven by:
+
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
+
 <a id="20261226-060352-a-song-with-no-better-copy-is-marked-so-in-its-source-record-and-its-not"></a>
 
 ## A song with no better copy is marked so in its source record and its note
@@ -1225,6 +1241,7 @@ Served by:
 - [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
 - [A file counts as changed for a tag write the way it does for a scan](curate.md#20261225-230735-a-file-counts-as-changed-for-a-tag-write-the-way-it-does-for-a-scan)
 - [Backup links of tag writes lie flat in one folder, each with a note of its original](curate.md#20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it)
+- [The size and time stored for a file Nomarr wrote are those of the file it put in place](curate.md#20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i)
 
 Proven by:
 
@@ -1267,11 +1284,28 @@ Served by:
 
 - [Tag writes make and remove no folders in the library, so programs that watch it are not disturbed](curate.md#20261222-220807-a-tag-write-removes-its-backup-link-and-every-work-folder-folder-it-empt)
 - [Backup links of tag writes lie flat in one folder, each with a note of its original](curate.md#20261225-230750-backup-links-of-tag-writes-lie-flat-in-one-folder-each-with-a-note-of-it)
+- [A temporary file's name does not contain the song's name](curate.md#20261227-060411-a-temporary-file-s-name-does-not-contain-the-song-s-name)
 
 Proven by:
 
 - `tests/unit/components/tagging/test_safe_write_comp.py`
 - `tests/unit/components/tagging/test_tagging_writer_comp.py`
+
+<a id="20261227-060411-a-temporary-file-s-name-does-not-contain-the-song-s-name"></a>
+
+## A temporary file's name does not contain the song's name
+
+Specification `20261227-060411-a-temporary-file-s-name-does-not-contain-the-song-s-name`, version 1
+
+A temporary file's name does not contain the song's name, which may already be as long as the file system allows. A song with such a name can be tagged and converted like any other.
+
+Serves:
+
+- [A tag write's backup and temporary files are not ingested by the scanner](curate.md#20261225-230643-a-tag-write-s-backup-and-temporary-files-are-not-ingested-by-the-scanner)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_safe_write_comp.py`
 
 <a id="20261225-230657-adding-a-missing-artist-to-lidarr-is-off-by-default"></a>
 
@@ -1337,9 +1371,9 @@ Proven by:
 
 ## An album Lidarr has dropped can be sent again
 
-Specification `20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again`, version 1
+Specification `20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again`, version 2
 
-A grabbed song whose album has left Lidarr's queue for an hour without a changed file can be sent again; it is not sent again by itself.
+A grabbed song whose album has left Lidarr's queue for an hour without an import can be sent again; it is not sent again by itself.
 
 Serves:
 
@@ -1390,6 +1424,7 @@ Served by:
 - [A song whose file changed since the last scan is not sent to Lidarr](curate.md#20261225-230801-a-song-whose-file-changed-since-the-last-scan-is-not-sent-to-lidarr)
 - [An album Lidarr has dropped can be sent again](curate.md#20261225-230801-an-album-lidarr-has-dropped-can-be-sent-again)
 - [The edition wanted is the one selected in Lidarr for the album](curate.md#20261225-230804-the-edition-wanted-is-the-one-selected-in-lidarr-for-the-album)
+- [Lidarr's history says whether a download has arrived](curate.md#20261227-060411-lidarr-s-history-says-whether-a-download-has-arrived)
 - [Adding a missing artist to Lidarr is off by default](curate.md#20261225-230657-adding-a-missing-artist-to-lidarr-is-off-by-default)
 
 Proven by:
@@ -1557,13 +1592,14 @@ Proven by:
 
 ## Conversion keeps the cover art and every text tag of the source
 
-Intent `20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source`, version 1
+Intent `20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source`, version 2
 
-Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.
+Cover art and every text tag of the source are kept, with all their values, under the names the new format has for them: dates, recording and release identifiers, sort names, and fields only one program uses. What describes the old file's encoding or container is left out. A value without any text is not a value and is left out. When a tag is missing from the finished file, the conversion fails and the original stays. A song whose cover art cannot be read is not converted.
 
 Served by:
 
 - [A song's year is the year it first came out, whatever the file type](curate.md#20261225-042940-a-song-s-year-is-the-year-it-first-came-out-whatever-the-file-type)
+- [A song whose tags have not been read yet is not converted](curate.md#20261227-060411-a-song-whose-tags-have-not-been-read-yet-is-not-converted)
 
 Proven by:
 
@@ -1584,6 +1620,7 @@ Served by:
 - [A converted file is decoded in full before it replaces the original](curate.md#20261221-061019-format-conversion-follows-a-probe-verified-loss-aware-policy-and-preserv)
 - [A failed conversion never deletes another program's file](curate.md#20261227-055036-a-failed-conversion-never-deletes-another-program-s-file)
 - [The original is deleted only while the converted file is still in place](curate.md#20261227-055036-the-original-is-deleted-only-while-the-converted-file-is-still-in-place)
+- [The size and time stored for a file Nomarr wrote are those of the file it put in place](curate.md#20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i)
 - [The record moves before the file is replaced when the new file has its source's name](curate.md#20261225-230726-the-record-moves-before-the-file-is-replaced-when-the-new-file-has-its-s)
 
 Proven by:
@@ -1825,6 +1862,22 @@ Lidarr's address must be a plain http or https URL without credentials; anything
 Proven by:
 
 - `tests/unit/components/lidarr/test_lidarr_client_comp.py`
+
+<a id="20261227-060411-lidarr-s-history-says-whether-a-download-has-arrived"></a>
+
+## Lidarr's history says whether a download has arrived
+
+Specification `20261227-060411-lidarr-s-history-says-whether-a-download-has-arrived`, version 1
+
+A download has arrived when Lidarr's history shows that a file of the album was put in place since the album was sent. It makes no difference whether a scan has taken the new file in already, and an edited tag alone does not count.
+
+Serves:
+
+- [An album with flagged songs can be sent to Lidarr in one action, without loosening Lidarr's profiles](curate.md#20261224-131634-a-song-flagged-for-re-acquiring-can-be-sent-to-lidarr-in-one-action-with)
+
+Proven by:
+
+- `tests/unit/services/test_lidarr_svc.py`
 
 <a id="20261224-072254-sending-a-song-lidarr-has-not-matched-confirms-lidarr-s-own-guess-when-t"></a>
 
@@ -2419,6 +2472,24 @@ Serves:
 
 - [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
 - [A converted file keeps the folder and the name of its source](curate.md#20261225-230643-a-converted-file-keeps-the-folder-and-the-name-of-its-source)
+
+<a id="20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i"></a>
+
+## The size and time stored for a file Nomarr wrote are those of the file it put in place
+
+Specification `20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i`, version 1
+
+The size and time stored for a file Nomarr wrote are those of the file it put in place, read before it is put there. A file another program puts over it right afterwards then differs from what is stored, and the next scan reads it.
+
+Serves:
+
+- [A tag write replaces the audio file whole or keeps the original](curate.md#20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original)
+- [Converting or relocating audio keeps each file and its database record consistent](curate.md#20261222-034755-converting-or-relocating-audio-keeps-each-file-and-its-database-record-c)
+
+Proven by:
+
+- `tests/unit/components/tagging/test_safe_write_comp.py`
+- `tests/unit/workflows/library/test_convert_library_format_wf.py`
 
 <a id="20261223-054122-a-duplicate-group-shows-how-its-files-differ-and-only-suggests-which-to-"></a>
 
