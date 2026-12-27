@@ -17,7 +17,7 @@ import { SearchField } from "@/ui/SearchField";
 const EDITABLE = ["title", "artist", "artists", "album", "genre"];
 
 /** Tags that hold one value: a ";" inside one is part of the text, not a separator. */
-const SINGLE_VALUED = ["title", "album"];
+const SINGLE_VALUED = ["title", "artist", "album"];
 
 /**
  * The values a field's text stands for. Several values are shown joined by "; ", so
