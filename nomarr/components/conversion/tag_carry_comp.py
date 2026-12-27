@@ -589,7 +589,8 @@ def _put_mp4_number(mp4: Any, tags: Tags, number: str, total: str) -> None:
     for items in values:
         fits = bool(items) and items[0].isdigit() and int(items[0]) <= _MAX_ATOM_NUMBER
         pair.append(int(items[0]) if fits else 0)
-        if fits:
+        # In the atom 0 means "none": true of a total, but a track 0 the file really has is kept as text.
+        if fits and (pair[-1] or items is values[1]):
             items.pop(0)
     if any(pair):
         mp4["trkn" if number == "TRACKNUMBER" else "disk"] = [(pair[0], pair[1])]
@@ -628,7 +629,8 @@ def _meaning(name: str, values: list[str]) -> list[str]:
     """The values of one field with the spelling taken out, sorted."""
     if name in _NUMBER_FIELDS:
         numbers = {int(v) if v.strip().isdigit() else v for v in values}
-        return sorted(str(n) for n in numbers if n != 0)
+        # "3/0" has no total; a track or disc 0 is a number like any other.
+        return sorted(str(n) for n in numbers if n != 0 or name in _PAIRS)
     if name == "BPM":
         return sorted(str(round(float(v))) if _is_number(v) else v for v in values)
     if name == "COMPILATION":

@@ -628,3 +628,39 @@ def test_numbers_an_mp4_atom_cannot_hold_are_kept_as_text(blank: dict[str, Path]
     found, _ = read_tags(_convert(source, "aac", tmp_path))
 
     assert missing_tags(odd, found) == []
+
+
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
+@pytest.mark.proves(_KEPT)
+@pytest.mark.parametrize("target", list(_TARGETS))
+@pytest.mark.parametrize("tags", [{"TRACKNUMBER": ["0"], "TRACKTOTAL": ["12"]}, {"TRACKNUMBER": ["00"]}])
+def test_a_track_zero_stays_a_track_zero(
+    blank: dict[str, Path], tmp_path: Path, tags: dict[str, list[str]], target: str
+) -> None:
+    # An MP4 number atom says 0 for "no number", so a hidden first track needs another place there.
+    source = tmp_path / "s.flac"
+    shutil.copy(blank["flac"], source)
+    flac = FLAC(str(source))
+    flac.update(tags)
+    flac.save()
+
+    found, _ = read_tags(_convert(source, target, tmp_path))
+
+    assert [int(n) for n in found["TRACKNUMBER"]] == [0]
+    assert found.get("TRACKTOTAL") == tags.get("TRACKTOTAL")
+    assert missing_tags(tags, {"TRACKTOTAL": ["12"]}) == ["TRACKNUMBER"]
+
+
+@pytest.mark.spec("20261225-230643-conversion-keeps-the-cover-art-and-every-text-tag-of-the-source")
+@pytest.mark.proves("A value without any text is not a value and is left out")
+def test_an_empty_value_is_left_out_and_does_not_fail_the_conversion(blank: dict[str, Path], tmp_path: Path) -> None:
+    source = tmp_path / "s.flac"
+    shutil.copy(blank["flac"], source)
+    flac = FLAC(str(source))
+    flac.update({"MOOD": ["abc", ""], "GROUPING": [""]})
+    flac.save()
+
+    found, _ = read_tags(_convert(source, "opus", tmp_path))
+
+    assert found["MOOD"] == ["abc"]
+    assert "GROUPING" not in found
