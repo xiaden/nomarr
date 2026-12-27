@@ -24,8 +24,8 @@ def _api_routes(routes: list[object]) -> list[object]:
     """Every endpoint route, through included routers (FastAPI wraps them; ``app.routes`` alone misses them)."""
     found: list[object] = []
     for route in routes:
-        if hasattr(route, "effective_candidates"):
-            found += _api_routes(route.effective_candidates())
+        if hasattr(route, "effective_route_contexts"):
+            found += route.effective_route_contexts()
         elif isinstance(route, APIRoute) or hasattr(route, "dependant"):
             found.append(route)
     return found
@@ -48,9 +48,15 @@ def test_non_public_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("PG_DATABASE_URL", "postgresql+psycopg2://unused:unused@localhost:1/unused")
     from nomarr.interfaces.api.api_app import api_app
 
+    routes = _api_routes(api_app.routes)
+    # The tests below are listed from these routes: one the list misses would go unchecked without a word.
+    listed = {(method, route.path_format) for route in routes for method in route.methods}
+    documented = {(m.upper(), path) for path, item in api_app.openapi()["paths"].items() for m in item}
+    assert documented <= listed, sorted(documented - listed)
+
     unauthenticated = {
         (method, route.path)
-        for route in _api_routes(api_app.routes)
+        for route in routes
         if not any(name.startswith("verify") for name in _dependency_names(route.dependant))
         for method in route.methods
     }
