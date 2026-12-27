@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.library.library_song_query_comp import locators_for_carriers
@@ -50,18 +51,14 @@ _ARTIST_PAIR = {"artist": "artists", "artists": "artist"}
 def _follow_edit(companion: list[str], old: list[str], new: list[str]) -> list[str]:
     """*companion* after a field changed from *old* to *new*.
 
-    A value that left the field is renamed to what took its place, or else removed.
-    Values the field did not hold stay as they are.
+    The values that left the field were renamed to the ones that came, in order; when
+    more left than came, the rest were removed. Other values stay as they are.
     """
-    out: list[str] = []
-    for value in companion:
-        if value in old and value not in new:
-            at = old.index(value)
-            if at >= len(new) or new[at] in old:
-                continue
-            value = new[at]
-        out.append(value)
-    return list(dict.fromkeys(out))
+    left = [value for value in old if value not in new]
+    came: list[str | None] = [value for value in new if value not in old]
+    became = dict(zip_longest(left, came[: len(left)]))
+    followed = (became.get(value, value) for value in companion)
+    return list(dict.fromkeys(value for value in followed if value is not None))
 
 
 class TaggingCurationMixin:
