@@ -6,6 +6,7 @@ import { CLEAN_TAGS_HOW, FORMATS_HOW, FORMATS_INTRO, FORMATS_WARNING } from "@/c
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { useConfig, useSetConfig } from "@/lib/config";
+import { withoutSaved } from "@/lib/drafts";
 import { useLibraries, type Library } from "@/lib/libraries";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -178,8 +179,10 @@ function Policy({ disabled }: { disabled: boolean }) {
   const dirty = Object.keys(draft).length > 0;
 
   async function saveAll() {
-    for (const [key, value] of Object.entries(draft)) await save.mutateAsync({ key, value });
-    setDraft({});
+    for (const [key, value] of Object.entries(draft)) {
+      await save.mutateAsync({ key, value });
+      setDraft((current) => withoutSaved(current, key, value));
+    }
     void queryClient.invalidateQueries({ queryKey: ["formats", "plan"] });
     void queryClient.invalidateQueries({ queryKey: ["formats", "reacquire"] });
   }
@@ -192,7 +195,7 @@ function Policy({ disabled }: { disabled: boolean }) {
           field={field}
           value={config.data?.[field.key]}
           draft={draft[field.key]}
-          onDraft={(value) => setDraft({ ...draft, [field.key]: value })}
+          onDraft={(value) => setDraft((current) => ({ ...current, [field.key]: value }))}
         />
       ))}
     </div>

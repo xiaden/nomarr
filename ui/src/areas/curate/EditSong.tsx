@@ -3,6 +3,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 
 import { EDIT_SONG } from "@/copy/curate";
 import { api, unwrap } from "@/lib/api";
+import { withoutSaved } from "@/lib/drafts";
 import { songLabel, toPlayable, useSongSearch } from "@/lib/songs";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
@@ -53,8 +54,8 @@ function TagEditor({ fileId }: { fileId: string }) {
   }, [tags.data]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: async () => {
-      for (const [name, text] of Object.entries(draft)) {
+    mutationFn: async ({ edits, saved }: { edits: [string, string][]; saved: [string, string][] }) => {
+      for (const [name, text] of edits) {
         const values = fieldValues(name, text, current.find(([key]) => key === name)?.[1] ?? []);
         unwrap(
           await api.PATCH("/api/web/tag-curation/file/{file_id}/tag", {
@@ -62,11 +63,14 @@ function TagEditor({ fileId }: { fileId: string }) {
             body: { name, values },
           }),
         );
+        saved.push([name, text]);
       }
     },
-    onSuccess: () => {
-      setDraft({});
-      void queryClient.invalidateQueries({ queryKey: ["curate"] });
+    // Also after a failure: the fields saved before it are done. The new tags are read before the
+    // edits are dropped, so a field never shows its old value.
+    onSettled: async (_data, _error, { saved }) => {
+      await queryClient.invalidateQueries({ queryKey: ["curate"] });
+      setDraft((current) => saved.reduce((left, [name, text]) => withoutSaved(left, name, text), current));
     },
   });
   if (tags.isPending) return <Status kind="loading">Loading the tags…</Status>;
@@ -91,7 +95,12 @@ function TagEditor({ fileId }: { fileId: string }) {
       </div>
       {Object.keys(draft).length > 0 && (
         <div className="mt-3 flex gap-2">
-          <Button tone="primary" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            tone="primary"
+            size="sm"
+            disabled={save.isPending}
+            onClick={() => save.mutate({ edits: Object.entries(draft), saved: [] })}
+          >
             Save
           </Button>
           <Button tone="ghost" size="sm" onClick={() => setDraft({})}>

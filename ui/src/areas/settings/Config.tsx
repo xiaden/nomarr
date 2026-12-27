@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { SETTING_GROUPS, type SettingField, type SettingGroup } from "@/copy/settings";
 import { useConfig, useSetConfig } from "@/lib/config";
+import { withoutSaved } from "@/lib/drafts";
 import { Button } from "@/ui/Button";
 import { Card, CardTitle } from "@/ui/Card";
 import { Input } from "@/ui/Field";
@@ -137,8 +138,8 @@ export function ConfigDrafts({ children }: { children: ReactNode }) {
     try {
       for (const [key, value] of Object.entries(draft)) {
         await save.mutateAsync({ key, value });
-        // Drop each saved key at once, so a later failure keeps only what is still unsaved.
-        setDraft((current) => Object.fromEntries(Object.entries(current).filter(([k]) => k !== key)));
+        // Drop each saved edit at once, so a later failure keeps only what is still unsaved.
+        setDraft((current) => withoutSaved(current, key, value));
       }
       setSaved(true);
     } catch {

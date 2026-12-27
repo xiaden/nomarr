@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { NAVIDROME_INTRO, NAVIDROME_TOML, PLUGIN_ENROL } from "@/copy/playlists";
 import { api, unwrap } from "@/lib/api";
+import { withoutSaved } from "@/lib/drafts";
 import { timeOfDay } from "@/lib/format";
 import { useExpired } from "@/lib/expiry";
 import { useConfig, useSetConfig } from "@/lib/config";
@@ -36,8 +37,10 @@ export function NavidromeConnection() {
   );
 
   async function saveAll() {
-    for (const [key, value] of pending) await save.mutateAsync({ key, value });
-    setDraft({});
+    for (const [key, value] of pending) {
+      await save.mutateAsync({ key, value });
+      setDraft((current) => withoutSaved(current, key, value));
+    }
     ping.mutate();
   }
 

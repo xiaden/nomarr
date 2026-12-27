@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { THRESHOLDS_HOW } from "@/copy/research";
 import { api, unwrap } from "@/lib/api";
+import { withoutSaved } from "@/lib/drafts";
 import type { components } from "@/lib/api-schema";
 import { cutoffText } from "@/lib/format";
 import { Button } from "@/ui/Button";
@@ -41,21 +42,22 @@ function LabelEditor({ output }: { output: Output }) {
   ) as Values;
   const issue = problem(values);
   const path = { head_name: output.head, output_index: output.output_index };
-  const done = () => {
-    setDraft({});
-    void queryClient.invalidateQueries({ queryKey: ["research"] });
+  // `sent` is what was typed when the request left; anything typed since is still unsaved.
+  const done = async (sent: Record<string, string>) => {
+    await queryClient.invalidateQueries({ queryKey: ["research"] });
+    setDraft((current) => Object.entries(sent).reduce((left, [key, value]) => withoutSaved(left, key, value), current));
   };
-  const save = useMutation({
+  const save = useMutation<unknown, Error, Record<string, string>>({
     mutationFn: async () =>
       unwrap(
         await api.PUT("/api/web/calibration/thresholds/{head_name}/{output_index}", { params: { path }, body: values }),
       ),
-    onSuccess: done,
+    onSuccess: (_data, sent) => done(sent),
   });
-  const reset = useMutation({
+  const reset = useMutation<unknown, Error, Record<string, string>>({
     mutationFn: async () =>
       unwrap(await api.DELETE("/api/web/calibration/thresholds/{head_name}/{output_index}", { params: { path } })),
-    onSuccess: done,
+    onSuccess: (_data, sent) => done(sent),
   });
   const field = ({ key, label }: { key: Key; label: string }) => (
     <label key={key} className="flex items-center justify-between gap-3 text-sm">
@@ -88,7 +90,7 @@ function LabelEditor({ output }: { output: Output }) {
           body="Every song's moods are re-decided from the stored analysis, and files are rewritten if this library writes tags automatically."
           confirmLabel="Save and re-apply"
           disabled={Object.keys(draft).length === 0 || !!issue || save.isPending}
-          onConfirm={() => save.mutate()}
+          onConfirm={() => save.mutate(draft)}
         >
           Save and re-apply
         </ConfirmButton>
@@ -104,7 +106,7 @@ function LabelEditor({ output }: { output: Output }) {
             body={`${shippedText(output.shipped)}; every song is then re-decided.`}
             confirmLabel="Reset and re-apply"
             disabled={reset.isPending}
-            onConfirm={() => reset.mutate()}
+            onConfirm={() => reset.mutate(draft)}
           >
             <RotateCcw className="size-4" /> Reset to shipped
           </ConfirmButton>
@@ -155,7 +157,7 @@ export function HeadThresholds() {
                           {shippedText(output.cutoffs)}
                         </span>
                       </button>
-                      {open === id && <LabelEditor key={JSON.stringify(output.cutoffs)} output={output} />}
+                      {open === id && <LabelEditor output={output} />}
                     </li>
                   );
                 })}
