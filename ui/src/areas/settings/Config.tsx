@@ -65,6 +65,12 @@ function FieldRow({
 
 type Drafts = Record<string, string>;
 
+const SECRETS = new Set(
+  SETTING_GROUPS.flatMap((group) => group.fields)
+    .filter((field) => field.kind === "secret")
+    .map((field) => field.key),
+);
+
 function Group({ group }: { group: SettingGroup }) {
   const config = useConfig();
   const { draft, edit: onDraft } = useDrafts();
@@ -148,7 +154,12 @@ export function ConfigDrafts({ children }: { children: ReactNode }) {
   }
   const edit = (key: string, value: string) => {
     setSaved(false);
-    setDraft((current) => ({ ...current, [key]: value }));
+    setDraft((current) => {
+      const next = { ...current, [key]: value };
+      // An empty secret field keeps the saved secret, also after something was typed and removed again.
+      if (SECRETS.has(key) && value.trim() === "") delete next[key];
+      return next;
+    });
   };
 
   return (
