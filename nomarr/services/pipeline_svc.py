@@ -644,6 +644,10 @@ class LibraryPipelineService:
             raise ValueError(msg)
         previous = get_pipeline_state(self.db, library)
         previous_write_state = getattr(previous, WRITE_STATE_FIELD, WRITE_NOT_WRITTEN)
+        if previous_write_state == WRITE_IN_PROGRESS:
+            # A tag write can end between this read and the admission; putting "writing" back
+            # would leave the library refused with nothing running.
+            previous_write_state = WRITE_NOT_WRITTEN
         self.db.library.regions.admit_tag_write(library)
         assert library.library_uuid is not None  # admission resolved the library
         progress = self._conversions[library.library_uuid] = _JobProgress()

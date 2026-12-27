@@ -20,6 +20,7 @@ from nomarr.helpers.constants.pipeline_states import (
     WRITE_STATE_FIELD,
 )
 from nomarr.helpers.dataclasses.library_dataclass import Library
+from nomarr.helpers.dto.format_conversion_dto import ConversionResult
 from nomarr.helpers.dto.recalibration_dto import ApplyCalibrationResult
 from nomarr.helpers.exceptions import LibraryOperationConflict
 from nomarr.helpers.task_ids import CALIBRATION_APPLY_TASK_ID
@@ -109,6 +110,35 @@ def test_a_tag_write_refused_by_the_runner_gives_its_admission_back() -> None:
         pipeline.bts._tasks[second][0].join(5)
 
     assert axis["tag_write"] == WRITE_COMPLETE
+
+
+@pytest.mark.spec("20261222-034755-a-library-runs-one-lifecycle-operation-at-a-time-scan-hydration-tag-writ")
+@pytest.mark.proves("a finished or failed operation frees its place")
+@pytest.mark.unit
+@pytest.mark.parametrize("ending", ["nothing converted", "cancelled", "not started"])
+def test_a_format_job_admitted_after_a_tag_write_ended_leaves_the_library_idle(ending: str) -> None:
+    """The job read "writing" and the tag write ended before the job was let in: "writing" is not put back."""
+    bts = MagicMock() if ending == "not started" else None
+    pipeline = _pipeline(bts)
+    if bts is not None:
+        bts.get_task_status.return_value = None
+        bts.start_task.side_effect = ValueError("refused")
+    states = [WRITE_IN_PROGRESS]
+    result = ConversionResult(cancelled=ending == "cancelled")
+
+    with (
+        patch(f"{_MODULE}.get_pipeline_state", return_value=MagicMock(tag_write_state=WRITE_IN_PROGRESS)),
+        patch(f"{_MODULE}.convert_library_format_workflow", return_value=result),
+        patch(f"{_MODULE}.transition_pipeline_axis", lambda *args: states.append(args[-1])),
+    ):
+        if ending == "not started":
+            with pytest.raises(ValueError, match="refused"):
+                pipeline.start_format_conversion(LIBRARY, MagicMock())
+        else:
+            task_id = pipeline.start_format_conversion(LIBRARY, MagicMock())
+            pipeline.bts._tasks[task_id][0].join(5)
+
+    assert states[-1] == WRITE_NOT_WRITTEN
 
 
 @pytest.mark.spec("20261222-034757-a-dead-stalled-or-interrupted-scan-releases-its-library-for-the-next-sca")
