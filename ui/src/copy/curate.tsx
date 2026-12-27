@@ -32,8 +32,9 @@ export const PENDING: ReactNode = (
 
 export const EDIT_SONG: ReactNode = (
   <>
-    Change a song's title, artist, album or genre. Separate several artists or genres with a semicolon (<code>Rock; Pop</code>);
-    clear a box to remove that tag. Like every edit here, the file itself is updated on the next tag write.
+    Change a song's title, artist, album or genre. Separate several artists or genres with a semicolon (
+    <code>Rock; Pop</code>); clear a box to remove that tag. Like every edit here, the file itself is updated on the
+    next tag write.
   </>
 );
 
@@ -116,9 +117,9 @@ export const FORMATS_WARNING: ReactNode = (
 
 export const REACQUIRE_INTRO: ReactNode = (
   <>
-    Songs whose file, or the file they were converted from, falls short of the quality you set, grouped by why and then by album.
-    Find better copies and replace them; dismiss an album, or a song of it, once you have, or if you&rsquo;re happy with
-    it as it is. A dismissed song stays off the list, even after the library is cleared and scanned again.
+    Songs whose file, or the file they were converted from, falls short of the quality you set, grouped by why and then
+    by album. Find better copies and replace them; dismiss an album, or a song of it, once you have, or if you&rsquo;re
+    happy with it as it is. A dismissed song stays off the list, even after the library is cleared and scanned again.
   </>
 );
 

@@ -204,8 +204,10 @@ class TestDeeplyNestedValidExpressions:
             'Live "and" Loud',
         ]
 
-    @pytest.mark.spec("20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input")
-    @pytest.mark.proves("quoted values in a smart playlist are read as literal text")
+    @pytest.mark.spec("20261227-061835-a-rule-on-text-compares-its-value-as-typed")
+    @pytest.mark.proves("compares its value as typed, even when it looks like a number")
+    @pytest.mark.spec("20261227-061835-a-number-given-for-a-numeric-field-is-a-number-even-in-quotes")
+    @pytest.mark.proves("A number given for a numeric field")
     @pytest.mark.unit
     @pytest.mark.parametrize(
         ("query", "value", "matches", "misses"),

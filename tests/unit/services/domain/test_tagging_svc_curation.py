@@ -824,8 +824,10 @@ class TestArtistsFollowArtist:
             {"song": song, "name": "artists", "values": ["Z"]},
         ]
 
-    @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
-    @pytest.mark.proves("An artist edit in Curate changes the same value in artists too")
+    @pytest.mark.spec("20261227-061835-editing-one-song-s-artist-or-artists-changes-the-same-name-in-the-other")
+    @pytest.mark.proves("a name that was renamed or removed there is renamed or removed in the other too")
+    @pytest.mark.spec("20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed")
+    @pytest.mark.proves("each is stored as typed and neither follows the other")
     @pytest.mark.unit
     @pytest.mark.mocked
     @pytest.mark.parametrize(
@@ -839,6 +841,8 @@ class TestArtistsFollowArtist:
             ("Typo", ["Typo", "Guest"], ("artists", ["Correct", "Guest"]), False, (["Correct"], ["Correct", "Guest"])),
             ("Typo", ["Typo", "Guest"], ("artists", ["Guest"]), False, ([], ["Guest"])),
             ("Typo", ["Typo", "Guest"], ("artists", ["Guest", "Typo"]), False, (["Typo"], ["Guest", "Typo"])),
+            # Renamed and moved in one edit.
+            ("Typo", ["Typo", "Guest"], ("artists", ["Guest", "Correct"]), False, (["Correct"], ["Guest", "Correct"])),
             # A display credit that is not one of the artists is its own text.
             ("A feat. B", ["A", "B"], ("artist", ["A with B"]), False, (["A with B"], ["A", "B"])),
             ("A feat. B", ["A", "B"], ("artists", ["C", "B"]), False, (["A feat. B"], ["C", "B"])),

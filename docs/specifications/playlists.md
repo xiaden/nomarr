@@ -245,6 +245,22 @@ Proven by:
 
 - `tests/unit/components/tagging/test_mood_gate_comp.py`
 
+<a id="20261227-061835-a-number-given-for-a-numeric-field-is-a-number-even-in-quotes"></a>
+
+## A number given for a numeric field is a number even in quotes
+
+Specification `20261227-061835-a-number-given-for-a-numeric-field-is-a-number-even-in-quotes`, version 1
+
+A number given for a numeric field, such as the year or a mood score, is a number even in quotes, because the rule editor quotes some numbers, such as +2020.
+
+Serves:
+
+- [Text a person types is taken literally and within bounds](playlists.md#20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input)
+
+Proven by:
+
+- `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`
+
 <a id="20261225-230703-a-person-s-decision-about-a-season-is-never-undone-by-nomarr"></a>
 
 ## A person's decision about a season is never undone by Nomarr
@@ -372,6 +388,22 @@ Proven by:
 - `tests/unit/workflows/navidrome/test_find_similar_tracks_wf.py`
 - `tests/unit/workflows/navidrome/test_seasonal_generation.py`
 - `ui/src/areas/playlists/MakeMix.test.tsx`
+
+<a id="20261227-061835-a-rule-on-text-compares-its-value-as-typed"></a>
+
+## A rule on text compares its value as typed
+
+Specification `20261227-061835-a-rule-on-text-compares-its-value-as-typed`, version 1
+
+A smart-playlist rule on a text field, or one that looks for a part of a text, compares its value as typed, even when it looks like a number: "001" is not 1.
+
+Serves:
+
+- [Text a person types is taken literally and within bounds](playlists.md#20261222-034755-user-smart-playlist-queries-are-parsed-as-bounded-literal-input)
+
+Proven by:
+
+- `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`
 
 <a id="20261225-230758-a-season-date-may-move-with-easter-and-a-window-may-run-over-new-year"></a>
 
@@ -946,6 +978,8 @@ Served by:
 - ["Is not" leaves out every song that carries the value](playlists.md#20261224-111040-is-not-leaves-out-every-song-that-carries-the-value)
 - [A comparison with a number reads the stored text as a number](playlists.md#20261225-230726-a-comparison-with-a-number-reads-the-stored-text-as-a-number)
 - [Unqualified keys receive the configured namespace exactly once](playlists.md#20261225-230726-unqualified-keys-receive-the-configured-namespace-exactly-once)
+- [A number given for a numeric field is a number even in quotes](playlists.md#20261227-061835-a-number-given-for-a-numeric-field-is-a-number-even-in-quotes)
+- [A rule on text compares its value as typed](playlists.md#20261227-061835-a-rule-on-text-compares-its-value-as-typed)
 
 Proven by:
 
@@ -958,6 +992,7 @@ Proven by:
 - `tests/unit/persistence/database/test_tag_repo.py`
 - `tests/unit/workflows/navidrome/test_parse_smart_playlist_query_wf.py`
 - `tests/unit/workflows/navidrome/test_preview_smart_playlist_wf.py`
+- `ui/src/lib/playlists.test.ts`
 
 <a id="20261223-055921-season-dates-are-one-setting-of-season-start-and-end-per-season-an-end-b"></a>
 

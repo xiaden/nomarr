@@ -44,6 +44,23 @@ Proven by:
 
 - `ui/src/lib/settingsSearch.test.ts`
 
+<a id="20261227-061835-a-finished-save-clears-only-the-edits-it-saved"></a>
+
+## A finished save clears only the edits it saved
+
+Specification `20261227-061835-a-finished-save-clears-only-the-edits-it-saved`, version 1
+
+What was typed in a form while its save ran is not saved yet, so it stays in the form as an unsaved edit.
+
+Serves:
+
+- [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
+- [Stored configuration holds only known, valid keys](api.md#20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch)
+
+Proven by:
+
+- `ui/src/lib/drafts.test.tsx`
+
 <a id="20261226-060352-a-list-that-got-shorter-than-the-page-shown-goes-back-to-its-last-page"></a>
 
 ## A list that got shorter than the page shown goes back to its last page
@@ -86,6 +103,23 @@ Proven by:
 - `ui/src/areas/explore/TextSearch.test.tsx`
 - `ui/src/areas/playlists/MakeMix.test.tsx`
 - `ui/src/lib/songs.test.ts`
+
+<a id="20261227-061835-an-empty-secret-field-keeps-the-saved-secret"></a>
+
+## An empty secret field keeps the saved secret
+
+Specification `20261227-061835-an-empty-secret-field-keeps-the-saved-secret`, version 1
+
+A secret field in Settings shows no saved value, so an empty field means unchanged. It is not saved, also after something was typed in it and removed again.
+
+Serves:
+
+- [Stored configuration holds only known, valid keys](api.md#20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch)
+
+Proven by:
+
+- `ui/src/areas/settings/Config.test.tsx`
+- `ui/src/areas/settings/Navidrome.test.tsx`
 
 <a id="20261223-224409-settings-has-one-address-for-each-section-and-a-search-that-finds-every-"></a>
 

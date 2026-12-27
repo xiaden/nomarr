@@ -27,8 +27,8 @@ vi.mock("@/lib/api", () => ({
 afterEach(cleanup);
 
 describe("Navidrome connection", () => {
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
-  // Proves: Startup seeds missing keys and keeps what the admin changed
+  // Spec: 20261227-061835-an-empty-secret-field-keeps-the-saved-secret
+  // Proves: It is not saved, also after something was typed in it and removed again.
   it("keeps the saved API key when the key field is left empty", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

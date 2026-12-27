@@ -157,6 +157,8 @@ Only known keys with parseable typed values are stored or cached. Startup seeds 
 
 Served by:
 
+- [A finished save clears only the edits it saved](interface.md#20261227-061835-a-finished-save-clears-only-the-edits-it-saved)
+- [An empty secret field keeps the saved secret](interface.md#20261227-061835-an-empty-secret-field-keeps-the-saved-secret)
 - [File and environment values fill stored settings on the first start only](api.md#20261223-194624-file-and-environment-values-fill-stored-settings-on-the-first-start-only)
 
 Proven by:

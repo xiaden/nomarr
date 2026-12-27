@@ -2764,5 +2764,41 @@
   "kind": "SPEC",
   "title": "A worker that cannot be killed is reported and tried again later",
   "version": "1"
+ },
+ "20261227-061835-a-finished-save-clears-only-the-edits-it-saved": {
+  "content": "What was typed in a form while its save ran is not saved yet, so it stays in the form as an unsaved edit.",
+  "kind": "SPEC",
+  "title": "A finished save clears only the edits it saved",
+  "version": "1"
+ },
+ "20261227-061835-a-number-given-for-a-numeric-field-is-a-number-even-in-quotes": {
+  "content": "A number given for a numeric field, such as the year or a mood score, is a number even in quotes, because the rule editor quotes some numbers, such as +2020.",
+  "kind": "SPEC",
+  "title": "A number given for a numeric field is a number even in quotes",
+  "version": "1"
+ },
+ "20261227-061835-a-rule-on-text-compares-its-value-as-typed": {
+  "content": "A smart-playlist rule on a text field, or one that looks for a part of a text, compares its value as typed, even when it looks like a number: \"001\" is not 1.",
+  "kind": "SPEC",
+  "title": "A rule on text compares its value as typed",
+  "version": "1"
+ },
+ "20261227-061835-an-empty-secret-field-keeps-the-saved-secret": {
+  "content": "A secret field in Settings shows no saved value, so an empty field means unchanged. It is not saved, also after something was typed in it and removed again.",
+  "kind": "SPEC",
+  "title": "An empty secret field keeps the saved secret",
+  "version": "1"
+ },
+ "20261227-061835-editing-one-song-s-artist-or-artists-changes-the-same-name-in-the-other": {
+  "content": "When one song's artist or artists is edited, a name that was renamed or removed there is renamed or removed in the other too. Names that only the other holds stay.",
+  "kind": "SPEC",
+  "title": "Editing one song's artist or artists changes the same name in the other",
+  "version": "1"
+ },
+ "20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed": {
+  "content": "When one save sets both artist and artists, each is stored as typed and neither follows the other.",
+  "kind": "SPEC",
+  "title": "When one save sets both artist and artists, each is stored as typed",
+  "version": "1"
  }
 }

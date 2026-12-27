@@ -29,8 +29,8 @@ vi.mock("@/lib/api", () => ({
 afterEach(cleanup);
 
 describe("Edit one song: artist and artists in one save", () => {
-  // Spec: 20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-
-  // Proves: An artist edit in Curate changes the same value in artists too
+  // Spec: 20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed
+  // Proves: each is stored as typed and neither follows the other
   it("lets one follow the other only when the other was not typed", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

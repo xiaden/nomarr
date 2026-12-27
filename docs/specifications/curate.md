@@ -448,6 +448,7 @@ Serves:
 Proven by:
 
 - `tests/unit/components/tagging/test_standard_tags_comp.py`
+- `tests/unit/services/domain/test_tagging_svc_curation.py`
 
 <a id="20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close"></a>
 
@@ -1447,6 +1448,11 @@ Serves:
 
 - [A song keeps one coherent set of tags and derived data through scans, edits and writes](requirements.md#20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi)
 
+Served by:
+
+- [Editing one song's artist or artists changes the same name in the other](curate.md#20261227-061835-editing-one-song-s-artist-or-artists-changes-the-same-name-in-the-other)
+- [When one save sets both artist and artists, each is stored as typed](curate.md#20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed)
+
 Proven by:
 
 - `tests/unit/components/tagging/test_standard_tags_comp.py`
@@ -1746,6 +1752,22 @@ Served by:
 - [A fingerprint ties two songs only when their lengths are known and close](curate.md#20261225-230754-a-fingerprint-ties-two-songs-only-when-their-lengths-are-known-and-close)
 - [Duplicate groups tied by the most trusted evidence come first](curate.md#20261225-230754-duplicate-groups-tied-by-the-most-trusted-evidence-come-first)
 - [Songs tied through others form one group](curate.md#20261225-230754-songs-tied-through-others-form-one-group)
+
+<a id="20261227-061835-editing-one-song-s-artist-or-artists-changes-the-same-name-in-the-other"></a>
+
+## Editing one song's artist or artists changes the same name in the other
+
+Specification `20261227-061835-editing-one-song-s-artist-or-artists-changes-the-same-name-in-the-other`, version 1
+
+When one song's artist or artists is edited, a name that was renamed or removed there is renamed or removed in the other too. Names that only the other holds stay.
+
+Serves:
+
+- [An artist edit in Curate changes the same value in artists too](curate.md#20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-)
+
+Proven by:
+
+- `tests/unit/services/domain/test_tagging_svc_curation.py`
 
 <a id="20261225-230713-explaining-a-song-s-moods-is-read-only"></a>
 
@@ -2540,6 +2562,23 @@ Serves:
 Proven by:
 
 - `tests/unit/components/tagging/test_genre_sound_comp.py`
+
+<a id="20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed"></a>
+
+## When one save sets both artist and artists, each is stored as typed
+
+Specification `20261227-061835-when-one-save-sets-both-artist-and-artists-each-is-stored-as-typed`, version 1
+
+When one save sets both artist and artists, each is stored as typed and neither follows the other.
+
+Serves:
+
+- [An artist edit in Curate changes the same value in artists too](curate.md#20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-)
+
+Proven by:
+
+- `tests/unit/services/domain/test_tagging_svc_curation.py`
+- `ui/src/areas/curate/EditSong.save.test.tsx`
 
 <a id="20261221-102010-mood-replacements-for-the-same-song-serialize-on-the-song-row"></a>
 

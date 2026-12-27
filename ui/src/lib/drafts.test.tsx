@@ -95,8 +95,8 @@ async function typedDuringSave(first: () => Promise<HTMLElement>, second: () => 
 const click = (name: RegExp | string) => () => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("Forms keep what is typed while a save runs", () => {
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
-  // Proves: Startup seeds missing keys and keeps what the admin changed
+  // Spec: 20261227-061835-a-finished-save-clears-only-the-edits-it-saved
+  // Proves: What was typed in a form while its save ran is not saved yet
   it("on the Settings page", async () => {
     mount(
       <ConfigDrafts>
@@ -112,8 +112,8 @@ describe("Forms keep what is typed while a save runs", () => {
     expect(screen.getByRole("button", { name: "Save 1 change" })).toBeTruthy();
   });
 
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
-  // Proves: Startup seeds missing keys and keeps what the admin changed
+  // Spec: 20261227-061835-a-finished-save-clears-only-the-edits-it-saved
+  // Proves: What was typed in a form while its save ran is not saved yet
   it("on the Navidrome connection", async () => {
     mount(<NavidromeConnection />);
     await typedDuringSave(
@@ -123,8 +123,8 @@ describe("Forms keep what is typed while a save runs", () => {
     );
   });
 
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
-  // Proves: Startup seeds missing keys and keeps what the admin changed
+  // Spec: 20261227-061835-a-finished-save-clears-only-the-edits-it-saved
+  // Proves: What was typed in a form while its save ran is not saved yet
   it("in the conversion settings", async () => {
     mount(<Formats />);
     await typedDuringSave(
@@ -134,8 +134,8 @@ describe("Forms keep what is typed while a save runs", () => {
     );
   });
 
-  // Spec: 20261222-034755-a-song-keeps-one-coherent-set-of-tags-and-derived-data-through-scans-edi
-  // Proves: each song holds one consistent set of tags and derived data
+  // Spec: 20261227-061835-a-finished-save-clears-only-the-edits-it-saved
+  // Proves: What was typed in a form while its save ran is not saved yet
   it("in the song editor", async () => {
     mount(<EditSong />);
     type(screen.getByLabelText("Find a song to edit"), "song");
@@ -147,8 +147,8 @@ describe("Forms keep what is typed while a save runs", () => {
     );
   });
 
-  // Spec: 20261222-034755-stored-configuration-holds-only-known-valid-keys-and-the-web-sees-and-ch
-  // Proves: Startup seeds missing keys and keeps what the admin changed
+  // Spec: 20261227-061835-a-finished-save-clears-only-the-edits-it-saved
+  // Proves: What was typed in a form while its save ran is not saved yet
   it("in the mood cut-offs", async () => {
     mount(<HeadThresholds />);
     fireEvent.click(await screen.findByRole("button", { name: /Happy/ }));
