@@ -909,15 +909,16 @@ class TestCurationQueuesBeforeItChanges:
 
     @pytest.mark.spec("20261221-101950-a-write-changes-only-what-differs")
     @pytest.mark.proves("an unchanged song is not marked for rewriting")
+    @pytest.mark.spec("20261221-073412-curated-standard-tags-are-written-back-into-the-file-s-own-fields-change")
+    @pytest.mark.proves("Multi-valued fields compare in order.")
     @pytest.mark.unit
     @pytest.mark.mocked
     def test_saving_a_song_with_unchanged_values_queues_and_writes_nothing(self) -> None:
-        """An unchanged save neither rewrites the tags nor queues the file."""
+        """An unchanged save neither rewrites the tags nor queues the file; a new order is a change."""
         service = _make_service()
         _stub_song_lookup(service)
-        service.db.library.list_song_tags_for_songs = MagicMock(
-            return_value={_song_identity(1): (SongTagAssignment(name="genre", value="rock"),)}
-        )
+        stored = (SongTagAssignment(name="genre", value="Rock"), SongTagAssignment(name="genre", value="Pop"))
+        service.db.library.list_song_tags_for_songs = MagicMock(return_value={_song_identity(1): stored})
         service.db.library.get_tag = MagicMock(side_effect=lambda ref: ref)
         service.db.library.delete_unused_tags = MagicMock(return_value=0)
         service.db.library.list_tags_for_song = MagicMock(return_value=[])
@@ -925,10 +926,15 @@ class TestCurationQueuesBeforeItChanges:
             patch("nomarr.facades.tagging.curation.set_song_tags") as mock_set,
             patch("nomarr.facades.tagging.curation.transition_song_state") as transition,
         ):
-            service.update_song_tags(_token(1), "genre", ["rock"])
+            service.update_song_tags(_token(1), "genre", ["Rock", "Pop"])
 
-        mock_set.assert_not_called()
-        transition.assert_not_called()
+            mock_set.assert_not_called()
+            transition.assert_not_called()
+
+            service.update_song_tags(_token(1), "genre", ["Pop", "Rock"])
+
+        mock_set.assert_called_once_with(service.db, _song_identity(1), "genre", ["Pop", "Rock"])
+        transition.assert_called()
 
 
 @pytest.mark.unit

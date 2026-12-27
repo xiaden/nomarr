@@ -421,14 +421,16 @@ class TaggingCurationMixin:
                 "removed_tags": 0,
                 "missing_songs": 1,
             }
-        before = {(a.namespace or "default", str(a.value)) for a in known[song] if a.name == name}
-        after = {("default", str(value)) for value in values}
+        stored = [(a.namespace or "default", str(a.value)) for a in known[song] if a.name == name]
+        wanted = list(dict.fromkeys(("default", str(value)) for value in values))
+        before, after = set(stored), set(wanted)
         added_tags = sum(
             1
             for namespace, value in after - before
             if self.db.library.get_tag(TagRef(name=name, value=value, namespace=namespace)) is None
         )
-        if before != after:
+        # A new order of the same values is a change too: the file keeps them in order.
+        if stored != wanted:
             # Queue the rewrite first (see remove_tag); an unchanged save leaves the file alone.
             self._mark_song_write_pending(song)
             set_song_tags(self.db, song, name, list(values))
