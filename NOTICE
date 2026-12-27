@@ -75,6 +75,7 @@ Modified version: Nomarr builds Essentia from a fork, the build_resources/essent
 submodule (branch "nomarr"). Its AudioLoader frees the packets it skips and its decoded
 frame, which upstream leaked. Source of the modified version:
 https://github.com/xiaden/essentia (branch "nomarr"), at the commit this repository pins.
+The tags v1.0.0-rc.1 to v1.0.0-rc.7 pin it as 337fa8a0, which is the same source as d6b89473.
 
 ================================================================================
 Holiday song list (Wikipedia)

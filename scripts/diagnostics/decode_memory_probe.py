@@ -4,7 +4,7 @@ Run in the app image against a music folder mounted at /music:
     docker run --rm --entrypoint python3 -w /app -v $MUSIC:/music:ro -v $PWD/scripts:/s:ro \
         nomarr-dev:local /s/diagnostics/decode_memory_probe.py 2000 label 0
 argv: files label trim(0/1: call malloc_trim after each 50-file batch).
-Before the AudioLoader packet fix (build_resources/essentia 337fa8a0) RSS climbed
+Before the AudioLoader packet fix (build_resources/essentia d6b89473) RSS climbed
 305 -> 599 MB over 2000 files; after, it stays within 130-244 MB.
 """
 import ctypes, glob, random, sys
