@@ -209,12 +209,13 @@ def test_a_delete_error_reaches_the_client_as_a_fixed_sentence(library: Path, mo
     assert str(library) not in result.failed[0][1]
 
 
-def _replace(path: Path, content: bytes) -> None:
+def _replace(path: Path, content: bytes, *, same_time: bool = False) -> None:
     """Another recording under the same name, as when Lidarr swaps a file after the scan."""
-    path.unlink()
-    path.write_bytes(content)
-    stat = path.stat()
-    os.utime(path, (stat.st_atime, stat.st_mtime + 5))
+    old = path.stat()
+    swap = path.with_name("swap.tmp")
+    swap.write_bytes(content)
+    os.utime(swap, ns=(old.st_atime_ns, old.st_mtime_ns if same_time else old.st_mtime_ns + 5 * 10**9))
+    os.replace(swap, path)
 
 
 @pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
@@ -250,15 +251,24 @@ def test_a_kept_file_replaced_since_the_scan_deletes_nothing(library: Path) -> N
 @pytest.mark.spec("20261225-230712-a-file-that-changed-since-the-scan-is-not-deleted-on-old-evidence")
 @pytest.mark.proves("Both are checked again right before each deletion.")
 @pytest.mark.unit
-def test_a_copy_replaced_after_the_first_check_is_not_deleted(library: Path) -> None:
+@pytest.mark.parametrize("replaced", ["copy.mp3", "keep.flac"])
+@pytest.mark.parametrize("content", [b"another recording", b"same"], ids=["other-size-and-time", "same-size-and-time"])
+def test_a_file_replaced_after_the_first_check_deletes_nothing(library: Path, replaced: str, content: bytes) -> None:
+    # "same" is as long as both files and gets the time of the one it replaces.
     paths = {"keep": library / "keep.flac", "copy": library / "copy.mp3"}
-    seasonal = _Seasonal(between=lambda: _replace(library / "copy.mp3", b"another recording"))
+    seasonal = _Seasonal(between=lambda: _replace(library / replaced, content, same_time=content == b"same"))
 
     result, lib = _run(paths, ["copy"], seasonal=seasonal)
 
-    assert (library / "copy.mp3").read_bytes() == b"another recording"
+    assert (library / replaced).read_bytes() == content
+    assert (library / "copy.mp3").exists()
     assert result.removed == 0
-    assert result.failed == ((str(library / "copy.mp3"), wf._COPY_CHANGED),)
+    reason = (
+        wf._COPY_CHANGED
+        if replaced == "copy.mp3"
+        else "the file to keep changed or went away; nothing more was deleted"
+    )
+    assert result.failed == ((str(library / "copy.mp3"), reason),)
     assert lib.removed == []
 
 

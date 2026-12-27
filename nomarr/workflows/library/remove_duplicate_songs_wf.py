@@ -15,7 +15,8 @@ A removed copy's season decision (a confirmed or rejected mark) passes to the ke
 its own, before the file goes; if that fails the file stays. Lidarr is told about the folder of each file
 that is gone, as after a conversion.
 
-Both the kept file and each copy are checked again right before its delete.
+Both the kept file and each copy are checked again right before its delete, by inode as well as size and time:
+another program may have put a different recording there meanwhile that looks the same in the other two.
 
 A file that cannot be deleted keeps its record. A record that cannot be removed after its file went
 is reported; the next scan removes it.
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nomarr.components.infrastructure.path_comp import build_library_path_from_input
-from nomarr.components.library.file_changed_comp import changed_on_disk
+from nomarr.components.library.file_changed_comp import changed_on_disk, file_identity, identity_of
 from nomarr.components.lidarr.lidarr_notice_comp import note_converted_file
 from nomarr.helpers.dataclasses.song_command_dataclass import SongRemoval
 from nomarr.helpers.dto.duplicate_dto import RemovalResult
@@ -68,7 +69,8 @@ def remove_duplicate_songs_workflow(db: Database, keep: SongIdentity, songs: Seq
 
     removed = 0
     failed: list[tuple[str, str]] = []
-    doomed: list[tuple[SongIdentity, Song]] = []  # copies that passed every check, with their records
+    # Copies that passed every check, with their records and the file each check saw.
+    doomed: list[tuple[SongIdentity, Song, tuple[int, int, int]]] = []
     for identity in songs:
         song = db.library.get_song(identity)
         if song is None:
@@ -94,38 +96,37 @@ def remove_duplicate_songs_workflow(db: Database, keep: SongIdentity, songs: Seq
         if changed_on_disk(path, song):
             failed.append((song.path, _COPY_CHANGED))
             continue
-        doomed.append((identity, song))
+        doomed.append((identity, song, identity_of(stat)))
 
     # The season mark lives on the record that is about to go: carry it first, so a failure keeps every file.
     try:
-        db.seasonal.carry_decision(keep, [identity for identity, _song in doomed])
+        db.seasonal.carry_decision(keep, [identity for identity, _song, _seen in doomed])
     except Exception:
         logger.exception("[duplicates] Could not carry the season mark of the removed copies to the kept song")
         failed.extend(
             (song.path, "its season mark could not be passed to the kept song; the file was not deleted")
-            for _, song in doomed
+            for _, song, _seen in doomed
         )
         return RemovalResult(removed=0, failed=tuple(failed))
 
-    for identity, song in doomed:
+    for identity, song, seen in doomed:
         song_path = song.path
         # The kept file must still be there at the moment of each delete, not only when we started.
         try:
             kept_now = (
                 kept_path.is_file()
                 and not kept_path.is_symlink()
-                and os.path.samestat(kept_path.stat(), kept_stat)
-                and not changed_on_disk(kept_path, kept)
+                and file_identity(kept_path) == identity_of(kept_stat)
             )
         except OSError:
             kept_now = False
         if not kept_now:
             failed.append((song_path, "the file to keep changed or went away; nothing more was deleted"))
             continue
-        if Path(song_path).is_symlink() or changed_on_disk(Path(song_path), song):
-            failed.append((song_path, _COPY_CHANGED))
-            continue
         try:
+            if Path(song_path).is_symlink() or file_identity(Path(song_path)) != seen:
+                failed.append((song_path, _COPY_CHANGED))
+                continue
             Path(song_path).unlink()
         except OSError as exc:
             logger.warning("[duplicates] Could not delete %s: %s", song_path, exc)
