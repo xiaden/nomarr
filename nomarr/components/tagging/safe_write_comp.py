@@ -239,7 +239,6 @@ def safe_write_tags(
         )
 
     original_path = library_path.absolute
-    filename = original_path.name
 
     # Pre-flight: abort if file was modified externally since caller read it
     try:
@@ -272,21 +271,31 @@ def safe_write_tags(
     use_hardlink = _supports_hardlinks(original_path, temp_folder)
 
     if use_hardlink:
-        return _safe_write_hardlink(original_path, library_root, temp_folder, filename, original_props, write_fn, seen)
+        return _safe_write_hardlink(original_path, library_root, temp_folder, original_props, write_fn, seen)
     return _safe_write_fallback(original_path, library_root, original_props, write_fn, seen)
+
+
+def _written(installed: os.stat_result, advisory: FsFact | None = None) -> SafeWriteResult:
+    """The result of a write whose file is in place, with the size and time of the copy Nomarr put there.
+
+    They are read from the temp copy (a rename keeps both), not from the path afterwards: another program may
+    have replaced the file since, and a scan notices that only while the record does not match it.
+    """
+    return SafeWriteResult(
+        success=True, new_mtime_ms=int(installed.st_mtime * 1000), new_size=installed.st_size, fs_fact=advisory
+    )
 
 
 def _safe_write_hardlink(
     original_path: Path,
     library_root: Path,
     temp_folder: Path,
-    filename: str,
     original_props: _AudioProperties,
     write_fn: Callable[[Path], None],
     seen: tuple[int, int, int],
 ) -> SafeWriteResult:
     """Safe write using the atomic hardlink backup-link swap."""
-    temp_path = temp_folder / f"{uuid.uuid4().hex}_{filename}"
+    temp_path = temp_folder / f"{uuid.uuid4().hex}{original_path.suffix}"
 
     try:
         # Step 1: Copy original to temp
@@ -302,6 +311,7 @@ def _safe_write_hardlink(
         if _check_audio_properties(original_props, after_props):
             return SafeWriteResult(success=False, outcome="audio_sanity_failed")
         logger.debug("[tagging] Audio properties verified")
+        written = os.stat(temp_path)  # see _written
 
         # Step 4: Atomic backup-link swap. Create a namespaced, non-audio backup hardlink
         # first so the original is never absent, then swap in the new content atomically,
@@ -346,18 +356,7 @@ def _safe_write_hardlink(
             # The write already succeeded; the backup cleanup failure is advisory only.
             advisory_fact = fact_from_error(exc, path=str(backup_path))
 
-        new_mtime_ms: int | None
-        new_size: int | None
-        try:
-            written = os.stat(original_path)
-            new_mtime_ms, new_size = int(written.st_mtime * 1000), written.st_size
-        except OSError as exc:
-            # The write already succeeded; the mtime read failure is advisory only.
-            if advisory_fact is None:
-                advisory_fact = fact_from_error(exc, path=str(original_path))
-            new_mtime_ms = new_size = None
-
-        return SafeWriteResult(success=True, new_mtime_ms=new_mtime_ms, new_size=new_size, fs_fact=advisory_fact)
+        return _written(written, advisory_fact)
 
     except OSError as exc:
         logger.exception(f"[tagging] Hardlink write failed: {exc}")
@@ -403,6 +402,7 @@ def _safe_write_fallback(
         if _check_audio_properties(original_props, after_props):
             return SafeWriteResult(success=False, outcome="audio_sanity_failed")
         logger.debug("[tagging] Audio properties verified")
+        written = os.stat(temp_path)  # see _written
 
         # Another program may have changed the song while we copied and wrote.
         if file_identity(original_path) != seen:
@@ -412,16 +412,7 @@ def _safe_write_fallback(
         os.replace(temp_path, original_path)
         logger.debug("[tagging] Fallback replacement complete")
 
-        try:
-            written = os.stat(original_path)
-        except OSError as exc:
-            # The write already succeeded; the mtime read failure is advisory only.
-            return SafeWriteResult(
-                success=True,
-                new_mtime_ms=None,
-                fs_fact=fact_from_error(exc, path=str(original_path)),
-            )
-        return SafeWriteResult(success=True, new_mtime_ms=int(written.st_mtime * 1000), new_size=written.st_size)
+        return _written(written)
 
     except OSError as exc:
         logger.exception(f"[tagging] Fallback write failed: {exc}")

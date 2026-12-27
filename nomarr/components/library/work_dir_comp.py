@@ -57,13 +57,14 @@ def temp_path_for(library_root: Path, target: Path, suffix: str) -> Path:
     """A fresh temp path that will later be renamed onto ``target``.
 
     In the work folder when it shares ``target``'s filesystem, otherwise a hidden
-    sibling of ``target``. Raises ``OSError`` if the work folder cannot be made.
+    sibling of ``target``. The name does not hold the song's own: that may already be as long as the
+    file system allows. Raises ``OSError`` if the work folder cannot be made.
     """
     folder = ensure_work_dir(library_root)
     token = uuid.uuid4().hex
     if same_device(folder, target.parent):
-        return folder / f"{token}_{target.name}{suffix}"
-    return target.parent / f".{target.name}.{token}{suffix}"
+        return folder / f"{token}{suffix}"
+    return target.parent / f".{token}{suffix}"
 
 
 def backup_path_for(library_root: Path) -> Path:

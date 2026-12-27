@@ -66,23 +66,18 @@ def _leftover_names(base: Path, suffix: str) -> list[str]:
     return names
 
 
-def _install_post_replace_stat_failure(monkeypatch: pytest.MonkeyPatch, original: Path) -> None:
-    """Make the post-``os.replace`` ``os.stat`` raise, while the pre-flight stat succeeds."""
+def _replace_right_after(monkeypatch: pytest.MonkeyPatch, original: Path, content: bytes) -> None:
+    """Another program puts *content* at *original* as soon as Nomarr has put its own file there."""
     real_replace = os.replace
-    real_stat = os.stat
-    state = {"replaced": False}
 
-    def fake_replace(src: object, dst: object, *args: object, **kwargs: object) -> None:
+    def replace_twice(src: object, dst: object, *args: object, **kwargs: object) -> None:
         real_replace(src, dst, *args, **kwargs)
-        state["replaced"] = True
+        if os.fspath(dst) == os.fspath(original):
+            swap = original.with_name("swap.tmp")
+            swap.write_bytes(content)
+            real_replace(swap, original)
 
-    def fake_stat(path: object, *args: object, **kwargs: object) -> os.stat_result:
-        if state["replaced"] and os.fspath(path) == os.fspath(original):
-            raise OSError(errno.EIO, "stat after replace failed")
-        return real_stat(path, *args, **kwargs)
-
-    monkeypatch.setattr(safe_write_comp.os, "replace", fake_replace)
-    monkeypatch.setattr(safe_write_comp.os, "stat", fake_stat)
+    monkeypatch.setattr(safe_write_comp.os, "replace", replace_twice)
 
 
 class TestSafeWriteVerification:
@@ -376,30 +371,50 @@ class TestSafeWriteFallbackAtomicity:
         assert original.read_bytes() == _NEW_BYTES
         assert _leftover_names(tmp_path, ".nomarr-tmp") == []
 
-    @pytest.mark.spec("20261222-034755-a-tag-write-replaces-the-audio-file-whole-or-keeps-the-original")
-    @pytest.mark.proves("A tag write replaces the audio file whole or keeps the original")
-    def test_post_replace_stat_failure_is_advisory(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+    @pytest.mark.spec("20261227-060411-the-size-and-time-stored-for-a-file-nomarr-wrote-are-those-of-the-file-i")
+    @pytest.mark.proves("The size and time stored for a file Nomarr wrote are those of the file it put in place")
+    @pytest.mark.parametrize("hardlinks", [True, False], ids=["hardlink", "fallback"])
+    def test_a_file_put_over_the_written_one_at_once_is_not_reported_as_nomarrs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hardlinks: bool
     ) -> None:
         original = tmp_path / "song.mp3"
         original.write_bytes(_OLD_BYTES)
         library_path = _make_library_path(original)
-        mtime_ms = int(original.stat().st_mtime * 1000)
-        _force_fallback(monkeypatch)
+        before = original.stat()
+        (_force_hardlink if hardlinks else _force_fallback)(monkeypatch)
         _stub_probe(monkeypatch)
+        _replace_right_after(monkeypatch, original, b"another program's longer recording")
 
-        with monkeypatch.context() as scoped:
-            _install_post_replace_stat_failure(scoped, original)
-            result = safe_write_tags(
-                library_path, tmp_path, _write_new_bytes, mtime_ms, library_path.absolute.stat().st_size
-            )
+        def write(temp: Path) -> None:
+            temp.write_bytes(_NEW_BYTES)
+            os.utime(temp, ns=(10**18, 10**18))
+
+        result = safe_write_tags(library_path, tmp_path, write, int(before.st_mtime * 1000), before.st_size)
 
         assert result.success is True
-        assert result.new_mtime_ms is None
-        assert result.fs_fact is not None
-        assert original.exists()
+        assert (result.new_size, result.new_mtime_ms) == (len(_NEW_BYTES), 10**12)
+        assert original.stat().st_size != result.new_size  # so the next scan sees a changed file
+
+    @pytest.mark.spec("20261227-060411-a-temporary-file-s-name-does-not-contain-the-song-s-name")
+    @pytest.mark.proves("A song with such a name can be tagged and converted like any other.")
+    @pytest.mark.parametrize("hardlinks", [True, False], ids=["hardlink", "fallback"])
+    @pytest.mark.parametrize("beside", [True, False], ids=["beside-the-song", "work-folder"])
+    @pytest.mark.parametrize("name", ["x" * 251 + ".mp3", "\u00e9" * 125 + ".mp3"], ids=["ascii", "multibyte"])
+    def test_a_song_with_the_longest_name_allowed_can_be_written(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hardlinks: bool, beside: bool, name: str
+    ) -> None:
+        original = tmp_path / name
+        original.write_bytes(_OLD_BYTES)
+        library_path = _make_library_path(original)
+        (_force_hardlink if hardlinks else _force_fallback)(monkeypatch)
+        _stub_probe(monkeypatch)
+        if beside:  # as for a song folder on another filesystem than the library root
+            monkeypatch.setattr("nomarr.components.library.work_dir_comp.same_device", lambda *_a: False)
+        stat = original.stat()
+
+        result = safe_write_tags(library_path, tmp_path, _write_new_bytes, int(stat.st_mtime * 1000), stat.st_size)
+
+        assert result.success is True
         assert original.read_bytes() == _NEW_BYTES
 
 
@@ -417,7 +432,6 @@ class TestSafeWriteHardlinkAtomicity:
             "os_link",
             "os_replace",
             "backup_unlink",
-            "post_replace_stat",
         ],
     )
     def test_original_never_lost(
@@ -467,14 +481,7 @@ class TestSafeWriteHardlinkAtomicity:
                 real_unlink(self, *args, **kwargs)
 
             monkeypatch.setattr(Path, "unlink", fake_unlink)
-        elif boundary == "post_replace_stat":
-            with monkeypatch.context() as scoped:
-                _install_post_replace_stat_failure(scoped, original)
-                result = safe_write_tags(
-                    library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size
-                )
-        if boundary != "post_replace_stat":
-            result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size)
+        result = safe_write_tags(library_path, tmp_path, write_fn, mtime_ms, library_path.absolute.stat().st_size)
 
         assert original.exists(), f"original must never be absent at boundary {boundary}"
         assert original.read_bytes() in {_OLD_BYTES, _NEW_BYTES}
@@ -490,11 +497,6 @@ class TestSafeWriteHardlinkAtomicity:
             assert _leftover_names(tmp_path, ".nomarr-bak") == []
         elif boundary == "backup_unlink":
             assert result.success is True
-            assert result.fs_fact is not None
-            assert original.read_bytes() == _NEW_BYTES
-        elif boundary == "post_replace_stat":
-            assert result.success is True
-            assert result.new_mtime_ms is None
             assert result.fs_fact is not None
             assert original.read_bytes() == _NEW_BYTES
         else:
