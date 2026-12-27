@@ -75,7 +75,8 @@ export const OP_LABELS: Record<string, string> = {
 };
 
 function quote(value: string): string {
-  return /^[\w.-]+$/.test(value) ? value : `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  // "and" and "or" join rules, so as a value they need quotes.
+  return /^(?!(and|or)$)[\w.-]+$/i.test(value) ? value : `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 /** Build the smart-playlist query string the backend parses: `tag:KEY OP VALUE [AND|OR] …`. */
