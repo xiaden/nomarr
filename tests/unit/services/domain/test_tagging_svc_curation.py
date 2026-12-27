@@ -824,6 +824,62 @@ class TestArtistsFollowArtist:
             {"song": song, "name": "artists", "values": ["Z"]},
         ]
 
+    @pytest.mark.spec("20261223-194624-renaming-merging-splitting-or-removing-an-artist-in-curate-also-changes-")
+    @pytest.mark.proves("An artist edit in Curate changes the same value in artists too")
+    @pytest.mark.unit
+    @pytest.mark.mocked
+    @pytest.mark.parametrize(
+        ("display", "artists", "edit", "keep_other", "expected"),
+        [
+            # A renamed or cleared display artist takes its own entry in the list along; guests stay.
+            ("Typo", ["Typo", "Guest"], ("artist", ["Correct"]), False, (["Correct"], ["Correct", "Guest"])),
+            ("Typo", ["Typo", "Guest"], ("artist", []), False, ([], ["Guest"])),
+            ("Typo", ["Guest", "Typo"], ("artist", ["Guest"]), False, (["Guest"], ["Guest"])),
+            # The other way round.
+            ("Typo", ["Typo", "Guest"], ("artists", ["Correct", "Guest"]), False, (["Correct"], ["Correct", "Guest"])),
+            ("Typo", ["Typo", "Guest"], ("artists", ["Guest"]), False, ([], ["Guest"])),
+            ("Typo", ["Typo", "Guest"], ("artists", ["Guest", "Typo"]), False, (["Typo"], ["Guest", "Typo"])),
+            # A display credit that is not one of the artists is its own text.
+            ("A feat. B", ["A", "B"], ("artist", ["A with B"]), False, (["A with B"], ["A", "B"])),
+            ("A feat. B", ["A", "B"], ("artists", ["C", "B"]), False, (["A feat. B"], ["C", "B"])),
+            # Both typed in one save: each is stored as typed.
+            ("Typo", ["Typo", "Guest"], ("artist", ["Correct"]), True, (["Correct"], ["Typo", "Guest"])),
+            ("Typo", ["Typo", "Guest"], ("artists", ["Other", "Guest"]), True, (["Typo"], ["Other", "Guest"])),
+        ],
+    )
+    def test_editing_one_song_keeps_artist_and_artists_in_step(
+        self,
+        display: str,
+        artists: list[str],
+        edit: tuple[str, list[str]],
+        keep_other: bool,
+        expected: tuple[list[str], list[str]],
+    ) -> None:
+        service = _make_service()
+        _stub_song_lookup(service)
+        song = _song_identity(1)
+        stored = {"artist": [display], "artists": artists}
+        service.db.library.list_song_tags_for_songs = MagicMock(
+            return_value={song: tuple(SongTagAssignment(name=n, value=v) for n, vs in stored.items() for v in vs)}
+        )
+        service.db.library.list_tags_for_song = MagicMock(return_value=[])
+        service.db.library.delete_unused_tags = MagicMock(return_value=0)
+
+        def write(_db: object, _song: object, name: str, values: list[str]) -> None:
+            stored[name] = list(values)
+
+        def write_batch(_db: object, entries: list[dict]) -> None:
+            stored.update({entry["name"]: list(entry["values"]) for entry in entries})
+
+        with (
+            patch("nomarr.facades.tagging.curation.set_song_tags", side_effect=write),
+            patch("nomarr.facades.tagging.curation.set_song_tags_batch", side_effect=write_batch),
+            patch("nomarr.facades.tagging.curation.transition_song_state"),
+        ):
+            service.update_song_tags(_token(1), *edit, keep_other=keep_other)
+
+        assert (stored["artist"], stored["artists"]) == expected
+
 
 class TestCurationQueuesBeforeItChanges:
     """A failed tag change may leave an extra pending write, never an unwritten change."""

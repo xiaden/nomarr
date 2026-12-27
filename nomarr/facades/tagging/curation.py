@@ -44,6 +44,26 @@ _NOM_READ_ONLY = "Tags with 'nom:' prefix are read-only and cannot be edited"
 _NOT_WRITTEN_TO_FILES = f"Only {', '.join(STANDARD_TAG_NAMES)} can be edited: other tags are not written into files"
 
 
+_ARTIST_PAIR = {"artist": "artists", "artists": "artist"}
+
+
+def _follow_edit(companion: list[str], old: list[str], new: list[str]) -> list[str]:
+    """*companion* after a field changed from *old* to *new*.
+
+    A value that left the field is renamed to what took its place, or else removed.
+    Values the field did not hold stay as they are.
+    """
+    out: list[str] = []
+    for value in companion:
+        if value in old and value not in new:
+            at = old.index(value)
+            if at >= len(new) or new[at] in old:
+                continue
+            value = new[at]
+        out.append(value)
+    return list(dict.fromkeys(out))
+
+
 class TaggingCurationMixin:
     """Mixin providing tag curation methods."""
 
@@ -391,13 +411,18 @@ class TaggingCurationMixin:
             missing_songs=missing_songs,
         )
 
-    def update_song_tags(self, song_id: str, name: str, values: list[str]) -> dict:
+    def update_song_tags(self, song_id: str, name: str, values: list[str], *, keep_other: bool = False) -> dict:
         """Update the value of a single tag on a song.
+
+        A renamed or removed ``artist`` value is renamed or removed in ``artists``
+        too, and the other way round, so the next read cannot bring it back.
 
         Args:
             song_id: Opaque ``nom1`` SongLocator token for the target song.
             name: The tag name to update.
             values: The new values to assign.
+            keep_other: The same save also sets the other of ``artist`` and
+                ``artists``, so that one is stored as typed and nothing follows.
 
         Returns:
             An API wire-shaped dict with ``file_id``, ``name``, ``tags`` and the
@@ -409,7 +434,9 @@ class TaggingCurationMixin:
         """
         self._reject_unwritable(name)
         song = self._song_identity_from_token(song_id)
-        known = self.db.library.list_song_tags_for_songs([song], name_starts_with=name)
+        other = None if keep_other else _ARTIST_PAIR.get(name)
+        prefix = "artist" if other else name
+        known = self.db.library.list_song_tags_for_songs([song], name_starts_with=prefix)
         if song not in known:
             return {
                 "file_id": song_id,
@@ -429,14 +456,27 @@ class TaggingCurationMixin:
             for namespace, value in after - before
             if self.db.library.get_tag(TagRef(name=name, value=value, namespace=namespace)) is None
         )
+        companion = [str(a.value) for a in known[song] if a.name == other and (a.namespace or "default") == "default"]
+        followed = _follow_edit(companion, [value for _, value in stored], [value for _, value in wanted])
+        dropped = set(companion) - set(followed)
         # A new order of the same values is a change too: the file keeps them in order.
         if stored != wanted:
             # Queue the rewrite first (see remove_tag); an unchanged save leaves the file alone.
             self._mark_song_write_pending(song)
-            set_song_tags(self.db, song, name, list(values))
+            if followed == companion:
+                set_song_tags(self.db, song, name, list(values))
+            else:
+                set_song_tags_batch(
+                    self.db,
+                    [
+                        {"song": song, "name": name, "values": list(values)},
+                        {"song": song, "name": other, "values": followed},
+                    ],
+                )
         # Values this edit took off the song's last carrier stop existing (orphan-tag invariant).
         removed_tags = self.db.library.delete_unused_tags(
             [TagRef(name=name, value=value, namespace=namespace) for namespace, value in sorted(before - after)]
+            + [TagRef(name=other, value=value, namespace="default") for value in sorted(dropped) if other]
         )
         assignments = self.db.library.list_tags_for_song(song)
         matching = [assignment for assignment in assignments if assignment.name == name]

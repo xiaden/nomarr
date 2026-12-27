@@ -74,6 +74,8 @@ class CommitRequest(BaseModel):
 class UpdateFileTagsRequest(BaseModel):
     name: str
     values: list[str]
+    keep_other: bool = False
+    """The same save also sets the other of artist and artists, so neither follows the other."""
 
 
 class RenameTagResponse(BaseModel):
@@ -417,6 +419,7 @@ async def update_file_tags(
             song_id=file_id,
             name=request.name,
             values=request.values,
+            keep_other=request.keep_other,
         )
         return UpdateFileTagsResponse.model_validate(result)
     except ValueError as e:

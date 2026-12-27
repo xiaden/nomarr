@@ -63,7 +63,7 @@ Every value of one tag, most used first: choose the tag (artist, album or genre)
 
 ## Edit one song
 
-Search for a song, then edit its title, artist, album or genre. Other tags are not offered, because Nomarr doesn't write them into files. Separate several artists or genres with a semicolon (`Rock; Pop`); clear a box to remove that tag. Click **Save** (or **Discard**).
+Search for a song, then edit its title, artist, album or genre. Other tags are not offered, because Nomarr doesn't write them into files. Separate several artists or genres with a semicolon (`Rock; Pop`); clear a box to remove that tag. Click **Save** (or **Discard**). Renaming or clearing the artist does the same to that name in `artists`, and the other way round; when you edit both, each is saved as you typed it.
 
 ## Formats
 

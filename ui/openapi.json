@@ -9572,6 +9572,11 @@
    },
    "UpdateFileTagsRequest": {
     "properties": {
+     "keep_other": {
+      "default": false,
+      "title": "Keep Other",
+      "type": "boolean"
+     },
      "name": {
       "title": "Name",
       "type": "string"

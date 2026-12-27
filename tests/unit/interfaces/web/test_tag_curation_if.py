@@ -370,7 +370,7 @@ class TestUpdateFileTags:
 
         assert response.status_code == 200
         mock_tagging_service.update_song_tags.assert_called_once_with(
-            song_id=_FILE_TOKEN, name="genre", values=["rock"]
+            song_id=_FILE_TOKEN, name="genre", values=["rock"], keep_other=False
         )
 
 

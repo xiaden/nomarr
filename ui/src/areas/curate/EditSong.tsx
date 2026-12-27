@@ -57,10 +57,12 @@ function TagEditor({ fileId }: { fileId: string }) {
     mutationFn: async ({ edits, saved }: { edits: [string, string][]; saved: [string, string][] }) => {
       for (const [name, text] of edits) {
         const values = fieldValues(name, text, current.find(([key]) => key === name)?.[1] ?? []);
+        // With both artist fields typed, each is stored as typed instead of following the other.
+        const keep_other = ["artist", "artists"].every((field) => edits.some(([edited]) => edited === field));
         unwrap(
           await api.PATCH("/api/web/tag-curation/file/{file_id}/tag", {
             params: { path: { file_id: fileId } },
-            body: { name, values },
+            body: { name, values, keep_other },
           }),
         );
         saved.push([name, text]);
