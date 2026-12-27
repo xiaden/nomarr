@@ -167,7 +167,8 @@ def test_a_database_that_cannot_be_read_fails_the_run_and_never_raises() -> None
 @pytest.mark.unit
 def test_a_build_pressed_while_the_stopped_run_is_still_ending_turns_the_mode_on_and_renews_the_retries() -> None:
     """The run is still there, so no second one starts; the status poll starts the next one once it has ended."""
-    service, _db, bts = _service([_item(0)])
+    service, db, bts = _service([_item(0)])
+    db.ml.embedding_counts.return_value = MagicMock(cold_count=0, hot_count=0)
     service._backfill.running = True
     service.stop_by_person()
     for _ in range(5):
@@ -175,6 +176,6 @@ def test_a_build_pressed_while_the_stopped_run_is_still_ending_turns_the_mode_on
     assert service._retry.allowed() is False
     with patch.object(TextSearchService, "files", return_value=FILES):
         assert service.start_backfill() is False
+        assert service.status()["build"]["mode"] == "on"
     bts.start_task.assert_not_called()
-    assert service.status()["build"]["mode"] == "on"
     assert service._retry.allowed() is True
