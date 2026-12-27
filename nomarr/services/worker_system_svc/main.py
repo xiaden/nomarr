@@ -83,6 +83,8 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         self._removing: set[str] = set()
         # Workers that died too often and are not restarted; they stay in the pool, so the status shows them.
         self._failed: set[str] = set()
+        # Workers whose process could not be killed, with the wait before the next try.
+        self._stuck: dict[str, float] = {}
         self._started = False
         self._worker_enabled: bool = default_enabled
         self._pending_restart_timers: dict[str, threading.Timer] = {}
@@ -247,6 +249,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         )
         self._forget_idle(worker.worker_id)
         self._failed.discard(worker.worker_id)
+        self._stuck.pop(worker.worker_id, None)
         worker.start()
         self._workers.append(worker)
         child_conn.close()
@@ -282,11 +285,9 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         self._healthy_reset_timers.clear()
         for worker in self._workers:
             worker.stop()
-        terminated: set[str] = set()
         for worker in self._workers:
             worker.join(timeout=timeout_sec)
             if worker.is_alive():
-                terminated.add(worker.worker_id)
                 logger.warning(
                     "[WorkerSystemService] Worker %s (pid=%s) did not stop gracefully, terminating",
                     worker.worker_id,
@@ -304,22 +305,16 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
                     worker.join(timeout=0.5)
         stopped = [worker for worker in self._workers if not worker.is_alive()]
         live = [worker for worker in self._workers if worker.is_alive()]
-        for worker in live:
-            logger.error(
-                "[WorkerSystemService] Worker %s (pid=%s) remains alive after kill; keeping it tracked",
-                worker.worker_id,
-                worker.pid,
-            )
         if self.health_monitor:
             for worker in stopped:
                 self.health_monitor.unregister_component(worker.worker_id)
         for worker in stopped:
             self._forget_idle(worker.worker_id)
             self._failed.discard(worker.worker_id)
+            self._stuck.pop(worker.worker_id, None)
             try:
-                if worker.worker_id in terminated:
-                    # A worker that had to be killed left its songs claimed, and nothing else will free them.
-                    release_claims_for_worker(self.db, worker.worker_id)
+                # A worker that was killed, or did not finish cleanly, left its songs claimed.
+                release_claims_for_worker(self.db, worker.worker_id)
                 release_worker_promises(self.db, worker.worker_id)
             except Exception:
                 logger.warning(
@@ -329,6 +324,8 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
                 )
         self._workers = live
         self._started = bool(live)
+        for worker in live:
+            self._keep_stuck(worker.worker_id)
         if live:
             logger.warning("[WorkerSystemService] %d worker(s) could not be stopped", len(live))
         else:
@@ -390,12 +387,6 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
 
         stopped_workers = [worker for worker in workers_to_remove if not worker.is_alive()]
         live_workers = [worker for worker in workers_to_remove if worker.is_alive()]
-        for worker in live_workers:
-            logger.error(
-                "[WorkerSystemService] Worker %s (pid=%s) remains alive after forced scale-down; keeping it tracked",
-                worker.worker_id,
-                worker.pid,
-            )
         if self.health_monitor:
             for worker in stopped_workers:
                 try:
@@ -409,6 +400,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
         for worker in stopped_workers:
             self._forget_idle(worker.worker_id)
             self._failed.discard(worker.worker_id)
+            self._stuck.pop(worker.worker_id, None)
             try:
                 release_claims_for_worker(self.db, worker.worker_id)
                 release_worker_promises(self.db, worker.worker_id)
@@ -422,7 +414,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
                 self._workers.remove(worker)
             self._removing.discard(worker.worker_id)
         for worker in live_workers:
-            self._removing.discard(worker.worker_id)  # still running and still tracked
+            self._keep_stuck(worker.worker_id)  # stays marked for removal until it has exited
         logger.info(
             "[WorkerSystemService] Removed %d worker(s), remaining=%d",
             len(stopped_workers),
@@ -454,7 +446,7 @@ class WorkerSystemService(WorkerDeathOpsMixin, PoolSizeOpsMixin, ComponentLifecy
                     "id": worker.worker_id,
                     "pid": worker.pid,
                     "alive": worker.is_alive(),
-                    "status": statuses.get(worker.worker_id, "pending"),
+                    "status": "stuck" if worker.worker_id in self._stuck else statuses.get(worker.worker_id, "pending"),
                 }
                 for worker in self._workers
             ],

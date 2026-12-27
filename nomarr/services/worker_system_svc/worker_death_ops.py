@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 # A worker must stay healthy this long before its crash count is forgiven.
 HEALTHY_UPTIME_BEFORE_RESET_S = 300.0
+# How long to leave a process that could not be killed before the next try; the wait doubles up to the longest.
+STUCK_RETRY_FIRST_S = 30.0
+STUCK_RETRY_LONGEST_S = 300.0
 
 
 class WorkerDeathOpsMixin:
@@ -42,7 +45,11 @@ class WorkerDeathOpsMixin:
     - ``self._db_password`` (str)
     - ``self._pool_lock`` (threading.RLock)
     - ``self._failed`` (set[str])
+    - ``self._stuck`` (dict[str, float]: workers that could not be killed, and the wait before the next try)
     - ``self.is_worker_system_enabled()`` (bool)
+    - ``self._forget_idle(worker_id)``
+
+    A worker's claims and reservations are released only once its process has exited.
     """
 
     db: Database
@@ -57,6 +64,12 @@ class WorkerDeathOpsMixin:
     _db_password: str
     _pool_lock: threading.RLock
     _failed: set[str]
+    _stuck: dict[str, float]
+    _started: bool
+
+    def _forget_idle(self, worker_id: str) -> None:
+        """Stub: implemented by the main class."""
+        raise NotImplementedError
 
     def is_worker_system_enabled(self) -> bool:
         """Stub — implemented by the main class."""
@@ -89,9 +102,78 @@ class WorkerDeathOpsMixin:
         timer.start()
 
     def _handle_worker_death(self, component_id: str) -> None:
+        """A worker was declared dead. Runs on the health monitor's thread, so it never waits."""
         pending_reset = self._healthy_reset_timers.pop(component_id, None)
         if pending_reset is not None:
             pending_reset.cancel()
+        worker = self._pool_worker(component_id)
+        if worker is not None and worker.is_alive():
+            # A silent process may still be working. A stop or scale-down ends it itself.
+            if not (self._shutting_down or component_id in self._removing):
+                self._schedule_exit_check(component_id, 0.0)
+            return
+        self._on_worker_exited(component_id)
+
+    def _pool_worker(self, component_id: str) -> DiscoveryWorker | None:
+        return next((w for w in list(self._workers) if w.worker_id == component_id), None)
+
+    def _schedule_exit_check(self, component_id: str, delay: float) -> None:
+        existing = self._pending_restart_timers.pop(component_id, None)
+        if existing:
+            existing.cancel()
+        timer = threading.Timer(delay, self._end_worker, args=(component_id,))
+        timer.daemon = True
+        self._pending_restart_timers[component_id] = timer
+        timer.start()
+
+    def _keep_stuck(self, component_id: str) -> None:
+        """Keep a process that could not be killed tracked, with all it holds, and try again later."""
+        delay = min(self._stuck.get(component_id, STUCK_RETRY_FIRST_S / 2) * 2, STUCK_RETRY_LONGEST_S)
+        self._stuck[component_id] = delay
+        logger.error(
+            "[WorkerSystemService] Worker %s needs attention: its process cannot be killed. It keeps its songs "
+            "and memory and no worker replaces it. Trying again in %.0f s",
+            component_id,
+            delay,
+        )
+        self._schedule_exit_check(component_id, delay)
+
+    def _end_worker(self, component_id: str) -> None:
+        """End a dead or stuck worker's process, and only then release what it holds."""
+        with self._pool_lock:
+            self._pending_restart_timers.pop(component_id, None)
+            worker = self._pool_worker(component_id)
+            if worker is None:
+                return
+            self._drain_old_worker(worker, timeout=2.0)
+            if worker.is_alive():
+                self._keep_stuck(component_id)
+                return
+            self._stuck.pop(component_id, None)
+            if self._shutting_down or component_id in self._removing:
+                self._drop_worker(worker)
+            else:
+                self._on_worker_exited(component_id)
+
+    def _drop_worker(self, worker: DiscoveryWorker) -> None:
+        """Take an exited worker that is not to be restarted out of the pool."""
+        worker_id = worker.worker_id
+        try:
+            release_claims_for_worker(self.db, worker_id)
+            release_worker_promises(self.db, worker_id)
+        except Exception:
+            logger.warning("[WorkerSystemService] Failed to release resources of worker %s", worker_id, exc_info=True)
+        if self.health_monitor:
+            self.health_monitor.unregister_component(worker_id)
+        self._forget_idle(worker_id)
+        self._failed.discard(worker_id)
+        self._removing.discard(worker_id)
+        self._workers.remove(worker)
+        if self._shutting_down and not self._workers:
+            self._started = False
+
+    def _on_worker_exited(self, component_id: str) -> None:
+        """The process is gone: release what it held and apply the restart policy."""
         try:
             released_count = release_claims_for_worker(self.db, component_id)
         except Exception:
@@ -206,6 +288,9 @@ class WorkerDeathOpsMixin:
         try:
             old_worker = self._workers[position]
             self._drain_old_worker(old_worker, timeout=2.0)
+            if old_worker.is_alive():
+                self._keep_stuck(component_id)  # never two processes under one id
+                return
             parent_conn, child_conn = Pipe(duplex=False)
             new_worker = create_discovery_worker(
                 worker_index=worker_index,

@@ -18,7 +18,7 @@ they mention belong to requirements that these replaced.
 | [Search, similarity and the library map](explore.md) | 50 |
 | [Analysis and calibration](analysis.md) | 51 |
 | [Library, scans and files](library.md) | 51 |
-| [Workers and background jobs](workers.md) | 20 |
+| [Workers and background jobs](workers.md) | 21 |
 | [The web pages](interface.md) | 15 |
 | [API, sign-in and settings](api.md) | 17 |
 | [Storage](storage.md) | 10 |

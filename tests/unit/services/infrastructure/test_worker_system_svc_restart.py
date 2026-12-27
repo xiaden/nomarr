@@ -404,7 +404,7 @@ class TestClaimsOfWorkersThatDidNotLeaveCleanly:
 
         stubborn.terminate.assert_called_once()
         released = [call.args[0].worker_ids for call in mock_db.app.remove_claims.call_args_list]
-        assert released == [("worker:tag:0",)]
+        assert released == [("worker:tag:0",), ("worker:tag:1",)]
 
 
 class TestAddRemoveWorkers:
@@ -579,3 +579,133 @@ def test_a_database_outage_during_a_death_still_schedules_the_restart(
 
         mock_timer_class.return_value.start.assert_called_once()
     assert "worker_1" in worker_service._pending_restart_timers
+
+
+_DEATH_OPS = "nomarr.services.worker_system_svc.worker_death_ops"
+_MAIN = "nomarr.services.worker_system_svc.main"
+_HELD_WHILE_ALIVE = "Its claims and memory promises are still in use while the process exists."
+
+
+def _process(worker_id: str = "worker:tag:0", alive: bool = True) -> MagicMock:
+    """A worker process that stays alive until a test makes it exit."""
+    worker = MagicMock()
+    worker.worker_id = worker_id
+    worker.is_alive.return_value = alive
+    return worker
+
+
+def _exits(worker: MagicMock) -> None:
+    worker.is_alive.return_value = False
+
+
+@pytest.fixture
+def releases():
+    """Every release of a claim or a reservation, whichever path makes it."""
+    released = MagicMock()
+    with (
+        patch(f"{_DEATH_OPS}.release_claims_for_worker", released.claims),
+        patch(f"{_DEATH_OPS}.release_worker_promises", released.promises),
+        patch(f"{_MAIN}.release_claims_for_worker", released.claims),
+        patch(f"{_MAIN}.release_worker_promises", released.promises),
+    ):
+        released.claims.return_value = 0
+        yield released
+
+
+@pytest.fixture
+def timers():
+    with patch("threading.Timer") as timer:
+        yield timer
+
+
+def _fire(timers: MagicMock) -> None:
+    """Run the callback of the newest timer."""
+    _delay, callback = timers.call_args.args
+    callback(*timers.call_args.kwargs["args"])
+
+
+@pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+@pytest.mark.proves(_HELD_WHILE_ALIVE)
+@pytest.mark.parametrize("old_status", ["unhealthy", "recovering", "pending"])
+def test_a_silent_worker_keeps_its_claims_until_its_process_has_exited(
+    old_status, worker_service, mock_db, releases, timers
+):
+    """Missed heartbeats, a recovery timeout and a startup timeout only start the recovery."""
+    worker = _process()
+    worker.kill.side_effect = lambda: _exits(worker)
+    worker_service._workers = [worker]
+
+    worker_service.on_status_change("worker:tag:0", old_status, "dead", StatusChangeContext())
+
+    assert releases.mock_calls == []
+    mock_db.app.record_worker_restart.assert_not_called()
+    worker.join.assert_not_called()  # the health monitor's thread does not wait
+
+    _fire(timers)
+
+    worker.kill.assert_called_once()
+    releases.claims.assert_called_once_with(mock_db, "worker:tag:0")
+    releases.promises.assert_called_once_with(mock_db, "worker:tag:0")
+    mock_db.app.record_worker_restart.assert_called_once_with("worker:tag:0")
+    assert timers.call_args.args[1] == worker_service._restart_worker
+
+
+@pytest.mark.spec("20261227-061017-a-worker-that-cannot-be-killed-is-reported-and-tried-again-later")
+@pytest.mark.proves("is shown and logged as needing attention, and is tried again later")
+@patch("nomarr.services.workers.discovery_worker.create_discovery_worker")
+def test_a_worker_that_cannot_be_killed_is_reported_and_tried_again_later(
+    create, worker_service, mock_db, releases, timers
+):
+    worker = _process()
+    worker_service._workers = [worker]
+    worker_service.health_monitor.get_all_statuses.return_value = {"worker:tag:0": "dead"}
+
+    worker_service.on_status_change("worker:tag:0", "unhealthy", "dead", StatusChangeContext())
+    _fire(timers)
+    first_wait = timers.call_args.args[0]
+    _fire(timers)
+    worker_service._restart_worker("worker:tag:0")
+
+    assert releases.mock_calls == []
+    create.assert_not_called()
+    assert worker_service._workers == [worker]
+    assert 0 < first_wait < timers.call_args.args[0]
+    assert worker_service.get_workers_status()["workers"][0]["status"] == "stuck"
+
+    _exits(worker)
+    _fire(timers)
+
+    releases.claims.assert_called_once_with(mock_db, "worker:tag:0")
+    assert timers.call_args.args[1] == worker_service._restart_worker
+
+
+@pytest.mark.spec("20261221-073411-stopping-a-worker-waits-then-terminates-then-kills")
+@pytest.mark.proves(_HELD_WHILE_ALIVE)
+@pytest.mark.parametrize("stop", ["stop all", "scale down"])
+def test_a_worker_that_survives_being_stopped_is_released_and_dropped_once_it_exits(
+    stop, worker_service, mock_db, releases, timers
+):
+    """Its death is reported while it is being stopped and still runs."""
+    worker = _process()
+    worker.stop.side_effect = lambda: worker_service.on_status_change(
+        "worker:tag:0", "healthy", "dead", StatusChangeContext()
+    )
+    worker_service._workers = [worker]
+    mock_db.app.list_vram_promises.return_value = []
+
+    if stop == "stop all":
+        worker_service.stop_all_workers(timeout_sec=0.0)
+    else:
+        worker_service.remove_workers(1)
+
+    assert releases.mock_calls == []
+    assert worker_service._workers == [worker]
+
+    _exits(worker)
+    _fire(timers)
+
+    releases.claims.assert_called_once_with(mock_db, "worker:tag:0")
+    releases.promises.assert_called_once_with(mock_db, "worker:tag:0")
+    assert worker_service._workers == []
+    worker_service.health_monitor.unregister_component.assert_called_once_with("worker:tag:0")
+    mock_db.app.record_worker_restart.assert_not_called()

@@ -2758,5 +2758,11 @@
   "kind": "SPEC",
   "title": "The size and time stored for a file Nomarr wrote are those of the file it put in place",
   "version": "1"
+ },
+ "20261227-061017-a-worker-that-cannot-be-killed-is-reported-and-tried-again-later": {
+  "content": "A worker whose process cannot be killed is shown and logged as needing attention, and is tried again later. Until it has exited no other worker takes its place.",
+  "kind": "SPEC",
+  "title": "A worker that cannot be killed is reported and tried again later",
+  "version": "1"
  }
 }

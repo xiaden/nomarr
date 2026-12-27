@@ -310,7 +310,8 @@ docker exec -it nomarr-postgres psql \
 
 - Pipe may be blocked (full buffer)
 - Worker may be deadlocked
-- `WorkerSystemService` will force-kill after timeout and spawn replacement
+- `WorkerSystemService` force-kills it and spawns the replacement only once it has exited; one that cannot be
+  killed keeps its claims and shows as `stuck` (see [Workers & Lifecycle](workers.md))
 
 ---
 

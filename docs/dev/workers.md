@@ -290,7 +290,11 @@ See [Health System](health.md) for the full status state machine.
 
 ### Recovery Flow
 
-When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSystemService.on_status_change()`:
+When `HealthMonitorService` transitions a worker to `dead`, it calls `WorkerSystemService.on_status_change()`.
+A `dead` status does not mean the process has exited. A worker that still runs keeps its claims, its VRAM
+promises and its id: a timer thread first waits for it, then terminates and kills it. The steps below run once
+the process has exited. A process that cannot be killed stays in the pool, shows as `stuck`, is logged as
+needing attention and is tried again after 30 s, doubling up to 5 minutes. No worker replaces it until then.
 
 1. **Release file claims:** `release_claims_for_worker(worker_id)` frees all claimed songs for rediscovery
 2. **Release VRAM promises:** Gives the dead worker's GPU memory to the others
@@ -313,10 +317,10 @@ Restart decisions use `should_restart_worker(restart_count, last_restart_ms)` (`
 When a worker crashes mid-file:
 
 - Its claim row remains in `worker_claims`
-- `WorkerSystemService.on_status_change("dead")` immediately releases the claim
+- The claim is released as soon as the worker's process has exited
 - The song stays in the `not_processed` state and becomes rediscoverable
 - The replacement worker (or any other worker) will pick it up
-- A worker that had to be terminated or killed when the pool stopped has its claims released at once
+- A worker that left the pool on stop or scale-down has its claims released once its process has exited
 - A release that fails after a song's writes is tried `CLAIM_RELEASE_ATTEMPTS` times, `CLAIM_RELEASE_RETRY_S` apart
 
 Additionally, `WorkerSystemService.cleanup_stale_claims()` can be called periodically to catch edge cases.

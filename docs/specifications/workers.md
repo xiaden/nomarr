@@ -65,6 +65,22 @@ Serves:
 
 - [Analysis keeps running unattended, with as many workers as the machine has room for](workers.md#20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha)
 
+<a id="20261227-061017-a-worker-that-cannot-be-killed-is-reported-and-tried-again-later"></a>
+
+## A worker that cannot be killed is reported and tried again later
+
+Specification `20261227-061017-a-worker-that-cannot-be-killed-is-reported-and-tried-again-later`, version 1
+
+A worker whose process cannot be killed is shown and logged as needing attention, and is tried again later. Until it has exited no other worker takes its place.
+
+Serves:
+
+- [Analysis keeps running unattended, with as many workers as the machine has room for](workers.md#20261224-131634-analysis-keeps-running-unattended-with-as-many-workers-as-the-machine-ha)
+
+Proven by:
+
+- `tests/unit/services/infrastructure/test_worker_system_svc_restart.py`
+
 <a id="20261221-073411-stopping-a-worker-waits-then-terminates-then-kills"></a>
 
 ## A worker that cannot be killed stays in the pool with its claims
@@ -118,6 +134,7 @@ Served by:
 - [The free memory of a container counts its file cache as free](workers.md#20261223-201016-free-ram-is-the-smaller-of-what-the-host-and-the-container-have-left-wit)
 - [A worker is counted with what it will need, not with what it holds now](analysis.md#20261223-201016-the-number-of-analysis-workers-is-as-many-as-fit-into-free-ram-gpu-memor)
 - [The pool changes by one worker, and only after several equal readings](workers.md#20261223-201016-while-songs-are-analysed-the-pool-is-checked-regularly-and-changes-by-on)
+- [A worker that cannot be killed is reported and tried again later](workers.md#20261227-061017-a-worker-that-cannot-be-killed-is-reported-and-tried-again-later)
 - [A stopping worker reports that it is stopping and exits within a bounded wait](workers.md#20261225-230643-a-stopping-worker-reports-that-it-is-stopping-and-exits-within-a-bounded)
 
 Proven by:
