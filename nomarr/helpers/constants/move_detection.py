@@ -16,3 +16,10 @@ MOVE_DURATION_TOLERANCE_SECONDS = 1.0
 #: Files fingerprinted at once. Each fingerprint is a full decode (~250 ms, GIL released),
 #: which made it ~90% of a new file's scan time when done one by one.
 FINGERPRINT_WORKERS = 4
+
+#: Longest one helper process may take over one file before it is stopped and the file counts as
+#: one that cannot be decoded. Far above any real decode, hours-long files on a slow disk included.
+FINGERPRINT_TIMEOUT_SECONDS = 600
+
+#: A fingerprint helper process with no file for this long ends, giving its memory back.
+FINGERPRINT_IDLE_SECONDS = 30

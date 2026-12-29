@@ -48,6 +48,17 @@ Examples: `worker:tag:0`, `worker:tag:1`. (The `tag` is historical; these are th
 
 The batch in hand is written at once when nothing more is claimable (a single new song never waits for a batch to fill), when it holds `TAG_HYDRATION_BATCH_SIZE` songs, when `TAG_HYDRATION_BATCH_MAX_WAIT_S` has passed since its first song was claimed, and on stop or pause (`pause()` returns only after the batch is written). The worker holds the claims of the batch until it is written, then releases them all with one `release_claims_for_worker` call; claims carry no lease, so a crash leaves them for the worker-system start-up cleanup as for any worker. If a batch does not commit, its songs are hydrated one at a time with `hydrate_song` and only the songs that still fail are marked `errored`; an extraction error affects only its own song. A song whose stored size or modified time changed after its tags were read (a scan recorded the change meanwhile) is not written: it stays `not_hydrated` and is read again. A lifecycle conflict (a tag write holds the library) defers the whole batch with back-off: no song is marked errored, the claims are released, and until a write succeeds again the worker reads one song at a time as a probe.
 
+### Fingerprint helpers
+
+**Location:** `nomarr/components/ml/audio/ml_decode_process_comp.py`
+
+Essentia is native code: a crash in it ends the process it runs in. `DiscoveryWorker` and `VibeBackfillWorker` are processes of their own. Three jobs of the application process need a decode too (scan move detection, a tag write of a file another program changed, format conversion); they all call `compute_chromaprint_and_duration_for_file`, which runs the decode and the fingerprint in a helper process. Only the path goes in; the fingerprint and duration, or an error, come back. The application process cannot import Essentia at all (`keep_essentia_out_of_this_process`, called by `start.py`).
+
+- Helpers are spawned (never forked) on demand, at most `FINGERPRINT_WORKERS` (4) across all jobs, and reused.
+- Each call has a helper to itself. A helper that dies counts as that one file being impossible to decode (`RuntimeError`); the other files go on.
+- A helper that takes longer than `FINGERPRINT_TIMEOUT_SECONDS` over a file is killed, with the same result.
+- A helper is ended after a failed decode (its memory may be damaged), after `FINGERPRINT_IDLE_SECONDS` without a file, and with the application, also when the application is killed.
+
 ---
 
 ## Background Tasks (BTS)

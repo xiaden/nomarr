@@ -21,8 +21,7 @@ from mutagen.oggvorbis import OggVorbis
 
 from nomarr.components.conversion.conversion_note_comp import read_conversion_note
 from nomarr.components.library.musicbrainz_ids_comp import read_musicbrainz_ids
-from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
-from nomarr.components.ml.audio.ml_chromaprint_comp import compute_chromaprint
+from nomarr.components.ml.audio.ml_decode_process_comp import fingerprint_processes
 from nomarr.components.tagging.tag_normalization_comp import (
     normalize_id3_tags,
     normalize_mp4_tags,
@@ -360,7 +359,8 @@ def compute_chromaprint_and_duration_for_file(path: LibraryPath) -> tuple[str, f
     Single component call that handles audio loading and chromaprint computation.
     Standardizes on 16kHz sample rate for consistent fingerprinting. The fingerprint
     covers only the leading span of the audio, so the duration is the only thing that
-    tells two recordings with the same opening apart.
+    tells two recordings with the same opening apart. Decoding runs in a helper process
+    (see :mod:`~nomarr.components.ml.audio.ml_decode_process_comp`).
 
     Args:
         path: Validated LibraryPath to audio file
@@ -370,18 +370,15 @@ def compute_chromaprint_and_duration_for_file(path: LibraryPath) -> tuple[str, f
         reported none.
 
     Raises:
-        RuntimeError: If audio loading or chromaprint computation fails
+        RuntimeError: If audio loading or chromaprint computation fails, including a
+            decoder that crashes or hangs on the file
         ValueError: If path is invalid
 
     """
-    try:
-        result = load_audio_mono(path, target_sr=16000)
-    except AudioLoadCrashError as exc:
-        # The loader's own error is not a RuntimeError; callers (tag writes after an
-        # outside change, move detection) treat RuntimeError as "no fingerprint".
-        raise RuntimeError(str(exc)) from exc
-    chromaprint = compute_chromaprint(result.waveform, result.sample_rate)
-    return chromaprint, (result.duration if result.duration > 0 else None)
+    if not path.is_valid():
+        msg = f"Cannot load audio from invalid path ({path.status}): {path.absolute} - {path.reason}"
+        raise ValueError(msg)
+    return fingerprint_processes.run(str(path.absolute))
 
 
 def compute_chromaprint_for_file(path: LibraryPath) -> str:

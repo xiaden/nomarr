@@ -3,7 +3,8 @@
 Nomarr is one Python process: a FastAPI app and CLI over a set of domain
 facades, a few long-lived services that own threads and processes, and a
 PostgreSQL + pgvector database. ML inference runs in worker processes on
-ONNX Runtime; Essentia only decodes audio.
+ONNX Runtime; Essentia only decodes audio, never in the application process
+([fingerprint helpers](workers.md#fingerprint-helpers)).
 
 ## Layers
 

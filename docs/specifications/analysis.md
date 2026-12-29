@@ -18,6 +18,18 @@ Proven by:
 
 - `tests/unit/components/ml/onnx/test_ml_known_models_comp.py`
 
+<a id="20261229-225131-a-crash-in-the-audio-decoder-never-ends-the-application"></a>
+
+## A crash in the audio decoder never ends the application
+
+Intent `20261229-225131-a-crash-in-the-audio-decoder-never-ends-the-application`, version 1
+
+A crash of the native audio decoder on any file does not end the application process. The file counts as one that cannot be decoded, and the job it was part of goes on with the other files.
+
+Proven by:
+
+- `tests/unit/components/ml/audio/test_ml_decode_process_comp.py`
+
 <a id="20261222-034755-a-failure-is-recorded-against-the-song-backbone-or-head-that-failed-and-"></a>
 
 ## A failure is recorded against the song, backbone or head that failed, and the rest carries on

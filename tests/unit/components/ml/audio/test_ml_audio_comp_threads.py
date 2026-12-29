@@ -26,7 +26,7 @@ pytest.importorskip("essentia")
 
 from typing import TYPE_CHECKING
 
-from nomarr.components.ml.audio.ml_audio_comp import load_audio_mono
+from nomarr.components.ml.audio.ml_audio_comp import AudioLoadCrashError, load_audio_mono
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -109,14 +109,27 @@ def test_songs_can_be_decoded_on_several_threads_at_once(tmp_path: Path, capfd: 
     from inside every run and its logger had no lock. With overlapping decodes of
     damaged files the old build logged "No network created" hundreds of times or
     segfaulted (3 of 4 runs of this load; 0 of 4 after the build_resources/essentia
-    fix). A crash fails this test by killing the run."""
+    fix). A crash fails this test by killing the run.
+
+    An empty FLAC is among them: it opens and then fails to set up, and the old
+    AudioLoader unreffed a never-initialised packet on the way out (segfault)."""
     from concurrent.futures import ThreadPoolExecutor
 
     audio = tmp_path / "damaged.flac"
     _write_damaged_flac(audio)
 
+    empty = tmp_path / "empty.flac"
+    empty.touch()
+
+    def decode(i: int) -> int:
+        if i % 4:
+            return len(load_audio_mono(str(audio)).waveform)
+        with pytest.raises(AudioLoadCrashError):
+            load_audio_mono(str(empty))
+        return 0
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        lengths = set(pool.map(lambda _i: len(load_audio_mono(str(audio)).waveform), range(96)))
+        lengths = set(pool.map(decode, range(128))) - {0}
 
     assert len(lengths) == 1  # every thread decoded the same audio
     assert "network created" not in capfd.readouterr().err

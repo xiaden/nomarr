@@ -13,6 +13,7 @@ import multiprocessing
 multiprocessing.set_start_method("spawn", force=True)
 
 if __name__ == "__main__":
+    import faulthandler
     import logging.handlers
     import signal
     import sys
@@ -22,6 +23,8 @@ if __name__ == "__main__":
 
     from nomarr.helpers.constants.worker_limits import API_GRACEFUL_SHUTDOWN_S
     from nomarr.helpers.logging_helper import NomarrLogFilter
+
+    faulthandler.enable()  # a native crash then leaves each thread's Python traceback in the log
 
     # Configure logging BEFORE importing nomarr.app.
     # Application.__init__ runs prepare_database_workflow() (and thus migrations)
@@ -50,6 +53,9 @@ if __name__ == "__main__":
 
     start_tracing()  # before nomarr.app builds the database engine, so its SQL is traced
 
+    from nomarr.components.ml.audio.ml_decode_process_comp import keep_essentia_out_of_this_process
+
+    keep_essentia_out_of_this_process()  # a native decoder crash here would end the whole application
     from nomarr.app import application
 
     logger = logging.getLogger(__name__)

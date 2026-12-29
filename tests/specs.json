@@ -2824,5 +2824,11 @@
   "kind": "SPEC",
   "title": "The training export's version follows what it holds",
   "version": "1"
+ },
+ "20261229-225131-a-crash-in-the-audio-decoder-never-ends-the-application": {
+  "content": "A crash of the native audio decoder on any file does not end the application process. The file counts as one that cannot be decoded, and the job it was part of goes on with the other files.",
+  "kind": "CSR",
+  "title": "A crash in the audio decoder never ends the application",
+  "version": "1"
  }
 }
