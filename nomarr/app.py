@@ -429,6 +429,9 @@ class Application:
         from nomarr.facades.seasonal import SeasonalFacade
 
         self.register_service("seasonal", SeasonalFacade(db=self.db, config_service=self._config_service))
+        from nomarr.facades.training_export import TrainingExportFacade
+
+        self.register_service("training_export", TrainingExportFacade(db=self.db))
         from nomarr.facades.text_search import TextSearchFacade
 
         self.register_service("text_search", TextSearchFacade(db=self.db, service=text_search_service))

@@ -2443,6 +2443,174 @@
     "title": "ErroredFilesResponse",
     "type": "object"
    },
+   "ExportSongResponse": {
+    "description": "One analysed song.",
+    "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Album"
+     },
+     "artist": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Artist"
+     },
+     "genres": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "moods": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Moods",
+      "type": "object"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "vectors": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Vectors",
+      "type": "object"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "id",
+     "artist",
+     "title",
+     "album",
+     "year",
+     "genres",
+     "moods",
+     "vectors"
+    ],
+    "title": "ExportSongResponse",
+    "type": "object"
+   },
+   "ExportSongsResponse": {
+    "description": "A page of the training export.",
+    "properties": {
+     "backbones": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Backbones",
+      "type": "object"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/ExportSongResponse"
+      },
+      "title": "Songs",
+      "type": "array"
+     },
+     "songs_left_out": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs Left Out"
+     },
+     "songs_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs Total"
+     },
+     "vector_dtype": {
+      "const": "float16",
+      "default": "float16",
+      "title": "Vector Dtype",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "version",
+     "backbones",
+     "songs_total",
+     "songs_left_out",
+     "songs",
+     "next_cursor"
+    ],
+    "title": "ExportSongsResponse",
+    "type": "object"
+   },
    "FamilySummaryResponse": {
     "properties": {
      "family": {
@@ -10578,6 +10746,74 @@
      }
     },
     "summary": "Serve Dashboard"
+   }
+  },
+  "/api/v1/export/songs": {
+   "get": {
+    "description": "A page of every analysed song with its whole-song vectors. Read only. Needs the API key.",
+    "operationId": "export_songs_api_v1_export_songs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExportSongsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Export Songs",
+    "tags": [
+     "Integration: Export",
+     "export"
+    ]
    }
   },
   "/api/v1/info": {

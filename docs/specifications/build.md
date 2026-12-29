@@ -133,3 +133,64 @@ The connection guard used by every database-backed test fixture refuses a databa
 Proven by:
 
 - `tests/characterization/test_db_guard.py`
+
+<a id="20261229-071426-the-training-export-counts-the-songs-it-leaves-out"></a>
+
+## The training export counts the songs it leaves out
+
+Specification `20261229-071426-the-training-export-counts-the-songs-it-leaves-out`, version 1
+
+A song without a vector from one of the three backbones is left out of the training export and counted in the reply to its first page.
+
+Serves:
+
+- [The training export gives every fully analysed song exactly once](build.md#20261229-071426-the-training-export-gives-every-fully-analysed-song-exactly-once)
+
+Proven by:
+
+- `tests/integration/test_training_export_pg.py`
+
+<a id="20261229-071426-the-training-export-gives-every-fully-analysed-song-exactly-once"></a>
+
+## The training export gives every fully analysed song exactly once
+
+Intent `20261229-071426-the-training-export-gives-every-fully-analysed-song-exactly-once`, version 1
+
+Paged through to the end, the training export gives every song that has a whole-song vector from each of the three backbones exactly once.
+
+Served by:
+
+- [The training export counts the songs it leaves out](build.md#20261229-071426-the-training-export-counts-the-songs-it-leaves-out)
+- [The training export's version follows what it holds](build.md#20261229-071426-the-training-export-s-version-follows-what-it-holds)
+
+Proven by:
+
+- `tests/integration/test_training_export_pg.py`
+
+<a id="20261229-071426-the-training-export-gives-vectors-exactly-as-stored"></a>
+
+## The training export gives vectors exactly as stored
+
+Intent `20261229-071426-the-training-export-gives-vectors-exactly-as-stored`, version 1
+
+The training export gives each vector with the same values Nomarr has stored for the song, not rounded, rescaled or recomputed.
+
+Proven by:
+
+- `tests/integration/test_training_export_pg.py`
+
+<a id="20261229-071426-the-training-export-s-version-follows-what-it-holds"></a>
+
+## The training export's version follows what it holds
+
+Specification `20261229-071426-the-training-export-s-version-follows-what-it-holds`, version 1
+
+The training export's version changes whenever a song, tag or vector it holds changes, and stays the same while they do.
+
+Serves:
+
+- [The training export gives every fully analysed song exactly once](build.md#20261229-071426-the-training-export-gives-every-fully-analysed-song-exactly-once)
+
+Proven by:
+
+- `tests/integration/test_training_export_pg.py`

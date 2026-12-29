@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from nomarr.facades.song_mix import SongMixFacade
     from nomarr.facades.tagging import TaggingFacade
     from nomarr.facades.text_search import TextSearchFacade
+    from nomarr.facades.training_export import TrainingExportFacade
     from nomarr.facades.vector_maintenance import VectorMaintenanceFacade
     from nomarr.facades.vector_search import VectorSearchFacade
     from nomarr.helpers.dataclasses.song_command_dataclass import SongIdentity
@@ -302,6 +303,16 @@ def get_seasonal_service() -> SeasonalFacade:
     if not service:
         raise HTTPException(status_code=503, detail="Seasonal songs not available")
     return cast("SeasonalFacade", service)
+
+
+def get_training_export_service() -> TrainingExportFacade:
+    """Get TrainingExportFacade instance (the trainer's bulk export)."""
+    from nomarr.app import application
+
+    service = application.services.get("training_export")
+    if not service:
+        raise HTTPException(status_code=503, detail="Training export not available")
+    return cast("TrainingExportFacade", service)
 
 
 def get_format_conversion_service() -> FormatConversionFacade:

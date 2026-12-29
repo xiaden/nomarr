@@ -1148,6 +1148,7 @@ Serves:
 
 Proven by:
 
+- `tests/integration/test_training_export_pg.py`
 - `tests/unit/components/library/test_song_year_reads.py`
 - `tests/unit/components/tagging/test_tag_normalization_comp.py`
 

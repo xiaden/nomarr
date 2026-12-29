@@ -26,6 +26,7 @@ Nomarr listens to your music library and writes the moods it hears into your fil
 - **Finds songs by sound.** Search by name, by "more like this", or by describing it: *rainy late-night jazz*.
 - **Makes playlists.** From a song, a mood, a trip between two songs or a blend. With the [Navidrome plugin](https://github.com/xiaden/nomarr-navidrome-plugin): Instant Mix and personal playlists from what you listen to.
 - **Cleans up.** Fixes genres, finds duplicates, converts formats and, if you use Lidarr, asks it for better copies.
+- **Exports its analysis.** With the API key, `GET /api/v1/export/songs` pages through every analysed song's tags and vectors. Read only.
 
 It reads MP3, M4A, FLAC, Ogg Vorbis and Opus files, and ignores everything else.
 

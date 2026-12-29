@@ -18,6 +18,7 @@ from nomarr.helpers.time_helper import now_ms
 # conversion here makes the table repository's storage DTOs unable to escape.
 from nomarr.persistence.api.library_map import LibraryMapDb
 from nomarr.persistence.database.library_map_repo import LibraryMapRepo
+from nomarr.persistence.database.training_export_repo import TrainingExportRepo
 from nomarr.persistence.mappers.model_mapper import (
     registered_model_from_record,
     registered_model_insert_payload,
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
         SongVector,
         VectorMatch,
     )
+    from nomarr.helpers.dto.training_export_dto import ExportState, ExportVectorPage
     from nomarr.helpers.dto.vector_repo_dto import EmbeddingRecord
     from nomarr.persistence.database.embedding_stream_repo import EmbeddingStreamRepository
     from nomarr.persistence.database.ml_inference_repo import MlInferenceRepo
@@ -90,10 +92,21 @@ class MlDb:
         if model_repo is None:
             raise ValueError("ModelRepo is required")
         self.library_map = LibraryMapDb(library_map_repo or LibraryMapRepo(session))
+        self._training_export_repo = TrainingExportRepo(session)
 
     # ------------------------------------------------------------------
     # Canonical routine top-level methods aligned with the DD contract
     # ------------------------------------------------------------------
+
+    def list_export_vectors(
+        self, backbones: Mapping[str, int], after: SongIdentity | None, limit: int
+    ) -> ExportVectorPage:
+        """A page of songs that have every vector (:meth:`TrainingExportRepo.list_page`)."""
+        return self._training_export_repo.list_page(backbones, after, limit)
+
+    def get_export_state(self, backbones: Mapping[str, int], tag_names: Sequence[str]) -> ExportState:
+        """The training export's version and counts (:meth:`TrainingExportRepo.state`)."""
+        return self._training_export_repo.state(backbones, tag_names)
 
     def list_vector_collection_names(self) -> list[str]:
         """Return registered backbone identifiers used by vector storage.

@@ -57,6 +57,7 @@ Each credential opens only its own part: a web session the web UI routes, the AP
 Proven by:
 
 - `tests/unit/interfaces/test_route_authentication.py`
+- `tests/unit/interfaces/v1/test_export_credentials.py`
 
 <a id="20261225-230618-a-filesystem-change-comes-before-the-database-change-that-depends-on-it"></a>
 
@@ -198,6 +199,7 @@ A request refused for bad input changes nothing.
 Proven by:
 
 - `tests/characterization/test_mood_owner_pg.py`
+- `tests/integration/test_training_export_pg.py`
 - `tests/unit/facades/test_calibration_thresholds.py`
 - `tests/unit/facades/test_library_clear.py`
 - `tests/unit/facades/test_library_map.py`
@@ -1055,6 +1057,7 @@ Proven by:
 
 - `tests/characterization/test_public_facade_semantic_concurrency.py`
 - `tests/integration/test_library_uuid_locator_identity_pg.py`
+- `tests/integration/test_training_export_pg.py`
 - `tests/unit/components/library/test_scan_lifecycle_comp.py`
 - `tests/unit/helpers/test_tag_handle_codec.py`
 - `tests/unit/persistence/api/test_facade_contracts.py`

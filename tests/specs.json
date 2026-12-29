@@ -2800,5 +2800,29 @@
   "kind": "SPEC",
   "title": "When one save sets both artist and artists, each is stored as typed",
   "version": "1"
+ },
+ "20261229-071426-the-training-export-counts-the-songs-it-leaves-out": {
+  "content": "A song without a vector from one of the three backbones is left out of the training export and counted in the reply to its first page.",
+  "kind": "SPEC",
+  "title": "The training export counts the songs it leaves out",
+  "version": "1"
+ },
+ "20261229-071426-the-training-export-gives-every-fully-analysed-song-exactly-once": {
+  "content": "Paged through to the end, the training export gives every song that has a whole-song vector from each of the three backbones exactly once.",
+  "kind": "CSR",
+  "title": "The training export gives every fully analysed song exactly once",
+  "version": "1"
+ },
+ "20261229-071426-the-training-export-gives-vectors-exactly-as-stored": {
+  "content": "The training export gives each vector with the same values Nomarr has stored for the song, not rounded, rescaled or recomputed.",
+  "kind": "CSR",
+  "title": "The training export gives vectors exactly as stored",
+  "version": "1"
+ },
+ "20261229-071426-the-training-export-s-version-follows-what-it-holds": {
+  "content": "The training export's version changes whenever a song, tag or vector it holds changes, and stays the same while they do.",
+  "kind": "SPEC",
+  "title": "The training export's version follows what it holds",
+  "version": "1"
  }
 }
