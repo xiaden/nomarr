@@ -38,3 +38,6 @@ REACQUIRE_POLICY_KEYS: Final = frozenset(
     }
 )
 """The settings the re-acquire verdict of a recorded source depends on; saving one of them recomputes every song."""
+
+#: Why an audio file without a single byte is on the re-acquire list. Read from the file's size, not stored.
+EMPTY_FILE_REASON = "empty file"

@@ -257,6 +257,14 @@ class TestRelevantFiles:
         handler = LibraryEventHandler("Test Library", temp_library, lambda *_: None)
         assert handler._is_relevant_file(temp_library / name) is relevant
 
+    @pytest.mark.spec("20261230-005335-a-file-another-program-is-still-converting-is-not-a-song")
+    @pytest.mark.proves("Scans and the file watcher ignore it, whatever the format")
+    @pytest.mark.parametrize("name", ["a.converted.opus", "a.converted.flac", "a.CONVERTED.mp3"])
+    def test_ignores_another_programs_unfinished_conversion(self, temp_library, name: str) -> None:
+        handler = LibraryEventHandler("Test Library", temp_library, lambda *_: None)
+        assert handler._is_relevant_file(temp_library / name) is False
+        assert handler._is_relevant_file(temp_library / "The converted.opus") is True
+
 
 class TestThreadSafety:
     """Test thread-safe event handling."""

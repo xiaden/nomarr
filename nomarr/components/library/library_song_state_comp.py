@@ -70,6 +70,16 @@ def transition_song_state(db: Database, songs: Sequence[SongIdentity], from_stat
         db.app.transition_song_states(unique_songs[start : start + SONG_INSERT_BATCH], from_state, to_state)
 
 
+def mark_song_unreadable(db: Database, song: SongIdentity) -> None:
+    """Record that the song's file cannot be read as audio.
+
+    It then waits, errored and unread, until its file changes or someone retries it, and no longer
+    counts as a file whose tags are still to be written.
+    """
+    transition_song_state(db, [song], STATE_NOT_ERRORED, STATE_ERRORED)
+    transition_song_state(db, [song], STATE_HYDRATED, STATE_NOT_HYDRATED)
+
+
 def _library_identity(library: Library) -> LibraryIdentity | None:
     """Return the UUID-bearing identity for a persisted library.
 

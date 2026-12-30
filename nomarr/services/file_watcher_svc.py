@@ -36,7 +36,6 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from nomarr.components.library import get_library_watch_config, list_watchable_libraries
-from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
 from nomarr.helpers.constants.file_watcher import WATCHER_CONFLICT_RETRY_SECONDS, WATCHER_RESYNC_SECONDS
 from nomarr.helpers.exceptions import (
     FilesystemError,
@@ -44,6 +43,7 @@ from nomarr.helpers.exceptions import (
     LibraryNotFoundError,
     LibraryOperationConflict,
 )
+from nomarr.helpers.files_helper import is_audio_file
 from nomarr.helpers.fs_contract import probe_fact
 from nomarr.helpers.time_helper import InternalSeconds, internal_ms, internal_s
 
@@ -104,7 +104,7 @@ class LibraryEventHandler(FileSystemEventHandler):
     def _is_relevant_file(self, path: Path) -> bool:
         """Check if file type is relevant for scanning."""
         suffix = path.suffix.lower()
-        return suffix in AUDIO_EXTENSIONS or suffix in self.PLAYLIST_EXTENSIONS or suffix in self.IMAGE_EXTENSIONS
+        return is_audio_file(path.name) or suffix in self.PLAYLIST_EXTENSIONS or suffix in self.IMAGE_EXTENSIONS
 
     def _is_ignored_file(self, path: Path) -> bool:
         """Check if file should be ignored."""

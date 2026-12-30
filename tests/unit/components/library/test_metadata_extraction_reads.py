@@ -33,3 +33,14 @@ def test_a_read_error_is_raised_not_reported_as_a_song_without_tags(tmp_path: Pa
         pytest.raises(OSError, match="stale handle"),
     ):
         extract_metadata(_library_path(flac))
+
+
+@pytest.mark.spec("20261225-230638-a-file-that-cannot-be-read-is-never-stored-as-a-song-with-no-tags")
+@pytest.mark.proves("A file that cannot be read is never stored as a song with no tags.")
+@pytest.mark.parametrize("extension", ["opus", "ogg", "flac", "mp3", "m4a"])
+def test_an_empty_file_is_unreadable_in_every_format(tmp_path: Path, extension: str) -> None:
+    empty = tmp_path / f"song.{extension}"
+    empty.touch()
+
+    with pytest.raises(Exception):  # noqa: B017 - each format's reader raises its own type
+        extract_metadata(_library_path(empty))

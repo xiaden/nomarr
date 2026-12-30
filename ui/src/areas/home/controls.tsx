@@ -235,15 +235,10 @@ export function AutoWriteControl({ library }: { library: Library }) {
 export function WriteNowControl() {
   const write = useWriteNow();
   const copy = CONTROLS.writeNow;
-  const total = write.files + write.edits;
   return (
-    <Control
-      id="writeNow"
-      title={copy.title}
-      help={write.canWrite ? writeNowHelp(write.files, write.edits) : copy.help}
-    >
-      <Button className={TOUCH} disabled={total === 0 || write.pending} onClick={() => void write.run()}>
-        {total > 0 ? writeLabel(write.files, write.edits) : "Write"}
+    <Control id="writeNow" title={copy.title} help={write.canWrite ? writeNowHelp(write.files) : copy.help}>
+      <Button className={TOUCH} disabled={write.files === 0 || write.pending} onClick={() => void write.run()}>
+        {write.files > 0 ? writeLabel(write.files) : "Write"}
       </Button>
       <Failure error={write.error} />
     </Control>

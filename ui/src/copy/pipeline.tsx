@@ -260,23 +260,15 @@ export const WATCH_HELP = {
 } as const;
 
 export const WRITE_NOW_NOTHING = "Nothing is waiting to be written.";
-export const writeNowHelp = (files: number, edits: number): string => {
-  const parts: string[] = [];
-  if (files > 0)
-    parts.push(`${formatCount(files)} ${files === 1 ? "file has" : "files have"} tags that are not written yet`);
-  if (edits > 0)
-    parts.push(
-      `${formatCount(edits)} ${edits === 1 ? "song has an edit" : "songs have edits"} from Curate that ${edits === 1 ? "is" : "are"} not in the files yet`,
-    );
-  return parts.length ? `${parts.join(". ")}.` : WRITE_NOW_NOTHING;
-};
+/** The files that wait, whether their tags came from analysis or from an edit in Curate. */
+export const writeNowHelp = (files: number): string =>
+  files > 0
+    ? `${formatCount(files)} ${files === 1 ? "file has" : "files have"} tags that are not written yet.`
+    : WRITE_NOW_NOTHING;
 
-/** The write button's label: what it will write, when that is one kind of thing. */
-export const writeLabel = (files: number, edits: number): string => {
-  if (files > 0 && edits === 0) return `Write ${formatCount(files)} ${files === 1 ? "file" : "files"}`;
-  if (edits > 0 && files === 0) return `Write ${formatCount(edits)} ${edits === 1 ? "edit" : "edits"}`;
-  return "Write now";
-};
+/** The write button's label: how much it will write. */
+export const writeLabel = (files: number): string =>
+  files > 0 ? `Write ${formatCount(files)} ${files === 1 ? "file" : "files"}` : "Write now";
 
 export const AUTHORITY_OPTIONS = {
   none: "Leave those files alone",

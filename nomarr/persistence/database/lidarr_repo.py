@@ -48,7 +48,7 @@ from nomarr.persistence.models.lidarr_request import LidarrRequest as LidarrRequ
 from nomarr.persistence.models.song import Song as SongModel
 from nomarr.persistence.sql.album_folder import folder_of
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
-from nomarr.persistence.sql.flagged_songs import flagged_songs
+from nomarr.persistence.sql.flagged_songs import flag_reason, flagged_songs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -72,7 +72,7 @@ _STILL_FLAGGED = exists(
     .where(
         _LIBRARIES.c.library_uuid == _REQUESTS.c.library_uuid,
         _SONGS.c.normalized_path == _REQUESTS.c.normalized_path,
-        _SONGS.c.reacquire_reason.is_not(None),
+        flag_reason().is_not(None),
     )
 ).correlate(_REQUESTS)
 
@@ -238,7 +238,7 @@ class LidarrRepository:
             )
             .select_from(album_song.join(_LIBRARIES, _LIBRARIES.c.id == album_song.c.library_id))
             .where(
-                album_song.c.reacquire_reason.is_not(None),
+                flag_reason(album_song).is_not(None),
                 tuple_(album_song.c.library_id, folder_of(album_song.c.normalized_path)).in_(matching),
             )
         )
@@ -268,7 +268,7 @@ class LidarrRepository:
                 literal(now),
             )
             .select_from(_SONGS.join(_LIBRARIES, _LIBRARIES.c.id == _SONGS.c.library_id))
-            .where(_SONGS.c.reacquire_reason.is_not(None), wanted)
+            .where(flag_reason().is_not(None), wanted)
         )
         return self._line_up(songs, replace_when=_REQUESTS.c.outcome.not_in(REQUESTS_KEPT_WHEN_SENT))
 

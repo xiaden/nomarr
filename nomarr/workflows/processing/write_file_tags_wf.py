@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, cast
 from nomarr.components.conversion.conversion_record_comp import note_for_file
 from nomarr.components.infrastructure.path_comp import build_library_path_from_db
 from nomarr.components.library.library_records_comp import find_library_containing_path
+from nomarr.components.library.library_song_state_comp import mark_song_unreadable
 from nomarr.components.library.reconciliation_comp import release_claim, set_file_written
 from nomarr.components.processing.file_write_comp import resolve_library_root
 from nomarr.components.tagging.external_change_comp import EXTERNAL_CHANGES
@@ -465,6 +466,8 @@ def write_file_tags_workflow(
                     replacement_input=staged if terminal_outcome == "replaced" and staged is not None else None,
                 )
         if not result.success:
+            if result.outcome == "probe_unsupported":
+                mark_song_unreadable(db, file_key)
             _release_failed_write(db, file_key, worker_id)
             return WriteResult(
                 file_key=file_key,

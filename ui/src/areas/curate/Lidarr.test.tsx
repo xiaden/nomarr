@@ -41,6 +41,7 @@ const state = {
   },
 };
 const NOTHING_SENT = state.line;
+let reason = "mp3 under 224k";
 const sent: unknown[] = [];
 const dismissed: { path: string; body: unknown }[] = [];
 const stops: string[] = [];
@@ -48,7 +49,7 @@ const searches: string[] = [];
 const later: { albums: ReturnType<typeof album>[] } = { albums: [] };
 
 const group = (albums: ReturnType<typeof album>[], totals?: Partial<Record<string, number>>) => ({
-  reason: "mp3 under 224k",
+  reason,
   total_albums: albums.length,
   total_songs: albums.reduce((n, a) => n + a.songs.length, 0),
   sendable_albums: albums.length,
@@ -109,6 +110,7 @@ beforeEach(() => {
   dismissed.length = 0;
   searches.length = 0;
   later.albums = [];
+  reason = "mp3 under 224k";
 });
 afterEach(cleanup);
 
@@ -193,6 +195,16 @@ describe("Curate Re-acquire by album", () => {
     await waitFor(() =>
       expect(dismissed).toEqual([{ path: "/api/web/format-conversion/reacquire/dismiss", body: { song_id: "b" } }]),
     );
+  });
+
+  // Spec: 20261230-005335-an-empty-audio-file-is-on-the-re-acquire-list-from-the-moment-a-scan-see
+  // Proves: there is nothing to keep, so it cannot be dismissed
+  it("offers no Dismiss for empty files, alone or by album", async () => {
+    reason = "empty file";
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Show the songs of Arrival" }));
+    expect(screen.getByText("Dancing Queen")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Dismiss/ })).toBeNull();
   });
 
   // Spec: 20261224-131634-lidarr-is-an-optional-connection-that-is-off-until-the-user-turns-it-on

@@ -150,3 +150,54 @@ def test_quick_scan_skips_a_folder_only_nomarrs_own_tag_write_changed(
 
     assert result["folders_scanned"] == 0
     assert result["folders_skipped"] == 1
+
+
+@pytest.mark.spec("20261230-005335-a-file-another-program-is-still-converting-is-not-a-song")
+@pytest.mark.proves("a song already stored for one is removed by the next scan of its folder")
+def test_a_scan_removes_a_song_stored_for_an_unfinished_conversion(
+    db: Database, library: Library, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    album = tmp_path / "music" / _ALBUM
+    _write(album / "a.converted.opus", b"", 10)
+    _stamp(album, 20)
+    with monkeypatch.context() as before_the_rule:
+        for module in ("nomarr.helpers.files_helper", "nomarr.components.library.file_batch_scanner_comp"):
+            before_the_rule.setattr(f"{module}.is_unfinished_conversion", lambda _name: False)
+        assert _scan(db, library)["files_added"] == 3
+    assert db.library.get_song(_identity(library, "a.converted.opus")) is not None
+
+    # Nothing changed on disk: the folder is scanned again because one file less counts as music.
+    result = _scan(db, library)
+
+    assert result["files_removed"] == 1
+    assert (album / "a.converted.opus").exists()
+    assert db.library.get_song(_identity(library, "a.converted.opus")) is None
+    assert db.library.get_song(_identity(library, "a.flac")) is not None
+
+
+@pytest.mark.spec("20261230-005335-an-empty-audio-file-is-on-the-re-acquire-list-from-the-moment-a-scan-see")
+@pytest.mark.proves(
+    "It is on the re-acquire list as soon as a scan has stored it, without waiting for reading or analysis"
+)
+def test_an_empty_file_is_on_the_re_acquire_list_after_the_scan_until_it_is_replaced(
+    db: Database, library: Library, tmp_path: Path
+) -> None:
+    album = tmp_path / "music" / _ALBUM
+    _write(album / "b.flac", b"", 10)
+    empty = _identity(library, "b.flac")
+
+    _scan(db, library)
+
+    def listed(**kwargs: str) -> list[tuple[str, str]]:
+        rows = db.library.list_reacquire(limit_albums=10, **kwargs)
+        return [(row.song.normalized_path, row.reason) for row in rows]
+
+    assert listed() == listed(reason="empty file") == [(empty.normalized_path, "empty file")]
+    # Sending its album to be fetched again takes it along.
+    assert db.lidarr.line_up_albums([(empty.library.library_uuid, empty.normalized_path)]).songs == 1
+    assert db.library.dismiss_reacquire(empty) == [], "there is nothing to keep, so it cannot be dismissed"
+    assert listed() == [(empty.normalized_path, "empty file")]
+
+    _write(album / "b.flac", b"music", 30)
+    _scan(db, library)
+    assert listed() == []

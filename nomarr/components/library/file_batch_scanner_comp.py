@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from nomarr.components.infrastructure.path_comp import build_library_path_in_library
-from nomarr.helpers.files_helper import is_audio_file
+from nomarr.helpers.files_helper import is_audio_file, is_unfinished_conversion
 from nomarr.helpers.fs_contract import canonicalize, classify_os_error
 from nomarr.helpers.time_helper import now_ms
 
@@ -95,7 +95,9 @@ def scan_folder_files(
     # (The per-file OSError handler inside the loop below is a different contract
     # and stays.)
     filenames = os.listdir(str(folder_path))
-    enumerated_entries = set(filenames)
+    # The names that count as present. An unfinished conversion does not, so a song an earlier
+    # scan stored for one is removed like any other whose file is gone.
+    enumerated_entries = {name for name in filenames if not is_unfinished_conversion(name)}
 
     # Enumerate audio entries with a single reusable metadata stat per entry. A
     # per-file stat failure is classified: mount/storage-level kinds re-raise so

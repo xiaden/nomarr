@@ -25,6 +25,9 @@ type Album = Group["albums"][number];
 type Song = Album["songs"][number];
 type LidarrRequest = components["schemas"]["LidarrRequestResponse"];
 
+/** The reason of files without a byte: nothing to keep, so nothing to dismiss. */
+const EMPTY_FILE_REASON = "empty file";
+
 /** Albums listed per reason and page. */
 const REACQUIRE_PAGE = 100;
 
@@ -237,6 +240,7 @@ function ReacquireGroupCard({
             dismissing={dismissing}
             onDismissSong={onDismissSong}
             onDismissAlbum={onDismissAlbum}
+            canDismiss={group.reason !== EMPTY_FILE_REASON}
             lidarr={lidarr}
           />
         ))}
@@ -269,12 +273,14 @@ function AlbumRow({
   dismissing,
   onDismissSong,
   onDismissAlbum,
+  canDismiss,
   lidarr,
 }: {
   album: Album;
   dismissing: boolean;
   onDismissSong: (songId: string) => void;
   onDismissAlbum: (albumId: string) => void;
+  canDismiss: boolean;
   lidarr?: LidarrControls;
 }) {
   const [open, setOpen] = useState(false);
@@ -330,23 +336,30 @@ function AlbumRow({
               <Send className="size-4" /> {shown ? "Try again" : SEND_LABEL}
             </Button>
           )}
-          <Button
-            size="sm"
-            tone="ghost"
-            className="shrink-0"
-            disabled={dismissing}
-            onClick={() => onDismissAlbum(album.album_id)}
-            aria-label={`Dismiss ${name}`}
-            title="Take the album off this list"
-          >
-            <Check className="size-4" /> Dismiss
-          </Button>
+          {canDismiss && (
+            <Button
+              size="sm"
+              tone="ghost"
+              className="shrink-0"
+              disabled={dismissing}
+              onClick={() => onDismissAlbum(album.album_id)}
+              aria-label={`Dismiss ${name}`}
+              title="Take the album off this list"
+            >
+              <Check className="size-4" /> Dismiss
+            </Button>
+          )}
         </div>
       </div>
       {!only && open && (
         <ul id={songsId} className="divide-y divide-line border-t border-line bg-raised/40">
           {album.songs.map((song) => (
-            <SongRow key={song.file_id} song={song} dismissing={dismissing} onDismiss={onDismissSong} />
+            <SongRow
+              key={song.file_id}
+              song={song}
+              dismissing={dismissing}
+              onDismiss={canDismiss ? onDismissSong : undefined}
+            />
           ))}
         </ul>
       )}
@@ -362,7 +375,7 @@ function SongRow({
 }: {
   song: Song;
   dismissing: boolean;
-  onDismiss: (songId: string) => void;
+  onDismiss?: (songId: string) => void;
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-2 py-2 pl-8 pr-4 sm:flex-nowrap">
@@ -373,17 +386,19 @@ function SongRow({
           {song.source ?? ""}
         </p>
       </div>
-      <Button
-        size="sm"
-        tone="ghost"
-        className="ml-auto shrink-0"
-        disabled={dismissing}
-        onClick={() => onDismiss(song.file_id)}
-        aria-label={`Dismiss ${songLabel(song)}`}
-        title="Take it off this list"
-      >
-        <Check className="size-4" /> Dismiss
-      </Button>
+      {onDismiss && (
+        <Button
+          size="sm"
+          tone="ghost"
+          className="ml-auto shrink-0"
+          disabled={dismissing}
+          onClick={() => onDismiss(song.file_id)}
+          aria-label={`Dismiss ${songLabel(song)}`}
+          title="Take it off this list"
+        >
+          <Check className="size-4" /> Dismiss
+        </Button>
+      )}
     </li>
   );
 }

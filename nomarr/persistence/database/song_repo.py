@@ -25,7 +25,7 @@ from nomarr.persistence.models.song_tag import SongTag
 from nomarr.persistence.models.tag import Tag
 from nomarr.persistence.sql.album_folder import folder_of
 from nomarr.persistence.sql.exceptions import map_persistence_exceptions
-from nomarr.persistence.sql.flagged_songs import flagged_songs
+from nomarr.persistence.sql.flagged_songs import flag_reason, flagged_songs
 from nomarr.persistence.sql.primitives import (
     delete_by_key,
     select_by_key,
@@ -272,7 +272,7 @@ class SongRepository:
                 _T.c.library_id,
                 _T.c.normalized_path,
                 _T.c.path,
-                _T.c.reacquire_reason.label("reason"),
+                flag_reason().label("reason"),
                 _T.c.conversion_source.label("source"),
                 _REQUESTS.c.outcome,
                 _REQUESTS.c.detail,

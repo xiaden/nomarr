@@ -1459,6 +1459,19 @@ Proven by:
 - `tests/unit/components/tagging/test_standard_tags_comp.py`
 - `tests/unit/services/domain/test_tagging_svc_curation.py`
 
+<a id="20261230-005335-an-empty-audio-file-is-on-the-re-acquire-list-from-the-moment-a-scan-see"></a>
+
+## An empty audio file is on the re-acquire list from the moment a scan sees it
+
+Intent `20261230-005335-an-empty-audio-file-is-on-the-re-acquire-list-from-the-moment-a-scan-see`, version 1
+
+An audio file without a single byte holds no music. It is on the re-acquire list as soon as a scan has stored it, without waiting for reading or analysis, and leaves it only when the file is replaced or removed: there is nothing to keep, so it cannot be dismissed.
+
+Proven by:
+
+- `tests/characterization/test_quick_scan_in_place_edit_pg.py`
+- `ui/src/areas/curate/Lidarr.test.tsx`
+
 <a id="20261224-131930-an-opus-file-is-flagged-by-bitrate-only-when-it-averages-well-under-the-"></a>
 
 ## An Opus file is flagged by bitrate only when it averages well under the target

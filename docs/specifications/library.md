@@ -80,6 +80,19 @@ Proven by:
 - `tests/unit/components/library/test_scan_absence_comp.py`
 - `tests/unit/workflows/library/test_scan_move_detection.py`
 
+<a id="20261230-005335-a-file-another-program-is-still-converting-is-not-a-song"></a>
+
+## A file another program is still converting is not a song
+
+Intent `20261230-005335-a-file-another-program-is-still-converting-is-not-a-song`, version 1
+
+A file whose name ends in .converted before its format, such as song.converted.opus, is another program's conversion in progress or one that failed. Scans and the file watcher ignore it, whatever the format, and a song already stored for one is removed by the next scan of its folder.
+
+Proven by:
+
+- `tests/characterization/test_quick_scan_in_place_edit_pg.py`
+- `tests/unit/services/test_file_watcher_svc.py`
+
 <a id="20261225-230801-a-file-counts-as-changed-when-its-modified-time-or-its-size-differs"></a>
 
 ## A file counts as changed when its modified time or its size differs

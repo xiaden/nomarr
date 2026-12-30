@@ -21,7 +21,7 @@ import os
 import stat
 from pathlib import Path, PurePath
 
-from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS
+from nomarr.helpers.constants.audio_extensions import AUDIO_EXTENSIONS, CONVERSION_IN_PROGRESS_MARK
 from nomarr.helpers.exceptions import FilesystemError
 from nomarr.helpers.fs_contract import canonicalize, fact_from_error, probe_fact
 
@@ -291,9 +291,19 @@ def is_audio_file(path: str) -> bool:
         path: File path to check
 
     Returns:
-        True if the file extension is in AUDIO_EXTENSIONS and the name is not a macOS ``._`` resource-fork
-        sidecar (it carries the audio's extension, but holds no audio), False otherwise.
+        True if the file extension is in AUDIO_EXTENSIONS and the name is neither a macOS ``._`` resource-fork
+        sidecar (it carries the audio's extension, but holds no audio) nor another program's conversion in
+        progress (``song.converted.opus``), False otherwise.
 
     """
     file = Path(path)
-    return file.suffix.lower() in AUDIO_EXTENSIONS and not file.name.startswith("._")
+    return (
+        file.suffix.lower() in AUDIO_EXTENSIONS
+        and not file.name.startswith("._")
+        and not is_unfinished_conversion(file.name)
+    )
+
+
+def is_unfinished_conversion(name: str) -> bool:
+    """Whether *name* is another program's conversion in progress, or one that failed (``song.converted.opus``)."""
+    return Path(name).stem.lower().endswith(CONVERSION_IN_PROGRESS_MARK)

@@ -318,8 +318,14 @@ class TestWriteFileTagsWorkflow:
         workflow: SimpleNamespace,
         outcome: WriteOutcome,
         fact: FsFact | None,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A safe-write failure releases the claim and passes the producer's structured result through."""
+        unreadable: list[object] = []
+        monkeypatch.setattr(
+            "nomarr.workflows.processing.write_file_tags_wf.mark_song_unreadable",
+            lambda _db, song: unreadable.append(song),
+        )
         workflow.db.library.get_song.return_value = _song()
         workflow.writer_cls.return_value.write_safe.return_value = SafeWriteResult(
             success=False,
@@ -333,6 +339,8 @@ class TestWriteFileTagsWorkflow:
         assert result.file_key is workflow.identity
         assert workflow.release_calls == [(workflow.db, workflow.identity, "reconcile:uuid-lib1")]
         assert workflow.written_calls == []
+        # Only a file that cannot be read as audio stops waiting; the other failures are tried again.
+        assert unreadable == ([workflow.identity] if outcome == "probe_unsupported" else [])
 
     @pytest.mark.spec("20261225-230745-a-file-whose-fingerprint-cannot-be-computed-keeps-waiting")
     @pytest.mark.proves("A fingerprint that cannot be computed leaves the file waiting.")

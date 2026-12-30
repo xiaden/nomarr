@@ -55,8 +55,6 @@ vi.mock("@/lib/api", () => ({
           return { data: { libraries } };
         case "/api/web/text-search/status":
           return { data: search };
-        case "/api/web/tag-curation/pending-count":
-          return { data: { count: 12, changed_on_disk: 0 } };
         case "/api/web/config":
           return { data: { tagger_worker_count: 4 } };
         case "/api/web/calibration":
@@ -179,14 +177,19 @@ describe("Home", () => {
 
   // Spec: 20261223-224229-each-area-of-the-ui-has-one-job-and-home-runs-the-whole-pipeline
   // Proves: Home shows what the pipeline is doing and what it needs from a person, and has the controls of each step.
-  it("writes the waiting Curate edits from the Write tags row", async () => {
-    mount(snapshot());
+  it("writes what waits from the Write tags row, each file counted once", async () => {
+    mount(snapshot({ pending_write_count: 12, tag_write_state: "not_written" }));
     fireEvent.click(await screen.findByRole("button", { name: "Controls for Write tags" }));
     const panel = await screen.findByRole("region", { name: "Write tags controls" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Write 12 edits" }));
+    expect(within(panel).getByText("12 files have tags that are not written yet.")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Write 12 files" }));
     await waitFor(() =>
-      expect(calls.at(-1)).toEqual({ path: "/api/web/tag-curation/commit", body: { overwrite: "none" } }),
+      expect(calls.at(-1)).toMatchObject({
+        path: "/api/web/library/{library_name}/write-tag",
+        body: { overwrite: "none" },
+      }),
     );
+    expect(calls).toHaveLength(1);
   });
 
   // Spec: 20261224-131634-writing-tags-into-files-is-a-step-of-its-own-that-the-user-controls-per-

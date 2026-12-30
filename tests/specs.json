@@ -2830,5 +2830,17 @@
   "kind": "CSR",
   "title": "A crash in the audio decoder never ends the application",
   "version": "1"
+ },
+ "20261230-005335-a-file-another-program-is-still-converting-is-not-a-song": {
+  "content": "A file whose name ends in .converted before its format, such as song.converted.opus, is another program's conversion in progress or one that failed. Scans and the file watcher ignore it, whatever the format, and a song already stored for one is removed by the next scan of its folder.",
+  "kind": "CSR",
+  "title": "A file another program is still converting is not a song",
+  "version": "1"
+ },
+ "20261230-005335-an-empty-audio-file-is-on-the-re-acquire-list-from-the-moment-a-scan-see": {
+  "content": "An audio file without a single byte holds no music. It is on the re-acquire list as soon as a scan has stored it, without waiting for reading or analysis, and leaves it only when the file is replaced or removed: there is nothing to keep, so it cannot be dismissed.",
+  "kind": "CSR",
+  "title": "An empty audio file is on the re-acquire list from the moment a scan sees it",
+  "version": "1"
  }
 }

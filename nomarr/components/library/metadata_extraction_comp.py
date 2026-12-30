@@ -214,7 +214,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
         - conversion_note: str | None (the file's ``nom:conversionnote``, bookkeeping and not a tag)
 
     Raises:
-        ValueError: If path is invalid
+        ValueError: If path is invalid, or the file is not recognised as audio (empty or damaged)
         OSError: If the file cannot be read; the caller decides whether the song or the mount is at fault
 
     Note:
@@ -245,7 +245,7 @@ def extract_metadata(file_path: LibraryPath) -> dict[str, Any]:
     try:
         audio = mutagen.File(path_str)  # pyright: ignore[reportPrivateImportUsage]
         if audio is None:
-            return metadata
+            raise ValueError("Not recognised as an audio file; it may be empty or damaged")
         if hasattr(audio.info, "length"):
             metadata["duration"] = audio.info.length
         if file_ext in (".m4a", ".mp4"):

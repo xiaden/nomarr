@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import text
 
-from nomarr.components.library.library_song_state_comp import transition_song_state
+from nomarr.components.library.library_song_state_comp import mark_song_unreadable, transition_song_state
 from nomarr.components.library.reconciliation_comp import (
     claim_files_for_reconciliation,
     count_files_needing_reconciliation,
@@ -99,4 +99,18 @@ def test_an_unhydrated_song_is_neither_claimed_nor_counted_for_writing(db: Datab
     claimed = claim_files_for_reconciliation(db, lib, worker_id="test:errored")
 
     assert [c.identity for c in claimed] == [hydrated]
+    assert count_files_needing_reconciliation(db, lib) == 1
+
+
+@pytest.mark.spec("20261222-221213-a-song-whose-hydration-errored-does-not-hold-back-tag-writing-it-is-skip")
+@pytest.mark.proves("It is skipped, not written, and written like any other once it is hydrated.")
+def test_a_song_whose_file_turns_out_unreadable_at_the_write_stops_waiting(db: Database, library) -> None:
+    lib, hydrated, _unhydrated = library
+    assert count_files_needing_reconciliation(db, lib) == 1
+
+    mark_song_unreadable(db, hydrated)
+    mark_song_unreadable(db, hydrated)  # a song that already errored is left as it is
+
+    assert count_files_needing_reconciliation(db, lib) == 0
+    transition_song_state(db, [hydrated], STATE_NOT_HYDRATED, STATE_HYDRATED)
     assert count_files_needing_reconciliation(db, lib) == 1

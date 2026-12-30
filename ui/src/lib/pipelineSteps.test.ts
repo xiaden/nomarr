@@ -141,14 +141,6 @@ describe("pipeline steps", () => {
     expect(needsYou(all).map((step) => step.key)).toEqual(["analyse"]);
   });
 
-  // Spec: 20261225-230718-tags-waiting-to-be-written-can-always-be-seen
-  // Proves: What still waits to be written can always be seen.
-  it("says Curate edits are waiting without calling the step late", () => {
-    const all = steps({}, { curateWaiting: 12 });
-    expect(all[3]).toMatchObject({ state: "done", action: "write" });
-    expect(all[3].text).toBe("Analysis results are written. 12 edits from Curate are not in your files yet.");
-  });
-
   // Spec: 20261223-224408-home-shows-the-pipeline-as-five-steps-that-each-open-to-their-controls
   // Proves: What needs a person is listed with the button that solves it.
   it("shows a stopped search as needing the person, with Continue", () => {

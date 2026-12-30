@@ -1,33 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
-
-import { api, unwrap } from "./api";
 import { useLibraries } from "./libraries";
 import { anySongReady, describePipeline, needsYou, STEP_KEYS, type PipelineStep } from "./pipelineSteps";
 import { describeLibrary } from "./stage";
 import { useStatus } from "./status";
 import { useTextSearchStatus } from "./textSearch";
 
-/** Songs with edits from Curate that are not in the files yet (the same read Curate makes). */
-export function useCurateWaiting() {
-  return useQuery({
-    queryKey: ["curate", "pending"],
-    queryFn: async () => unwrap(await api.GET("/api/web/tag-curation/pending-count")),
-  });
-}
-
 /**
- * Everything Home and the top bar say about the pipeline, from the live status, the text search status and Curate's waiting edits. One place, so the activity line and Home never disagree.
+ * Everything Home and the top bar say about the pipeline, from the live status and the text search status.
+ * One place, so the activity line and Home never disagree.
  */
 export function usePipeline() {
   const libraries = useLibraries();
   const snapshot = useStatus();
   const search = useTextSearchStatus();
-  const curate = useCurateWaiting();
   const steps: PipelineStep[] = describePipeline({
     libraries: libraries.data,
     snapshot,
     search: search.data,
-    curateWaiting: curate.data?.count ?? 0,
   });
   const attention = needsYou(steps);
   const busyStep = steps.find((step) => step.state === "active");

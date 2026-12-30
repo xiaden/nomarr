@@ -32,8 +32,6 @@ export interface PipelineInput {
   libraries: readonly Library[] | undefined;
   snapshot: StatusSnapshot | undefined;
   search: TextSearchStatus | undefined;
-  /** Songs with edits from Curate that are not in the files yet. */
-  curateWaiting?: number;
   now?: number;
 }
 
@@ -252,7 +250,6 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
   // Write tags
   const writers = views.filter(({ library }) => library.file_write_mode !== "none");
   const waitingFiles = writers.reduce((sum, { status }) => sum + (status?.pipeline?.pending_write_count ?? 0), 0);
-  const edits = input.curateWaiting ?? 0;
   const troubled = writers.find(({ status }) => WRITE_TROUBLE.has(status?.pipeline?.write_outcome ?? ""));
   let write: PipelineStep;
   if (libraries.length > 0 && writers.length === 0) {
@@ -278,14 +275,6 @@ export function describePipeline(input: PipelineInput): PipelineStep[] {
       key: "write",
       state: "waiting",
       text: `${n(waitingFiles)} ${waitingFiles === 1 ? "file waits" : "files wait"} to be written.`,
-      action: "write",
-    };
-  } else if (edits > 0) {
-    // Curate edits wait for the person's say-so; the step's own work is done, and the button is there.
-    write = {
-      key: "write",
-      state: "done",
-      text: `Analysis results are written. ${n(edits)} ${edits === 1 ? "edit" : "edits"} from Curate ${edits === 1 ? "is" : "are"} not in your files yet.`,
       action: "write",
     };
   } else if (analyse.state !== "done") {

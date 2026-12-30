@@ -738,7 +738,6 @@ Proven by:
 
 - `tests/unit/interfaces/web/test_tag_curation_if.py`
 - `tests/unit/services/domain/test_tagging_svc_query.py`
-- `ui/src/lib/pipelineSteps.test.ts`
 
 <a id="20261221-061018-nomarr-inference-uses-the-frozen-essentia-compatible-log-mel-model-front"></a>
 

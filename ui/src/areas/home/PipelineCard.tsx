@@ -64,7 +64,7 @@ export function useStepActions(libraries: readonly Library[]) {
   const search = useTextSearchWork();
   const labels = (action: StepAction): string => {
     if (action === "scan") return "Scan now";
-    if (action === "write") return writeLabel(write.files, write.edits);
+    if (action === "write") return writeLabel(write.files);
     return action === "search-continue" ? "Continue" : "Try again";
   };
   function run(action: StepAction) {
